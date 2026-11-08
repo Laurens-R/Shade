@@ -22,7 +22,7 @@ namespace shade {
             static variable_definition * find_variable(const cstring &name, module_definition *module, function_definition *function, compile_context &context);
             static function_definition * find_function(const cstring &name, module_definition *module, function_definition *function, compile_context &context);
         public:
-            static ast_node parse_expression(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type parent_type, void *parent, compile_context &context);
+            static ast_node parse(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type parent_type, void *parent, compile_context &context);
 
     };
 }

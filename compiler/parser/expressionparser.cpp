@@ -98,7 +98,7 @@ namespace shade {
             //an operand goes straight to the output queue. A POSTFIX string subscript is one too: it
             //binds tighter than every operator on the stack, so its operand is already the last thing in
             //the queue and nothing needs popping first.
-            if (is_operator(node)) {
+            if (is_operand(node)) {
                 output_queue.push_back(node);
             } else if (node.type == ast_node_types::begin_precedence) {
                 operator_stack.push_back(node);
@@ -273,7 +273,7 @@ namespace shade {
         return nullptr;
     }
 
-    ast_node expression_parser::parse_expression(const std::vector<language_token> &tokens, const size_t expression_from_index, const size_t expression_to_index, host_type parent_type, void *parent, compile_context &context) {
+    ast_node expression_parser::parse(const std::vector<language_token> &tokens, const size_t expression_from_index, const size_t expression_to_index, host_type parent_type, void *parent, compile_context &context) {
         ast_node result;
         std::vector<ast_node> flat_generated_nodes;
 
@@ -471,7 +471,7 @@ namespace shade {
                     while (current_argument_token_index <= to_argument_index) {
                         auto & current_argument_token = tokens[current_argument_token_index].text;
                         if (current_argument_token == spelling::functions::func_argument_seperator || current_argument_token == spelling::functions::end_arguments) {
-                            ast_node argument_node = parse_expression(tokens, from_argument_index, to_argument_index, host_type::expression, nullptr, context);
+                            ast_node argument_node = parse(tokens, from_argument_index, to_argument_index, host_type::expression, nullptr, context);
                             node.add_argument_node(argument_node);
                             from_argument_index = current_argument_token_index + 1;
                         }
@@ -491,7 +491,7 @@ namespace shade {
                 auto sub_expression_result = sub_expression_parser.try_capture(tokens, current_token_index, last_token_index);
 
                 if (sub_expression_result.matched) {
-                    ast_node sub_expression_node = parse_expression(tokens, sub_expression_result.range_from_index, sub_expression_result.range_to_index, host_type::expression, nullptr, context);
+                    ast_node sub_expression_node = parse(tokens, sub_expression_result.range_from_index, sub_expression_result.range_to_index, host_type::expression, nullptr, context);
                     flat_generated_nodes.push_back(sub_expression_node);
                     current_token_index = sub_expression_result.range_to_index  + 1;
                     continue;
@@ -499,6 +499,10 @@ namespace shade {
                     context.log_error(tokens[current_token_index].line, tokens[current_token_index].column, "Could not parse sub expression.");
                     return result;
                 }
+            }
+
+            if (tokens[current_token_index].text == spelling::actions::end_of_statement) {
+                break;
             }
 
             context.log_error(tokens[current_token_index].line, tokens[current_token_index].column, "Could not parse expression. Unknown token found.");

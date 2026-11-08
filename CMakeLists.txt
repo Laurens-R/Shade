@@ -120,6 +120,8 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/conditional_parser.hpp
         compiler/parser/body_parser.cpp
         compiler/parser/body_parser.hpp
+        compiler/parser/loopparser.cpp
+        compiler/parser/loopparser.hpp
 )
 
 SET( LIB_SHADE_RUNTIME
@@ -151,7 +153,8 @@ add_executable(tests tests/parser/namespace_tests.cpp
         tests/parser/parser_scan_tests.cpp
         tests/parser/module_definition_tests.cpp
         tests/parser/type_expression_parser_tests.cpp
-        tests/parser/function_parser_tests.cpp)
+        tests/parser/function_parser_tests.cpp
+        tests/parser/expression_parser_tests.cpp)
 target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(tests PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_shared)
 target_link_libraries(tests PRIVATE GTest::gtest_main )

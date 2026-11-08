@@ -313,6 +313,10 @@ namespace shade {
                     }
                 }
             }
+
+            if (result.type_key == range_keys::statement_type_key) {
+
+            }
         }
     }
 

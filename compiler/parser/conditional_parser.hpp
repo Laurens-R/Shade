@@ -13,7 +13,9 @@
 namespace shade {
     class conditional_parser {
         public:
-            ast_node parse_if(const std::vector<language_token> &tokens, const parsed_ranges & if_ranges, host_type host_environment_type, void * host_environment, compile_context &context);
+            static ast_node parse_if(const std::vector<language_token> &tokens, const parsed_ranges & if_ranges, host_type host_environment_type, void * host_environment, compile_context &context);
+            static ast_node parse_if_else(const std::vector<language_token> &tokens, const parsed_ranges & if_else_ranges, host_type host_environment_type, void * host_environment, compile_context &context);
+            static ast_node parse_else(const std::vector<language_token> &tokens, const parsed_ranges & if_else_ranges, host_type host_environment_type, void * host_environment, compile_context &context);
     };
 } // shade
 
