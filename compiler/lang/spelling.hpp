@@ -50,6 +50,10 @@ namespace shade {
             inline constexpr const char *attr_argument_seperator = groups::group_seperator_arguments;
         }
 
+        namespace visibility {
+            inline constexpr const char *keyword_private = "private";
+        }
+
         namespace modules {
             inline constexpr const char *keyword_module = "module";
             inline constexpr const char *module_seperator = "::";
@@ -59,7 +63,15 @@ namespace shade {
 
         namespace structs {
             inline constexpr const char *keyword_struct = "struct";
+            inline constexpr const char *keyword_constructor = "constructor";
+            inline constexpr const char *keyword_destructor = "destructor";
             inline constexpr const char *member_access = ".";
+            inline constexpr const char *begin_body = scopes::begin_body;
+            inline constexpr const char *end_body = scopes::end_body;
+        }
+
+        namespace enums {
+            inline constexpr const char *keyword_enum = "enum";
             inline constexpr const char *begin_body = scopes::begin_body;
             inline constexpr const char *end_body = scopes::end_body;
         }

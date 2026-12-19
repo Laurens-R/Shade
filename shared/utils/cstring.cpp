@@ -9,7 +9,8 @@ namespace shade {
     constexpr size_t CLAW_STRING_DEFAULTSIZE = 25;
 
     auto cstring::alloc(size_t capacity, bool cleanMemory) -> void {
-        if (_str != nullptr && capacity <= _capacity) {
+        //_capacity includes the null terminator, and the requested capacity does not.
+        if (_str != nullptr && capacity < _capacity) {
             return;
         }
 

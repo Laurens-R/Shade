@@ -3,6 +3,10 @@
 //
 
 
+#include <limits>
+#include <memory>
+#include <vector>
+
 #include <gtest/gtest.h>
 
 #include <compiler/lexer/lexer.hpp>
@@ -290,4 +294,94 @@ TEST(range_capture, joined_tokens) {
     //a name is missing after the separator
     ASSERT_EQ(capture_path_length("a::"), 0);
     ASSERT_EQ(capture_path_length("::"), 0);
+}
+
+
+TEST(range_capture, optional_token_is_captured_once) {
+    shade::compile_context context;
+    const auto tokens = shade::lexer("a b", context).tokenize();
+
+    shade::range_parser capture;
+    const auto result = capture.optional_match_and_capture_token("a", "a")
+    .match_and_capture_token("b", "b")
+    .try_capture(tokens, 0, tokens.size() - 1);
+
+    ASSERT_TRUE(result.matched);
+    ASSERT_EQ(result.get_size(), 2);
+}
+
+TEST(range_capture, end_index_past_the_last_token) {
+    shade::compile_context context;
+    const auto tokens = shade::lexer("a b", context).tokenize();
+
+    shade::range_parser capture;
+    const auto result = capture.match_and_capture_token("a", "a").try_capture(tokens, 0, tokens.size());
+
+    ASSERT_FALSE(result.matched);
+}
+
+TEST(range_capture, range_that_is_not_closed) {
+    shade::compile_context context;
+    const auto tokens = shade::lexer("{ { a }", context).tokenize();
+
+    shade::range_parser capture;
+    const auto result = capture.capture_range("{", "}", "r").try_capture(tokens, 0, tokens.size() - 1);
+
+    ASSERT_FALSE(result.matched);
+    ASSERT_FALSE(result.contains_key("r"));
+}
+
+TEST(range_capture, optional_range_that_is_not_closed) {
+    shade::compile_context context;
+    const auto tokens = shade::lexer("a < b", context).tokenize();
+
+    shade::range_parser capture;
+    const auto result = capture.match_and_capture_token("a", "a")
+    .optional_capture_range("<", ">", "r")
+    .try_capture(tokens, 0, tokens.size() - 1);
+
+    ASSERT_TRUE(result.matched);
+    ASSERT_FALSE(result.contains_key("r"));
+    ASSERT_EQ(result.range_to_index, 1);
+}
+
+TEST(range_capture, count_past_the_last_token) {
+    shade::compile_context context;
+    const auto tokens = shade::lexer("a b", context).tokenize();
+
+    for (const size_t count : {size_t{3}, std::numeric_limits<size_t>::max()}) {
+        shade::range_parser capture;
+        ASSERT_FALSE(capture.capture_tokens_by_count(count, "r").try_capture(tokens, 0, 1).matched);
+
+        shade::range_parser skip;
+        ASSERT_FALSE(skip.skip_tokens_by(count).try_capture(tokens, 1, 1).matched);
+    }
+}
+
+TEST(range_capture, result_outlives_the_rule) {
+    shade::compile_context context;
+    const auto tokens = shade::lexer("a b", context).tokenize();
+
+    auto capture = std::make_unique<shade::range_parser>();
+    capture->match_and_capture_token("a", "a_key");
+    const auto result = capture->try_capture(tokens, 0, tokens.size() - 1);
+
+    //reuse the memory of the rule, so that a result that still refers to it does not work by accident
+    capture.reset();
+    const std::vector<shade::cstring> other_strings(100, "other");
+
+    ASSERT_TRUE(result.contains_key("a_key"));
+    ASSERT_TRUE(result.get_captured_range("a_key").has_value());
+}
+
+TEST(range_capture, same_key_twice_gives_the_last_range) {
+    shade::compile_context context;
+    const auto tokens = shade::lexer("a b", context).tokenize();
+
+    shade::range_parser capture;
+    const auto result = capture.match_and_capture_token("a", "key")
+    .match_and_capture_token("b", "key")
+    .try_capture(tokens, 0, tokens.size() - 1);
+
+    ASSERT_EQ(result.get_captured_range("key")->from_token_index, 1);
 }

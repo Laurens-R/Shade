@@ -46,6 +46,12 @@ namespace shade {
                 ast_node while_node = loop_parser::parse_while(tokens, range, host_environment_type, host_environment, context);
                 results.push_back(while_node);
             }
+
+            //these are in the code map, but there is no parser for them yet. Without an error they would silently disappear.
+            if (range.type_key == range_keys::foreach_type_key || range.type_key == range_keys::raw_type_key) {
+                const auto &token = tokens[range.range_from_index];
+                context.log_error(token.line, token.column, "This statement is not supported yet.");
+            }
         }
 
         return results;

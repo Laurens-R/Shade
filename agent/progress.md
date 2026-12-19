@@ -15,12 +15,17 @@ Next steps:
 
 **Status on 2026-12-19:** rewritten at the user's request to follow `/docs/language/lexical-structure.md`, with tests in `tests/parser/lexer_tests.cpp`. The parser now puts the separate tokens of a path such as `m::a` back together. Q92 to Q95 were answered and built on the same day: tokens have a kind, and the parser uses `has_spelling` to look for keywords and symbols.
 
+## Parser
+
+**Status on 2026-12-19:** `range_parser` and pass 1 (the code map) checked against the specification and fixed at the user's request. `/docs/compiler/parser.md` was extended with the new rules; the user still has to review that. Q96 (`import`) and Q97 (array parts and function types) are deferred by the user. Pass 2 does not use the new constructs yet, see [implementation-gaps.md](implementation-gaps.md).
+
 ## Compiler documentation
 
 **Status on 2026-12-19:** `/docs/compiler/parser.md` rewritten, based on the code and the language specification. The user decided that definitions are registered in pass 2 (Q90), and that `? :` has its own node type (Q91). No questions about the parser design are open. New differences in the code are listed under "Parser design" in [implementation-gaps.md](implementation-gaps.md).
 
 ## Working notes
 
+- Put every suspected bug in a unit test first, then fix the code and run the tests again. Do not use separate throwaway programs to investigate. (Instruction from the user, 2026-12-19.)
 - Only `/docs/language` counts for the specification. What the compiler or the tests do now is not a source and not an argument for an answer. (Instruction from the user, 2026-12-19.)
 - No status markers such as `[Defined]` in the specification. Whatever it states is defined. (Instruction from the user, 2026-12-19.)
 - For documentation tasks, only write Markdown files. Do not build or run code. (Instruction from the user for the specification task, 2026-12-19.)

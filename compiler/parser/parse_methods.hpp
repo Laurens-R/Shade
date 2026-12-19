@@ -17,11 +17,16 @@ namespace shade {
         range_parser attributes;
         range_parser modules;
         range_parser structs;
+        range_parser enums;
+        range_parser constructors;
+        range_parser destructors;
         range_parser functions;
+        range_parser external_functions;
         range_parser if_conditional;
         range_parser if_else_conditional;
         range_parser else_conditional;
         range_parser for_loop;
+        range_parser foreach_loop;
         range_parser while_loop;
         range_parser raw_scope;
         range_parser statements;

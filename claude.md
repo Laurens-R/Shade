@@ -23,3 +23,6 @@ While working on this project, refer to /docs/ for all relevant information abou
 - make sure changes and functionality are always tested through unit tests.
 - run specific unit tests while developing and only the full suite when the build of a feature is completed.
 - in general: never change unit tests to make it pass. Always make sure a test reflects the design/language spec and fix the actual code of the corresponding subsystems instead.
+- Make changes as small as possible within the change that is actually needed.
+- Always try to verify code using unit tests. If unit tests are not present yet for certain verifications; create them. Then make the required changes and rerun the tests and verify.
+- Never test or verify using custom scripts. Always use the facilities available in the project.

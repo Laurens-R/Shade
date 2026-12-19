@@ -5,7 +5,6 @@
 #ifndef SHADE_PARSEDRANGES_HPP
 #define SHADE_PARSEDRANGES_HPP
 
-#include <unordered_map>
 #include <vector>
 #include <optional>
 
@@ -21,7 +20,6 @@ namespace shade {
     struct parsed_ranges {
         private:
             std::vector<parsed_range> _captured_ranges;
-            std::unordered_map<std::string_view, size_t> _captured_ranges_by_key;
 
         public:
             std::vector<parsed_ranges> child_results;

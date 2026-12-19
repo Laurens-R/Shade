@@ -8,7 +8,12 @@ When a question is answered: update the chapter in `/docs/language`, and move th
 
 The proposals are suggestions from the agent, not decisions.
 
-No questions are open at the moment.
+No questions need an answer now. The user deferred these on 2026-12-19; do not raise them again until the user does.
+
+| # | Question | Proposal |
+|---|---|---|
+| Q96 | Which part of the compiler handles `import`: a step before the parser, that puts the tokens of all files together, or pass 1 of the parser? `/docs/compiler` does not describe it. | A step before the parser. The specification says that the content replaces the import, so the parser then never sees one. |
+| Q97 | How does `type_expression` store several array parts, such as `i32[][4]`, and function types, such as `ref func(i32) -> i32`? [parser.md](../docs/compiler/parser.md#type-expressions) only describes one array part. | An ordered list of array parts, and a list of parameter types with a return type. |
 
 ## Closed
 

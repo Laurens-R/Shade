@@ -25,6 +25,10 @@ namespace shade {
         if (symbol == spelling::variables::literal_null) return false;
         if (symbol == spelling::modules::keyword_module) return false;
         if (symbol == spelling::structs::keyword_struct) return false;
+        if (symbol == spelling::structs::keyword_constructor) return false;
+        if (symbol == spelling::structs::keyword_destructor) return false;
+        if (symbol == spelling::enums::keyword_enum) return false;
+        if (symbol == spelling::visibility::keyword_private) return false;
         if (symbol == spelling::types::keyword_constant) return false;
         if (symbol == spelling::types::keyword_owning) return false;
         if (symbol == spelling::types::keyword_reference) return false;

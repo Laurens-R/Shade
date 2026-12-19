@@ -41,12 +41,10 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 | A module that is defined twice throws an exception; the specification allows a module to be opened again | `compiler/meta/program_structure.cpp:42` | read |
 | Struct fields are aligned to the size of a machine address by default; the specification requires the layout of C | `compiler/meta/type_definition.cpp` | read |
 | A reference has the size of one machine address; the specification requires an address plus a size (128 bits) | `compiler/meta/type_definition.cpp:47` | read |
-| `import`, `private`, `enum`, `constructor`, `destructor`, `this` and `length` have no spelling constants or parse rules | `compiler/lang/spelling.hpp` | read |
+| `import`, `this` and `length` have no spelling constants or parse rules | `compiler/lang/spelling.hpp` | read |
 | Functions are registered by path only, so a second overload replaces the first in the lookup table | `compiler/meta/program_structure.cpp:71` | read |
-| The generic parameters of a struct are read before the name; the specification places them after it | `compiler/parser/parse_methods.cpp:30` | read |
 | A type accepts at most one `[]` followed by one `[n]`; the specification allows any number and combination | `compiler/parser/parse_methods.cpp` | read |
-| `@external_host` and `@external_c`, function types, lambdas and default values of parameters are not parsed | `compiler/parser/parse_methods.cpp` | read |
-| Attributes have a parse rule that is never used | `compiler/parser/parse_methods.cpp:19` | read |
+| Function types, lambdas and default values of parameters are not parsed | `compiler/parser/parse_methods.cpp` | read |
 | `monomorphize` changes the fields of the generic type instead of the new type | `compiler/meta/type_definition.cpp:193` | read |
 
 ## Expressions and statements
@@ -60,7 +58,6 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 | Parentheses around an expression cause endless recursion, which crashes the compiler: the sub-expression starts at the same `(`. This includes an argument such as `g((1))`, and probably the condition of an `if`. | `compiler/parser/expressionparser.cpp:495` | run |
 | A `for` statement appears to cause an endless loop: the index does not advance past the opening `(` | `compiler/parser/loopparser.cpp:39` | read |
 | `else if` reads the condition under the wrong key | `compiler/parser/conditional_parser.cpp:49` | read |
-| Only one `else if` is read; the specification allows any number | `compiler/parser/parser.cpp:45` | read |
 | `new` is not a keyword; the AST has nodes for allocating and for freeing, but the specification has no `free` | `compiler/ast/ast_node.hpp` | read |
 | `exit` and `sizeof` have an AST node, but no keyword and are not parsed | `compiler/ast/ast_node.hpp` | read |
 | `break` and `continue` have AST nodes, but no keywords and are not parsed | `compiler/parser/parser.cpp` | read |
@@ -73,19 +70,19 @@ Differences between [the parser design](../docs/compiler/parser.md) and the pars
 
 ### Pass 1
 
+Closed on 2026-12-19, with tests in `tests/parser/code_map_tests.cpp`. What remains:
+
 | Gap | Location |
 |---|---|
-| If no rule matches, the index does not advance, which causes an endless loop. A missing `;` at the end of a body is enough, and so is the invalid `module a::b { }` (observed). | `compiler/parser/parser.cpp:27` |
-| An empty source causes the same endless loop: `_tokens.size() - 1` wraps around to the largest number | `compiler/parser/parser.cpp:218` |
-| After the first statement in a module or struct, the rest of that scope is read as statements. A function after a field or a module variable is therefore not recognised, and a struct there can cause the endless loop. | `compiler/parser/parser.cpp:140`, `compiler/parser/parser.cpp:210` |
-| One token is skipped after a `for`, a `while` and a method, because 1 is added to a `range_to_index` that already points past the `}`. Of two methods in a row, the second is not recognised. | `compiler/parser/parser.cpp:84`, `compiler/parser/parser.cpp:101`, `compiler/parser/parser.cpp:136` |
-| A block as a statement is not recognised: the rule `raw_scope` is never tried | `compiler/parser/parser.cpp:27` |
-| A bracket that is not closed gives no error, and the captured range ends one token past the end | `compiler/parser/range_parser.cpp:248` |
+| `import` is captured as an ordinary statement. See Q96 in [open-questions.md](open-questions.md). | `compiler/parser/parser.cpp` |
+| Function types, and more than one array part, are not captured in a type expression. See Q97. | `compiler/parser/parse_methods.cpp` |
 
 ### Pass 2
 
 | Gap | Location |
 |---|---|
+| Attributes, `private`, enums, constructors, destructors and external functions are in the code map, but pass 2 does not use them. `foreach` and blocks give the error "This statement is not supported yet." | `compiler/parser/parser.cpp`, `compiler/parser/body_parser.cpp` |
+| The names of modules and structs are not validated: `struct 5 { }` is accepted | `compiler/parser/parser.cpp` |
 | Registering and parsing happen in one walk: a function body is parsed as soon as the function is registered. Code can therefore not use anything that is defined further down. | `compiler/parser/parser.cpp:319` |
 | A relative path is compared with the full path of a type or function. Inside a named module, its own types and functions are not found by their short name. | `compiler/meta/module_definition.cpp:127`, `compiler/meta/module_definition.cpp:179` |
 | A struct that is defined twice stops the parsing of the rest of the scope | `compiler/parser/parser.cpp:239` |

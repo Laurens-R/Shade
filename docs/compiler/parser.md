@@ -95,11 +95,14 @@ In each scope, the parser tries the rules in a fixed order and uses the first on
 
 | Scope | Order |
 |---|---|
-| Global module, module | module, struct, function, then the rules for a body |
-| Struct | function, then the rules for a body |
-| Body of a function, conditional or loop | `if` with its `else if` and `else` blocks, `for`, `while`, statement |
+| Global module, module | attribute, module, struct, enum, function, external function, then the rules for a body |
+| Struct | attribute, constructor, destructor, function, then the rules for a body |
+| Body of a function, conditional or loop | `if` with its `else if` and `else` blocks, `for`, `foreach`, `while`, block, statement |
 
 - The bodies of modules, structs, functions, conditionals and loops are mapped recursively. They become the `child_results` of the construct.
+- Attributes are not children of the declaration they belong to, but come before it in the same list.
+- A `;` directly after a closing `}` is skipped.
+- If no rule matches, pass 1 logs an error and skips the rest of that scope. The scopes around it are still mapped.
 - The statement rule comes last, because it accepts everything up to the next `;`. It would otherwise also accept the start of any other construct.
 - A field in a struct is captured as a statement. Pass 2 decides what it means.
 - `else if` and `else` are only tried directly after an `if`. In the code map they are not children of the `if`, but follow it in the same list. The keys and functions for `else if` are called `if_else`.
@@ -194,14 +197,16 @@ while_loop.match_and_capture_token(spelling::loops::keyword_while, range_keys::w
 | `match_and_capture_token` | Captures one specific token | No match |
 | `match_and_capture_any_token` | Captures one token that is in a list | No match |
 | `optional_match_and_capture_token` | Captures one specific token | Continues with the next instruction |
+| `optional_match_and_capture_any_token` | Captures one token that is in a list | Continues with the next instruction |
 | `capture_tokens_by_count` | Captures a fixed number of tokens, whatever they are | No match if there are too few tokens |
 | `capture_joined_tokens` | Captures one token, and every next token that is joined to it by the given separator, such as the path `a::b`. A separator before the first token is captured as well. | No match |
 | `skip_tokens_by` | Skips a fixed number of tokens | No match if there are too few tokens |
-| `capture_range` | Captures from an opening up to and including its closing token; nested pairs are counted | No match |
+| `capture_range` | Captures from an opening up to and including its closing token; nested pairs are counted | No match, also if the range is never closed |
 | `optional_capture_range` | The same | Continues with the next instruction |
 | `take_token_until` | Captures up to and including the given token, but does not consume that token | No match |
 | `skip_token_until` | Skips up to the given token, without consuming it | No match |
-| `optional_take_until_if_previous_key` | `take_token_until`, but only if the last captured range has the given key | Continues if the key is different, otherwise no match |
+| `take_token_until_outside_range` | `take_token_until`, but skips nested ranges, such as the body of a lambda | No match |
+| `optional_take_until_if_previous_key` | `take_token_until` for any token in a list, but only if the last captured range has the given key | Continues if the key is different, otherwise no match |
 | `if_next_token_present` | Continues only if the next token is the given one, without consuming it | Stops; what has been captured so far is a match |
 | `set_type` | Sets the `type_key` of the result; is not executed as an instruction | |
 
@@ -225,16 +230,21 @@ In the patterns below, `(…)`, `{…}` and `<…>` are ranges including their b
 
 | Rule | Pattern | Type key |
 |---|---|---|
-| `modules` | `module` name `{…}` | `module_type_key` |
-| `structs` | `struct` name [ `<…>` ] `{…}` | `struct_type_key` |
-| `functions` | `func` name [ `<…>` ] `(…)` [ `->` type ] `{…}` | `function_type_key` |
+| `modules` | [ `private` ] `module` name `{…}` | `module_type_key` |
+| `structs` | [ `private` ] `struct` name [ `<…>` ] `{…}` | `struct_type_key` |
+| `enums` | [ `private` ] `enum` [ integer type ] name `{…}` | `enum_type_key` |
+| `constructors` | [ `private` ] `constructor` `(…)` `{…}` | `constructor_type_key` |
+| `destructors` | `destructor` `(…)` `{…}` | `destructor_type_key` |
+| `functions` | [ `private` ] `func` name [ `<…>` ] `(…)` [ `->` type ] `{…}` | `function_type_key` |
+| `external_functions` | [ `private` ] [ `ref` ] `func` name `(…)` [ `->` type ] `;` | `external_function_type_key` |
 | `if_conditional` | `if` `(…)` `{…}` | `if_type_key` |
 | `if_else_conditional` | `else` `if` `(…)` `{…}` | `if_else_type_key` |
 | `else_conditional` | `else` `{…}` | `else_type_key` |
 | `for_loop` | `for` `(…)` `{…}` | `for_type_key` |
+| `foreach_loop` | `foreach` `(…)` `{…}` | `foreach_type_key` |
 | `while_loop` | `while` `(…)` `{…}` | `while_type_key` |
 | `raw_scope` | `{…}` | `raw_type_key` |
-| `statements` | everything up to and including `;` | `statement_type_key` |
+| `statements` | [ `private` ] everything up to and including the first `;` outside `{…}` | `statement_type_key` |
 | `attributes` | `@` name [ `(…)` ] | `attribute_type_key` |
 | `type_expressions` | [ `owned` ] [ `const` ] [ `ref` ] [ `ptr` ] path [ `<…>` ], then array parts | none |
 | `paths` | [ `::` ] name { `::` name } | none |
@@ -243,7 +253,7 @@ In the patterns below, `(…)`, `{…}` and `<…>` are ranges including their b
 
 The rules without a type key are not used for the code map, but by the parsers of pass 2.
 
-The range `function_return_type` also contains the `{` of the body, because it is captured with `take_token_until`. The type expression parser ignores it, because it stops at the end of the type.
+The range `function_return_type` also contains the `{` of the body, or the `;` of an external function, because it is captured with `take_token_until`. The type expression parser ignores it, because it stops at the end of the type.
 
 The complete syntax is defined in [Grammar](../language/grammar.md).
 
@@ -462,6 +472,7 @@ The tests are in `tests/parser`:
 |---|---|
 | `range_capture_test.cpp` | The instructions of `range_parser` |
 | `parser_tests.cpp` | Pass 1: the code map for each construct |
+| `code_map_tests.cpp` | Pass 1: combinations of constructs, and errors |
 | `parser_scan_tests.cpp` | Both passes: registering modules, types and functions |
 | `function_parser_tests.cpp` | Parameters, return types and errors in functions |
 | `type_expression_parser_tests.cpp` | Modifiers and arrays in type expressions |

@@ -36,6 +36,8 @@ namespace shade {
         struct parse_instruction {
             instruction_type type = instruction_type::undefined;
             std::vector<cstring> match_tokens;
+            /// The opening and closing token of the ranges that are skipped while searching. Empty if nothing is skipped.
+            std::vector<cstring> nested_range_tokens = {};
             size_t skip_count = 0;
             cstring key;
             cstring previous_key;
@@ -49,6 +51,11 @@ namespace shade {
              * Check if an optional token is present and capture it under the given key. Otherwise proceed to the next token.
              */
             range_parser &optional_match_and_capture_token(const cstring &token, const cstring &key);
+
+            /**
+             * Check if any of the given tokens is present and capture it under the given key. Otherwise proceed to the next token.
+             */
+            range_parser &optional_match_and_capture_any_token(const std::vector<cstring> &tokens, const cstring &key);
 
             /**
              * Check if a token is present and capture it under the given key. The try_capture method will return early if it fails and it's result will have the matches field set to false.
@@ -92,6 +99,11 @@ namespace shade {
             range_parser &take_token_until(const cstring &token, const cstring &key);
 
             /**
+             * Take the next tokens until the given token is found outside every nested range, such as the body of a lambda.
+             */
+            range_parser &take_token_until_outside_range(const cstring &token, const cstring &from, const cstring &to, const cstring &key);
+
+            /**
              * Optionally capture the range, if it is present. Otherwise proceed to the next token.
              */
             range_parser &optional_capture_range(const cstring &from, const cstring &to, const cstring &key);
@@ -102,9 +114,9 @@ namespace shade {
             range_parser &capture_range(const cstring &from, const cstring &to, const cstring &key);
 
             /**
-             * Optionally take the next tokens until the given token is found IF the previous range key is present. These tokens will be captured under the provided key.
+             * Optionally take the next tokens until any of the given tokens is found IF the previous range key is present. These tokens will be captured under the provided key.
              */
-            range_parser &optional_take_until_if_previous_key(const cstring &previous_key, const cstring &until_token, const cstring &key);
+            range_parser &optional_take_until_if_previous_key(const cstring &previous_key, const std::vector<cstring> &until_tokens, const cstring &key);
 
             /**
              * This allows to set a type identifier for the captured/parsed range.

@@ -155,6 +155,7 @@ add_executable(tests tests/parser/namespace_tests.cpp
         tests/parser/lexer_tests.cpp
         tests/parser/tests_common.hpp
         tests/parser/parser_tests.cpp
+        tests/parser/code_map_tests.cpp
         tests/parser/range_capture_test.cpp
         tests/parser/parser_scan_tests.cpp
         tests/parser/module_definition_tests.cpp

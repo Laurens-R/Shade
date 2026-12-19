@@ -22,25 +22,59 @@ namespace shade {
                   .capture_range(spelling::attributes::attr_begin_arguments, spelling::attributes::attr_end_arguments, range_keys::attribute_arguments)
                   .set_type(range_keys::attribute_type_key);
 
-        modules.match_and_capture_token(spelling::modules::keyword_module, range_keys::module_keyword)
+        modules.optional_match_and_capture_token(spelling::visibility::keyword_private, range_keys::private_keyword)
+               .match_and_capture_token(spelling::modules::keyword_module, range_keys::module_keyword)
                .capture_tokens_by_count(1, range_keys::module_name)
                .capture_range(spelling::modules::begin_body, spelling::modules::end_body, range_keys::module_body)
                .set_type(range_keys::module_type_key);
 
-        structs.match_and_capture_token(spelling::structs::keyword_struct, range_keys::struct_keyword)
-               .optional_capture_range(spelling::generics::generic_begin, spelling::generics::generic_end, range_keys::generic_range)
+        structs.optional_match_and_capture_token(spelling::visibility::keyword_private, range_keys::private_keyword)
+               .match_and_capture_token(spelling::structs::keyword_struct, range_keys::struct_keyword)
                .capture_tokens_by_count(1, range_keys::struct_name)
+               .optional_capture_range(spelling::generics::generic_begin, spelling::generics::generic_end, range_keys::generic_range)
                .capture_range(spelling::structs::begin_body, spelling::structs::end_body, range_keys::struct_body)
                .set_type(range_keys::struct_type_key);
 
-        functions.match_and_capture_token(spelling::functions::keyword_func, range_keys::function_keyword)
+        enums.optional_match_and_capture_token(spelling::visibility::keyword_private, range_keys::private_keyword)
+             .match_and_capture_token(spelling::enums::keyword_enum, range_keys::enum_keyword)
+             .optional_match_and_capture_any_token({
+                 spelling::types::unsigned_int_8, spelling::types::unsigned_int_16, spelling::types::unsigned_int_32, spelling::types::unsigned_int_64,
+                 spelling::types::signed_int_8, spelling::types::signed_int_16, spelling::types::signed_int_32, spelling::types::signed_int_64
+             }, range_keys::enum_value_type)
+             .capture_tokens_by_count(1, range_keys::enum_name)
+             .capture_range(spelling::enums::begin_body, spelling::enums::end_body, range_keys::enum_body)
+             .set_type(range_keys::enum_type_key);
+
+        constructors.optional_match_and_capture_token(spelling::visibility::keyword_private, range_keys::private_keyword)
+                    .match_and_capture_token(spelling::structs::keyword_constructor, range_keys::constructor_keyword)
+                    .capture_range(spelling::functions::begin_arguments, spelling::functions::end_arguments, range_keys::constructor_arguments)
+                    .capture_range(spelling::functions::begin_body, spelling::functions::end_body, range_keys::constructor_body)
+                    .set_type(range_keys::constructor_type_key);
+
+        destructors.match_and_capture_token(spelling::structs::keyword_destructor, range_keys::destructor_keyword)
+                   .capture_range(spelling::functions::begin_arguments, spelling::functions::end_arguments, range_keys::destructor_arguments)
+                   .capture_range(spelling::functions::begin_body, spelling::functions::end_body, range_keys::destructor_body)
+                   .set_type(range_keys::destructor_type_key);
+
+        functions.optional_match_and_capture_token(spelling::visibility::keyword_private, range_keys::private_keyword)
+                 .match_and_capture_token(spelling::functions::keyword_func, range_keys::function_keyword)
                  .capture_tokens_by_count(1, range_keys::function_name)
                  .optional_capture_range(spelling::generics::generic_begin, spelling::generics::generic_end, range_keys::function_generic_arguments)
                  .capture_range(spelling::functions::begin_arguments, spelling::functions::end_arguments, range_keys::function_arguments)
                  .optional_match_and_capture_token(spelling::functions::func_return_type, range_keys::function_return_type_indicator)
-                 .optional_take_until_if_previous_key(range_keys::function_return_type_indicator, spelling::functions::begin_body, range_keys::function_return_type)
+                 .optional_take_until_if_previous_key(range_keys::function_return_type_indicator, {spelling::functions::begin_body, spelling::actions::end_of_statement}, range_keys::function_return_type)
                  .capture_range(spelling::functions::begin_body, spelling::functions::end_body, range_keys::function_body)
                  .set_type(range_keys::function_type_key);
+
+        external_functions.optional_match_and_capture_token(spelling::visibility::keyword_private, range_keys::private_keyword)
+                          .optional_match_and_capture_token(spelling::types::keyword_reference, range_keys::external_function_reference)
+                          .match_and_capture_token(spelling::functions::keyword_func, range_keys::function_keyword)
+                          .capture_tokens_by_count(1, range_keys::function_name)
+                          .capture_range(spelling::functions::begin_arguments, spelling::functions::end_arguments, range_keys::function_arguments)
+                          .optional_match_and_capture_token(spelling::functions::func_return_type, range_keys::function_return_type_indicator)
+                          .optional_take_until_if_previous_key(range_keys::function_return_type_indicator, {spelling::functions::begin_body, spelling::actions::end_of_statement}, range_keys::function_return_type)
+                          .match_and_capture_token(spelling::actions::end_of_statement, range_keys::external_function_end)
+                          .set_type(range_keys::external_function_type_key);
 
         if_conditional.match_and_capture_token(spelling::conditional::keyword_if, range_keys::if_keyword)
                       .capture_range(spelling::conditional::begin_condition_group, spelling::conditional::end_condition_group, range_keys::if_condition)
@@ -62,6 +96,11 @@ namespace shade {
                 .capture_range(spelling::loops::begin_body, spelling::loops::end_body, range_keys::for_loop_body)
                 .set_type(range_keys::for_type_key);
 
+        foreach_loop.match_and_capture_token(spelling::loops::keyword_foreach, range_keys::foreach_loop_keyword)
+                    .capture_range(spelling::loops::begin_conditions, spelling::loops::end_conditions, range_keys::foreach_loop_header)
+                    .capture_range(spelling::loops::begin_body, spelling::loops::end_body, range_keys::foreach_loop_body)
+                    .set_type(range_keys::foreach_type_key);
+
         while_loop.match_and_capture_token(spelling::loops::keyword_while, range_keys::while_loop_keyword)
                   .capture_range(spelling::loops::begin_conditions, spelling::loops::end_conditions, range_keys::while_loop_condition)
                   .capture_range(spelling::loops::begin_body, spelling::loops::end_body, range_keys::while_loop_body)
@@ -70,7 +109,9 @@ namespace shade {
         raw_scope.capture_range(spelling::scopes::begin_body, spelling::scopes::end_body, range_keys::raw_scope)
                  .set_type(range_keys::raw_type_key);
 
-        statements.take_token_until(spelling::actions::end_of_statement, range_keys::statement_expression)
+        //a `;` inside a body belongs to that body, such as the one of a lambda.
+        statements.optional_match_and_capture_token(spelling::visibility::keyword_private, range_keys::private_keyword)
+                  .take_token_until_outside_range(spelling::actions::end_of_statement, spelling::scopes::begin_body, spelling::scopes::end_body, range_keys::statement_expression)
                   .set_type(range_keys::statement_type_key);
 
         type_expressions.optional_match_and_capture_token(spelling::types::keyword_owning, range_keys::type_expression_owning)

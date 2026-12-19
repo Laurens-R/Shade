@@ -19,203 +19,113 @@ namespace shade {
     parser::parser(compile_context &context, const std::vector<language_token> &tokens)
         : _context(context), _tokens(tokens) {}
 
-    static size_t process_statements(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index, std::vector<parsed_ranges> &results) {
-        auto &parsers = parse_methods::get_instance();
+    /// Maps the construct that starts at current_token_index, and moves the index past it. Returns false if no rule matches.
+    using construct_mapper = bool (*)(const std::vector<language_token> &tokens, size_t &current_token_index, size_t to_token_index, std::vector<parsed_ranges> &results, compile_context &context);
 
-        auto current_token_index = from_token_index;
+    /// Maps all constructs in a range of tokens.
+    static void map_scope(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index, std::vector<parsed_ranges> &results, compile_context &context, const construct_mapper map_construct) {
+        size_t current_token_index = from_token_index;
 
-        while (current_token_index < to_token_index) {
-            /*
-             * If-then-else statements
-             */
-            auto if_result = parsers.if_conditional.try_capture(tokens, current_token_index, to_token_index);
-            if (if_result.matched) {
-                auto if_body_result = if_result.get_captured_range(range_keys::if_body);
-                if (if_body_result) {
-                    auto &if_body = if_body_result.value();
-                    process_statements(tokens, if_body.from_token_index + 1, if_body.to_token_index - 1, if_result.child_results);
-                }
-                results.push_back(if_result);
-                current_token_index = if_result.range_to_index;
-
-                /*
-                 * else-if and else are nested into if because they can only be used after an if.
-                 */
-
-                auto if_else_result = parsers.if_else_conditional.try_capture(tokens, current_token_index, to_token_index);
-                if (if_else_result.matched) {
-                    auto if_else_body_result = if_else_result.get_captured_range(range_keys::if_else_body);
-                    if (if_else_body_result) {
-                        auto &if_else_body = if_else_body_result.value();
-                        process_statements(tokens, if_else_body.from_token_index + 1, if_else_body.to_token_index - 1, if_else_result.child_results);
-                    }
-
-                    results.push_back(if_else_result);
-                    current_token_index = if_else_result.range_to_index;
-                }
-
-                auto else_result = parsers.else_conditional.try_capture(tokens, current_token_index, to_token_index);
-                if (else_result.matched) {
-                    auto else_body_result = else_result.get_captured_range(range_keys::else_body);
-                    if (else_body_result) {
-                        auto &else_body = else_body_result.value();
-                        process_statements(tokens, else_body.from_token_index + 1, else_body.to_token_index - 1, else_result.child_results);
-                    }
-
-                    results.push_back(else_result);
-                    current_token_index = else_result.range_to_index;
-                }
-
-                continue;
+        //for an empty body, from_token_index is larger than to_token_index.
+        while (current_token_index <= to_token_index) {
+            if (!map_construct(tokens, current_token_index, to_token_index, results, context)) {
+                //the statement rule did not match either, so there is no `;` in the rest of this scope to continue after.
+                const auto &token = tokens[current_token_index];
+                context.log_error(token.line, token.column, "Expected a declaration or statement. Check for a missing ';' or bracket.");
+                return;
             }
 
-            /*
-             * For loops
-             */
-            auto for_result = parsers.for_loop.try_capture(tokens, current_token_index, to_token_index);
-            if (for_result.matched) {
-                auto for_body_result = for_result.get_captured_range(range_keys::for_loop_body);
-                if (for_body_result) {
-                    auto &for_body = for_body_result.value();
-                    process_statements(tokens, for_body.from_token_index + 1, for_body.to_token_index - 1, for_result.child_results);
-                }
-
-                results.push_back(for_result);
-                current_token_index = for_result.range_to_index + 1;
-
-                continue;
-            }
-
-            /*
-             * While loops
-             */
-            auto while_result = parsers.while_loop.try_capture(tokens, current_token_index, to_token_index);
-            if (while_result.matched) {
-                auto while_body_result = while_result.get_captured_range(range_keys::while_loop_body);
-                if (while_body_result) {
-                    auto &while_body = while_body_result.value();
-                    process_statements(tokens, while_body.from_token_index + 1, while_body.to_token_index - 1, while_result.child_results);
-                }
-
-                results.push_back(while_result);
-                current_token_index = while_result.range_to_index + 1;
-                continue;
-            }
-
-            /*
-             * Regular statements
-             */
-            auto statement_result = parsers.statements.try_capture(tokens, current_token_index, to_token_index);
-            if (statement_result.matched) {
-                results.push_back(statement_result);
-                current_token_index = statement_result.range_to_index + 1;
-                continue;
+            //a `;` after a closing brace does nothing.
+            if (current_token_index <= to_token_index
+                && tokens[current_token_index].has_spelling(spelling::actions::end_of_statement)
+                && tokens[current_token_index - 1].has_spelling(spelling::scopes::end_body)) {
+                current_token_index++;
             }
         }
-
-        return current_token_index;
     }
 
-    static size_t process_struct_map(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index, std::vector<parsed_ranges> &results) {
-        auto &parsers = parse_methods::get_instance();
+    /// Tries a single rule. If it has a body with constructs in it, these become the children of the result.
+    static bool map_rule(const range_parser &rule, const char *required_key, const construct_mapper map_body_construct, const std::vector<language_token> &tokens, size_t &current_token_index, const size_t to_token_index, std::vector<parsed_ranges> &results, compile_context &context) {
+        auto result = rule.try_capture(tokens, current_token_index, to_token_index);
 
-        auto current_token_index = from_token_index;
+        //a rule also matches if the tokens run out before its last part.
+        const auto required_range = result.get_captured_range(required_key);
+        if (!result.matched || !required_range) return false;
 
-        while (current_token_index <= to_token_index) {
-            /*
-             * Functions
-             */
-            auto function_result = parsers.functions.try_capture(tokens, current_token_index, to_token_index);
-            if (function_result.matched) {
-                auto function_body_result = function_result.get_captured_range(range_keys::function_body);
-                if (function_body_result) {
-                    auto &module_body = function_body_result.value();
-                    process_statements(tokens, module_body.from_token_index + 1, module_body.to_token_index - 1, function_result.child_results);
-                }
-                results.push_back(function_result);
-                current_token_index = function_result.range_to_index + 1;
-                continue;
-            }
-
-            current_token_index = process_statements(tokens, current_token_index, to_token_index, results);
-
-            current_token_index++;
+        if (map_body_construct != nullptr) {
+            map_scope(tokens, required_range->from_token_index + 1, required_range->to_token_index - 1, result.child_results, context, map_body_construct);
         }
 
-        return current_token_index;
+        current_token_index = result.range_to_index;
+        results.push_back(std::move(result));
+        return true;
     }
 
-    static void generate_parse_map(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index, std::vector<parsed_ranges> &results) {
-        //this can happen in case a passed down subscope is empty (e.g. a function with no body)
-        //you want to call generate_parse_map with +1 from_token_index and -1 to_token_index to
-        //ensure that you don't include the begin and end tokens of the subscope. However
-        //this causes that from_token_index > to_token_index.
-        if (from_token_index > to_token_index) {
-            return;
+    /// Maps the constructs that are allowed in every body.
+    static bool map_statement(const std::vector<language_token> &tokens, size_t &current_token_index, const size_t to_token_index, std::vector<parsed_ranges> &results, compile_context &context) {
+        const auto &parsers = parse_methods::get_instance();
+        const auto try_rule = [&](const range_parser &rule, const char *body_key) {
+            return map_rule(rule, body_key, map_statement, tokens, current_token_index, to_token_index, results, context);
+        };
+
+        if (try_rule(parsers.if_conditional, range_keys::if_body)) {
+            //else-if and else are only tried here, because they can only be used after an if.
+            while (try_rule(parsers.if_else_conditional, range_keys::if_else_body)) {}
+            try_rule(parsers.else_conditional, range_keys::else_body);
+            return true;
         }
 
-        auto &parsers = parse_methods::get_instance();
-        auto current_token_index = from_token_index;
-
-        while (current_token_index <= to_token_index) {
-            /*
-             * Modules
-             */
-            auto module_result = parsers.modules.try_capture(tokens, current_token_index, to_token_index);
-            if (module_result.matched) {
-                auto module_body_result = module_result.get_captured_range(range_keys::module_body);
-                if (module_body_result) {
-                    auto &module_body = module_body_result.value();
-
-                    //we recurse into this method for scopes because these can be nested
-                    //note the the concequence of thsi is the from_token_index > to_token_index
-                    //situation as outlined above.
-                    generate_parse_map(tokens, module_body.from_token_index + 1, module_body.to_token_index - 1, module_result.child_results);
-                }
-                results.push_back(module_result);
-                current_token_index = module_result.range_to_index;
-                continue;
-            }
-
-            /*
-             * Structs
-             */
-            auto struct_result = parsers.structs.try_capture(tokens, current_token_index, to_token_index);
-            if (struct_result.matched) {
-                auto struct_body_result = struct_result.get_captured_range(range_keys::struct_body);
-                if (struct_body_result) {
-                    auto &struct_body = struct_body_result.value();
-                    process_struct_map(tokens, struct_body.from_token_index + 1, struct_body.to_token_index - 1, struct_result.child_results);
-                }
-                results.push_back(struct_result);
-                current_token_index = struct_result.range_to_index;
-                continue;
-            }
-
-            /*
-             * Functions
-             */
-            auto function_result = parsers.functions.try_capture(tokens, current_token_index, to_token_index);
-            if (function_result.matched) {
-                auto function_body_result = function_result.get_captured_range(range_keys::function_body);
-                if (function_body_result) {
-                    auto &module_body = function_body_result.value();
-                    process_statements(tokens, module_body.from_token_index + 1, module_body.to_token_index - 1, function_result.child_results);
-                }
-                results.push_back(function_result);
-                current_token_index = function_result.range_to_index;
-                continue;
-            }
-
-            current_token_index = process_statements(tokens, current_token_index, to_token_index, results);
-
-            current_token_index++;
+        if (try_rule(parsers.for_loop, range_keys::for_loop_body)
+            || try_rule(parsers.foreach_loop, range_keys::foreach_loop_body)
+            || try_rule(parsers.while_loop, range_keys::while_loop_body)
+            || try_rule(parsers.raw_scope, range_keys::raw_scope)) {
+            return true;
         }
+
+        if (!map_rule(parsers.statements, range_keys::statement_expression, nullptr, tokens, current_token_index, to_token_index, results, context)) {
+            return false;
+        }
+
+        //the statement rule does not consume the `;`.
+        current_token_index++;
+        return true;
+    }
+
+    /// Maps a member of a struct.
+    static bool map_struct_member(const std::vector<language_token> &tokens, size_t &current_token_index, const size_t to_token_index, std::vector<parsed_ranges> &results, compile_context &context) {
+        const auto &parsers = parse_methods::get_instance();
+        const auto try_rule = [&](const range_parser &rule, const char *required_key, const construct_mapper map_body_construct) {
+            return map_rule(rule, required_key, map_body_construct, tokens, current_token_index, to_token_index, results, context);
+        };
+
+        return try_rule(parsers.attributes, range_keys::attribute_name, nullptr)
+               || try_rule(parsers.constructors, range_keys::constructor_body, map_statement)
+               || try_rule(parsers.destructors, range_keys::destructor_body, map_statement)
+               || try_rule(parsers.functions, range_keys::function_body, map_statement)
+               || map_statement(tokens, current_token_index, to_token_index, results, context);
+    }
+
+    /// Maps a member of a module or of the global module.
+    static bool map_module_member(const std::vector<language_token> &tokens, size_t &current_token_index, const size_t to_token_index, std::vector<parsed_ranges> &results, compile_context &context) {
+        const auto &parsers = parse_methods::get_instance();
+        const auto try_rule = [&](const range_parser &rule, const char *required_key, const construct_mapper map_body_construct) {
+            return map_rule(rule, required_key, map_body_construct, tokens, current_token_index, to_token_index, results, context);
+        };
+
+        return try_rule(parsers.attributes, range_keys::attribute_name, nullptr)
+               || try_rule(parsers.modules, range_keys::module_body, map_module_member)
+               || try_rule(parsers.structs, range_keys::struct_body, map_struct_member)
+               || try_rule(parsers.enums, range_keys::enum_body, nullptr)
+               || try_rule(parsers.functions, range_keys::function_body, map_statement)
+               || try_rule(parsers.external_functions, range_keys::external_function_end, nullptr)
+               || map_statement(tokens, current_token_index, to_token_index, results, context);
     }
 
     std::vector<parsed_ranges> &parser::first_mapping_pass() {
         _code_map.clear();
-        generate_parse_map(_tokens, 0, _tokens.size() - 1, _code_map);
+        if (!_tokens.empty()) {
+            map_scope(_tokens, 0, _tokens.size() - 1, _code_map, _context, map_module_member);
+        }
         return _code_map;
     }
 

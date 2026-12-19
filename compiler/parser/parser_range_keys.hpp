@@ -15,6 +15,8 @@ namespace shade {
         static inline const char * attribute_name = "attribute_name";
         static inline const char * attribute_arguments = "attribute_arguments";
 
+        static inline const char * private_keyword = "private_keyword";
+
         static inline const char * module_type_key = "module";
         static inline const char * module_keyword = "module_keyword";
         static inline const char * module_name = "module_name";
@@ -25,6 +27,22 @@ namespace shade {
         static inline const char * struct_name = "struct_name";
         static inline const char * struct_body = "struct_body";
 
+        static inline const char * constructor_type_key = "constructor";
+        static inline const char * constructor_keyword = "constructor_keyword";
+        static inline const char * constructor_arguments = "constructor_arguments";
+        static inline const char * constructor_body = "constructor_body";
+
+        static inline const char * destructor_type_key = "destructor";
+        static inline const char * destructor_keyword = "destructor_keyword";
+        static inline const char * destructor_arguments = "destructor_arguments";
+        static inline const char * destructor_body = "destructor_body";
+
+        static inline const char * enum_type_key = "enum";
+        static inline const char * enum_keyword = "enum_keyword";
+        static inline const char * enum_value_type = "enum_value_type";
+        static inline const char * enum_name = "enum_name";
+        static inline const char * enum_body = "enum_body";
+
         static inline const char * function_type_key = "function";
         static inline const char * function_keyword = "function_keyword";
         static inline const char * function_generic_arguments = "function_generic_arguments";
@@ -33,6 +51,10 @@ namespace shade {
         static inline const char * function_name = "function_name";
         static inline const char * function_arguments = "function_arguments";
         static inline const char * function_body = "function_body";
+
+        static inline const char * external_function_type_key = "external_function";
+        static inline const char * external_function_reference = "external_function_reference";
+        static inline const char * external_function_end = "external_function_end";
 
         static inline const char * generic_type_key = "generic";
         static inline const char * generic_range = "generic_range";
@@ -55,6 +77,11 @@ namespace shade {
         static inline const char * for_loop_keyword = "for_loop_keyword";
         static inline const char * for_loop_instructions = "for_loop_instructions";
         static inline const char * for_loop_body = "for_loop_body";
+
+        static inline const char * foreach_type_key = "foreach";
+        static inline const char * foreach_loop_keyword = "foreach_loop_keyword";
+        static inline const char * foreach_loop_header = "foreach_loop_header";
+        static inline const char * foreach_loop_body = "foreach_loop_body";
 
         static inline const char * while_type_key = "while";
         static inline const char * while_loop_keyword = "while_loop_keyword";

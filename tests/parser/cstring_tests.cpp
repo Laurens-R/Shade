@@ -119,3 +119,20 @@ TEST(cstring, null_characters_are_part_of_the_content) {
     ASSERT_FALSE(original == shade::cstring("a"));
     ASSERT_TRUE(original != shade::cstring("a\0c", 3));
 }
+
+
+TEST(cstring, assignment_leaves_room_for_the_null_character) {
+    for (size_t length = 0; length < 60; ++length) {
+        const std::string text(length, 'x');
+
+        shade::cstring from_c_string;
+        from_c_string = text.c_str();
+        ASSERT_EQ(from_c_string.length(), length);
+        ASSERT_GT(from_c_string.capacity(), length);
+
+        shade::cstring from_string_view;
+        from_string_view = std::string_view(text);
+        ASSERT_EQ(from_string_view.length(), length);
+        ASSERT_GT(from_string_view.capacity(), length);
+    }
+}

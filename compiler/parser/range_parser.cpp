@@ -6,15 +6,40 @@
 #include "parsedranges.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <ranges>
 
 namespace shade {
+    /// The token that closes the range that is opened at @p opening_token_index. Nested pairs are skipped.
+    static std::optional<size_t> find_closing_token(const std::vector<language_token> &tokens, const size_t opening_token_index, const size_t to_index, const cstring &from_token, const cstring &to_token) {
+        size_t open_count = 0;
 
+        for (size_t token_index = opening_token_index; token_index <= to_index; ++token_index) {
+            if (tokens[token_index].has_spelling(from_token)) {
+                open_count++;
+            } else if (tokens[token_index].has_spelling(to_token) && --open_count == 0) {
+                return token_index;
+            }
+        }
+
+        return std::nullopt;
+    }
 
     range_parser &range_parser::optional_match_and_capture_token(const cstring &token, const cstring &key) {
         _parse_instructions.push_back({
             .type = instruction_type::optional_match_single,
             .match_tokens = {token},
+            .skip_count = 0,
+            .key = key,
+            .previous_key = cstring::empty()
+        });
+        return *this;
+    }
+
+    range_parser &range_parser::optional_match_and_capture_any_token(const std::vector<cstring> &tokens, const cstring &key) {
+        _parse_instructions.push_back({
+            .type = instruction_type::optional_match_single,
+            .match_tokens = tokens,
             .skip_count = 0,
             .key = key,
             .previous_key = cstring::empty()
@@ -110,6 +135,18 @@ namespace shade {
         return *this;
     }
 
+    range_parser &range_parser::take_token_until_outside_range(const cstring &token, const cstring &from, const cstring &to, const cstring &key) {
+        _parse_instructions.push_back({
+            .type = instruction_type::take_until,
+            .match_tokens = {token},
+            .nested_range_tokens = {from, to},
+            .skip_count = 0,
+            .key = key,
+            .previous_key = cstring::empty()
+        });
+        return *this;
+    }
+
     range_parser &range_parser::optional_capture_range(const cstring &from, const cstring &to, const cstring &key) {
         _parse_instructions.push_back({
             .type = instruction_type::optional_match_range,
@@ -132,10 +169,10 @@ namespace shade {
         return *this;
     }
 
-    range_parser &range_parser::optional_take_until_if_previous_key(const cstring &previous_key, const cstring &until_token, const cstring &key) {
+    range_parser &range_parser::optional_take_until_if_previous_key(const cstring &previous_key, const std::vector<cstring> &until_tokens, const cstring &key) {
         _parse_instructions.push_back({
             .type = instruction_type::optional_take_until_if_previous_key,
-            .match_tokens = {until_token},
+            .match_tokens = until_tokens,
             .skip_count = 0,
             .key = key,
             .previous_key = previous_key
@@ -159,7 +196,7 @@ namespace shade {
             return results;
         }
 
-        if (from_index >= tokens.size() || to_index > tokens.size()) {
+        if (from_index >= tokens.size() || to_index >= tokens.size()) {
             results.failure_message = "Invalid range: from_index or to_index is out of bounds";
             results.matched         = false;
             return results;
@@ -185,13 +222,11 @@ namespace shade {
 
             switch (instruction.type) {
                 case instruction_type::optional_match_single: {
-                    if (contains_token(tokens[current_token_index], instruction.match_tokens)) {
-                        results.add_captured_range(current_token_index, current_token_index, instruction.key);
-                        matched = true;
-                    } else {
+                    if (!contains_token(tokens[current_token_index], instruction.match_tokens)) {
                         continue;
                     }
                 }
+                //we fall through on purpose: the token is captured below.
                 case instruction_type::match_single: {
                     if (contains_token(tokens[current_token_index], instruction.match_tokens)) {
                         results.add_captured_range(current_token_index, current_token_index, instruction.key);
@@ -250,33 +285,25 @@ namespace shade {
                         break;
                     }
 
-                    auto open_count        = 1;
-                    auto close_count       = 0;
-                    auto start_token_index = current_token_index;
-
-                    //increase the current token index by one, because we already matched the first token
-                    current_token_index++;
-
-                    while (open_count > close_count && current_token_index <= to_index) {
-                        if (tokens[current_token_index].has_spelling(to_token)) {
-                            close_count++;
-                        } else if (tokens[current_token_index].has_spelling(from_token)) {
-                            open_count++;
+                    const auto closing_token_index = find_closing_token(tokens, current_token_index, to_index, from_token, to_token);
+                    if (!closing_token_index) {
+                        if (instruction.type == instruction_type::optional_match_range) {
+                            continue;
                         }
 
-                        if (open_count != close_count) {
-                            current_token_index++;
-                        }
+                        results.failure_message = "The range is never closed.";
+                        matched                 = false;
+                        break;
                     }
 
-                    results.add_captured_range(start_token_index, current_token_index, instruction.key);
-                    current_token_index++;
+                    results.add_captured_range(current_token_index, *closing_token_index, instruction.key);
+                    current_token_index = *closing_token_index + 1;
                     matched = true;
                 }
                 break;
                 case instruction_type::take_n: {
-                    //we are doing a -1 correction because we are including the token at the current index
-                    if ((current_token_index + instruction.skip_count - 1) > to_index) {
+                    //we are doing a +1 correction because we are including the token at the current index
+                    if (instruction.skip_count > to_index - current_token_index + 1) {
                         results.failure_message = "Skipped beyond token range.";
                         matched                 = false;
                         break;
@@ -336,8 +363,8 @@ namespace shade {
                 }
                 break;
                 case instruction_type::skip_count: {
-                    //we are doing a -1 correction because we are including the token at the current index
-                    if ((current_token_index + instruction.skip_count - 1) > to_index) {
+                    //we are doing a +1 correction because we are including the token at the current index
+                    if (instruction.skip_count > to_index - current_token_index + 1) {
                         results.failure_message = "Skipped beyond token range.";
                         matched                 = false;
                         break;
@@ -372,16 +399,29 @@ namespace shade {
                         break;
                     }
 
-                    auto &token_to_find = instruction.match_tokens.front();
-
                     auto start_token_index = current_token_index;
 
                     bool found = false;
                     while (current_token_index <= to_index) {
 
-                        if (tokens[current_token_index].has_spelling(token_to_find)) {
+                        if (contains_token(tokens[current_token_index], instruction.match_tokens)) {
                             found = true;
                             break;
+                        }
+
+                        //a token inside a nested range does not count.
+                        if (!instruction.nested_range_tokens.empty()) {
+                            const auto &from_token = instruction.nested_range_tokens.front();
+                            const auto &to_token   = instruction.nested_range_tokens.back();
+
+                            //this closes a range that contains the current one.
+                            if (tokens[current_token_index].has_spelling(to_token)) break;
+
+                            if (tokens[current_token_index].has_spelling(from_token)) {
+                                const auto closing_token_index = find_closing_token(tokens, current_token_index, to_index, from_token, to_token);
+                                if (!closing_token_index) break;
+                                current_token_index = *closing_token_index;
+                            }
                         }
 
                         current_token_index++;
