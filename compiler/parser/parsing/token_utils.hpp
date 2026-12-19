@@ -10,7 +10,7 @@
 
 #include <shared/utils/cstring.hpp>
 
-#include "../lexer/language_token.hpp"
+#include "../../lexer/language_token.hpp"
 
 namespace shade {
     /// A part of the list of tokens. The end is the first token after it, so an empty part is possible.

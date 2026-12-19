@@ -3,9 +3,9 @@
 //
 
 #include "conditional_parser.hpp"
-#include "parser_range_keys.hpp"
+#include "../scanning/parser_range_keys.hpp"
 #include "expressionparser.hpp"
-#include "parsedranges.hpp"
+#include "../scanning/parsedranges.hpp"
 #include "body_parser.hpp"
 
 namespace shade {

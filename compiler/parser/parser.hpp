@@ -8,7 +8,7 @@
 #include <optional>
 #include <vector>
 
-#include "parsedranges.hpp"
+#include "scanning/parsedranges.hpp"
 #include "../compilecontext.hpp"
 #include "../lexer/language_token.hpp"
 

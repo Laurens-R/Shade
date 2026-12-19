@@ -23,6 +23,8 @@ Next steps:
 
 **Tests, 2026-12-19:** at the user's request, every test that runs pass 2 or the expression parser compares the resulting AST, also for invalid code (`describe_node` and `describe_function` in `tests/parser/parsed_source.hpp`). Do the same in new tests: only checking for errors is not enough. This showed that an invalid type, such as `owned i32` or `i32[0]`, gave an error but also an ordinary AST; fixed with `type_expression::is_valid`.
 
+**Folders, 2026-12-19:** at the user's request, the passes were separated into `compiler/parser/scanning` (pass 1, `range_scanner`) and `compiler/parser/parsing` (pass 2, `definition_parser`). `parser` only runs them. Behavior did not change. The source files section of `/docs/compiler/parser.md` was updated; the user still has to review that.
+
 ## Compiler documentation
 
 **Status on 2026-12-19:** `/docs/compiler/parser.md` rewritten, based on the code and the language specification. The user decided that definitions are registered in pass 2 (Q90), and that `? :` has its own node type (Q91). No questions about the parser design are open. New differences in the code are listed under "Parser design" in [implementation-gaps.md](implementation-gaps.md).

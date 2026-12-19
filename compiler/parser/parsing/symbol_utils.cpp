@@ -8,7 +8,7 @@
 #include <charconv>
 #include <string_view>
 
-#include "../lang/spelling.hpp"
+#include "../../lang/spelling.hpp"
 
 namespace shade {
     bool symbol_utils::is_valid_identifier(const cstring &symbol) {

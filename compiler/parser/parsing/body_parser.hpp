@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "host_type.hpp"
-#include "parsedranges.hpp"
-#include "../ast/ast_node.hpp"
+#include "../scanning/parsedranges.hpp"
+#include "../../ast/ast_node.hpp"
 
 namespace shade {
     class body_parser {

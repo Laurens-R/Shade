@@ -12,7 +12,7 @@
 #include "type_definition.hpp"
 #include "function_definition.hpp"
 #include "variable_definition.hpp"
-#include "../parser/parsedranges.hpp"
+#include "../parser/scanning/parsedranges.hpp"
 
 namespace shade {
     struct ast_node;

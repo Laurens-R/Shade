@@ -6,11 +6,11 @@
 
 #include <optional>
 
-#include "../lang/path_utils.hpp"
-#include "../lang/spelling.hpp"
-#include "parser_range_keys.hpp"
-#include "parse_methods.hpp"
-#include "parsedranges.hpp"
+#include "../../lang/path_utils.hpp"
+#include "../../lang/spelling.hpp"
+#include "../scanning/parser_range_keys.hpp"
+#include "../scanning/parse_methods.hpp"
+#include "../scanning/parsedranges.hpp"
 #include "symbol_utils.hpp"
 
 namespace shade {

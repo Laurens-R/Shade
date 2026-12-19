@@ -53,15 +53,23 @@ parser.second_parsing_pass();
 
 ## Source files
 
-All files are in `compiler/parser`, unless stated otherwise.
+Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use the rules and results in `scanning`, never the other way around.
 
-| File | Responsibility |
+| File in `compiler/parser` | Responsibility |
 |---|---|
-| `parser` | Runs both passes: builds the code map, and walks through it to register definitions |
+| `parser` | Runs both passes, and owns the code map |
+
+| File in `compiler/parser/scanning` | Responsibility |
+|---|---|
+| `range_scanner` | Pass 1: builds the code map |
 | `range_parser` | Generic engine that matches a list of tokens against a rule and captures ranges |
 | `parse_methods` | All rules for Shade, as instances of `range_parser` |
 | `parser_range_keys.hpp` | The names (keys) of constructs and captured ranges |
 | `parsedranges` | The result of a rule: `parsed_ranges`, which contains `parsed_range` items |
+
+| File in `compiler/parser/parsing` | Responsibility |
+|---|---|
+| `definition_parser` | Pass 2: walks through the code map to register definitions, and has the functions parsed |
 | `functionparser` | Function name, parameters, return type and body |
 | `structparser` | Contents of a struct |
 | `typeexpressionparser` | Type expressions, such as `const ref i32` |
@@ -72,6 +80,9 @@ All files are in `compiler/parser`, unless stated otherwise.
 | `symbol_utils` | Classifies a single token: identifier, literal or operator |
 | `token_utils` | Finds or divides at a symbol in a range of tokens, without looking between nested brackets |
 | `host_type.hpp` | The kind of definition that contains an expression |
+
+| Other files | Responsibility |
+|---|---|
 | `compiler/lang/spelling.hpp` | All keywords and symbols of the language |
 | `compiler/ast/ast_node` | The AST node |
 | `compiler/meta` | The program structure and its definitions |
@@ -484,8 +495,8 @@ The results of the parser refer to data that is owned by others:
 3. **Reserved words**: add each new keyword to `symbol_utils::is_valid_identifier`, so that it cannot be used as a name.
 4. **Keys**: add a type key and a key for each part to `range_keys`.
 5. **Rule**: add a `range_parser` to `parse_methods`, and define it in `init`. Do not write your own loops over tokens if a rule can do the work.
-6. **Pass 1**: try the rule in the scopes where the construct is allowed, before the statement rule, and map its body.
-7. **Pass 2**: register the definition, or add a case to `body_parser` that calls the parser for the construct.
+6. **Pass 1**: in `range_scanner`, try the rule in the scopes where the construct is allowed, before the statement rule, and map its body.
+7. **Pass 2**: register the definition in `definition_parser`, or add a case to `body_parser` that calls the parser for the construct.
 8. **Build**: add new source files to `CMakeLists.txt`.
 9. **Tests**: test the code map and the result of pass 2 separately.
 

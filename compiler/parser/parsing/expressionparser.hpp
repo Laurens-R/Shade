@@ -9,10 +9,10 @@
 #include <optional>
 #include <vector>
 
-#include "../ast/ast_node.hpp"
-#include "../compilecontext.hpp"
-#include "parsedranges.hpp"
-#include "range_parser.hpp"
+#include "../../ast/ast_node.hpp"
+#include "../../compilecontext.hpp"
+#include "../scanning/parsedranges.hpp"
+#include "../scanning/range_parser.hpp"
 #include "token_utils.hpp"
 #include "host_type.hpp"
 

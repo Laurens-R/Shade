@@ -3,11 +3,11 @@
 //
 
 #include "body_parser.hpp"
-#include "parser_range_keys.hpp"
+#include "../scanning/parser_range_keys.hpp"
 #include "expressionparser.hpp"
 #include "conditional_parser.hpp"
 #include "loopparser.hpp"
-#include "../meta/function_definition.hpp"
+#include "../../meta/function_definition.hpp"
 
 
 namespace shade {

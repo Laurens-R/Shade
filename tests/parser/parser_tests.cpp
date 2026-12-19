@@ -5,7 +5,7 @@
 
 #include <compiler/lexer/lexer.hpp>
 #include <compiler/parser/parser.hpp>
-#include <compiler/parser/parser_range_keys.hpp>
+#include <compiler/parser/scanning/parser_range_keys.hpp>
 
 TEST(parser, basic_variable) {
     shade::compile_context context;

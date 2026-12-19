@@ -13,7 +13,7 @@
 #include <compiler/meta/type_definition.hpp>
 #include <compiler/meta/type_expression.hpp>
 #include <compiler/parser/parser.hpp>
-#include <compiler/parser/typeexpressionparser.hpp>
+#include <compiler/parser/parsing/typeexpressionparser.hpp>
 
 #include "parsed_source.hpp"
 

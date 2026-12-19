@@ -6,8 +6,8 @@
 #include <compiler/compilecontext.hpp>
 #include <compiler/lexer/lexer.hpp>
 #include <compiler/parser/parser.hpp>
-#include <compiler/parser/parser_range_keys.hpp>
-#include <compiler/parser/symbol_utils.hpp>
+#include <compiler/parser/scanning/parser_range_keys.hpp>
+#include <compiler/parser/parsing/symbol_utils.hpp>
 
 namespace {
     /// The result of pass 1 for a source, including everything that the result refers to.

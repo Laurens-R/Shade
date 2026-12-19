@@ -7,8 +7,8 @@
 
 #include <vector>
 
-#include "../../shared/utils/cstring.hpp"
-#include "../lexer/lexer.hpp"
+#include "../../../shared/utils/cstring.hpp"
+#include "../../lexer/lexer.hpp"
 
 namespace shade {
 

@@ -3,13 +3,13 @@
 //
 
 #include "loopparser.hpp"
-#include "parser_range_keys.hpp"
+#include "../scanning/parser_range_keys.hpp"
 #include "expressionparser.hpp"
-#include "parsedranges.hpp"
+#include "../scanning/parsedranges.hpp"
 #include "body_parser.hpp"
 #include "token_utils.hpp"
-#include "../lang/spelling.hpp"
-#include "../meta/function_definition.hpp"
+#include "../../lang/spelling.hpp"
+#include "../../meta/function_definition.hpp"
 
 
 namespace shade {

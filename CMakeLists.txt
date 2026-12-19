@@ -73,8 +73,8 @@ SET( LIB_SHADE_COMPILER
        compiler/lang/spelling.hpp
        compiler/parser/parser.cpp
        compiler/parser/parser.hpp
-       compiler/parser/range_parser.cpp
-       compiler/parser/range_parser.hpp
+       compiler/parser/scanning/range_parser.cpp
+       compiler/parser/scanning/range_parser.hpp
        compiler/lexer/lexer.hpp
        compiler/lexer/lexer.cpp
        compiler/compilecontext.cpp
@@ -96,38 +96,42 @@ SET( LIB_SHADE_COMPILER
        compiler/meta/module_definition.cpp
        compiler/meta/module_definition.hpp
        compiler/lang/path_utils.hpp
-        compiler/parser/parser_range_keys.hpp
+        compiler/parser/scanning/parser_range_keys.hpp
         compiler/lang/path_utils.cpp
-        compiler/parser/structparser.cpp
-        compiler/parser/structparser.hpp
-        compiler/parser/typeexpressionparser.cpp
-        compiler/parser/typeexpressionparser.hpp
-        compiler/parser/parse_methods.cpp
-        compiler/parser/parse_methods.hpp
+        compiler/parser/parsing/structparser.cpp
+        compiler/parser/parsing/structparser.hpp
+        compiler/parser/parsing/typeexpressionparser.cpp
+        compiler/parser/parsing/typeexpressionparser.hpp
+        compiler/parser/scanning/parse_methods.cpp
+        compiler/parser/scanning/parse_methods.hpp
         runtime/vm/opcode_execution.hpp
         compiler/emit/emit.cpp
         compiler/emit/emit.hpp
         runtime/vm/stack.cpp
         runtime/vm/stack.hpp
         shared/vmconstants.hpp
-        compiler/parser/functionparser.cpp
-        compiler/parser/functionparser.hpp
+        compiler/parser/parsing/functionparser.cpp
+        compiler/parser/parsing/functionparser.hpp
         compiler/meta/type_expression.hpp
-        compiler/parser/expressionparser.cpp
-        compiler/parser/expressionparser.hpp
-        compiler/parser/symbol_utils.cpp
-        compiler/parser/symbol_utils.hpp
-        compiler/parser/token_utils.cpp
-        compiler/parser/token_utils.hpp
+        compiler/parser/parsing/expressionparser.cpp
+        compiler/parser/parsing/expressionparser.hpp
+        compiler/parser/parsing/symbol_utils.cpp
+        compiler/parser/parsing/symbol_utils.hpp
+        compiler/parser/parsing/token_utils.cpp
+        compiler/parser/parsing/token_utils.hpp
         compiler/meta/variable_definition.hpp
-        compiler/parser/conditional_parser.cpp
-        compiler/parser/conditional_parser.hpp
-        compiler/parser/body_parser.cpp
-        compiler/parser/body_parser.hpp
-        compiler/parser/loopparser.cpp
-        compiler/parser/loopparser.hpp
-        compiler/parser/parsedranges.cpp
-        compiler/parser/parsedranges.hpp
+        compiler/parser/parsing/conditional_parser.cpp
+        compiler/parser/parsing/conditional_parser.hpp
+        compiler/parser/parsing/body_parser.cpp
+        compiler/parser/parsing/body_parser.hpp
+        compiler/parser/parsing/loopparser.cpp
+        compiler/parser/parsing/loopparser.hpp
+        compiler/parser/scanning/parsedranges.cpp
+        compiler/parser/scanning/parsedranges.hpp
+        compiler/parser/scanning/range_scanner.cpp
+        compiler/parser/scanning/range_scanner.hpp
+        compiler/parser/parsing/definition_parser.cpp
+        compiler/parser/parsing/definition_parser.hpp
         compiler/lexer/language_token.hpp
         compiler/lexer/token_kind.hpp
 )

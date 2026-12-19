@@ -6,10 +6,10 @@
 
 #include "body_parser.hpp"
 #include "typeexpressionparser.hpp"
-#include "range_parser.hpp"
-#include "parsedranges.hpp"
-#include "parser_range_keys.hpp"
-#include "../lang/spelling.hpp"
+#include "../scanning/range_parser.hpp"
+#include "../scanning/parsedranges.hpp"
+#include "../scanning/parser_range_keys.hpp"
+#include "../../lang/spelling.hpp"
 #include "symbol_utils.hpp"
 
 namespace shade {

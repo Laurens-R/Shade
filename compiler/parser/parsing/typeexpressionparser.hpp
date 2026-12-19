@@ -5,8 +5,8 @@
 #ifndef SHADE_TYPEEXPRESSIONPARSER_HPP
 #define SHADE_TYPEEXPRESSIONPARSER_HPP
 
-#include "range_parser.hpp"
-#include "../meta/type_expression.hpp"
+#include "../scanning/range_parser.hpp"
+#include "../../meta/type_expression.hpp"
 
 namespace shade {
     enum class type_expression_errors {

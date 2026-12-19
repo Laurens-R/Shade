@@ -7,14 +7,14 @@
 #include <algorithm>
 #include <format>
 
-#include "parse_methods.hpp"
-#include "parsedranges.hpp"
-#include "parser_range_keys.hpp"
+#include "../scanning/parse_methods.hpp"
+#include "../scanning/parsedranges.hpp"
+#include "../scanning/parser_range_keys.hpp"
 #include "typeexpressionparser.hpp"
 #include "symbol_utils.hpp"
 #include "token_utils.hpp"
-#include "../lang/path_utils.hpp"
-#include "../lang/spelling.hpp"
+#include "../../lang/path_utils.hpp"
+#include "../../lang/spelling.hpp"
 
 namespace shade {
     namespace {

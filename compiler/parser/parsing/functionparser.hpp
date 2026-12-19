@@ -6,11 +6,11 @@
 #define SHADE_FUNCTIONPARSER_HPP
 
 #include <shared/utils/cstring.hpp>
-#include "../lexer/lexer.hpp"
-#include "../compilecontext.hpp"
-#include "../meta/function_definition.hpp"
-#include "parsedranges.hpp"
-#include "range_parser.hpp"
+#include "../../lexer/lexer.hpp"
+#include "../../compilecontext.hpp"
+#include "../../meta/function_definition.hpp"
+#include "../scanning/parsedranges.hpp"
+#include "../scanning/range_parser.hpp"
 #include "token_utils.hpp"
 
 namespace shade {

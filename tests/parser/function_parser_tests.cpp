@@ -10,8 +10,8 @@
 #include <shared/utils/cstring.hpp>
 #include <compiler/lexer/lexer.hpp>
 #include <compiler/parser/parser.hpp>
-#include <compiler/parser/parser_range_keys.hpp>
-#include <compiler/parser/functionparser.hpp>
+#include <compiler/parser/scanning/parser_range_keys.hpp>
+#include <compiler/parser/parsing/functionparser.hpp>
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/ast/ast_node.hpp>
 

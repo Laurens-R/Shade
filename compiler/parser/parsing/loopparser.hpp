@@ -9,7 +9,7 @@
 
 #include <compiler/ast/ast_node.hpp>
 
-#include "range_parser.hpp"
+#include "../scanning/range_parser.hpp"
 #include "host_type.hpp"
 
 namespace shade {

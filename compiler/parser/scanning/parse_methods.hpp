@@ -5,7 +5,7 @@
 #ifndef SHADE_CAPTUREMETHODS_HPP
 #define SHADE_CAPTUREMETHODS_HPP
 
-#include "../lang/spelling.hpp"
+#include "../../lang/spelling.hpp"
 #include "range_parser.hpp"
 #include "parser_range_keys.hpp"
 
