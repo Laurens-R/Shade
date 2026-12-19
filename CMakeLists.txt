@@ -112,6 +112,7 @@ SET( LIB_SHADE_COMPILER
         shared/vmconstants.hpp
         compiler/parser/parsing/functionparser.cpp
         compiler/parser/parsing/functionparser.hpp
+        compiler/meta/type_expression.cpp
         compiler/meta/type_expression.hpp
         compiler/parser/parsing/expressionparser.cpp
         compiler/parser/parsing/expressionparser.hpp
@@ -119,6 +120,7 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/symbol_utils.hpp
         compiler/parser/parsing/token_utils.cpp
         compiler/parser/parsing/token_utils.hpp
+        compiler/meta/variable_definition.cpp
         compiler/meta/variable_definition.hpp
         compiler/parser/parsing/conditional_parser.cpp
         compiler/parser/parsing/conditional_parser.hpp
@@ -156,16 +158,19 @@ target_link_libraries(shade PRIVATE lib_shade_compiler lib_shade_runtime lib_sha
 
 add_subdirectory(vendor/googletest)
 enable_testing()
-add_executable(tests tests/parser/namespace_tests.cpp
-        tests/parser/cstring_tests.cpp
-        tests/parser/lexer_tests.cpp
-        tests/parser/tests_common.hpp
+add_executable(tests tests/lang/namespace_tests.cpp
+        tests/shared/cstring_tests.cpp
+        tests/lexer/lexer_tests.cpp
         tests/parser/parsed_source.hpp
         tests/parser/parser_tests.cpp
         tests/parser/code_map_tests.cpp
         tests/parser/range_capture_test.cpp
         tests/parser/parser_scan_tests.cpp
-        tests/parser/module_definition_tests.cpp
+        tests/meta/module_definition_tests.cpp
+        tests/meta/type_definition_tests.cpp
+        tests/meta/struct_layout_tests.cpp
+        tests/meta/function_definition_tests.cpp
+        tests/meta/program_structure_tests.cpp
         tests/parser/type_expression_parser_tests.cpp
         tests/parser/function_parser_tests.cpp
         tests/parser/body_parser_tests.cpp

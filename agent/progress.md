@@ -13,7 +13,7 @@ Next steps:
 
 ## Lexer
 
-**Status on 2026-12-19:** rewritten at the user's request to follow `/docs/language/lexical-structure.md`, with tests in `tests/parser/lexer_tests.cpp`. The parser now puts the separate tokens of a path such as `m::a` back together. Q92 to Q95 were answered and built on the same day: tokens have a kind, and the parser uses `has_spelling` to look for keywords and symbols.
+**Status on 2026-12-19:** rewritten at the user's request to follow `/docs/language/lexical-structure.md`, with tests in `tests/lexer/lexer_tests.cpp`. The parser now puts the separate tokens of a path such as `m::a` back together. Q92 to Q95 were answered and built on the same day: tokens have a kind, and the parser uses `has_spelling` to look for keywords and symbols.
 
 ## Parser
 
@@ -25,12 +25,19 @@ Next steps:
 
 **Folders, 2026-12-19:** at the user's request, the passes were separated into `compiler/parser/scanning` (pass 1, `range_scanner`) and `compiler/parser/parsing` (pass 2, `definition_parser`). `parser` only runs them. Behavior did not change. The source files section of `/docs/compiler/parser.md` was updated; the user still has to review that.
 
+## Program structure (`compiler/meta`)
+
+**Status on 2026-12-19:** checked against the specification and made more robust at the user's request, with tests in `tests/meta`. Sizes and offsets follow [Layout](../docs/language/types.md#layout), and one rule (`variable_definition::get_offset_for_next`) is used for fields, local variables and module variables. Adding a definition under a module or type that does not exist returns `nullptr`. `type_definition::alignment` was removed, because the alignment follows from the fields. Q101 was answered on the same day; Q102 and Q103 are open, and Q104 (arrays of references) is deferred by the user.
+
+**C layout, 2026-12-19:** struct layouts verified at the user's request in `tests/meta/struct_layout_tests.cpp`, which takes the expected values from `offsetof`, `sizeof` and `alignof` of the same structs in C. One bug was fixed: `type_definition::get_size` used the stored offsets, so the size was wrong if a nested struct got its fields later. Enums with their own integer type are still a gap. Q105 was answered on the same day: an empty struct takes 0 bytes.
+
 ## Compiler documentation
 
 **Status on 2026-12-19:** `/docs/compiler/parser.md` rewritten, based on the code and the language specification. The user decided that definitions are registered in pass 2 (Q90), and that `? :` has its own node type (Q91). No questions about the parser design are open. New differences in the code are listed under "Parser design" in [implementation-gaps.md](implementation-gaps.md).
 
 ## Working notes
 
+- Put each test in the subfolder of `tests` for the subsystem that it tests: `lang`, `lexer`, `meta`, `parser` or `shared`. Add a folder for a new subsystem. (Instruction from the user, 2026-12-19.)
 - Put every suspected bug in a unit test first, then fix the code and run the tests again. Do not use separate throwaway programs to investigate. (Instruction from the user, 2026-12-19.)
 - Only `/docs/language` counts for the specification. What the compiler or the tests do now is not a source and not an argument for an answer. (Instruction from the user, 2026-12-19.)
 - No status markers such as `[Defined]` in the specification. Whatever it states is defined. (Instruction from the user, 2026-12-19.)

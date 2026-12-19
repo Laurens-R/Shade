@@ -26,17 +26,16 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 |---|---|---|
 | Declarations with `:=`, `<-` or `var` are rejected | `compiler/parser/parsing/expressionparser.cpp` | read |
 | The size of an array must be a literal; constants and calculations give the error "not supported yet" | `compiler/parser/parsing/typeexpressionparser.cpp` | run |
-| `add_variable` adds the size of the new variable to the previous offset, instead of the size of the previous variable, so variables can overlap. It also ignores `ref`, `ptr` and arrays. | `compiler/meta/function_definition.cpp`, `compiler/meta/module_definition.cpp` | read |
 | Struct fields give the error "not supported yet", and `structparser.cpp` is empty | `compiler/parser/parsing/definition_parser.cpp` | run |
-| `add_field` stores the name of the type instead of the name of the field | `compiler/meta/type_definition.cpp:119` | read |
+| When struct fields are parsed: call `calculate_offsets` on every struct after the fields of all structs are known. A struct can be used as a field before its own fields are added, and the offsets after it are then outdated. | `compiler/parser/parsing/definition_parser.cpp` | read |
 | Module-level statements are collected but not parsed further | `compiler/parser/parsing/definition_parser.cpp` | read |
-| Struct fields are aligned to the size of a machine address by default; the specification requires the layout of C | `compiler/meta/type_definition.cpp` | read |
-| A reference has the size of one machine address; the specification requires an address plus a size (128 bits) | `compiler/meta/type_definition.cpp:47` | read |
 | `import`, `this` and `length` have no spelling constants or parse rules | `compiler/lang/spelling.hpp` | read |
 | Functions are registered by path only, so a second overload replaces the first in the lookup table | `compiler/meta/program_structure.cpp:71` | read |
 | A type accepts at most one `[]` followed by one `[n]`; the specification allows any number and combination | `compiler/parser/scanning/parse_methods.cpp` | read |
 | Function types and lambdas are not parsed. Default values of parameters give the error "not supported yet". | `compiler/parser/scanning/parse_methods.cpp`, `compiler/parser/parsing/functionparser.cpp` | read |
-| `monomorphize` changes the fields of the generic type instead of the new type | `compiler/meta/type_definition.cpp:193` | read |
+| `monomorphize` receives types without modifiers, so `box<ref i32>` cannot be made. It also does not fill in the arguments in the signatures of methods. | `compiler/meta/type_definition.cpp` | read |
+| The integer type of an enum is not stored, so the size of every enum is that of the default, `i32` | `compiler/meta/type_definition.cpp` | read |
+| A fixed array that is too large for a 64-bit size gets a size that wraps around, without an error. The parser has to report it. | `compiler/meta/type_expression.cpp`, `compiler/parser/parsing/typeexpressionparser.cpp` | read |
 
 ## Expressions and statements
 

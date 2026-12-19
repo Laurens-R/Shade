@@ -8,12 +8,15 @@ When a question is answered: update the chapter in `/docs/language`, and move th
 
 The proposals are suggestions from the agent, not decisions.
 
-The user deferred Q96 and Q97 on 2026-12-19; do not raise them again until the user does.
+The user deferred Q96, Q97 and Q104 on 2026-12-19; do not raise them again until the user does.
 
 | # | Question | Proposal |
 |---|---|---|
 | Q96 | Which part of the compiler handles `import`: a step before the parser, that puts the tokens of all files together, or pass 1 of the parser? `/docs/compiler` does not describe it. | A step before the parser. The specification says that the content replaces the import, so the parser then never sees one. |
 | Q97 | How does `type_expression` store several array parts, such as `i32[][4]`, and function types, such as `ref func(i32) -> i32`? [parser.md](../docs/compiler/parser.md#type-expressions) only describes one array part. | An ordered list of array parts, and a list of parameter types with a return type. |
+| Q102 | Can a struct contain itself as a value, directly or through another struct? Its size would be infinite. The specification does not mention it. | A compile error. `add_field` now throws an exception, so the struct parser has to check and report it first, with `contains_by_value`. |
+| Q103 | What is the internal name of a monomorphized type? It is now `box$i32`, with the names of the arguments without their modules, so `box<a::x>` and `box<b::x>` get the same name. Adding the second one throws an exception. | Use the full path of each argument, with another separator than `::`. |
+| Q104 | How do you write an array of references? Since Q101, `owned ref node[]` is one owned reference to an array. The example `owned ref node a <- items[i];` in [types.md](../docs/language/types.md#assigning-to-references) needs an array of references, which is now only possible through a generic `T[]`. | Parentheses: `(owned ref node)[]`. |
 
 ## Closed
 
@@ -219,3 +222,5 @@ The user deferred Q96 and Q97 on 2026-12-19; do not raise them again until the u
 | Q98 | Which AST node does a declaration give? | Always a `variable_definition`, with or without an initial value. The initial value is the complete assignment, as an optional child. See [parser.md](../docs/compiler/parser.md#1-declaration-or-assignment). | 2026-12-19 |
 | Q99 | How does the AST store `null`? | In a separate node type, `null_value`, without a type, because `null` has no type of its own. | 2026-12-19 |
 | Q100 | Are `var a = null;`, `if (null)` and `null == null` allowed? | No, all three are compile errors, because no type follows from the context. See [Null](../docs/language/types.md#null). | 2026-12-19 |
+| Q101 | Is `ref i32[5]` a reference to an array, or an array of five references? | One reference to the array, so 16 bytes. The same holds for `owned ref`, and for `ptr` with 8 bytes. See [Modifiers](../docs/language/types.md#modifiers). | 2026-12-19 |
+| Q105 | What is the size of an empty struct? | 0 bytes, also as a field, as GCC and Clang do in C. See [Layout](../docs/language/types.md#layout). | 2026-12-19 |

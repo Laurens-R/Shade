@@ -125,6 +125,7 @@ Examples:
 | `owned ref i32` | owning, reference |
 | `i32[5]` | array with a fixed size of 5 elements |
 | `i32[]` | dynamic array |
+| `ref i32[5]` | reference to an array with a fixed size of 5 elements |
 
 The type name can be a primitive type, or the [path](modules.md#paths) of a struct or an enum. For the type of a function, see [Functions as values](functions.md#functions-as-values).
 
@@ -154,6 +155,8 @@ The type name can be a primitive type, or the [path](modules.md#paths) of a stru
 - For `const ref` and `const ptr`, this applies to both parts: the value cannot be changed through it, and it cannot be pointed at something else.
 
 **Valid combinations** are `const`, `ref`, `ptr`, `const ref`, `const ptr` and `owned ref`. Every other combination is a compile error, including `owned T`, `owned ptr T`, `owned const ref T` and `ref ptr T`.
+
+**With an array**, `ref`, `ptr` and `owned ref` apply to the array as a whole, not to its elements: `ref i32[5]` is one reference to an array of 5 elements, and takes 16 bytes.
 
 ### Arrays
 
@@ -487,6 +490,7 @@ The memory layout of a struct is the same as in C, so a struct can be exchanged 
 - Fields are placed in declaration order.
 - Each field is aligned to the alignment of its own type. For a primitive number this is its size.
 - The size of the struct is rounded up to its largest alignment.
+- An empty struct takes 0 bytes, also as a field. Standard C has no empty struct; GCC and Clang do the same in C.
 
 ```shade
 struct sample {

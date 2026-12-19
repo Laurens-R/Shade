@@ -18,6 +18,7 @@ While working on this project, refer to /docs/ for all relevant information abou
 ## building & testing
 
 - use a maximum of 6 build threads when using CMake
+- make use of incremental builds to speed up the development process.
 - only perform one build at a time
 - note that this project is being developed using CLion
 - make sure changes and functionality are always tested through unit tests.

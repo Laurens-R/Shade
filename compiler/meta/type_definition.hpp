@@ -51,7 +51,7 @@ namespace shade {
         incomplete_type
     };
 
-    class ast_node;
+    struct ast_node;
     struct module_definition;
     struct parsed_ranges;
 
@@ -59,7 +59,11 @@ namespace shade {
      * A type_definition represents any type in the language. Even primitive types.
      */
     struct type_definition final {
+    private:
+        /// Makes this type the owner of a method in `methods`.
+        void attach_method(function_definition &method);
 
+    public:
         /**
          * All generics that have been specified as potential arguments for the type.
          */
@@ -121,11 +125,6 @@ namespace shade {
         parsed_ranges * related_token_capture = nullptr;
 
         /**
-         * The alignment of the type.
-         */
-        uint8_t alignment = sizeof(uintptr_t);
-
-        /**
          * Whether the type is a primitive type.
          */
         bool is_primitive = false;
@@ -154,6 +153,19 @@ namespace shade {
         [[nodiscard]] size_t get_size() const;
 
         /**
+         * Calculates the alignment of the type: that of a struct is the largest alignment of its fields, as in C.
+         * @return The alignment of the type, which is at least 1.
+         */
+        [[nodiscard]] size_t get_alignment() const;
+
+        /**
+         * Checks if a value of this type has a value of the other type in it, directly or in one of its fields.
+         * A reference, pointer or dynamic array does not count, because its value is stored separately.
+         * @return True if the other type is this type, or a part of it.
+         */
+        [[nodiscard]] bool contains_by_value(const type_definition &other) const;
+
+        /**
          * Calculates the hash of the type.
          * @return The hash of the type.
          */
@@ -161,6 +173,7 @@ namespace shade {
 
         /**
          * (Re)Calculates the offsets of the fields of the type, taking the alignment into account.
+         * Needed again when the type of a field has changed, for example because it got more fields itself.
          */
         void calculate_offsets();
 
@@ -171,7 +184,7 @@ namespace shade {
         [[nodiscard]] bool are_fields_valid() const;
 
         /**
-         * Adds a field to the type definition.
+         * Adds a field to the type definition. Throws if there is no type, or if the struct would contain itself.
          * @param field_name The name of the field.
          * @param type The type of the field.
          */
@@ -189,11 +202,18 @@ namespace shade {
         function_definition *find_method(const cstring & name);
 
         /**
-         * Monomorphizes the type definition based on the provided types.
+         * Makes the type, including its methods, part of a module. Its path follows from the module and its name.
+         * @param parent_module The module that stores the type.
+         */
+        void attach_to_module(module_definition &parent_module);
+
+        /**
+         * Monomorphizes the type definition based on the provided types. The generic type itself does not change.
+         * The methods still belong to the generic type, until the result is added to a module.
          * @param types The types to use for monomorphization.
          * @return The monomorphized type definition.
          */
-        std::expected<type_definition, generics_error> monomorphize(const std::vector<type_definition *> types);
+        std::expected<type_definition, generics_error> monomorphize(const std::vector<type_definition *> &types) const;
 
         /**
          * Creates a type definition for a primitive type.
@@ -206,10 +226,9 @@ namespace shade {
          * Creates a type definition for a struct.
          * @param full_path The full path of the struct.
          * @param related_node The related AST node.
-         * @param alignment The alignment of the struct.
          * @return The type definition for the struct.
          */
-        static type_definition create(const cstring &full_path, ast_node *related_node = nullptr, size_t alignment = sizeof(uintptr_t));
+        static type_definition create(const cstring &full_path, ast_node *related_node = nullptr);
 
     };
 }

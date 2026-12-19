@@ -5,6 +5,11 @@
 #ifndef SHADE_VARIABLE_DEFINTION_HPP
 #define SHADE_VARIABLE_DEFINTION_HPP
 
+#include <cstddef>
+#include <memory>
+
+#include "../../shared/utils/cstring.hpp"
+
 #include "type_expression.hpp"
 
 namespace shade {
@@ -17,6 +22,9 @@ namespace shade {
         /// Whether the block in which the variable is declared has not ended yet. Only used while parsing.
         bool is_visible = true;
         std::shared_ptr<ast_node> variable_expression;
+
+        /// The first offset after this variable at which a variable of the given type can be placed.
+        [[nodiscard]] size_t get_offset_for_next(const type_expression &next_type) const;
     };
 }
 

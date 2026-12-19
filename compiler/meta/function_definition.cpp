@@ -22,19 +22,11 @@ namespace shade
     }
 
     void function_definition::add_variable(variable_definition &var) {
-        if (variables.empty()) {
-            var.offset = 0;
-        } else {
-            auto & last_var = variables.back();
-            auto last_offset = last_var.offset;
-
-            if (var.type_declaration.type == 0) {
-                throw compiler_exception("Internal compiler error: type is null while adding variable");
-            }
-
-            var.offset = last_offset +  var.type_declaration.type->get_size();
+        if (var.type_declaration.is_void()) {
+            throw compiler_exception("Internal compiler error: type is null while adding variable");
         }
 
+        var.offset = variables.empty() ? 0 : variables.back().get_offset_for_next(var.type_declaration);
         variables.push_back(var);
     }
 

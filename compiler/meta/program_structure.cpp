@@ -38,38 +38,29 @@ namespace shade {
     }
 
     module_definition *program_structure::add_module_definition(const cstring &name) {
-        if (_registered_module_mapping.contains(name.to_c_string())) {
+        const auto full_path = path_utils::remove_global_prefix(name);
+        if (contains_module_definition(full_path)) {
             throw compiler_exception("Module already defined.");
         }
 
-        auto added_module = _global_module.add_child_module(name);
+        auto added_module = _global_module.add_child_module(full_path);
         if (added_module == nullptr) return nullptr;
 
         _registered_modules.push_back(added_module);
-        _registered_module_mapping[name.to_c_string()] = _registered_modules.size() - 1;
+        _registered_module_mapping[full_path.to_c_string()] = _registered_modules.size() - 1;
 
         return added_module;
     }
 
     function_definition *program_structure::add_function_to_module(const cstring &module_path, const function_definition &func) {
-        function_definition * added_function = nullptr;
-        module_definition * found_module = nullptr;
-
-        if (module_path.is_empty()) {
-            found_module = &_global_module;
-        } else {
-            found_module = _global_module.find_namespace_by_absolute_path(module_path);
-        }
-
+        const auto * const found_module = _global_module.find_namespace_by_absolute_path(module_path);
         if (found_module == nullptr) return nullptr;
 
-        added_function = found_module->add_child_function(func);
-        if (added_function == nullptr) return nullptr;
-        auto full_path = added_function->full_path;
+        //the given module decides where the function ends up. A method stays with its type.
+        auto located_function = func;
+        if (!located_function.is_method) located_function.parent_path = found_module->full_path;
 
-        _registered_functions.push_back(added_function);
-        _registered_function_mapping[full_path.to_c_string()] = _registered_functions.size() - 1;
-        return added_function;
+        return register_function(_global_module.add_child_function(located_function));
     }
 
     function_definition *program_structure::add_function_to_type(const cstring &type_path, const function_definition &func) {
@@ -78,31 +69,38 @@ namespace shade {
         auto found_type = get_type_definition(type_path);
         if (found_type == nullptr) return nullptr;
 
-        auto added_method = found_type->add_method(func);
-        if (added_method == nullptr) return nullptr;
-        auto full_path = added_method->full_path;
+        return register_function(found_type->add_method(func));
+    }
 
-        _registered_functions.push_back(added_method);
-        _registered_function_mapping[full_path.to_c_string()] = _registered_functions.size() - 1;
-        return added_method;
+    function_definition *program_structure::register_function(function_definition *added_function) {
+        if (added_function == nullptr) return nullptr;
+
+        _registered_functions.push_back(added_function);
+        _registered_function_mapping[added_function->full_path.to_c_string()] = _registered_functions.size() - 1;
+        return added_function;
     }
 
     type_definition *program_structure::add_type_definition(const type_definition &typeinfo) {
-        if (contains_type_definition(typeinfo.full_path)) {
+        const auto full_path = path_utils::remove_global_prefix(typeinfo.full_path);
+        if (full_path.is_empty()) {
+            throw compiler_exception("A type must have a full path.");
+        }
+
+        if (contains_type_definition(full_path)) {
             throw compiler_exception("Type already defined.");
         }
 
-        auto module_path = path_utils::get_parent_namespace_from_path(typeinfo.full_path);
-        auto found_module = _global_module.find_namespace_by_absolute_path(module_path);
+        auto located_type = typeinfo;
+        located_type.name = path_utils::get_object_from_path(full_path);
+        located_type.module_path = path_utils::get_parent_namespace_from_path(full_path);
 
-        if (found_module == nullptr) {
-            found_module = &_global_module;
-        }
-
-        auto added_child = found_module->add_child_type(typeinfo);
+        auto added_child = _global_module.add_child_type(located_type);
+        if (added_child == nullptr) return nullptr;
 
         _registered_types.push_back(added_child);
-        _registered_type_mapping[typeinfo.full_path.to_c_string()] = _registered_types.size() - 1;
+        _registered_type_mapping[full_path.to_c_string()] = _registered_types.size() - 1;
+
+        for (auto &method : added_child->methods) register_function(&method);
 
         return added_child;
     }
@@ -116,7 +114,8 @@ namespace shade {
     }
 
     bool program_structure::contains_module_definition(const cstring &module_path) {
-        return _registered_module_mapping.contains(module_path.to_c_string());
+        //the global module always exists, and its path is empty
+        return module_path.is_empty() || _registered_module_mapping.contains(module_path.to_c_string());
     }
 
     function_definition * program_structure::find_function_definition(const cstring &relative_path, const cstring &module_start_path) {

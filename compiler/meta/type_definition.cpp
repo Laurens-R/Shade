@@ -2,11 +2,11 @@
 // Created by laure on 11/09/2026.
 //
 
-#include <optional>
+#include <algorithm>
+#include <ranges>
+#include <string_view>
 
 #include "type_definition.hpp"
-
-#include <unordered_map>
 
 #include "../exceptions.hpp"
 #include "../../shared/utils/ctmap.hpp"
@@ -33,6 +33,8 @@ namespace shade {
                 case primitive_types::u64:
                 case primitive_types::f64:
                     return sizeof(uint64_t);
+                case primitive_types::string:
+                    return address_with_length_size;
                 case primitive_types::nothing:
                 case primitive_types::unknown:
                 default:
@@ -42,28 +44,57 @@ namespace shade {
 
         switch (reference_type) {
             case reference_type::pointer:
-                return sizeof(uintptr_t);
+                return address_size;
             case reference_type::reference:
-                return sizeof(uintptr_t);
+                return address_with_length_size;
             case reference_type::none:
             default:
                 break;
         }
 
         if (is_struct) {
-            if (fields.empty()) {
-                return 0;
+            //the stored offsets are not used: they are outdated if the type of a field got more fields itself
+            size_t end_of_fields = 0;
+            for (const auto &field: fields) {
+                end_of_fields = get_aligned_offset(end_of_fields, field.type_declaration.get_alignment()) + field.type_declaration.get_size();
             }
 
-            auto &last_field = fields.back();
-            return last_field.offset + last_field.type_declaration.type->get_size();
+            //the size is rounded up, so that the next struct in an array is aligned as well
+            return get_aligned_offset(end_of_fields, get_alignment());
         }
 
         if (is_enum) {
-            return sizeof(int64_t);
+            //the default. An enum with another integer type cannot be defined yet.
+            return sizeof(int32_t);
         }
 
         return 0;
+    }
+
+    size_t type_definition::get_alignment() const {
+        if ((is_primitive && primitive_type == primitive_types::string) || (!is_primitive && reference_type != reference_type::none)) {
+            return address_size;
+        }
+
+        if (is_struct) {
+            size_t largest_alignment = 1;
+            for (const auto &field: fields) {
+                largest_alignment = std::max(largest_alignment, field.type_declaration.get_alignment());
+            }
+            return largest_alignment;
+        }
+
+        //a type without a size, such as a generic parameter, can be placed anywhere
+        return std::max<size_t>(get_size(), 1);
+    }
+
+    bool type_definition::contains_by_value(const type_definition &other) const {
+        if (this == &other) return true;
+
+        return std::ranges::any_of(fields, [&other](const variable_definition &field) {
+            const auto &field_type = field.type_declaration;
+            return !field_type.is_void() && !field_type.is_stored_by_address() && field_type.type->contains_by_value(other);
+        });
     }
 
     uint64_t type_definition::get_hash() const {
@@ -77,49 +108,30 @@ namespace shade {
     }
 
     void type_definition::calculate_offsets() {
-        size_t current_offset = 0;
+        if (!are_fields_valid()) {
+            throw compiler_exception("calculate_offsets: a field has no type.");
+        }
 
-        for (auto &field: fields) {
-            auto field_size = field.type_declaration.type->get_size();
-            auto current_boundary = current_offset % alignment;
-            auto remaining_bytes = alignment - current_boundary;
-
-            if (field_size > alignment) {
-                //field is bigger than the alignment
-                field.offset = current_offset;
-                current_offset += remaining_bytes + field_size;
-                continue;
-            } else {
-                //if we need to make it fit the natural alignment of the field
-                size_t required_shift = remaining_bytes % field_size;
-                current_offset += required_shift;
-                field.offset = current_offset;
-                current_offset += field_size;
-            }
+        for (size_t index = 0; index < fields.size(); ++index) {
+            fields[index].offset = index == 0 ? 0 : fields[index - 1].get_offset_for_next(fields[index].type_declaration);
         }
     }
 
     void type_definition::add_field(const cstring &field_name, const type_expression &type) {
-        if (type.type == nullptr) {
+        if (type.is_void()) {
             throw compiler_exception("add_field: provided type was null.");
         }
 
-        size_t current_offset = fields.empty() ? 0 : fields.back().offset;
-        auto current_boundary = current_offset % alignment;
-        auto remaining_bytes = alignment - current_boundary;
-        size_t required_shift = remaining_bytes % type.type->get_size();
-        current_offset += required_shift;
+        //the size of such a struct is infinite
+        if (!type.is_stored_by_address() && type.type->contains_by_value(*this)) {
+            throw compiler_exception("add_field: a struct cannot contain itself.");
+        }
 
         variable_definition field;
         field.name = field_name;
         field.type_declaration = type;
-        field.offset = current_offset;
-
-        fields.push_back({
-            .name = name,
-            .type_declaration = type,
-            .offset = current_offset
-        });
+        field.offset = fields.empty() ? 0 : fields.back().get_offset_for_next(type);
+        fields.push_back(field);
     }
 
     variable_definition *type_definition::find_field(const cstring &name) {
@@ -134,12 +146,25 @@ namespace shade {
 
     function_definition *type_definition::add_method(const function_definition &func_def) {
         methods.push_back(func_def);
-        auto added_method = &methods.back();
-        added_method->related_type = this;
-        added_method->full_path = full_path + spelling::modules::module_seperator + added_method->name;
-        added_method->related_module = related_module;
-        added_method->parent_path = full_path;
-        return added_method;
+        attach_method(methods.back());
+        return &methods.back();
+    }
+
+    void type_definition::attach_method(function_definition &method) {
+        method.is_method = true;
+        method.related_type = this;
+        method.related_module = related_module;
+        method.parent_path = full_path;
+        method.full_path = full_path + spelling::modules::module_seperator + method.name;
+    }
+
+    void type_definition::attach_to_module(module_definition &parent_module) {
+        related_module = &parent_module;
+        module_path = parent_module.full_path;
+        full_path = path_utils::remove_global_prefix(module_path + spelling::modules::module_seperator + name);
+
+        //a copied type still has the methods of the original
+        for (auto &method: methods) attach_method(method);
     }
 
     function_definition * type_definition::find_method(const cstring &name) {
@@ -162,7 +187,7 @@ namespace shade {
         return true;
     }
 
-    std::expected<type_definition, generics_error> type_definition::monomorphize(const std::vector<type_definition *> types) {
+    std::expected<type_definition, generics_error> type_definition::monomorphize(const std::vector<type_definition *> &types) const {
         if (generics.empty()) {
             return std::unexpected(generics_error::not_a_generic_type);
         }
@@ -178,32 +203,30 @@ namespace shade {
             return std::unexpected(generics_error::incomplete_type);
         }
 
-        type_definition new_type = *this;
-
-        auto check_for_known_generics = [&](const cstring &name) -> std::optional<size_t> {
-            for (size_t i = 0; i < generics.size(); i++) {
-                auto &generic = generics.at(i);
-                if (generic == name) {
-                    return i;
-                }
-            }
-            return std::nullopt;
-        };
-
-        for (auto &field: fields) {
-            if (field.type_declaration.type->is_generic_type) {
-                auto found_generic = check_for_known_generics(field.type_declaration.type->name);
-
-                if (!found_generic.has_value()) {
-                    continue;
-                }
-
-                field.type_declaration.type = types.at(found_generic.value());
-                new_type.name += cstring("$") + field.type_declaration.type->name;
-            }
+        if (std::ranges::contains(types, nullptr)) {
+            return std::unexpected(generics_error::target_type_does_not_exist);
         }
 
-        calculate_offsets();
+        type_definition new_type = *this;
+        new_type.generics.clear();
+        new_type.is_generic_type = false;
+
+        //every argument is part of the name, because each combination of arguments is a different type
+        for (const auto *type: types) {
+            new_type.name += cstring("$") + type->name;
+        }
+        new_type.full_path = path_utils::remove_global_prefix(module_path + spelling::modules::module_seperator + new_type.name);
+
+        for (auto &field: new_type.fields) {
+            if (!field.type_declaration.type->is_generic_type) continue;
+
+            const auto found_generic = std::ranges::find(generics, field.type_declaration.type->name);
+            if (found_generic == generics.end()) continue;
+
+            field.type_declaration.type = types.at(std::ranges::distance(generics.begin(), found_generic));
+        }
+
+        new_type.calculate_offsets();
 
         return new_type;
     }
@@ -238,14 +261,13 @@ namespace shade {
         return result;
     }
 
-    type_definition type_definition::create(const cstring &full_path, ast_node *related_node, size_t alignment) {
+    type_definition type_definition::create(const cstring &full_path, ast_node *related_node) {
         type_definition result;
 
         result.name = path_utils::get_object_from_path(full_path);
         result.full_path = full_path;
         result.module_path = path_utils::get_parent_namespace_from_path(full_path);
         result.is_struct = true;
-        result.alignment = alignment;
         result.related_node = related_node;
 
         return result;

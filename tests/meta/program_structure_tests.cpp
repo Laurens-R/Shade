@@ -1,0 +1,156 @@
+//
+// Created by Laurens Ruijtenberg on 19/12/2026.
+//
+
+#include <type_traits>
+
+#include <gtest/gtest.h>
+
+#include <compiler/exceptions.hpp>
+#include <compiler/meta/function_definition.hpp>
+#include <compiler/meta/module_definition.hpp>
+#include <compiler/meta/program_structure.hpp>
+#include <compiler/meta/type_definition.hpp>
+
+using shade::function_definition;
+using shade::type_definition;
+
+TEST(program_structure, primitive_types_are_registered) {
+    shade::program_structure program;
+    for (const auto * name : {"bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "string"}) {
+        const auto * type = program.get_type_definition(name);
+        ASSERT_NE(type, nullptr) << name;
+        EXPECT_TRUE(type->is_primitive) << name;
+        EXPECT_EQ(type->related_module, program.get_global_module()) << name;
+    }
+    EXPECT_EQ(program.get_types().size(), 12);
+}
+
+TEST(program_structure, unknown_paths) {
+    shade::program_structure program;
+    EXPECT_EQ(program.get_module_definition("a"), nullptr);
+    EXPECT_EQ(program.get_type_definition("a"), nullptr);
+    EXPECT_EQ(program.get_function_definition("a"), nullptr);
+    EXPECT_EQ(program.find_type_definition("i32", "a"), nullptr);
+    EXPECT_EQ(program.find_function_definition("f", "a"), nullptr);
+    EXPECT_FALSE(program.contains_module_definition("a"));
+    EXPECT_FALSE(program.contains_type_definition(""));
+    EXPECT_FALSE(program.contains_function_definition(""));
+}
+
+TEST(program_structure, definitions_can_only_be_added_once) {
+    shade::program_structure program;
+    program.add_module_definition("m");
+    program.add_type_definition(type_definition::create("m::a"));
+
+    EXPECT_THROW(program.add_module_definition("m"), shade::compiler_exception);
+    EXPECT_THROW(program.add_type_definition(type_definition::create("m::a")), shade::compiler_exception);
+
+    //a path with `::` in front of it means the same
+    EXPECT_THROW(program.add_module_definition("::m"), shade::compiler_exception);
+    EXPECT_THROW(program.add_type_definition(type_definition::create("::m::a")), shade::compiler_exception);
+    EXPECT_EQ(program.get_modules().size(), 1);
+}
+
+//the path of the global module is empty, and it always exists
+TEST(program_structure, global_module) {
+    shade::program_structure program;
+    EXPECT_EQ(program.get_module_definition(""), program.get_global_module());
+    EXPECT_TRUE(program.contains_module_definition(""));
+    EXPECT_THROW(program.add_module_definition(""), shade::compiler_exception);
+}
+
+TEST(program_structure, paths_that_start_at_the_global_module) {
+    shade::program_structure program;
+    const auto * module = program.add_module_definition("::m");
+    ASSERT_NE(module, nullptr);
+    EXPECT_EQ(module->name, "m");
+    EXPECT_EQ(module->full_path, "m");
+    EXPECT_EQ(program.get_module_definition("m"), module);
+
+    const auto * type = program.add_type_definition(type_definition::create("::m::a"));
+    ASSERT_NE(type, nullptr);
+    EXPECT_EQ(type->full_path, "m::a");
+    EXPECT_EQ(program.get_type_definition("m::a"), type);
+}
+
+TEST(program_structure, parent_must_exist) {
+    shade::program_structure program;
+    EXPECT_EQ(program.add_module_definition("missing::m"), nullptr);
+    EXPECT_EQ(program.add_type_definition(type_definition::create("missing::a")), nullptr);
+    EXPECT_EQ(program.add_function_to_module("missing", function_definition::create("missing::f", false)), nullptr);
+    EXPECT_EQ(program.add_function_to_type("missing", function_definition::create("missing::f", true)), nullptr);
+    EXPECT_EQ(program.add_function_to_type("", function_definition::create("f", true)), nullptr);
+
+    //nothing has been registered
+    EXPECT_FALSE(program.contains_module_definition("missing::m"));
+    EXPECT_FALSE(program.contains_type_definition("missing::a"));
+    EXPECT_TRUE(program.get_modules().empty());
+    EXPECT_TRUE(program.get_functions().empty());
+    EXPECT_EQ(program.get_types().size(), 12);
+}
+
+TEST(program_structure, type_needs_a_path) {
+    shade::program_structure program;
+    type_definition type;
+    type.name = "a";
+    EXPECT_THROW(program.add_type_definition(type), shade::compiler_exception);
+    EXPECT_FALSE(program.contains_type_definition(""));
+}
+
+//the given module decides, and not the path that the function was created with
+TEST(program_structure, function_is_added_to_the_given_module) {
+    shade::program_structure program;
+    auto * module = program.add_module_definition("m");
+    const auto * function = program.add_function_to_module("m", function_definition::create("missing::f", false));
+
+    ASSERT_NE(function, nullptr);
+    EXPECT_EQ(function->full_path, "m::f");
+    EXPECT_EQ(function->parent_path, "m");
+    EXPECT_EQ(function->related_module, module);
+    EXPECT_EQ(program.get_function_definition("m::f"), function);
+}
+
+TEST(program_structure, methods_of_an_added_type_are_registered) {
+    shade::program_structure program;
+    auto type = type_definition::create("a");
+    type.add_method(function_definition::create("a::f", true));
+
+    auto * added_type = program.add_type_definition(type);
+    ASSERT_NE(added_type, nullptr);
+    EXPECT_EQ(program.get_function_definition("a::f"), added_type->find_method("f"));
+    EXPECT_NE(program.get_function_definition("a::f"), nullptr);
+}
+
+TEST(program_structure, pointers_stay_valid_while_definitions_are_added) {
+    shade::program_structure program;
+    auto * module = program.add_module_definition("m");
+    auto * type = program.add_type_definition(type_definition::create("m::a"));
+    auto * function = program.add_function_to_module("m", function_definition::create("m::f", false));
+    auto * method = program.add_function_to_type("m::a", function_definition::create("m::a::g", true));
+
+    for (size_t index = 0; index < 1000; ++index) {
+        const auto name = shade::cstring("m::x") + shade::cstring::from_u64(index);
+        program.add_module_definition(name);
+        program.add_type_definition(type_definition::create(name));
+        program.add_function_to_module("m", function_definition::create(name, false));
+        program.add_function_to_type("m::a", function_definition::create(name, true));
+    }
+
+    EXPECT_EQ(program.get_module_definition("m"), module);
+    EXPECT_EQ(program.get_type_definition("m::a"), type);
+    EXPECT_EQ(program.get_function_definition("m::f"), function);
+    EXPECT_EQ(program.get_function_definition("m::a::g"), method);
+    EXPECT_EQ(method->related_type, type);
+    EXPECT_EQ(method->related_module, module);
+    EXPECT_EQ(type->related_module, module);
+}
+
+//modules, types and functions refer to each other, so a copy or a moved instance would refer to the old one
+TEST(program_structure, cannot_be_copied_or_moved) {
+    EXPECT_FALSE(std::is_copy_constructible_v<shade::program_structure>);
+    EXPECT_FALSE(std::is_move_constructible_v<shade::program_structure>);
+    EXPECT_FALSE(std::is_move_assignable_v<shade::program_structure>);
+    EXPECT_FALSE(std::is_move_constructible_v<shade::module_definition>);
+    EXPECT_FALSE(std::is_move_assignable_v<shade::module_definition>);
+}

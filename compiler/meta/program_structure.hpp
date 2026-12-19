@@ -5,13 +5,17 @@
 #ifndef SHADE_TYPE_INDEX_H
 #define SHADE_TYPE_INDEX_H
 
-#include <vector>
-#include <unordered_map>
-#include <string>
 #include <span>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
-#include "module_definition.hpp"
+#include "../../shared/utils/cstring.hpp"
 #include "../lang/path_utils.hpp"
+
+#include "function_definition.hpp"
+#include "module_definition.hpp"
+#include "type_definition.hpp"
 
 namespace shade {
     class program_structure {
@@ -24,6 +28,9 @@ namespace shade {
             std::unordered_map<std::string, size_t>  _registered_module_mapping;
 
             module_definition _global_module;
+
+            /// Makes a function that has been added to a module or type available under its full path. Accepts nullptr, and then returns it.
+            function_definition *register_function(function_definition *added_function);
         public:
 
             program_structure();
@@ -50,7 +57,7 @@ namespace shade {
              * Add's a function definition to the program structure under the specified module.
              * @param module_path The complete path to the module (eg: "std::io")
              * @param func The function definition to add
-             * @return A pointer to the added function definition.
+             * @return A pointer to the added function definition, nullptr if the module does not exist.
              */
             function_definition *add_function_to_module(const cstring &module_path, const function_definition &func);
 
@@ -58,21 +65,21 @@ namespace shade {
              * Add a function definition to a specific type (aka struct).
              * @param type_path The complete path to the type (eg: "std::io::file")
              * @param func The function definition to add.
-             * @return A pointer to the added function definition.
+             * @return A pointer to the added function definition, nullptr if the type does not exist.
              */
             function_definition *add_function_to_type(const cstring &type_path, const function_definition &func);
 
             /**
-             * Add a module to the program structure.
+             * Add a module to the program structure. Throws if the module already exists.
              * @param name The name of the module to add in the form of a complete path (eg: "std::io").
-             * @return A pointer to the added module definition.
+             * @return A pointer to the added module definition, nullptr if its parent module does not exist.
              */
             module_definition *add_module_definition(const cstring &name);
 
             /**
-             * Add a type definition to the program structure.
+             * Add a type definition to the program structure, including its methods. Throws if the type already exists.
              * @param typeinfo The type definition to add. Ensure the full_path is correct as it will determine the location of the type in the program structure.
-             * @return A pointer to the added type definition.
+             * @return A pointer to the added type definition, nullptr if the module in its path does not exist.
              */
             type_definition *add_type_definition(const type_definition &typeinfo);
 

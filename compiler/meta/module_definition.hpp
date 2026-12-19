@@ -6,7 +6,8 @@
 #define SHADE_MODULE_H
 
 #include <deque>
-#include <span>
+#include <memory>
+#include <vector>
 
 #include "../../shared/utils/cstring.hpp"
 #include "type_definition.hpp"
@@ -47,6 +48,10 @@ namespace shade {
             module_definition();
             module_definition(const cstring &module_name, const cstring &module_path, module_definition * parent = nullptr);
 
+            /// The child modules, types and functions refer to this module, so it has to stay at the same address.
+            module_definition(const module_definition &) = delete;
+            module_definition &operator=(const module_definition &) = delete;
+
             [[nodiscard]] auto begin();
             [[nodiscard]] auto end();
             [[nodiscard]] auto size();
@@ -67,10 +72,13 @@ namespace shade {
 
             variable_definition *find_variable_by_relative_path(const cstring & path);
 
+            /// Adds a module under its full path, or returns the existing one. Returns nullptr if its parent module does not exist.
             module_definition *add_child_module(const cstring &full_module_path);
 
+            /// Adds a copy of the type to the module in its `module_path`. Returns nullptr if that module does not exist.
             type_definition *add_child_type(const type_definition &type);
 
+            /// Adds a copy of the function to the module, or the type of a method, in its `parent_path`. Returns nullptr if that does not exist.
             function_definition *add_child_function(const function_definition &func);
 
             void add_variable(variable_definition &var);

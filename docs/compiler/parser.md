@@ -504,7 +504,7 @@ For a new operator, steps 4 to 7 are replaced by `symbol_utils::is_operator` and
 
 ## Tests
 
-The tests are in `tests/parser`:
+Every subsystem has its own folder in `tests`. The tests of the parser are in `tests/parser`:
 
 | File | Tests |
 |---|---|
@@ -516,5 +516,15 @@ The tests are in `tests/parser`:
 | `type_expression_parser_tests.cpp` | Modifiers and arrays in type expressions |
 | `body_parser_tests.cpp` | Conditionals, loops and the scope of variables |
 | `expression_parser_tests.cpp` | The AST of an expression |
-| `module_definition_tests.cpp`, `namespace_tests.cpp` | Paths and looking up definitions |
-| `lexer_tests.cpp` | The tokens that the parser receives |
+
+The parser depends on these subsystems, which have their own tests:
+
+| File | Tests |
+|---|---|
+| `lexer/lexer_tests.cpp` | The tokens that the parser receives |
+| `lang/namespace_tests.cpp` | Splitting and combining paths |
+| `meta/module_definition_tests.cpp` | Adding definitions to modules, and looking them up by path |
+| `meta/program_structure_tests.cpp` | Registering definitions, and errors |
+| `meta/type_definition_tests.cpp` | The layout of types, methods and monomorphizing |
+| `meta/struct_layout_tests.cpp` | Offsets, size and alignment of structs, compared with structs in C |
+| `meta/function_definition_tests.cpp` | Arguments, and the offsets and visibility of variables |

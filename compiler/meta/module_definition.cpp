@@ -127,18 +127,11 @@ namespace shade {
     function_definition * module_definition::find_function_by_absolute_path(const cstring &path) {
         if (_parent_module != nullptr) return _parent_module->find_function_by_absolute_path(path);
 
-        module_definition * found_module = nullptr;
-        type_definition * found_type = nullptr;
+        module_definition * found_module = this;
 
         auto parent_namespace = path_utils::get_parent_namespace_from_path(path);
         if (!parent_namespace.is_empty()) {
             found_module = find_namespace_by_absolute_path(parent_namespace);
-            if (found_module == nullptr) {
-                found_type = find_type_by_absolute_path(parent_namespace);
-                if (found_type == nullptr) {
-                    return nullptr;
-                }
-            }
         }
 
         if (found_module != nullptr) {
@@ -147,7 +140,10 @@ namespace shade {
                     return &child_function;
                 }
             }
-        } else if (found_type != nullptr) {
+        }
+
+        //a struct can have the same path as a module, so this is not an alternative for the module
+        if (auto * const found_type = find_type_by_absolute_path(parent_namespace)) {
             for (auto &child_method : found_type->methods) {
                 if (child_method.full_path == path) {
                     return &child_method;
@@ -168,23 +164,17 @@ namespace shade {
     }
 
     variable_definition * module_definition::find_variable_by_absolute_path(const cstring &path) {
+        if (_parent_module != nullptr) return _parent_module->find_variable_by_absolute_path(path);
+
         module_definition * found_module = this;
         auto parent_namespace = path_utils::get_parent_namespace_from_path(path);
 
         if (!parent_namespace.is_empty()) {
-            found_module = find_namespace_by_relative_path(parent_namespace);
+            found_module = find_namespace_by_absolute_path(parent_namespace);
             if (found_module == nullptr) return nullptr;
         }
 
-        auto variable_name = path_utils::get_object_from_path(path);
-
-        for (auto &variable : found_module->variables) {
-            if (variable.name == variable_name) {
-                return &variable;
-            }
-        }
-
-        return nullptr;
+        return found_module->find_variable(path_utils::get_object_from_path(path));
     }
 
     variable_definition * module_definition::find_variable_by_relative_path(const cstring &path) {
@@ -194,91 +184,50 @@ namespace shade {
     }
 
     module_definition *module_definition::add_child_module(const cstring &full_module_path) {
+        auto found_parent_module = find_namespace_by_absolute_path(path_utils::get_parent_namespace_from_path(full_module_path));
+        if (found_parent_module == nullptr) return nullptr;
 
-        auto module_path = path_utils::get_parent_namespace_from_path(full_module_path);
+        //a module can be opened again: all parts together form one module
+        auto module_name = path_utils::get_object_from_path(full_module_path);
+        if (auto * const existing_module = found_parent_module->find_namespace(module_name)) return existing_module;
 
-        if (!module_path.is_empty()) {
-            auto found_parent_module = find_namespace_by_absolute_path(module_path);
-            if (found_parent_module == nullptr) return nullptr;
-
-            auto module_name = path_utils::get_object_from_path(full_module_path);
-
-            found_parent_module->_child_modules->emplace_back(
-                module_name, full_module_path, found_parent_module
-            );
-
-            return &found_parent_module->_child_modules->back();
-
-        } else {
-            //global scope module
-            _child_modules->emplace_back(
-                full_module_path, full_module_path, this
-            );
-
-            return &_child_modules->back();
-        };
+        return &found_parent_module->_child_modules->emplace_back(
+            module_name, path_utils::remove_global_prefix(full_module_path), found_parent_module
+        );
     }
 
     type_definition * module_definition::add_child_type(const type_definition &type) {
-        auto module_path = type.module_path;
-        auto found_module = find_namespace_by_absolute_path(module_path);
+        auto found_module = find_namespace_by_absolute_path(type.module_path);
+        if (found_module == nullptr) return nullptr;
 
-        found_module->_child_types.emplace_back(type);
-        auto added_type = &found_module->_child_types.back();
-        added_type->related_module = found_module;
-        added_type->module_path = found_module->full_path;
-        added_type->full_path = path_utils::remove_global_prefix(found_module->full_path + spelling::modules::module_seperator + type.name);
-        return added_type;
+        auto &added_type = found_module->_child_types.emplace_back(type);
+        added_type.attach_to_module(*found_module);
+        return &added_type;
     }
 
     function_definition * module_definition::add_child_function(const function_definition &func) {
-        module_definition * found_module = nullptr;
-        type_definition * found_type = nullptr;
-
         if (func.is_method) {
-            auto module_path = path_utils::get_parent_namespace_from_path(func.parent_path);
-            found_module = find_namespace_by_absolute_path(module_path);
-            found_type = find_type_by_absolute_path(func.parent_path);
-        } else {
-            auto module_path = func.parent_path;
-            found_module = find_namespace_by_absolute_path(module_path);
+            auto found_type = find_type_by_absolute_path(func.parent_path);
+            return found_type != nullptr ? found_type->add_method(func) : nullptr;
         }
 
-        function_definition * added_function = nullptr;
+        auto found_module = find_namespace_by_absolute_path(func.parent_path);
+        if (found_module == nullptr) return nullptr;
 
-        if (found_type == nullptr) {
-            //if there is no found type, we add the function to the module
-            found_module->_child_functions.emplace_back(func);
-            added_function = &found_module->_child_functions.back();
-            added_function->parent_path = found_module->full_path;
-            added_function->full_path = path_utils::remove_global_prefix(found_module->full_path + spelling::modules::module_seperator + func.name);
-        } else {
-            //else we add the function to the type
-            found_type->methods.emplace_back(func);
-            added_function = &found_type->methods.back();
-            added_function->parent_path = found_type->full_path;
-            added_function->full_path = found_type->full_path + spelling::modules::module_seperator + func.name;
-        }
+        auto &added_function = found_module->_child_functions.emplace_back(func);
+        added_function.parent_path = found_module->full_path;
+        added_function.full_path = path_utils::remove_global_prefix(found_module->full_path + spelling::modules::module_seperator + func.name);
+        added_function.related_module = found_module;
 
-        added_function->related_module = found_module;
-
-        return added_function;
+        return &added_function;
     }
 
     void module_definition::add_variable(variable_definition &var) {
-        if (variables.empty()) {
-            var.offset = 0;
-        } else {
-            auto & last_var = variables.back();
-            auto last_offset = last_var.offset;
-
-            if (var.type_declaration.type == 0) {
-                throw compiler_exception("Internal compiler error: type is null while adding variable");
-            }
-
-            var.offset = last_offset +  var.type_declaration.type->get_size();
+        if (var.type_declaration.is_void()) {
+            throw compiler_exception("Internal compiler error: type is null while adding variable");
         }
 
+        var.offset = variables.empty() ? 0 : variables.back().get_offset_for_next(var.type_declaration);
         variables.push_back(var);
     }
 
