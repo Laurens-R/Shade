@@ -13,7 +13,7 @@ Next steps:
 
 ## Lexer
 
-**Status on 2026-12-19:** rewritten at the user's request to follow `/docs/language/lexical-structure.md`, with tests in `tests/parser/lexer_tests.cpp`. The parser was only changed to put the separate tokens of a path such as `m::a` back together. Q92 to Q95 in [open-questions.md](open-questions.md) are open.
+**Status on 2026-12-19:** rewritten at the user's request to follow `/docs/language/lexical-structure.md`, with tests in `tests/parser/lexer_tests.cpp`. The parser now puts the separate tokens of a path such as `m::a` back together. Q92 to Q95 were answered and built on the same day: tokens have a kind, and the parser uses `has_spelling` to look for keywords and symbols.
 
 ## Compiler documentation
 

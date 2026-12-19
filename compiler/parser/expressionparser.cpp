@@ -294,6 +294,38 @@ namespace shade {
         return nullptr;
     }
 
+    void expression_parser::parse_call_arguments(ast_node &call_node, const std::vector<language_token> &tokens, const size_t begin_token_index, const size_t end_token_index, compile_context &context) {
+        //a call without arguments: there is nothing between the parentheses
+        if (begin_token_index + 1 == end_token_index) return;
+
+        size_t argument_from_index = begin_token_index + 1;
+        size_t open_group_count = 0;
+
+        for (size_t token_index = argument_from_index; token_index <= end_token_index; ++token_index) {
+            const auto &token = tokens[token_index];
+            const bool is_end_of_arguments = token_index == end_token_index;
+            const bool is_seperator = open_group_count == 0 && token.has_spelling(spelling::functions::func_argument_seperator);
+
+            if (is_end_of_arguments || is_seperator) {
+                if (argument_from_index == token_index) {
+                    context.log_error(token.line, token.column, "Expected an argument.");
+                } else {
+                    call_node.add_argument_node(parse(tokens, argument_from_index, token_index - 1, host_type::expression, nullptr, context));
+                }
+
+                argument_from_index = token_index + 1;
+                continue;
+            }
+
+            //a seperator between nested brackets does not belong to this call
+            if (token.has_spelling(spelling::groups::begin_group) || token.has_spelling(spelling::scopes::begin_body) || token.has_spelling(spelling::types::array_index_begin)) {
+                open_group_count++;
+            } else if (open_group_count > 0 && (token.has_spelling(spelling::groups::end_group) || token.has_spelling(spelling::scopes::end_body) || token.has_spelling(spelling::types::array_index_end))) {
+                open_group_count--;
+            }
+        }
+    }
+
     ast_node expression_parser::parse(const std::vector<language_token> &tokens, const size_t expression_from_index, const size_t expression_to_index, host_type parent_type, void *parent, compile_context &context) {
         ast_node result;
         std::vector<ast_node> flat_generated_nodes;
@@ -479,26 +511,23 @@ namespace shade {
                 node.value = found_function->name;
 
                 //there are function call arguments. (it is also fine if there are none, in case a function is passed as a lambda)
+                size_t call_to_token_index = symbol_to_token_index;
                 if (argument_capture_result.matched) {
-                    size_t from_argument_index = argument_capture_result.range_from_index;
-                    size_t to_argument_index = argument_capture_result.range_to_index;
-                    size_t current_argument_token_index = from_argument_index;
+                    const auto argument_range = argument_capture_result.get_captured_range(range_keys::function_arguments).value();
+                    call_to_token_index = argument_range.to_token_index;
 
-                    //parse through all the sub-expressions for each argument and recursively call this parse method to parse them individually.
-                    while (current_argument_token_index <= to_argument_index) {
-                        auto & current_argument_token = tokens[current_argument_token_index];
-                        if (current_argument_token.has_spelling(spelling::functions::func_argument_seperator) || current_argument_token.has_spelling(spelling::functions::end_arguments)) {
-                            ast_node argument_node = parse(tokens, from_argument_index, to_argument_index, host_type::expression, nullptr, context);
-                            node.add_argument_node(argument_node);
-                            from_argument_index = current_argument_token_index + 1;
-                        }
-
-                        current_argument_token_index++;
+                    //without a closing token, the captured range ends past the last token.
+                    if (call_to_token_index > last_token_index || call_to_token_index >= tokens.size()) {
+                        context.log_error(current_token.line, current_token.column, "The arguments of this function call are never closed.");
+                        result.node_state = ast_node_state::compiler_error;
+                        return result;
                     }
+
+                    parse_call_arguments(node, tokens, argument_range.from_token_index, call_to_token_index, context);
                 }
 
                 flat_generated_nodes.push_back(node);
-                current_token_index = symbol_to_token_index + 1;
+                current_token_index = call_to_token_index + 1;
                 continue;
             }
 

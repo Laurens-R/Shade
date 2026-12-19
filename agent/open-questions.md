@@ -8,16 +8,7 @@ When a question is answered: update the chapter in `/docs/language`, and move th
 
 The proposals are suggestions from the agent, not decisions.
 
-## Open
-
-Found on 2026-12-19, while the lexer was updated. None of them blocks the lexer; "now" is what it currently does.
-
-| # | Question | Now | Proposal |
-|---|---|---|---|
-| Q92 | How does the parser see that a token comes from a literal? `"a" + 'b'` must give `"ab"`, but the token of `'b'` is the same as that of the number `98`. The text of a string such as `"}"` is also the same as the symbol `}`. | A token only has a text and a position | Give each token a kind: name, number, character, string or symbol |
-| Q93 | Can a character literal contain a newline itself, instead of `\n`? | An error: the literal is not closed | Keep the error |
-| Q94 | In a source file with Windows line endings, is the carriage return in a string that spans lines part of the value? The specification only leaves out "the newline itself". | It is part of the value | Leave it out, so that the value does not depend on the editor |
-| Q95 | Can a source file start with a UTF-8 byte order mark? | An error in the first name | Ignore it |
+No questions are open at the moment.
 
 ## Closed
 
@@ -216,3 +207,7 @@ Found on 2026-12-19, while the lexer was updated. None of them blocks the lexer;
 | Q12 (part) | How do `ref` and `ptr` differ? | `ref` is used like the value itself, and refers to a valid value or is null (revised, see Q15; the first answer was "never null"). It is an address plus a size (128 bits), so safety and bounds checks are possible. `ptr` is a raw 64-bit address that can be null, for low-level code and C. `ref` is the safer alternative. | 2026-12-19 |
 | Q90 | In which pass does the parser register modules, types and functions? | In pass 2, as a separate first step before any body is parsed. Pass 1 only builds the code map. See [parser.md](../docs/compiler/parser.md). | 2026-12-19 |
 | Q91 | How does the AST store the two branches of `? :`? | In a separate node type, `conditional_expression`, with three arguments: the condition, the value if true and the value if false. The type `conditional` is only used for `if`. See [parser.md](../docs/compiler/parser.md#ast-nodes). | 2026-12-19 |
+| Q92 | How does the parser see that a token comes from a literal? | Each token has a kind: name, number, character, string or symbol. See [parser.md](../docs/compiler/parser.md#token-kinds). | 2026-12-19 |
+| Q93 | Can a character literal contain a newline itself, instead of `\n`? | No, that is an error. | 2026-12-19 |
+| Q94 | With Windows line endings, is the carriage return in a string that spans lines part of the value? | No, a carriage return directly before a newline belongs to that newline. | 2026-12-19 |
+| Q95 | Can a source file start with a UTF-8 byte order mark? | Yes, it is ignored. | 2026-12-19 |

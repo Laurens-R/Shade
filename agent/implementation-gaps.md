@@ -55,11 +55,10 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 |---|---|---|
 | `return` is rejected with "Unknown token found" | `compiler/parser/expressionparser.cpp:510` | run |
 | `!`, `~`, `?`, `:`, `++`, `--` and compound assignments are not handled as operators, and unary `-` is never marked as unary | `compiler/parser/symbol_utils.cpp:76` | read |
+| The parser does not join a character literal next to a string as the character. The AST only keeps the difference with a number in `ast_node::token->kind`. | `compiler/parser/expressionparser.cpp` | read |
 | Initializer lists are not parsed, and the `=` signs inside one would be reported as "Multiple assignments in expression" | `compiler/parser/expressionparser.cpp:383` | read |
-| Parentheses appear to cause endless recursion: the sub-expression starts at the same `(`. This includes the condition of an `if`. | `compiler/parser/expressionparser.cpp:495` | read |
+| Parentheses around an expression cause endless recursion, which crashes the compiler: the sub-expression starts at the same `(`. This includes an argument such as `g((1))`, and probably the condition of an `if`. | `compiler/parser/expressionparser.cpp:495` | run |
 | A `for` statement appears to cause an endless loop: the index does not advance past the opening `(` | `compiler/parser/loopparser.cpp:39` | read |
-| After a function call only the name is skipped, not the argument list | `compiler/parser/expressionparser.cpp:485` | read |
-| Any call in a function body, such as `g();`, crashes the compiler. The likely cause is the endless recursion on parentheses above. | `compiler/parser/expressionparser.cpp:475` | run |
 | `else if` reads the condition under the wrong key | `compiler/parser/conditional_parser.cpp:49` | read |
 | Only one `else if` is read; the specification allows any number | `compiler/parser/parser.cpp:45` | read |
 | `new` is not a keyword; the AST has nodes for allocating and for freeing, but the specification has no `free` | `compiler/ast/ast_node.hpp` | read |
@@ -82,7 +81,6 @@ Differences between [the parser design](../docs/compiler/parser.md) and the pars
 | One token is skipped after a `for`, a `while` and a method, because 1 is added to a `range_to_index` that already points past the `}`. Of two methods in a row, the second is not recognised. | `compiler/parser/parser.cpp:84`, `compiler/parser/parser.cpp:101`, `compiler/parser/parser.cpp:136` |
 | A block as a statement is not recognised: the rule `raw_scope` is never tried | `compiler/parser/parser.cpp:27` |
 | A bracket that is not closed gives no error, and the captured range ends one token past the end | `compiler/parser/range_parser.cpp:248` |
-| The text of a string literal is compared like any other token, so strings such as `"}"`, `";"` and `"="` are read as symbols | `compiler/parser/range_parser.cpp:249`, `compiler/parser/expressionparser.cpp:306` |
 
 ### Pass 2
 
@@ -101,8 +99,8 @@ Differences between [the parser design](../docs/compiler/parser.md) and the pars
 | Gap | Location |
 |---|---|
 | The name of a declared variable is read one token too late: in `i32 c = 1;`, the variable gets the name `=`. It is accepted because `is_valid_identifier` does not reject symbols. | `compiler/parser/expressionparser.cpp:335`, `compiler/parser/symbol_utils.cpp:9` |
-| A sub-expression does not receive the function or module it belongs to, so variables and functions in it are not found | `compiler/parser/expressionparser.cpp:475`, `compiler/parser/expressionparser.cpp:495` |
-| The arguments of a call are not separated: each one is parsed up to the end of the list, and the first one includes the `(` | `compiler/parser/expressionparser.cpp:475` |
+| A sub-expression does not receive the function or module it belongs to, so variables and functions in it are not found. This includes the arguments of a call: `g(a)` and `g(h())` give an error. | `compiler/parser/expressionparser.cpp:475`, `compiler/parser/expressionparser.cpp:495` |
+| The lookup of a function called in a method uses the path of the struct as a module path, which gives a null pointer. It cannot be reached yet, because the bodies of methods are never parsed. | `compiler/parser/expressionparser.cpp:262` |
 | `? :` has no node type of its own: `conditional_expression` does not exist, and the tree builder expects the type `conditional`, with the condition as the left child | `compiler/ast/ast_node.hpp:31`, `compiler/parser/expressionparser.cpp:152` |
 
 ### Pointers and diagnostics
@@ -117,5 +115,3 @@ Differences between [the parser design](../docs/compiler/parser.md) and the pars
 ## Tests
 
 A parser test contains `func f2 () -> i32 { }`, with an empty body. The specification makes this a compile error, so the test needs a `return` as soon as the compiler checks for it.
-
-The existing test binary in `cmake-build-debug` gave 89 passed and 1 failed: `function_parser.basic_params`. The binary was not rebuilt, so it may be older than the source. The likely cause is that the test parses the same function twice, which adds the parameters twice.

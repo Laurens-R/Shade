@@ -21,6 +21,8 @@ namespace shade {
             static ast_node build_expression_tree(const std::vector<ast_node> &nodes, compile_context &context);
             static variable_definition * find_variable(const cstring &name, module_definition *module, function_definition *function, compile_context &context);
             static function_definition * find_function(const cstring &name, module_definition *module, function_definition *function, compile_context &context);
+            /// Parse each argument between the given parentheses, and add it to the node of the call.
+            static void parse_call_arguments(ast_node &call_node, const std::vector<language_token> &tokens, size_t begin_token_index, size_t end_token_index, compile_context &context);
         public:
             static ast_node parse(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type parent_type, void *parent, compile_context &context);
 
