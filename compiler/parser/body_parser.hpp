@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "host_type.hpp"
-#include "range_parser.hpp"
+#include "parsedranges.hpp"
 #include "../ast/ast_node.hpp"
 
 namespace shade {

@@ -1,0 +1,1 @@
+This folder contains the documentation for both the compiler design (under /compiler) and the language specification (under /language). Project related rules are located under /project

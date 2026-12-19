@@ -18,15 +18,15 @@ namespace shade {
         auto lex = lexer(source, context);
         const auto tokens = lex.tokenize();
 
-        //phase 3: parse tokens into AST
+        //phase 3: parse tokens into program structure and AST
         auto parser = shade::parser(context, tokens);
 
         //first parse pass: get a overall code map by an initial parse of all the source sections
-        parser.capture_main_areas();
+        parser.first_mapping_pass();
 
         //second parse pass: scan through the map to register all found types (structs) this will allow us to resolve type references
         //without requiring source-order declarations during the in-depth parse pass
-        parser.analyze_main_areas();
+        parser.second_parsing_pass();
 
         //phase 4: optimize AST
 

@@ -6,6 +6,7 @@
 #include "../lang/spelling.hpp"
 #include "parser_range_keys.hpp"
 #include "parse_methods.hpp"
+#include "parsedranges.hpp"
 #include "../exceptions.hpp"
 
 namespace shade {

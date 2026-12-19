@@ -7,6 +7,7 @@
 #include <format>
 
 #include "parse_methods.hpp"
+#include "parsedranges.hpp"
 #include "typeexpressionparser.hpp"
 #include "symbol_utils.hpp"
 #include "../lang/spelling.hpp"
@@ -497,6 +498,7 @@ namespace shade {
                     continue;
                 } else {
                     context.log_error(tokens[current_token_index].line, tokens[current_token_index].column, "Could not parse sub expression.");
+                    result.node_state = ast_node_state::compiler_error;
                     return result;
                 }
             }
@@ -506,6 +508,7 @@ namespace shade {
             }
 
             context.log_error(tokens[current_token_index].line, tokens[current_token_index].column, "Could not parse expression. Unknown token found.");
+            result.node_state = ast_node_state::compiler_error;
             return result;
         }
 

@@ -25,8 +25,8 @@ TEST(function_parser, basic_parser) {
     ASSERT_EQ(tokens.size(), 6);
 
     auto parse = shade::parser(context, tokens);
-    auto parse_map = parse.capture_main_areas();
-    parse.analyze_main_areas();
+    auto parse_map = parse.first_mapping_pass();
+    parse.second_parsing_pass();
 
     auto & program = context.get_program_structure();
     auto function_def = program.get_function_definition("a");
@@ -48,8 +48,8 @@ TEST(function_parser, basic_return) {
     auto lex = shade::lexer(source, context);
     const auto tokens = lex.tokenize();
     auto parse = shade::parser(context, tokens);
-    auto parse_map = parse.capture_main_areas();
-    parse.analyze_main_areas();
+    auto parse_map = parse.first_mapping_pass();
+    parse.second_parsing_pass();
 
     auto & program = context.get_program_structure();
     auto function_def = program.get_function_definition("a");
@@ -87,8 +87,8 @@ TEST(function_parser, basic_params) {
     ASSERT_EQ(tokens.size(), 16);
 
     auto parse = shade::parser(context, tokens);
-    auto parse_map = parse.capture_main_areas();
-    parse.analyze_main_areas();
+    auto parse_map = parse.first_mapping_pass();
+    parse.second_parsing_pass();
 
     auto & program = context.get_program_structure();
     auto function_def = program.get_function_definition("a");
@@ -116,8 +116,8 @@ TEST(function_parser, basic_param_fault) {
     auto lex = shade::lexer(source, context);
     const auto tokens = lex.tokenize();
     auto parse = shade::parser(context, tokens);
-    auto parse_map = parse.capture_main_areas();
-    parse.analyze_main_areas();
+    auto parse_map = parse.first_mapping_pass();
+    parse.second_parsing_pass();
 
     auto & program = context.get_program_structure();
     auto function_def = program.get_function_definition("a");

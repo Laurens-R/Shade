@@ -5,6 +5,7 @@
 #include "module_definition.hpp"
 #include "../lang/spelling.hpp"
 #include "../lang/path_utils.hpp"
+#include "compiler/exceptions.hpp"
 
 namespace shade {
     module_definition::module_definition()

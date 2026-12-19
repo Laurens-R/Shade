@@ -7,6 +7,7 @@
 
 #include "../../shared/utils/cstring.hpp"
 #include "../compilecontext.hpp"
+#include "language_token.hpp"
 
 namespace shade {
     constexpr std::uint32_t TOKENIZERSTATE_NONE           = 0b00000;
@@ -16,40 +17,6 @@ namespace shade {
     /// every character is discarded and never tokenized — so a `"` inside a comment can't open a string.
     constexpr std::uint32_t TOKENIZERSTATE_INLINECOMMENT  = 0b00100;
     constexpr std::uint32_t TOKENIZERSTATE_INBLOCKCOMMENT = 0b01000;
-
-    /**
-     * @brief A single lexed token: its text plus the 1-based source position for diagnostics.
-     */
-    struct language_token {
-        size_t  line;
-        size_t  column;
-        cstring text;
-
-        /// @brief An empty token at position (0, 0).
-        language_token()
-            : line(0), column(0), text(cstring::empty()) {
-        }
-
-        /**
-         * @brief A single-character token.
-         * @param c            The token character.
-         * @param sourceLine   1-based source line.
-         * @param sourceColumn 1-based source column.
-         */
-        language_token(char c, size_t sourceLine, size_t sourceColumn)
-            : line(sourceLine), column(sourceColumn), text(c) {
-        }
-
-        /**
-         * @brief A multi-character token.
-         * @param str          The token text.
-         * @param sourceLine   1-based source line.
-         * @param sourceColumn 1-based source column.
-         */
-        language_token(const cstring& str, size_t sourceLine, size_t sourceColumn)
-            : line(sourceLine), column(sourceColumn), text(str) {
-        }
-    };
 
     /**
      * @brief Tokenizes Claw source text into a LanguageToken stream.

@@ -57,6 +57,12 @@ namespace shade {
         variable_reference,
     };
 
+    enum class ast_node_state {
+        ok,
+        compiler_error,
+        compiler_warning
+    };
+
     struct ast_node {
         private:
             std::shared_ptr<std::vector<ast_node> > children;
@@ -72,6 +78,7 @@ namespace shade {
             cstring value;
             bool is_unary_operation = false;
             bool is_binary_node = false;
+            ast_node_state node_state = ast_node_state::ok;
 
             bool has_arguments() const;
 

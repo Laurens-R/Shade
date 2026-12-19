@@ -1,0 +1,16 @@
+# Overal Agent Instructions
+
+## Project Description
+
+This project contains a compiler and runtime for the Shade programming language. The project is under progress so certain subsystems either do not exist or are in progress.
+
+## Relevant documentation
+
+While working on this project, refer to /docs/ for all relevant information about the project, the language and the compiler and runtime design. The design documents and language documentation are always the source of truth never the other way around. If any changes are made  from a code perspective to the compiler, always verify if it matches the language- and compiler design. If the design documentation is inconclusive or lacks the required design documents and/or language specification, always flag it with the user and don't continue until the specification has been written.
+
+## Way of working
+- always refer to /docs/ before making a change. The documentation is leading. If documentation does not exist; flag it and don't proceed with build until the user says the specification is complete.
+- If the specification has been completed by the user, but you still encounter open areas, or you need to make assumptions because certains aspects are not verified: do not continue, ask questions about the open points to the user and don't proceed until they are answered.
+- always use the /agent folder for storing memory related matters that pertain to this project. Never use global system memory for the agent. Also use this /agent subfolder to track progress, open questions, closed questions with their awnsers, etc.
+- only load certain pieces of documentation, agent files, memory, etc into context when they are actually needed. Never load in everything and be very specific about it.
+- under /docs/project you can find all information related to ways of working, coding standards etc. Always follow the rules in these files. The facts in this folder is always required in every session.

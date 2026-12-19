@@ -1,0 +1,1 @@
+This subfolder contains all documentation for the compiler front- and backend.

@@ -8,6 +8,7 @@
 #include <compiler/lexer/lexer.hpp>
 #include <compiler/parser/range_parser.hpp>
 #include <compiler/lang/spelling.hpp>
+#include <compiler/parser/parsedranges.hpp>
 
 TEST(range_capture, basic_match) {
     shade::compile_context context;

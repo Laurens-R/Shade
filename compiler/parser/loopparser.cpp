@@ -6,6 +6,7 @@
 #include "parser_range_keys.hpp"
 #include "expressionparser.hpp"
 #include "parse_methods.hpp"
+#include "parsedranges.hpp"
 #include "body_parser.hpp"
 
 

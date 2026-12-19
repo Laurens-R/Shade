@@ -12,7 +12,7 @@
 #include "type_definition.hpp"
 #include "function_definition.hpp"
 #include "variable_definition.hpp"
-#include "compiler/exceptions.hpp"
+#include "../parser/parsedranges.hpp"
 
 namespace shade {
     struct ast_node;
@@ -27,8 +27,10 @@ namespace shade {
             std::deque<function_definition> _child_functions;
             module_definition *find_namespace(const cstring &path);
         public:
-
+            std::shared_ptr<std::vector<ast_node>> ast;
             std::vector<variable_definition> variables;
+            std::vector<parsed_ranges> module_statements;
+
             cstring name;
             cstring full_path;
             parsed_ranges * related_token_capture = nullptr;

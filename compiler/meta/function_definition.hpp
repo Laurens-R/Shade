@@ -23,7 +23,7 @@ namespace shade
         type_expression type;
     };
 
-    class ast_node;
+    struct ast_node;
     struct module_definition;
     struct parsed_ranges;
 
@@ -36,7 +36,7 @@ namespace shade
         cstring full_path;
         cstring parent_path;
 
-        std::shared_ptr<std::vector<ast_node>> related_node;
+        std::shared_ptr<std::vector<ast_node>> ast;
         module_definition* related_module = nullptr;
         parsed_ranges * related_token_capture = nullptr;
         type_definition* related_type = nullptr;

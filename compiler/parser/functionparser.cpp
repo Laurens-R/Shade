@@ -7,9 +7,11 @@
 #include "body_parser.hpp"
 #include "typeexpressionparser.hpp"
 #include "range_parser.hpp"
+#include "parsedranges.hpp"
 #include "parser_range_keys.hpp"
 #include "../lang/spelling.hpp"
 #include "symbol_utils.hpp"
+
 namespace shade {
 
     bool function_parser::validate_function_name(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func) {
@@ -127,7 +129,9 @@ namespace shade {
         if (ranges.contains_key(range_keys::function_body)) {
             auto body_range = ranges.get_captured_range(range_keys::function_body).value();
             auto body_nodes = body_parser::parse_body(ranges.child_results, tokens, context, host_type::function, &func);
-            func.related_node = std::make_shared<std::vector<ast_node>>(body_nodes);
+            func.ast = std::make_shared<std::vector<ast_node>>(body_nodes);
+        } else {
+            context.log_error(0, 0, "Missing body in function definition");
         }
 
         return true;

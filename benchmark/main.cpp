@@ -2,10 +2,10 @@
 // Created by Laurens Ruijtenberg on 13/09/2026.
 //
 
-#include <lexer/lexer.hpp>
-#include <parser/parser.hpp>
+#include <compiler/lexer/lexer.hpp>
+#include <compiler/parser/parser.hpp>
 
-#include <nanobench.hpp>
+#include <vendor/nanobench/nanobench.hpp>
 
 int main() {
     constexpr int n = 4096;
@@ -42,8 +42,8 @@ int main() {
         const auto tokens = lex.tokenize();
 
         auto parse = shade::parser(context, tokens);
-        auto parse_map = parse.capture_main_areas();
-        parse.analyze_main_areas();
+        auto parse_map = parse.first_mapping_pass();
+        parse.second_parsing_pass();
     });
 
 

@@ -122,6 +122,9 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/body_parser.hpp
         compiler/parser/loopparser.cpp
         compiler/parser/loopparser.hpp
+        compiler/parser/parsedranges.cpp
+        compiler/parser/parsedranges.hpp
+        compiler/lexer/language_token.hpp
 )
 
 SET( LIB_SHADE_RUNTIME
@@ -164,6 +167,5 @@ gtest_discover_tests(tests)
 
 add_executable(benchmark benchmark/main.cpp
                          benchmark/nanobench.cpp)
-target_include_directories(benchmark PUBLIC compiler)
-target_include_directories(benchmark PUBLIC vendor/nanobench)
-target_link_libraries(benchmark PRIVATE lib_shade)
+target_include_directories(benchmark PUBLIC ${CMAKE_SOURCE_DIR} /vendor/nanobench)
+target_link_libraries(benchmark PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_shared)

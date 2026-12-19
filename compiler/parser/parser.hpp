@@ -8,10 +8,9 @@
 #include <optional>
 #include <vector>
 
-#include "range_parser.hpp"
-#include "../../shared/utils/cstring.hpp"
-#include "../lexer/lexer.hpp"
+#include "parsedranges.hpp"
 #include "../compilecontext.hpp"
+#include "../lexer/language_token.hpp"
 
 namespace shade {
     class parser {
@@ -23,8 +22,8 @@ namespace shade {
         public:
             parser(compile_context &context, const std::vector<language_token> &tokens);
 
-            std::vector<parsed_ranges> &capture_main_areas();
-            void analyze_main_areas();
+            std::vector<parsed_ranges> &first_mapping_pass();
+            void second_parsing_pass();
 
 
     };

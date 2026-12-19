@@ -8,6 +8,7 @@
 #include "conditional_parser.hpp"
 #include "loopparser.hpp"
 
+
 namespace shade {
     std::vector<ast_node> body_parser::parse_body(const std::vector<parsed_ranges> &body_ranges, const std::vector<language_token> &tokens, compile_context &context, host_type host_environment_type, void * host_environment) {
         std::vector<ast_node> results;

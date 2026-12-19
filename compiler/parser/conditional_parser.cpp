@@ -5,7 +5,7 @@
 #include "conditional_parser.hpp"
 #include "parser_range_keys.hpp"
 #include "expressionparser.hpp"
-#include "parse_methods.hpp"
+#include "parsedranges.hpp"
 #include "body_parser.hpp"
 
 namespace shade {
@@ -20,12 +20,19 @@ namespace shade {
             auto condition_range = if_ranges.get_captured_range(range_keys::if_condition).value();
             condition_node = expression_parser::parse(tokens, condition_range.from_token_index, condition_range.to_token_index, host_environment_type, host_environment, context);
             if_node.add_argument_node(condition_node);
+        } else {
+            context.log_error(0, 0, "Missing condition in if statement");
+            if_node.node_state = ast_node_state::compiler_error;
+            return if_node;
         }
 
         if (if_ranges.contains_key(range_keys::if_body)) {
             auto body_ranges = if_ranges.child_results;
             auto child_nodes = body_parser::parse_body(body_ranges, tokens, context, host_environment_type, &if_node);
             if_node.append_child_nodes(child_nodes);
+        } else {
+            context.log_error(0, 0, "Missing body in if statement");
+            if_node.node_state = ast_node_state::compiler_error;
         }
 
         return if_node;
@@ -42,12 +49,19 @@ namespace shade {
             auto condition_range = if_else_ranges.get_captured_range(range_keys::if_condition).value();
             condition_node = expression_parser::parse(tokens, condition_range.from_token_index, condition_range.to_token_index, host_environment_type, host_environment, context);
             if_else_node.add_argument_node(condition_node);
+        } else {
+            context.log_error(0, 0, "Missing condition in if-else statement");
+            if_else_node.node_state = ast_node_state::compiler_error;
+            return if_else_node;
         }
 
         if (if_else_ranges.contains_key(range_keys::if_else_body)) {
             auto body_ranges = if_else_ranges.child_results;
             auto child_nodes = body_parser::parse_body(body_ranges, tokens, context, host_environment_type, &if_else_node);
             if_else_node.append_child_nodes(child_nodes);
+        } else {
+            context.log_error(0, 0, "Missing body in if-else statement");
+            if_else_node.node_state = ast_node_state::compiler_error;
         }
 
         return if_else_node;
@@ -61,6 +75,10 @@ namespace shade {
             auto body_ranges = if_else_ranges.child_results;
             auto child_nodes = body_parser::parse_body(body_ranges, tokens, context, host_environment_type, &else_node);
             else_node.append_child_nodes(child_nodes);
+            return else_node;
+        } else {
+            context.log_error(0, 0, "Missing body in else statement");
+            else_node.node_state = ast_node_state::compiler_error;
         }
 
         return else_node;
