@@ -43,7 +43,7 @@ The name of a module is a single identifier. `module a::b { }` is an error; nest
 Every declaration is public, unless it is marked with `private`.
 
 - A private module, struct, enum, function or variable can only be used inside the module that contains it, including the modules nested in it.
-- A private field, method or constructor can only be used inside its struct.
+- A private field, method or constructor can only be used inside its struct. For a generic struct, that is the struct with the same arguments: a method of `box<i32>` cannot use the private members of a `box<i64>`.
 
 ```shade
 struct file {
@@ -122,8 +122,11 @@ Inside a method, a function name is looked up in the methods of the struct first
 
 ## Name conflicts
 
-- Two structs cannot have the same path, unless they have a [different number of generic parameters](generics.md#structs-with-the-same-name).
+- Two structs cannot have the same path, unless they have a [different number of generic parameters](generics/creating-structs.md#structs-with-the-same-name).
 - A function cannot have the same name as a variable in the same module.
+- Two variables in the same module cannot have the same name.
+- A module, struct, enum, function and variable cannot have the same path as one of another kind. A module and a struct can therefore not share a name either.
+- Two enums cannot have the same path.
 - A method cannot have the same name as a field of the same struct.
 - Functions can have the same path if their parameter types differ. See [Overloading](functions.md#overloading).
 
@@ -160,6 +163,37 @@ module m {
 i32 c = m::b;       // third
 ```
 
+A function can use such a variable too, and can be called before the variable has its value. This is a compile error if the compiler can see it for certain. Otherwise the function reads the [zero value](variables.md#zero-value) of the type. If the type has no zero value, it is a runtime error.
+
+```shade
+func get_limit() -> i32 { return limit; }
+
+print(get_limit());     // error: limit has no value yet
+i32 limit = 10;
+print(get_limit());     // 10
+```
+
 `main` has no parameters and no return type: `func main() { }` is the only form. Setting an exit code is left to a library function.
 
 For a program of several files, the order in the [big source](#importing-files) counts.
+
+## Errors
+
+| Error state | Raised when | Reported |
+|---|---|---|
+| Path as the name of a module | A module is defined with a path, as in `module a::b { }` | compile |
+| Import in the wrong place | An `import` is inside a module, struct or function | compile |
+| File not found | An imported file does not exist relative to the importing file, the project folder or any search folder | compile |
+| Unknown name | A relative path has no match in the current module, any enclosing module or the global module, or a path that starts with `::` does not exist | compile |
+| Private declaration | A private module, struct, enum, function or variable is used outside the module that contains it | compile |
+| Private member | A private field, method or constructor is used outside its struct. A struct with other generic arguments is another struct. | compile |
+| Struct already exists | Two structs have the same path and the same number of generic parameters | compile |
+| Enum or variable already exists | Two enums have the same path, or two variables in the same module have the same name | compile |
+| Name of another kind of declaration | A module, struct, enum, function or variable has the same path as a declaration of another kind | compile |
+| Method with the name of a field | A method and a field of the same struct have the same name | compile |
+| Function already exists | Two functions have the same path and the same parameter types | compile |
+| Variable has no value yet | A module-level statement uses a variable of a module whose declaration runs later | compile |
+| Function uses a variable without a value | A function is called that uses a module variable before its declaration has run. A compile error if the compiler can see it for certain, and otherwise a runtime error if the type has no zero value. A variable of any other type then has its zero value. | compile, runtime |
+| Invalid `main` | The function `main` in the global module has parameters or a return type | compile |
+
+Not an error: importing a file more than once, or files that import each other.

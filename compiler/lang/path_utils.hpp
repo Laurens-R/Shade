@@ -16,9 +16,8 @@ namespace shade {
         public:
             static cstring remove_global_prefix(const cstring &path);
 
-            static std::vector<cstring> get_parts_from_path(const cstring &path) {
-                return path.split(spelling::modules::module_seperator);
-            }
+            /// A `::` inside the generic arguments of a type does not divide the path.
+            static std::vector<cstring> get_parts_from_path(const cstring &path);
 
             static cstring get_path_from_parts(const std::vector<cstring> &parts);
 

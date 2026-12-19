@@ -175,13 +175,19 @@ namespace shade {
     }
 
     function_definition * type_definition::find_method(const cstring &name) {
+        const auto found_methods = find_methods(name);
+        return found_methods.empty() ? nullptr : found_methods.front();
+    }
+
+    std::vector<function_definition *> type_definition::find_methods(const cstring &name) {
+        std::vector<function_definition *> found_methods;
         for (auto &method: methods) {
             if (method.name == name) {
-                return &method;
+                found_methods.push_back(&method);
             }
         }
 
-        return nullptr;
+        return found_methods;
     }
 
     bool type_definition::are_fields_valid() const {
@@ -194,15 +200,37 @@ namespace shade {
         return true;
     }
 
-    std::expected<type_definition, generics_error> type_definition::monomorphize(const std::vector<type_definition *> &types) const {
+    std::expected<type_expression, type_error> type_definition::fill_in_generics(const type_expression &type, const std::vector<type_expression> &arguments) const {
+        return type.fill_in_generics(generics, arguments);
+    }
+
+    type_definition type_definition::create_instance(const std::vector<type_expression> &arguments) const {
+        type_definition instance;
+        instance.generic_type = this;
+        instance.generic_arguments = arguments;
+        instance.is_struct = is_struct;
+        instance.related_node = related_node;
+        instance.related_module = related_module;
+        instance.related_token_capture = related_token_capture;
+
+        //every argument is part of the name, because each combination of arguments is a different type
+        type_expression written_type;
+        written_type.type = const_cast<type_definition *>(this);
+        written_type.generic_arguments = arguments;
+        instance.full_path = written_type.get_name();
+        instance.name = path_utils::get_object_from_path(instance.full_path);
+        instance.module_path = module_path;
+        instance.origin = {.name = instance.full_path};
+
+        return instance;
+    }
+
+    std::expected<type_definition, generics_error> type_definition::monomorphize(const std::vector<type_expression> &arguments) const {
         if (generics.empty()) {
             return std::unexpected(generics_error::not_a_generic_type);
         }
 
-        auto generic_count = generics.size();
-        auto provided_type_count = types.size();
-
-        if (generic_count != provided_type_count) {
+        if (generics.size() != arguments.size()) {
             return std::unexpected(generics_error::generic_count_mismatch);
         }
 
@@ -210,28 +238,27 @@ namespace shade {
             return std::unexpected(generics_error::incomplete_type);
         }
 
-        if (std::ranges::contains(types, nullptr)) {
+        if (std::ranges::any_of(arguments, &type_expression::is_void)) {
             return std::unexpected(generics_error::target_type_does_not_exist);
         }
 
-        type_definition new_type = *this;
-        new_type.generics.clear();
-        new_type.generic_parameters.clear();
-        new_type.is_generic_type = false;
+        const auto fill_in = [this, &arguments](const type_expression &type) {
+            return fill_in_generics(type, arguments);
+        };
 
-        //every argument is part of the name, because each combination of arguments is a different type
-        for (const auto *type: types) {
-            new_type.name += cstring("$") + type->name;
-        }
-        new_type.full_path = path_utils::remove_global_prefix(module_path + spelling::modules::module_seperator + new_type.name);
+        type_definition new_type = create_instance(arguments);
 
+        new_type.fields = fields;
         for (auto &field: new_type.fields) {
-            if (field.type_declaration.is_function() || !field.type_declaration.type->is_generic_type) continue;
+            if (const auto filled_in_type = fill_in(field.type_declaration)) {
+                field.type_declaration = *filled_in_type;
+            } else {
+                field.type_declaration.is_valid = false;
+            }
+        }
 
-            const auto found_generic = std::ranges::find(generics, field.type_declaration.type->name);
-            if (found_generic == generics.end()) continue;
-
-            field.type_declaration.type = types.at(std::ranges::distance(generics.begin(), found_generic));
+        for (const auto &method: methods) {
+            new_type.methods.push_back(method.create_with_types(fill_in));
         }
 
         new_type.calculate_offsets();

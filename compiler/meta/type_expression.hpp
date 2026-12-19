@@ -6,10 +6,15 @@
 #define SHADE_TYPE_EXPRESSION_HPP
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <memory>
+#include <string>
 #include <vector>
 
+#include <shared/utils/cstring.hpp>
+
 #include "array_part.hpp"
+#include "type_error.hpp"
 
 namespace shade {
     struct function_type;
@@ -67,6 +72,27 @@ namespace shade {
         [[nodiscard]] bool is_function() const {
             return function != nullptr;
         }
+
+        /// The type as it is written in the source, with the full path of every type in it. Two types are the same if their names are.
+        [[nodiscard]] cstring get_name() const;
+
+        /// The names of several types, separated by `, `.
+        static std::string get_names(const std::vector<type_expression> &types);
+
+        /// The type of the value itself, without the reference to it: `const ref point` becomes `point`. A function is always a reference.
+        [[nodiscard]] type_expression get_underlying_type() const;
+
+        /// The arguments of a generic struct, also if the type already refers to an instance.
+        [[nodiscard]] const std::vector<type_expression> &get_generic_arguments() const;
+
+        /// Replaces generic parameters by the arguments at the same index. An error if the modifiers cannot be combined, or if the number of arguments is wrong.
+        [[nodiscard]] std::expected<type_expression, type_error> fill_in_generics(const std::vector<cstring> &parameter_names, const std::vector<type_expression> &arguments) const;
+
+        /// Whether a generic parameter is used anywhere in the type, so that it is only complete after monomorphizing.
+        [[nodiscard]] bool has_generic_parameter() const;
+
+        /// The type of `items[i]`. Must only be used for an array.
+        [[nodiscard]] type_expression get_element_type() const;
 
         /// Whether one of the array parts is dynamic, so that the elements are stored somewhere else.
         [[nodiscard]] bool has_dynamic_array_part() const;

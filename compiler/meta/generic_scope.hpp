@@ -10,6 +10,7 @@
 namespace shade {
     struct function_definition;
     struct type_definition;
+    struct type_expression;
 
     /// The generic parameters that can be used at some point in the source. Outside a generic struct or function there are none.
     struct generic_scope {
@@ -21,6 +22,9 @@ namespace shade {
 
         /// Finds the placeholder for a generic parameter. Returns nullptr if there is no parameter with that name.
         [[nodiscard]] type_definition *find_parameter(const cstring &name) const;
+
+        /// The type that takes the place of a generic parameter. Returns nullptr outside an instance, or if the function and its struct have no parameter with that name.
+        [[nodiscard]] const type_expression *find_argument(const cstring &name) const;
     };
 } // shade
 

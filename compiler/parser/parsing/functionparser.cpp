@@ -12,8 +12,8 @@
 #include "../scanning/parsedranges.hpp"
 #include "../scanning/parser_range_keys.hpp"
 #include "../../lang/spelling.hpp"
+#include "../../lang/symbol_utils.hpp"
 #include "../../meta/generic_scope.hpp"
-#include "symbol_utils.hpp"
 
 namespace shade {
 
@@ -137,6 +137,17 @@ namespace shade {
         return true;
     }
 
+    /// A `ref` to the struct of a method. A generic struct has its own parameters as arguments.
+    static type_expression create_this_type(const function_definition &func) {
+        type_expression this_type;
+        if (!func.is_method || func.related_type == nullptr) return this_type;
+
+        this_type.type = func.related_type;
+        this_type.is_ref = true;
+        for (const auto &parameter : func.related_type->generic_parameters) this_type.generic_arguments.push_back({.type = parameter.get()});
+        return this_type;
+    }
+
     bool function_parser::parse_signature(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func) {
         //first validate the name of the function
         if (!validate_function_name(tokens, ranges, context, func)) return false;
@@ -146,6 +157,7 @@ namespace shade {
         func.arguments.clear();
         func.variables.clear();
         func.return_type = {};
+        func.this_type = create_this_type(func);
         func.has_return_type = false;
         func.ast = nullptr;
 

@@ -17,8 +17,8 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 
 | Gap | Location | Source |
 |---|---|---|
-| A number literal always gets its default type; the type that the context requires is not used yet | `compiler/parser/parsing/symbol_utils.cpp` | read |
-| `null` is accepted everywhere in an expression. The type checker has to reject it where no type follows from the context, or where the type cannot be null. | `compiler/parser/parsing/expressionparser.cpp` | run |
+| A number literal next to an operator gets the type of the other operand, but an initial value, argument or `return` does not use the required type yet. This belongs to the later code-checking subsystem. | `compiler/parser/parsing/expressionparser.cpp` | read |
+| `null` is accepted everywhere in an expression. The later code-checking subsystem has to reject it where no type follows from the context, or where the type cannot be null. | `compiler/parser/parsing/expressionparser.cpp` | run |
 
 ## Declarations
 
@@ -26,26 +26,32 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 |---|---|---|
 | Declarations with `:=`, `<-` or `var` are rejected | `compiler/parser/parsing/expressionparser.cpp` | read |
 | The default value of a field or parameter only accepts `=`. `:=` and `<-` give an error, although the grammar allows them for a field, as in `ptr u8 p := 0xFF;`. | `compiler/parser/parsing/typed_declaration_parser.cpp` | run |
-| A generic struct that contains itself through its argument, as in `struct a { box<a> x; }`, is not found. This is only possible when `box<a>` is monomorphized. | `compiler/parser/parsing/structparser.cpp` | read |
 | Module-level statements are collected but not parsed further | `compiler/parser/parsing/definition_parser.cpp` | read |
-| `import`, `this` and `length` have no parse rules | `compiler/parser/parsing/expressionparser.cpp` | read |
-| Functions are registered by path only, so a second overload replaces the first in the lookup table | `compiler/meta/program_structure.cpp:71` | read |
-| Lambdas are not parsed, and a variable with a function type cannot be called yet | `compiler/parser/parsing/expressionparser.cpp` | read |
+| `import` and `length` have no parse rules | `compiler/parser/parsing/expressionparser.cpp` | read |
+| Lambdas are not parsed | `compiler/parser/parsing/expressionparser.cpp` | read |
 | Names in a constant expression (array size, default value) give the error "not supported yet": constants, enum values and `sizeof`. The parser does not know module variables and enums before the types are parsed. An array size also does not accept `bool`s and comparisons, such as `i32[5 + true]`. | `compiler/parser/parsing/constant_expression_parser.cpp` | run |
 | Structs with the same name and a different number of generic parameters give the error "Struct with name already exists" | `compiler/parser/parsing/definition_parser.cpp` | read |
-| The type of a default value is not compared with the type of the parameter. This is a task for the type checker. | `compiler/parser/parsing/functionparser.cpp` | read |
+| An enum or module variable with the path of another declaration is not reported, because enums and module variables are not registered yet (Q137) | `compiler/parser/parsing/definition_parser.cpp` | read |
+| The type of a default value is not compared with the type of the parameter. This belongs to the later code-checking subsystem. | `compiler/parser/parsing/functionparser.cpp` | read |
 | A local variable, parameter or field with `ref`, `ptr` or `[]` can refer to an array that only becomes too large when the fields of a later struct are known. This is not reported. | `compiler/parser/parsing/structparser.cpp` | read |
-| `monomorphize` receives types without modifiers, so `box<ref i32>` cannot be made. It also does not fill in the arguments in the signatures of methods, in `generic_arguments` such as `box<T>`, or in function types. Nothing calls it yet, so the size of `box<i32>` is that of the generic `box`. | `compiler/meta/type_definition.cpp` | read |
+| An array of references, such as `T[]` in `list<ref point>`, cannot be represented (see Q104). In a field or signature of an instance, its type stays unknown without an error, so the size and layout of that instance are wrong. In a body it is the error "not supported yet". | `compiler/meta/type_checker.cpp` | run |
+| A destructor is not put in the queue of an instance, because destructors are not parsed yet | `compiler/parser/parsing/instance_parser.cpp` | read |
+| A division by the literal `0`, as in `a / 0`, is not reported. The same holds for an overflow in a calculation with only literals, because the type that it must get is not known yet. | `compiler/meta/type_checker.cpp` | read |
 | The integer type of an enum is not stored, so the size of every enum is that of the default, `i32` | `compiler/meta/type_definition.cpp` | read |
 
 ## Expressions and statements
 
 | Gap | Location | Source |
 |---|---|---|
-| The compiler does not check whether every path of a function ends with `return` or `exit`, or whether the value fits the return type. These are tasks for the type checker. | `compiler/parser/parsing/expressionparser.cpp` | read |
+| The compiler does not check whether every path of a function ends with `return` or `exit`, or whether the value fits the return type. These belong to the later code-checking subsystem. | `compiler/parser/parsing/expressionparser.cpp` | read |
+| If one of several functions with the same name has an error in its signature, and no other one matches, the call itself gives no error. The function with the error may be the one that was meant, so a call that is also wrong is only reported after that signature is corrected. | `compiler/meta/type_checker.cpp` | run |
+| An explicit conversion, such as `i32(a)`, and a zero value, such as `i32()`, give the error "Unknown token found". The same holds for `T(5)` and `T()` in generic code. | `compiler/parser/parsing/expressionparser.cpp` | run |
+| The error for `a :== null` is correct, but its text ("`null` has no type here") does not tell to use `a == null` | `compiler/meta/type_checker.cpp` | run |
 | `? :`, `++`, `--` and all assignment operators except `=` are not handled | `compiler/parser/parsing/expressionparser.cpp` | read |
-| Assigning to a member or an element (`a.b = 1;`, `a[0] = 1;`) gives the error "not supported yet" | `compiler/parser/parsing/expressionparser.cpp` | run |
-| The parser does not join a character literal next to a string as the character. The AST only keeps the difference with a number in `ast_node::token->kind`. | `compiler/parser/parsing/expressionparser.cpp` | read |
+| A type expression cannot represent an array of references. For `T[2]` in a `box<ref point>`, the rest of a chain is therefore not checked. See Q104 in [open-questions.md](open-questions.md). | `compiler/meta/type_definition.cpp` | run |
+| The number and types of the arguments of a call, and the type of an index that is not constant, are not checked. These belong to the later code-checking subsystem. | `compiler/parser/parsing/expressionparser.cpp` | read |
+| `find(1) = null;` is accepted, although it only changes the temporary reference that the call returns, so it has no effect | `compiler/parser/parsing/expressionparser.cpp` | read |
+| Assigning to a `const` variable, or to a field of one, is not reported | `compiler/parser/parsing/expressionparser.cpp` | read |
 | Initializer lists are not parsed | `compiler/parser/parsing/expressionparser.cpp` | read |
 | `new` is not parsed; the AST has nodes for allocating and for freeing, but the specification has no `free` | `compiler/ast/ast_node.hpp` | read |
 | `exit` and `sizeof` have an AST node, but are not parsed | `compiler/ast/ast_node.hpp` | read |
@@ -68,8 +74,7 @@ Closed on 2026-12-19, with tests in `tests/parser/code_map_tests.cpp`. What rema
 
 | Gap | Location |
 |---|---|
-| Attributes, enums, constructors, destructors and external functions are in the code map, but pass 2 reports them as "not supported yet". `foreach` and blocks in a function give the same error. `private` is ignored without an error. Only for a field is it stored, in `is_private`, but nothing checks it yet. | `compiler/parser/parsing/definition_parser.cpp`, `compiler/parser/parsing/body_parser.cpp` |
-| Calls with written generic arguments, such as `max<u8>(1, 2)`, are not parsed | `compiler/parser/parsing/expressionparser.cpp` |
+| Attributes, enums, constructors, destructors and external functions are in the code map, but pass 2 reports them as "not supported yet". `foreach` and blocks in a function give the same error. `private` is only checked for fields and methods. For functions it is stored in `is_private`, but not checked; for modules, structs and variables it is ignored without an error. | `compiler/parser/parsing/definition_parser.cpp`, `compiler/parser/parsing/body_parser.cpp` |
 
 ### Expressions
 

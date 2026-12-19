@@ -11,6 +11,8 @@
 #include <vector>
 
 #include "function_definition.hpp"
+#include "instance_origin.hpp"
+#include "type_error.hpp"
 #include "variable_definition.hpp"
 
 #include <shared/utils/cstring.hpp>
@@ -151,7 +153,39 @@ namespace shade {
          */
         bool is_generic_type = false;
 
+        /**
+         * The generic struct that this type is an instance of. Empty for every other type.
+         */
+        const type_definition *generic_type = nullptr;
+
+        /**
+         * The arguments of an instance, in the order of the generic parameters of its generic struct.
+         */
+        std::vector<type_expression> generic_arguments;
+
+        /**
+         * Why this instance exists. Only used for an instance.
+         */
+        instance_origin origin;
+
         ~type_definition() = default;
+
+        [[nodiscard]] bool is_signed_integer() const {
+            return is_primitive && primitive_type >= primitive_types::i8 && primitive_type <= primitive_types::i64;
+        }
+
+        [[nodiscard]] bool is_integer() const {
+            return is_primitive && primitive_type >= primitive_types::i8 && primitive_type <= primitive_types::u64;
+        }
+
+        [[nodiscard]] bool is_floating_point() const {
+            return is_primitive && (primitive_type == primitive_types::f32 || primitive_type == primitive_types::f64);
+        }
+
+        /// Whether this is the placeholder for a generic parameter, so that the actual type is not known yet.
+        [[nodiscard]] bool is_generic_parameter() const {
+            return is_generic_type && !is_struct && !is_enum;
+        }
 
         /**
          * Calculates the size of the type, taking alignment into account.
@@ -215,18 +249,39 @@ namespace shade {
         function_definition *find_method(const cstring & name);
 
         /**
+         * Finds all methods with the given name. There can be several if their parameter types differ.
+         */
+        std::vector<function_definition *> find_methods(const cstring & name);
+
+        /**
          * Makes the type, including its methods, part of a module. Its path follows from the module and its name.
          * @param parent_module The module that stores the type.
          */
         void attach_to_module(module_definition &parent_module);
 
         /**
+         * Replaces the generic parameters of this type in a type that is used inside it, such as the type of a field.
+         * @param type The type that can contain generic parameters.
+         * @param arguments The generic arguments, in the order of `generics`.
+         * @return The type with the arguments filled in. An error if the modifiers cannot be combined, or if the number of arguments is wrong.
+         */
+        [[nodiscard]] std::expected<type_expression, type_error> fill_in_generics(const type_expression &type, const std::vector<type_expression> &arguments) const;
+
+        /**
+         * Creates an instance of this generic type without any contents.
+         * @param arguments The generic arguments, in the order of `generics`.
+         * @return The instance. Its name contains the arguments, such as `box<i32>`.
+         */
+        [[nodiscard]] type_definition create_instance(const std::vector<type_expression> &arguments) const;
+
+        /**
          * Monomorphizes the type definition based on the provided types. The generic type itself does not change.
          * The methods still belong to the generic type, until the result is added to a module.
-         * @param types The types to use for monomorphization.
+         * A type in a field or signature of which the modifiers cannot be combined becomes invalid.
+         * @param arguments The generic arguments, in the order of `generics`.
          * @return The monomorphized type definition.
          */
-        std::expected<type_definition, generics_error> monomorphize(const std::vector<type_definition *> &types) const;
+        std::expected<type_definition, generics_error> monomorphize(const std::vector<type_expression> &arguments) const;
 
         /**
          * Creates a type definition for a primitive type.

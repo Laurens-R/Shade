@@ -11,11 +11,16 @@
 #include "../../ast/ast_node.hpp"
 #include "../../lang/path_utils.hpp"
 #include "../../lang/spelling.hpp"
+#include "../../lang/symbol_utils.hpp"
+#include "../../meta/constant_evaluator.hpp"
 #include "../../meta/function_type.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_definition.hpp"
+#include "../../meta/type_error.hpp"
 #include "../scanning/parse_methods.hpp"
 #include "../scanning/parser_range_keys.hpp"
 #include "constant_expression_parser.hpp"
+#include "instance_parser.hpp"
 
 namespace shade {
     /// The array parts after the name of a type, and the first token after them.
@@ -49,12 +54,6 @@ namespace shade {
         return type;
     }
 
-    /// The combinations that are listed in the specification of types.
-    static bool has_valid_modifiers(const type_expression &type) {
-        if (type.is_owned) return type.is_ref && !type.is_const && !type.is_ptr;
-        return !(type.is_ref && type.is_ptr);
-    }
-
     void type_expression_parser::reject(type_expression &type, const size_t token_index, const char *message, const source_scope &scope) {
         scope.context.log_error(scope.tokens[token_index].line, scope.tokens[token_index].column, message);
         type.is_valid = false;
@@ -64,9 +63,8 @@ namespace shade {
         return parse_complete(scope.tokens, part, scope.context, scope.module_path, scope.generics);
     }
 
-    std::vector<type_expression> type_expression_parser::parse_type_list(type_expression &owner, const parsed_range &range, const source_scope &scope) {
+    std::vector<type_expression> type_expression_parser::parse_type_list(type_expression &owner, const token_part &list, const source_scope &scope) {
         std::vector<type_expression> types;
-        const token_part list = {range.from_token_index + 1, range.to_token_index};
         if (list.is_empty()) return types;
 
         for (const auto &part : token_utils::split_outside_brackets(scope.tokens, list, spelling::functions::func_argument_seperator, bracket_kinds::including_generics)) {
@@ -88,7 +86,7 @@ namespace shade {
             return;
         }
 
-        type.generic_arguments = parse_type_list(type, *argument_range, scope);
+        type.generic_arguments = parse_type_list(type, {argument_range->from_token_index + 1, argument_range->to_token_index}, scope);
 
         //an invalid argument has already been reported, and would make the number of arguments wrong as well
         if (!type.is_valid || type.generic_arguments.size() == parameter_count) return;
@@ -109,24 +107,39 @@ namespace shade {
             }
 
             const auto size_node = constant_expression_parser::parse(scope.tokens, {range.from_token_index + 1, range.to_token_index}, scope.context);
-            const auto size = size_node.node_state == ast_node_state::ok ? constant_expression_parser::evaluate_integer(size_node, scope.context) : std::nullopt;
+            if (size_node.node_state == ast_node_state::ok) {
+                const auto size = constant_evaluator::evaluate_integer(size_node);
+                if (size && *size >= 1) {
+                    type.array_parts.push_back({.size = static_cast<uint64_t>(*size)});
+                    continue;
+                }
 
-            if (size && *size >= 1) {
-                type.array_parts.push_back({.size = static_cast<uint64_t>(*size)});
-                continue;
+                if (size) {
+                    reject(type, range.from_token_index + 1, "The size of an array must be at least 1.", scope);
+                } else {
+                    const auto &token = *size.error().node->token;
+                    scope.context.log_error(token.line, token.column, size.error().get_message());
+                }
             }
 
-            if (size) reject(type, range.from_token_index + 1, "The size of an array must be at least 1.", scope);
             type.array_parts.push_back({});
             type.is_valid = false;
             are_sizes_valid = false;
         }
 
-        if (are_sizes_valid && !type.has_valid_array_size()) {
-            reject(type, ranges.front().from_token_index, "This array is too large.", scope);
-            //without a size the type cannot be used for a variable
-            type.array_parts.clear();
+        if (are_sizes_valid && !ranges.empty()) {
+            validate_array_size(type, ranges.front().from_token_index, scope);
         }
+    }
+
+    void type_expression_parser::validate_array_size(type_expression &type, const size_t token_index, const source_scope &scope) {
+        if (type.has_valid_array_size()) {
+            return;
+        }
+
+        reject(type, token_index, "This array is too large.", scope);
+        //without a size the type cannot be used for a variable
+        type.array_parts.clear();
     }
 
     std::expected<type_expression, type_expression_errors> type_expression_parser::parse_named_type(const size_t from_token_index, const size_t to_token_index, const source_scope &scope) {
@@ -145,10 +158,21 @@ namespace shade {
         auto result = create_with_modifiers(parse_result);
         result.type = core_type;
 
-        if (!has_valid_modifiers(result)) reject(result, from_token_index, "Invalid combination of type modifiers.", scope);
+        if (!type_checker::has_valid_modifiers(result)) reject(result, from_token_index, type_error{type_error_reason::invalid_modifiers}.get_message().to_c_string(), scope);
         parse_generic_arguments(result, parse_result.get_captured_range(range_keys::type_expression_generic_range), scope);
         parse_array_parts(result, to_token_index, scope);
 
+        if (const auto *argument = scope.generics.find_argument(type_path); argument != nullptr && result.is_valid) {
+            const auto combined_type = type_checker::combine_modifiers(result, *argument);
+            if (combined_type) {
+                result = *combined_type;
+                validate_array_size(result, from_token_index, scope);
+            } else {
+                reject(result, from_token_index, combined_type.error().get_message().to_c_string(), scope);
+            }
+        }
+
+        instance_parser::use_instances(result, scope.tokens[from_token_index], scope.context);
         return result;
     }
 
@@ -159,10 +183,10 @@ namespace shade {
         if (!parse_result.matched || !parameter_range) return std::nullopt;
 
         auto result = create_with_modifiers(parse_result);
-        if (!result.is_ref || !has_valid_modifiers(result)) reject(result, from_token_index, "A function is always a reference, so its type must be written with `ref`, `const ref` or `owned ref`.", scope);
+        if (!result.is_ref || !type_checker::has_valid_modifiers(result)) reject(result, from_token_index, "A function is always a reference, so its type must be written with `ref`, `const ref` or `owned ref`.", scope);
 
         function_type function;
-        function.parameter_types = parse_type_list(result, *parameter_range, scope);
+        function.parameter_types = parse_type_list(result, {parameter_range->from_token_index + 1, parameter_range->to_token_index}, scope);
 
         if (const auto return_indicator = parse_result.get_captured_range(range_keys::function_return_type_indicator)) {
             const size_t return_type_index = return_indicator->to_token_index + 1;
@@ -228,7 +252,60 @@ namespace shade {
         }
 
         const auto type_result = parse_methods::get_instance().type_expressions.try_capture(tokens, from_token_index, to_token_index);
-        if (!type_result.matched || !type_result.contains_key(range_keys::type_expression_typename)) return std::nullopt;
+        const auto name_range = type_result.get_captured_range(range_keys::type_expression_typename);
+        if (!type_result.matched || !name_range) return std::nullopt;
+
+        //a literal such as `5` or `true` is never the name of a type
+        const auto &name_token = tokens[name_range->from_token_index];
+        if (name_token.kind != token_kind::name || symbol_utils::is_primitive_literal(name_token.text) || name_token.has_spelling(spelling::variables::literal_null)) return std::nullopt;
         return capture_array_parts(tokens, type_result.range_to_index, to_token_index).end_token_index;
+    }
+
+    std::optional<size_t> type_expression_parser::find_generic_arguments_end(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index) {
+        const bool is_after_name = from_token_index > 0 && tokens[from_token_index - 1].kind == token_kind::name && symbol_utils::is_valid_identifier(tokens[from_token_index - 1].text);
+        if (!is_after_name || from_token_index >= to_token_index || !tokens[from_token_index].has_spelling(spelling::generics::generic_begin)) {
+            return std::nullopt;
+        }
+
+        //an empty list is an error as well, but not a comparison
+        size_t token_index = from_token_index + 1;
+        bool is_at_end = tokens[token_index].has_spelling(spelling::generics::generic_end);
+        while (!is_at_end) {
+            const auto type_end = find_end(tokens, token_index, to_token_index);
+            if (!type_end || *type_end > to_token_index) {
+                return std::nullopt;
+            }
+
+            token_index = *type_end;
+            is_at_end = tokens[token_index].has_spelling(spelling::generics::generic_end);
+            if (!is_at_end) {
+                if (!tokens[token_index].has_spelling(spelling::functions::func_argument_seperator) || token_index == to_token_index) {
+                    return std::nullopt;
+                }
+                token_index++;
+            }
+        }
+
+        const size_t next_token_index = token_index + 1;
+        if (next_token_index >= tokens.size()) {
+            return std::nullopt;
+        }
+
+        const auto &next_token = tokens[next_token_index];
+        for (const auto *symbol : {
+                 spelling::groups::begin_group, spelling::groups::end_group, spelling::scopes::begin_body, spelling::types::array_index_begin,
+                 spelling::types::array_index_end, spelling::functions::func_argument_seperator, spelling::actions::end_of_statement
+             }) {
+            if (next_token.has_spelling(symbol)) {
+                return next_token_index;
+            }
+        }
+        return std::nullopt;
+    }
+
+    std::optional<std::vector<type_expression>> type_expression_parser::parse_list(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &current_namespace, const generic_scope &generics) {
+        type_expression owner;
+        const auto types = parse_type_list(owner, part, {.tokens = tokens, .context = context, .module_path = current_namespace, .generics = generics});
+        return owner.is_valid ? std::optional(types) : std::nullopt;
     }
 }

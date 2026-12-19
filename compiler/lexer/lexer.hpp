@@ -17,7 +17,7 @@ namespace shade {
     /**
      * @brief Converts Shade source text into a list of tokens.
      *
-     * The rules are defined in docs/language/lexical-structure.md, and the kinds of tokens in docs/compiler/parser.md.
+     * The rules are defined in docs/language/lexical-structure.md, and the kinds of tokens in docs/compiler/parser/code-map.md#token-kinds.
      * What the tokens look like:
      *
      * - A string literal gives three tokens: `"`, the value with all escape sequences replaced, and `"`.

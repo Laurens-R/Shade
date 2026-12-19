@@ -100,7 +100,7 @@ TEST(struct_parser, struct_cannot_contain_itself) {
     }
 }
 
-//see /docs/language/types.md#layout
+//see /docs/language/types/layout.md#layout
 TEST(struct_parser, layout_does_not_depend_on_declaration_order) {
     for (const auto * code : {
         "struct outer { u8 a; inner b; u8 c; inner[2] d; u8 e; } struct inner { u8 x; deepest y; } struct deepest { i64 z; u8 w; }",

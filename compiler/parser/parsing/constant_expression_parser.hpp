@@ -5,8 +5,6 @@
 #ifndef SHADE_CONSTANT_EXPRESSION_PARSER_HPP
 #define SHADE_CONSTANT_EXPRESSION_PARSER_HPP
 
-#include <cstdint>
-#include <optional>
 #include <vector>
 
 #include "../../ast/ast_node.hpp"
@@ -20,9 +18,6 @@ namespace shade {
         public:
             /// Parses the expression. The node has the state `compiler_error` if it is invalid or not constant; the error has then been logged.
             static ast_node parse(const std::vector<language_token> &tokens, const token_part &expression, compile_context &context);
-
-            /// Calculates the value as an i64. Logs an error and returns nothing if it is not an integer, or if it cannot be calculated.
-            static std::optional<int64_t> evaluate_integer(const ast_node &node, compile_context &context);
     };
 } // shade
 

@@ -128,7 +128,7 @@ TEST(expression_parser, function_call_arguments) {
 
 TEST(expression_parser, function_call_as_operand) {
     shade::compile_context context;
-    register_functions("func g() { }", context);
+    register_functions("func g() -> i32 { }", context);
     const auto error_count = context.get_errors().size();
 
     const auto tokens = shade::lexer("g(1) + 2;", context).tokenize();
@@ -183,7 +183,7 @@ TEST(expression_parser, function_call_in_function) {
 
 /// Parses one statement in a function with the parameters a, b, c and d.
 static shade::cstring in_function(const char * statement) {
-    return shade::cstring("func g(i32 x, i32 y) { } func h() -> i32 { } func f(i32 a, i32 b, i32 c, i32 d) { ") + statement + " }";
+    return shade::cstring("func g(i32 x, i32 y) -> i32 { } func h() -> i32 { } func f(i32 a, i32 b, i32 c, i32 d, ref i32 r, ref i32 t) { ") + statement + " }";
 }
 
 TEST(expression_parser, precedence) {
@@ -199,11 +199,11 @@ TEST(expression_parser, precedence) {
         {"a & b == c;", "(== (& a b) c)"},
         {"a == b | c;", "(== a (| b c))"},
         {"a < b && c >= d;", "(&& (< a b) (>= c d))"},
-        {"a || b && c;", "(|| a (&& b c))"},
+        {"a || b && c;", "(|| bool(a) (&& bool(b) bool(c)))"},
         {"a != b;", "(!= a b)"},
         {"a <= b;", "(<= a b)"},
-        {"a :== b;", "(:== a b)"},
-        {"a !== b;", "(!== a b)"},
+        {"r :== t;", "(:== r t)"},
+        {"r !== t;", "(!== r t)"},
         {"a - b + c;", "(+ (- a b) c)"},
         {"a + b - c;", "(- (+ a b) c)"},
         {"a << b - c;", "(<< a (- b c))"},
@@ -215,11 +215,11 @@ TEST(expression_parser, precedence) {
         {"a & b & c;", "(& (& a b) c)"},
         {"a ^ b ^ c;", "(^ (^ a b) c)"},
         {"a | b | c;", "(| (| a b) c)"},
-        {"a && b && c;", "(&& (&& a b) c)"},
-        {"a || b || c;", "(|| (|| a b) c)"},
-        {"a && b || c;", "(|| (&& a b) c)"},
-        {"a = b || c;", "(= a (|| b c))"},
-        {"a || b && c == d | a ^ b & c << d + a * -b;", "(|| a (&& b (== c (| d (^ a (& b (<< c (+ d (* a (- b))))))))))"}
+        {"a && b && c;", "(&& (&& bool(a) bool(b)) bool(c))"},
+        {"a || b || c;", "(|| (|| bool(a) bool(b)) bool(c))"},
+        {"a && b || c;", "(|| (&& bool(a) bool(b)) bool(c))"},
+        {"a = b || c;", "(= a (|| bool(b) bool(c)))"},
+        {"a || b && c == d | a ^ b & c << d + a * -b;", "(|| bool(a) (&& bool(b) (== c (| d (^ a (& b (<< c (+ d (* a (- b))))))))))"}
     };
 
     for (const auto & [expression, expected] : expressions) {
@@ -237,7 +237,7 @@ TEST(expression_parser, parentheses) {
         {"(a + b) * c;", "(* (+ a b) c)"},
         {"a * (b + c);", "(* a (+ b c))"},
         {"(a - (b - c)) - d;", "(- (- a (- b c)) d)"},
-        {"(a < b) == c;", "(== (< a b) c)"},
+        {"(a < b) == c;", "(== i32((< a b)) c)"},
         {"(a) + (b);", "(+ a b)"},
         {"g((1), (a + b) * c);", "g[1 (* (+ a b) c)]"}
     };
@@ -257,11 +257,11 @@ TEST(expression_parser, unary_operators) {
         {"a * -b + c;", "(+ (* a (- b)) c)"},
         {"-a * b;", "(* (- a) b)"},
         {"-(a + b);", "(- (+ a b))"},
-        {"!a && !b;", "(&& (! a) (! b))"},
-        {"!!a;", "(! (! a))"},
+        {"!a && !b;", "(&& (! bool(a)) (! bool(b)))"},
+        {"!!a;", "(! (! bool(a)))"},
         {"~a & b;", "(& (~ a) b)"},
         {"a = -1;", "(= a (- 1))"},
-        {"g(-a, !b);", "g[(- a) (! b)]"}
+        {"g(-a, !b);", "g[(- a) (! bool(b))]"}
     };
 
     for (const auto & [expression, expected] : expressions) {
@@ -398,7 +398,7 @@ TEST(expression_parser, null) {
     const std::vector<std::pair<const char *, const char *>> statements = {
         {"a = null;", "(= a null)"},
         {"string s = null;", "(define s (= s null))"},
-        {"a != null && b == null;", "(&& (!= a null) (== b null))"},
+        {"r != null && t == null;", "(&& (!= r null) (== t null))"},
         {"g(null, (null));", "g[null null]"}
     };
 

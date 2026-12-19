@@ -110,6 +110,8 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/typeexpressionparser.hpp
         compiler/parser/parsing/generic_parameter_parser.cpp
         compiler/parser/parsing/generic_parameter_parser.hpp
+        compiler/parser/parsing/instance_parser.cpp
+        compiler/parser/parsing/instance_parser.hpp
         compiler/parser/parsing/constant_expression_parser.cpp
         compiler/parser/parsing/constant_expression_parser.hpp
         compiler/parser/scanning/parse_methods.cpp
@@ -126,8 +128,19 @@ SET( LIB_SHADE_COMPILER
         compiler/meta/type_expression.hpp
         compiler/parser/parsing/expressionparser.cpp
         compiler/parser/parsing/expressionparser.hpp
-        compiler/parser/parsing/symbol_utils.cpp
-        compiler/parser/parsing/symbol_utils.hpp
+        compiler/lang/symbol_utils.cpp
+        compiler/lang/symbol_utils.hpp
+        compiler/meta/chosen_function.hpp
+        compiler/meta/constant_evaluator.cpp
+        compiler/meta/constant_evaluator.hpp
+        compiler/meta/instance_origin.hpp
+        compiler/meta/instance_queue.hpp
+        compiler/meta/source_position.hpp
+        compiler/meta/operation_types.hpp
+        compiler/meta/type_checker.cpp
+        compiler/meta/type_checker.hpp
+        compiler/meta/type_error.cpp
+        compiler/meta/type_error.hpp
         compiler/parser/parsing/token_utils.cpp
         compiler/parser/parsing/token_utils.hpp
         compiler/meta/variable_definition.cpp
@@ -181,9 +194,17 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/meta/struct_layout_tests.cpp
         tests/meta/function_definition_tests.cpp
         tests/meta/program_structure_tests.cpp
+        tests/meta/constant_evaluator_tests.cpp
+        tests/meta/type_checker_tests.cpp
         tests/parser/type_expression_parser_tests.cpp
         tests/parser/function_parser_tests.cpp
         tests/parser/struct_parser_tests.cpp
+        tests/parser/member_access_tests.cpp
+        tests/parser/instance_parser_tests.cpp
+        tests/parser/expression_types_tests.cpp
+        tests/parser/overload_tests.cpp
+        tests/parser/generic_arguments_tests.cpp
+        tests/parser/function_instance_tests.cpp
         tests/parser/body_parser_tests.cpp
         tests/parser/expression_parser_tests.cpp)
 target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})

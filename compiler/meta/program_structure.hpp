@@ -14,6 +14,7 @@
 #include "../lang/path_utils.hpp"
 
 #include "function_definition.hpp"
+#include "instance_queue.hpp"
 #include "module_definition.hpp"
 #include "type_definition.hpp"
 
@@ -24,10 +25,12 @@ namespace shade {
             std::vector<function_definition*>        _registered_functions;
             std::vector<module_definition*>          _registered_modules;
             std::unordered_map<std::string, size_t>  _registered_type_mapping;
-            std::unordered_map<std::string, size_t>  _registered_function_mapping;
+            /// Functions can have the same path if their parameter types differ.
+            std::unordered_map<std::string, std::vector<function_definition*>> _registered_function_mapping;
             std::unordered_map<std::string, size_t>  _registered_module_mapping;
 
             module_definition _global_module;
+            instance_queue _instance_queue;
 
             /// Makes a function that has been added to a module or type available under its full path. Accepts nullptr, and then returns it.
             function_definition *register_function(function_definition *added_function);
@@ -84,6 +87,18 @@ namespace shade {
             type_definition *add_type_definition(const type_definition &typeinfo);
 
             /**
+             * Adds an instance of a generic struct, and puts it in the queue to get its contents. Throws if it already exists.
+             * @param instance An instance without contents, see `type_definition::create_instance`.
+             * @return A pointer to the added instance.
+             */
+            type_definition *add_instance(const type_definition &instance);
+
+            /**
+             * Returns the work that still has to be done for the instances of generic structs.
+             */
+            instance_queue &get_instance_queue();
+
+            /**
              * Checks if a type at the specified path exists
              * @param type_path The path to the type (eg: "std::io::file")
              * @return True if it exists.
@@ -130,9 +145,16 @@ namespace shade {
             /**
              * Tries to get a function definition at the specified path.
              * @param function_path The path to the function (eg: "string_builder")
-             * @return The function definition if it exists, nullptr otherwise.
+             * @return The first function definition with this path if it exists, nullptr otherwise.
              */
             function_definition *get_function_definition(const cstring &function_path);
+
+            /**
+             * Gets all functions at the specified path, in the order in which they were added.
+             * @param function_path The path to the functions (eg: "std::io::print")
+             * @return The function definitions, which is empty if there are none.
+             */
+            std::span<function_definition * const> get_function_definitions(const cstring &function_path) const;
 
             /**
              * Tries to get a module definition at the specified path.

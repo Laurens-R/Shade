@@ -4,7 +4,7 @@ The compiler sits under /compiler. It consists out of the following high level s
 
 - ast: contains the basic definition for an AST node.
 - emit: emits VM bytecode
-- lang: contains all central definitions for the operations and spellings of the shade language. All spellings for the language should be defined in constants here. So the change of keywords etc become a single constant change.
+- lang: contains all central definitions for the operations and spellings of the shade language. All spellings for the language should be defined in constants here. `symbol_utils` classifies a single symbol, such as a literal or an operator. So the change of keywords etc become a single constant change.
 - lexer: converts a raw source into language tokens which can be parsed.
-- meta: contains all the code that captures Shade program types, type definitions (both native system types and custom user types) code structure, code definitions and program metadata. Program elements which are considered "executable" (for example, but not limited to: function bodies) contain and AST root node.
-- parser: contains all the code to convert from lexer tokens to program (meta) structure and AST nodes.
+- meta: contains all the code that captures Shade program types, type definitions (both native system types and custom user types) code structure, code definitions and program metadata. Program elements which are considered "executable" (for example, but not limited to: function bodies) contain and AST root node. It also contains the [type checker](type-checker.md), the only place with type rules.
+- parser: contains all the code to convert from lexer tokens to program (meta) structure and AST nodes. See [parser](parser.md), which is an index of the files in `parser/`.

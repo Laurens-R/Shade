@@ -99,7 +99,7 @@ Keywords are case-sensitive, except `true` and `false`. See [Boolean literals](#
 - A character literal holds exactly one character or one escape sequence. `''` is not valid.
 - The character cannot be a newline in the source. Use `'\n'`.
 - It is an integer literal: its value is the Unicode code point of the character, so `'c'` equals `99` and `'€'` equals `8364`.
-- Its type follows the rules for [integer literals](types.md#types-of-literals): the type that the context requires, if the value fits, and otherwise `i64`. `u8 c = '€';` is a compile error.
+- Its type follows the rules for [integer literals](types/conversions.md#types-of-literals): the type that the context requires, if the value fits, and otherwise `i64`. `u8 c = '€';` is a compile error.
 
 ### String literals
 
@@ -138,7 +138,7 @@ Any other escape sequence, such as `\q`, is a compile error.
 
 ### Null literal
 
-`null` means that there is no value. See [Null](types.md#null).
+`null` means that there is no value. See [Null](types/references.md#null).
 
 ## Operators and punctuation
 
@@ -190,3 +190,25 @@ f((a < b), c > (d));    // two comparisons
 - `x<-1` is read as `x`, `<-`, `1`: a move, which is a compile error here. A comparison with a negative number needs a space: `x < -1`.
 - `[]` is a single token. `[ ]`, with a space, is two tokens and does not denote a dynamic array.
 - `:` and `::` are separate tokens that always end an identifier. Spaces around them are optional: `a::b` equals `a :: b`, and `c ? a:b` equals `c ? a : b`.
+
+## Errors
+
+| Error state | Raised when | Reported |
+|---|---|---|
+| Invalid encoding | The source file is not valid UTF-8 | compile |
+| Unclosed block comment | A `/*` has no `*/` of its own, also if it is nested. Reported where the comment starts. | compile |
+| Unclosed string | A string literal has no closing `"`. Reported where the string starts. | compile |
+| Unknown character | A character outside strings and comments does not belong to any token, such as `$` | compile |
+| Invalid identifier | A name contains another character than `a`-`z`, `A`-`Z`, digits and `_`, starts with a digit, or is a keyword, a primitive type or a boolean literal in any casing | compile |
+| Invalid digit separator | A `_` in a number is not between two digits, or there is more than one in a row: `1000_`, `0x_FF`, `1_.5`, `1__0` | compile |
+| Invalid integer literal | The prefix is in upper case (`0XFF`), has no digits after it (`0x`), or is followed by a digit that its notation does not have (`0b12`) | compile |
+| Invalid floating-point literal | There is no digit on one side of the decimal point (`.5`, `5.`), or no digit in the exponent (`2e+`) | compile |
+| Invalid character literal | It is empty (`''`), holds more than one character or escape sequence, contains a newline itself, or is not closed | compile |
+| Unknown escape sequence | The character after `\` is not in the [table](#escape-sequences), such as `\q` | compile |
+| Invalid character code | `\x` is not followed by exactly two hexadecimal digits from `00` to `7F`, or `\u{ }` does not contain the code point of a Unicode character in hexadecimal digits | compile |
+| Compiler directive | `#` is followed by a name. No directives exist yet. | compile |
+| Space in `[]` | A dynamic array is written as `[ ]` | compile |
+| Comparison read as a move | A comparison with a negative number has no space: `x<-1` | compile |
+| Comparison read as generic arguments | A `<` after a name is followed by a valid list of types, a `>` and one of `(` `)` `{` `[` `]` `,` `;`, but the name does not belong to something generic | compile |
+
+For a literal whose value does not fit, see [Literals and conversions](types/conversions.md#errors).

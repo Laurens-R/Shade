@@ -53,3 +53,12 @@ TEST(namespaces, is_part_of) {
     ASSERT_TRUE(is_part);
 }
 
+
+//see /docs/compiler/parser/struct-instances.md#finding-or-creating-an-instance
+TEST(path_utils, generic_arguments_do_not_divide_a_path) {
+    const shade::cstring path = "m::n::pair<ref a::x, b::box<ref func(a::x) -> a::x>>::get";
+    EXPECT_EQ(shade::path_utils::get_parts_from_path(path), (std::vector<shade::cstring>{"m", "n", "pair<ref a::x, b::box<ref func(a::x) -> a::x>>", "get"}));
+    EXPECT_EQ(shade::path_utils::get_object_from_path(path), "get");
+    EXPECT_EQ(shade::path_utils::get_parent_namespace_from_path(path), "m::n::pair<ref a::x, b::box<ref func(a::x) -> a::x>>");
+    EXPECT_EQ(shade::path_utils::get_parts_from_path("::a::b"), (std::vector<shade::cstring>{"a", "b"}));
+}

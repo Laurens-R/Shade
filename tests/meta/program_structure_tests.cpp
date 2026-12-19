@@ -3,6 +3,7 @@
 //
 
 #include <type_traits>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -109,6 +110,24 @@ TEST(program_structure, function_is_added_to_the_given_module) {
     EXPECT_EQ(function->parent_path, "m");
     EXPECT_EQ(function->related_module, module);
     EXPECT_EQ(program.get_function_definition("m::f"), function);
+}
+
+//see /docs/compiler/parser/definitions.md#functions-with-the-same-name
+TEST(program_structure, functions_with_the_same_path) {
+    shade::program_structure program;
+    program.add_module_definition("m");
+    auto * first = program.add_function_to_module("m", function_definition::create("m::f", false));
+    auto * second = program.add_function_to_module("m", function_definition::create("m::f", false));
+    program.add_function_to_module("m", function_definition::create("m::g", false));
+
+    const auto functions = program.get_function_definitions("m::f");
+    ASSERT_EQ(functions.size(), 2);
+    EXPECT_EQ(functions[0], first);
+    EXPECT_EQ(functions[1], second);
+    EXPECT_EQ(program.get_function_definition("m::f"), first);
+    EXPECT_EQ(program.get_module_definition("m")->find_functions_by_relative_path("f"), (std::vector{first, second}));
+    EXPECT_TRUE(program.get_function_definitions("m::h").empty());
+    EXPECT_TRUE(program.get_module_definition("m")->find_functions_by_relative_path("h").empty());
 }
 
 TEST(program_structure, methods_of_an_added_type_are_registered) {

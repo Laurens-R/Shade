@@ -1,10 +1,12 @@
 # Progress
 
+Start with [next-steps.md](next-steps.md) for the current state and the work that comes next. This file is the history.
+
 ## Language specification
 
 **Status on 2026-12-19:** all chapters in `/docs/language` written; the user is reviewing them. All status markers were removed at the user's request. The generics chapter was worked out with the user (Q67 to Q86), and the rules for moving were completed (Q87 to Q89). No questions about these chapters were open at that point.
 
-No compiler work should start until the user marks the specification as complete.
+No compiler work should start until the user marks the specification as complete. (Outdated: the user has asked for the compiler work described below since then.)
 
 Next steps:
 
@@ -29,15 +31,43 @@ Next steps:
 
 **`return` and struct fields, 2026-12-19:** built at the user's request, after Q102 and Q110 were answered. Parameters and fields share `typed_declaration_parser`. Sizes stop at `largest_size` instead of overflowing, because a struct can still grow while other structs are parsed. The user still has to review the changes in `/docs`.
 
+**Member access, 2026-12-19:** fields, method calls, `this` and assigning to fields, built at the user's request after Q111 to Q113 were answered. `private` is checked for fields and methods. The user still has to review the changes in `/docs`.
+
+**Chains, 2026-12-19:** indexing, calls to stored functions and chains of up to 128 parts, built at the user's request (Q114). `fill_in_generics` is shared by chains and `monomorphize`. The user still has to review the changes in `/docs`.
+
+**Design of generic structs, 2026-12-19:** written in `parser.md` after Q103 and Q116 to Q118 were answered. Approved and built on the same day: `instance_parser`, `instance_queue` and `type_definition::monomorphize`, with tests in `tests/parser/instance_parser_tests.cpp`. Two things differ from the first design, and are now in `parser.md`: the types in a signature get instances only when the method is first called, and there is a limit on the length of a name. For what comes next, see [next-steps.md](next-steps.md).
+
+**Design of generic functions, 2026-12-19:** written after Q130 to Q135 were answered, in `parser.md` (Functions with the same name, Instances of generic functions, Written generic arguments) and `type-checker.md` (Choosing a function). Two rules were added to `generics.md` and `functions.md`. Approved on the same day.
+
+**Overloads, 2026-12-19:** built as the first part of that design, after Q136 was answered: a list of functions for each path, an error for functions with the same parameter types, and `type_checker::choose_function`, with tests in `tests/parser/overload_tests.cpp`. The parser now chooses the function after the arguments of a call are parsed. 
+
+**Written generic arguments, 2026-12-19:** built as the second part: `max<u8>(1, 2)`, `a.map<string>(f)` and `twice<i32>` as a value, with tests in `tests/parser/generic_arguments_tests.cpp`. `find_generic_arguments_end` decides between generic arguments and a comparison. 
+
+**Instances of generic functions, 2026-12-20:** built as the last two parts of the design, also for methods with generic parameters of their own, with tests in `tests/parser/function_instance_tests.cpp`. `instance_origin` is shared by structs and functions, and `generic_method` is now `generic_function`. The queue handles the functions that a body needs before the others: with the old order, code that needs two new instances each time would never reach the limit.
+
+**Design of the type checker, 2026-12-19:** written in `type-checker.md` after Q119 to Q122 were answered. It only has what is needed now: the user will create a complete code-checking subsystem later, so do not add checks of complete code. The existing rules were moved on the same day without a change in behavior: from `expressionparser`, `typeexpressionparser`, `type_definition` and `constant_expression_parser` to `type_checker` and `constant_evaluator`. `symbol_utils` moved to `compiler/lang`, because `compiler/meta` must not depend on the parser. After that, operators, conversions, literals and deriving generic arguments were built, with tests in `tests/parser/expression_types_tests.cpp` and `tests/meta`.
+
+**Feedback from the user, 2026-12-19:** do not call an existing test invalid because new code rejects it. Compare it with the text of the specification first. If the specification does not state the rule, ask the user, and do not edit the test before the answer.
+
+**Feedback from the user, 2026-12-19:** never put type rules outside `compiler/meta`. Check the documentation and the closed questions before presenting something as open.
+
+**Feedback from the user, 2026-12-19:** extend existing structures as much as possible, and do not invent new ones next to them. Search the specification before calling a rule new: "a method always works on a value" was already in `structs.md`.
+
 ## Program structure (`compiler/meta`)
 
-**Status on 2026-12-19:** checked against the specification and made more robust at the user's request, with tests in `tests/meta`. Sizes and offsets follow [Layout](../docs/language/types.md#layout), and one rule (`variable_definition::get_offset_for_next`) is used for fields, local variables and module variables. Adding a definition under a module or type that does not exist returns `nullptr`. `type_definition::alignment` was removed, because the alignment follows from the fields. Q101 was answered on the same day; Q102 and Q103 are open, and Q104 (arrays of references) is deferred by the user.
+**Status on 2026-12-19:** checked against the specification and made more robust at the user's request, with tests in `tests/meta`. Sizes and offsets follow [Layout](../docs/language/types/layout.md#layout), and one rule (`variable_definition::get_offset_for_next`) is used for fields, local variables and module variables. Adding a definition under a module or type that does not exist returns `nullptr`. `type_definition::alignment` was removed, because the alignment follows from the fields. Q101 was answered on the same day; Q102 and Q103 are open, and Q104 (arrays of references) is deferred by the user.
 
 **C layout, 2026-12-19:** struct layouts verified at the user's request in `tests/meta/struct_layout_tests.cpp`, which takes the expected values from `offsetof`, `sizeof` and `alignof` of the same structs in C. One bug was fixed: `type_definition::get_size` used the stored offsets, so the size was wrong if a nested struct got its fields later. Enums with their own integer type are still a gap. Q105 was answered on the same day: an empty struct takes 0 bytes.
 
 ## Compiler documentation
 
 **Status on 2026-12-19:** `/docs/compiler/parser.md` rewritten, based on the code and the language specification. The user decided that definitions are registered in pass 2 (Q90), and that `? :` has its own node type (Q91). No questions about the parser design are open. New differences in the code are listed under "Parser design" in [implementation-gaps.md](implementation-gaps.md).
+
+**Smaller files, 2026-12-20:** at the user's request, large documents were divided so that a session only loads what it needs. `parser.md`, `types.md` and `generics.md` are now an index, with the contents in a folder of the same name. The closed questions moved to `agent/closed-questions`. The text itself did not change. The comments in the code and tests refer to the new files.
+
+**Error states, 2026-12-20:** at the user's request, every file of the language specification ends with a table of error states, see [Error states](../docs/language/readme.md#error-states). They follow from the rules in the text, not from what the compiler does now. The user still has to review them. Q137 to Q149, about cases that the specification did not state, were answered on the same day, and added to the chapters and tables. The code does not follow the new answers everywhere yet, see [implementation-gaps.md](implementation-gaps.md).
+
+**Bitwise operators, references and names, 2026-12-20:** the three gaps that followed from Q137 and Q139 to Q141 were fixed at the user's request: a `bool` next to an integer in a shift, constants and temporary values for a `ref` or `ptr` parameter when choosing between overloads, and a module, struct or function with the path of another kind. A part of a constant is now also `const` when `T` is derived for `ref T`. Tests are in `expression_types_tests.cpp`, `overload_tests.cpp` and `parser_scan_tests.cpp`. After Q150 and Q151, an integer literal is accepted as a raw address for every `ptr` parameter, as the last choice, and other temporary values are not.
 
 ## Working notes
 

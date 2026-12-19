@@ -34,6 +34,7 @@ namespace shade {
         constant_reference,
         constant_value,
         continue_statement,
+        conversion,
         empty,
         end_precedence,
         exit_statement,
@@ -46,13 +47,15 @@ namespace shade {
         length_of_statement,
         loop_for,
         loop_while,
+        member_access,
         module_definition,
         null_value,
         operation,
         return_statement,
         sizeof_statement,
-        string_subscript,
+        subscript,
         structure_definition,
+        this_reference,
         unknown,
         variable_definition,
         variable_reference,
@@ -75,9 +78,13 @@ namespace shade {
             language_token *token = nullptr;
             type_definition *related_type = nullptr;
             type_expression *related_type_expression = nullptr;
+            /// Only set if `related_type_expression` is not stored in a definition, such as the type of an element.
+            std::shared_ptr<type_expression> owned_type_expression;
             function_definition *related_function_definition = nullptr;
             cstring value;
             bool is_unary_operation = false;
+            /// For a `function_call`: the function itself is the value, as in `apply(twice, 5)`, so it is not called.
+            bool is_function_value = false;
             bool is_binary_node = false;
             ast_node_state node_state = ast_node_state::ok;
 

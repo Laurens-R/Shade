@@ -13,6 +13,8 @@ namespace shade {
         /// The number of elements. Always 0 for a dynamic array, because it is only known at runtime.
         uint64_t size = 0;
         bool is_dynamic = false;
+
+        bool operator==(const array_part &other) const = default;
     };
 } // shade
 

@@ -351,7 +351,7 @@ static void expect_invalid_types(const std::vector<const char *> & types) {
     }
 }
 
-//see /docs/language/types.md#arrays
+//see /docs/language/types/arrays.md#arrays
 TEST(type_expression_parser, several_array_parts) {
     expect_valid_types({
         {"i32[3][4]", "i32[3][4]"}, {"i32[][]", "i32[][]"}, {"i32[][4]", "i32[][4]"}, {"i32[4][]", "i32[4][]"},
@@ -421,7 +421,7 @@ TEST(type_expression_parser, function_type_is_stored_as_a_reference) {
     }
 }
 
-//see /docs/language/generics.md#generic-arguments
+//see /docs/language/generics/arguments.md#generic-arguments
 TEST(type_expression_parser, generic_arguments) {
     expect_valid_types({
         {"box<i32>", "box<i32>"}, {"box<box<i32>>", "box<box<i32>>"}, {"m::box<m::point>", "m::box<m::point>"}, {"pair<i32, pair<string, box<u8>>>", "pair<i32, pair<string, box<u8>>>"},

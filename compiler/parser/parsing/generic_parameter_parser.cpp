@@ -7,8 +7,8 @@
 #include <algorithm>
 
 #include "../../lang/spelling.hpp"
+#include "../../lang/symbol_utils.hpp"
 #include "../../meta/generic_scope.hpp"
-#include "symbol_utils.hpp"
 #include "token_utils.hpp"
 
 namespace shade {

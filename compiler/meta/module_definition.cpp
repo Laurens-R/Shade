@@ -155,12 +155,21 @@ namespace shade {
     }
 
     function_definition * module_definition::find_function_by_relative_path(const cstring &path) {
-        return find_by_relative_path(path, [](module_definition &module, const cstring &function_name) -> function_definition * {
+        const auto functions = find_functions_by_relative_path(path);
+        return functions.empty() ? nullptr : functions.front();
+    }
+
+    std::vector<function_definition *> module_definition::find_functions_by_relative_path(const cstring &path) {
+        std::vector<function_definition *> functions;
+        find_by_relative_path(path, [&functions](module_definition &module, const cstring &function_name) -> module_definition * {
             for (auto &child_function : module._child_functions) {
-                if (child_function.name == function_name) return &child_function;
+                if (child_function.name == function_name) {
+                    functions.push_back(&child_function);
+                }
             }
-            return nullptr;
+            return functions.empty() ? nullptr : &module;
         });
+        return functions;
     }
 
     variable_definition * module_definition::find_variable_by_absolute_path(const cstring &path) {

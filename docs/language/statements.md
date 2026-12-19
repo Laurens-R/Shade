@@ -44,7 +44,7 @@ if (a) {
 - Any number of `else if` branches is allowed.
 - The first branch with a true condition is executed. If there is none, the `else` branch is executed.
 
-A condition is [converted](types.md#automatic-conversions) to `bool` automatically, as in C: `if (count)` is the same as `if (count != 0)`. This holds for every statement with a condition.
+A condition is [converted](types/conversions.md#automatic-conversions) to `bool` automatically, as in C: `if (count)` is the same as `if (count != 0)`. This holds for every statement with a condition.
 
 ## while
 
@@ -132,7 +132,7 @@ Both apply to the innermost loop, and are a compile error outside a loop. They c
 
 ## Ending the program
 
-`exit` ends the program immediately. It can be followed by an exit code; without one, the code is 0.
+`exit` ends the program immediately. It can be followed by an exit code; without one, the code is 0. The code is an `i32`, and is [converted](types/conversions.md#automatic-conversions) with the normal rules. How much of it the operating system keeps is not defined by Shade.
 
 ```shade
 func f(i32 x) -> i32 {
@@ -144,3 +144,25 @@ func f(i32 x) -> i32 {
 Nothing after `exit` is executed, so a path that ends with `exit` does not need a `return`.
 
 Destructors no longer run after `exit`. Release an object first if it must still be cleaned up, for example with `f = null;` for an `owned ref`.
+
+## Errors
+
+| Error state | Raised when | Reported |
+|---|---|---|
+| Missing `;` | A simple statement does not end with `;` | compile |
+| Missing braces | The body of a function, `if`, `else`, `for`, `foreach` or `while` is not a block | compile |
+| Missing parentheses | The condition of an `if` or `while`, or the header of a `for` or `foreach`, is not in parentheses | compile |
+| Invalid condition | A condition cannot be [converted](types/conversions.md#automatic-conversions) to `bool` | compile |
+| `else` without an `if` | An `else` or `else if` does not directly follow the block of an `if` or `else if`. This includes every branch after an `else`. | compile |
+| Invalid header of a `for` | The header does not have exactly three parts, or one of them is empty | compile |
+| `foreach` over something else | The value after `in` is not an array | compile |
+| Invalid variable of a `foreach` | The type of the variable does not fit the elements, with the rules for `=`, or for a `ref` those for `:=` | compile |
+| `return` outside a function | A `return` is a module-level statement | compile |
+| `return` with a value | A function without a return type, a constructor or a destructor returns a value | compile |
+| `return` without a value | `return;` is used in a function with a return type | compile |
+| Returned value has another type | The value after `return` cannot be converted automatically to the return type | compile |
+| Returned value cannot be copied | The value after `return` exists already and is not a local variable, and its type can only be moved | compile |
+| `break` or `continue` outside a loop | The statement is not in the body of a `for`, `foreach` or `while` | compile |
+| Invalid exit code | The value after `exit` cannot be converted automatically to an `i32` | compile |
+
+For a path without a `return`, see [Functions](functions.md#errors). For a returned `ref` to a local variable, see [Structs](structs.md#errors). For declarations and assignments, see [Variables](variables.md#errors).

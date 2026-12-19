@@ -13,9 +13,9 @@ var name = "shade";
 variable_declaration = ( type_expression | "var" ) identifier [ ( "=" | ":=" | "<-" ) expression ] ";" ;
 ```
 
-- A declaration consists of a [type expression](types.md#type-expressions) and a name, with an optional initial value.
-- With `var`, the type follows from the initial value, which is then required. See [Inferred types](types.md#inferred-types).
-- `=` gives a value, `:=` makes a `ref` or `ptr` refer to something, and `<-` moves. See [Assigning to references](types.md#assigning-to-references).
+- A declaration consists of a [type expression](types/type-expressions.md#type-expressions) and a name, with an optional initial value.
+- With `var`, the type follows from the initial value, which is then required. See [Inferred types](types/type-expressions.md#inferred-types).
+- `=` gives a value, `:=` makes a `ref` or `ptr` refer to something, and `<-` moves. See [Assigning to references](types/references.md#assigning-to-references).
 - The name must be a valid [identifier](lexical-structure.md#identifiers).
 - A declaration creates one variable: `i32 a, b;` is an error. This also holds for fields.
 
@@ -28,7 +28,7 @@ A variable without an initial value gets the zero value of its type.
 | numbers | `0` |
 | `bool` | `false` |
 | enum | the first name in the list, whatever its value |
-| types that can be [null](types.md#null), including `string` and `T[]` | `null` |
+| types that can be [null](types/references.md#null), including `string` and `T[]` | `null` |
 | `T[n]` | every element has its zero value |
 | struct without a constructor | every field has its default value, or otherwise its zero value |
 | struct with a constructor | the result of the constructor without parameters; if there is none, an initial value is required |
@@ -53,6 +53,7 @@ total = total + 1;
 - Assignment is a statement, not a value. An assignment cannot be used inside another expression, so `if (a = 5)` is an error.
 - A statement contains at most one assignment, so `a = b = 1;` is an error.
 - The target can be a member or an element of an array or string: `value.x = 1;`, `this.x = 1;` and `items[0] = 1;`.
+- The target can contain a call that returns a `ref` or `ptr`, because the value it refers to still exists after the statement: `list.get(0).x = 1;` and `list.get(0) = 1;`. It is an error if the call returns the value itself or an `owned ref`, because that value is released right after the statement.
 
 For the other assignment operators, see [Expressions](expressions.md#assignment-operators).
 
@@ -85,3 +86,19 @@ func f() {
 ```
 
 A parameter or local variable can have the same name as a field or a module variable, and then hides it. Use [`this`](structs.md#methods) or a [path](modules.md#paths) to reach the hidden one.
+
+## Errors
+
+| Error state | Raised when | Reported |
+|---|---|---|
+| Several variables in one declaration | A declaration contains more than one name, as in `i32 a, b;` | compile |
+| Name is already in use | A parameter or local variable is declared with the name of a parameter or local variable that is still visible, also in an inner block | compile |
+| Variable is not visible | A local variable is used before its declaration, or after the end of its block or `for` statement | compile |
+| Missing initial value | A variable has no initial value, and its type has no zero value, because it is or contains a struct with constructors, but none without parameters | compile |
+| No zero value | `T()` or an array value `T[n]` is used, and `T` has no zero value for the same reason | compile |
+| Unknown target | The target of an assignment does not exist | compile |
+| Invalid target | The target of an assignment is not a variable, field or element, or it is the result of a call that returns the value itself or an `owned ref` | compile |
+| Assignment as a value | An assignment is used inside another expression, as in `if (a = 5)` | compile |
+| Several assignments | A statement contains more than one assignment, as in `a = b = 1;` | compile |
+
+For a value of another type, see [Literals and conversions](types/conversions.md#errors). For the operators `=`, `:=` and `<-`, see [Null and references](types/references.md#errors). For `const` and `var`, see [Type expressions](types/type-expressions.md#errors).

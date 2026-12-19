@@ -31,7 +31,7 @@ namespace shade {
         }
 
         if (!field->type.is_stored_by_address() && field->type.type->contains_by_value(type)) {
-            context.log_error(name_token.line, name_token.column, "A struct cannot contain itself, because its size would be infinite. Use a reference, a pointer or a dynamic array instead.");
+            context.log_error(name_token.line, name_token.column, CONST_CONTAINS_ITSELF);
             return;
         }
 

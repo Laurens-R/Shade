@@ -99,7 +99,7 @@ statement            = variable_declaration ";"
 variable_declaration = ( type_expression | "var" ) identifier [ ( "=" | ":=" | "<-" ) expression ] ;
 
 assignment           = assignment_target assignment_operator expression ;
-assignment_target    = ( path | "this" ) { "." identifier | "[" expression "]" } ;
+assignment_target    = ( path | "this" ) { "." identifier | "[" expression "]" | arguments } ;
 assignment_operator  = "=" | ":=" | "<-"
                      | "+=" | "-=" | "*=" | "/=" | "%="
                      | "&=" | "|=" | "^=" | "<<=" | ">>=" ;
@@ -139,7 +139,7 @@ shift               = additive { ( "<<" | ">>" ) additive } ;
 additive            = multiplicative { ( "+" | "-" ) multiplicative } ;
 multiplicative      = unary { ( "*" | "/" | "%" ) unary } ;
 unary               = { "!" | "~" | "-" | "++" | "--" } postfix ;
-postfix             = primary { "." identifier [ arguments ] | "[" expression "]" }
+postfix             = primary { "." identifier [ generic_arguments ] | "[" expression "]" | arguments }
                       [ "++" | "--" ] ;
 
 primary             = literal
@@ -205,3 +205,20 @@ hexadecimal_digit   = digit | "a" ... "f" | "A" ... "F" ;
 ```
 
 For the definition of `identifier`, see [Identifiers](lexical-structure.md#identifiers).
+
+## Errors
+
+| Error state | Raised when | Reported |
+|---|---|---|
+| Unexpected token | A token does not fit in any rule at that place | compile |
+| Missing closing bracket | A `(`, `{` or `[`, or the `<` of a list of generic parameters or arguments, is never closed | compile |
+| Missing `;` | An import, field, external function or simple statement does not end with `;` | compile |
+| Missing block | A module, struct, enum, function, constructor, destructor, lambda, conditional or loop has no `{` `}` | compile |
+| Empty item in a list | A list contains two commas in a row, or starts or ends with a comma | compile |
+| Empty list | There is nothing between the `{` `}` of an enum, or the `<` `>` of generic parameters or arguments | compile |
+| Missing name | A module, struct, enum, function, parameter, variable or field has no name | compile |
+| Declaration in the wrong place | An import, module, struct, enum or function is defined inside a block, or a constructor or destructor outside a struct | compile |
+| `private` in the wrong place | `private` is not directly before a declaration in a module or struct, or is before a destructor | compile |
+| Import without a string | `import` is not followed by a string literal | compile |
+
+These are the general syntax errors. The other chapters list the errors that belong to their own rules, and take precedence if there is a difference.

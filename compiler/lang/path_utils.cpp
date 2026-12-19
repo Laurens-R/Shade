@@ -3,6 +3,9 @@
 //
 #include "path_utils.hpp"
 
+#include <string>
+#include <string_view>
+
 namespace shade {
     cstring path_utils::remove_global_prefix(const cstring &path) {
         if (path.begins_with(spelling::modules::module_seperator)) {
@@ -10,6 +13,49 @@ namespace shade {
             return path.substring(2, path.length());
         }
         return path;
+    }
+
+    std::vector<cstring> path_utils::get_parts_from_path(const cstring &path) {
+        constexpr std::string_view CONST_SEPARATOR = spelling::modules::module_seperator;
+        constexpr std::string_view CONST_RETURN_INDICATOR = spelling::functions::func_return_type;
+
+        const std::string_view text = path.to_std_string_view();
+        std::vector<cstring> parts;
+        size_t part_begin = 0;
+        size_t generic_level = 0;
+
+        const auto add_part = [&parts, &text, &part_begin](const size_t part_end) {
+            if (part_end > part_begin) {
+                parts.emplace_back(std::string(text.substr(part_begin, part_end - part_begin)));
+            }
+        };
+
+        size_t index = 0;
+        while (index < text.length()) {
+            const auto remaining = text.substr(index);
+            if (remaining.starts_with(CONST_RETURN_INDICATOR)) {
+                //the `>` of a function type does not end the arguments
+                index += CONST_RETURN_INDICATOR.length();
+                continue;
+            }
+
+            if (generic_level == 0 && remaining.starts_with(CONST_SEPARATOR)) {
+                add_part(index);
+                index += CONST_SEPARATOR.length();
+                part_begin = index;
+                continue;
+            }
+
+            if (remaining.starts_with(spelling::generics::generic_begin)) {
+                ++generic_level;
+            } else if (remaining.starts_with(spelling::generics::generic_end) && generic_level > 0) {
+                --generic_level;
+            }
+            ++index;
+        }
+
+        add_part(text.length());
+        return parts;
     }
 
     cstring path_utils::get_path_from_parts(const std::vector<cstring> &parts) {

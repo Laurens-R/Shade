@@ -41,9 +41,11 @@ namespace shade {
             /// Parses the type of a function. Empty if the tokens do not start with one.
             static std::optional<type_expression> parse_function_type(size_t from_token_index, size_t to_token_index, const source_scope &scope);
             static void parse_generic_arguments(type_expression &type, const std::optional<parsed_range> &argument_range, const source_scope &scope);
+            /// Logs an error if an array is too large for any program.
+            static void validate_array_size(type_expression &type, size_t token_index, const source_scope &scope);
             static void parse_array_parts(type_expression &type, size_t to_token_index, const source_scope &scope);
-            /// Parses the types between two brackets, separated by commas. The owner becomes invalid if one of them is.
-            static std::vector<type_expression> parse_type_list(type_expression &owner, const parsed_range &range, const source_scope &scope);
+            /// Parses types that are separated by commas. The owner becomes invalid if one of them is.
+            static std::vector<type_expression> parse_type_list(type_expression &owner, const token_part &list, const source_scope &scope);
             static std::optional<type_expression> parse_complete_type(const token_part &part, const source_scope &scope);
         public:
             /// Parses the type at the start of the tokens, which can be followed by other tokens. An unknown type is not logged as an error.
@@ -54,6 +56,13 @@ namespace shade {
 
             /// The first token after the type at the start of the tokens, or nothing if they cannot be a type. Does not look up names or log errors.
             static std::optional<size_t> find_end(const std::vector<language_token> &tokens, size_t from_token_index, size_t to_token_index);
+
+            /// The first token after the generic arguments that start with the given `<` in an expression, or nothing if it is a comparison.
+            /// Does not look up names or log errors. See /docs/language/lexical-structure.md#shift-operators-and-generics.
+            static std::optional<size_t> find_generic_arguments_end(const std::vector<language_token> &tokens, size_t from_token_index, size_t to_token_index);
+
+            /// Parses the types between `<` and `>`, separated by commas. Returns nothing if one of them is invalid; the error has then been logged.
+            static std::optional<std::vector<type_expression>> parse_list(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &current_namespace, const generic_scope &generics = {});
     };
 }
 

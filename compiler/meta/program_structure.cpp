@@ -76,7 +76,7 @@ namespace shade {
         if (added_function == nullptr) return nullptr;
 
         _registered_functions.push_back(added_function);
-        _registered_function_mapping[added_function->full_path.to_c_string()] = _registered_functions.size() - 1;
+        _registered_function_mapping[added_function->full_path.to_c_string()].push_back(added_function);
         return added_function;
     }
 
@@ -103,6 +103,21 @@ namespace shade {
         for (auto &method : added_child->methods) register_function(&method);
 
         return added_child;
+    }
+
+    type_definition *program_structure::add_instance(const type_definition &instance) {
+        auto * const added_instance = add_type_definition(instance);
+        if (added_instance == nullptr) {
+            throw compiler_exception("add_instance: the module of the generic struct does not exist.");
+        }
+
+        _instance_queue.without_fields.push_back(added_instance);
+        _instance_queue.without_methods.push_back(added_instance);
+        return added_instance;
+    }
+
+    instance_queue &program_structure::get_instance_queue() {
+        return _instance_queue;
     }
 
     bool program_structure::contains_type_definition(const cstring &type_path) {
@@ -140,8 +155,14 @@ namespace shade {
     }
 
     function_definition * program_structure::get_function_definition(const cstring &function_path) {
-        if (!_registered_function_mapping.contains(function_path.to_c_string())) return nullptr;
-        return _registered_functions[_registered_function_mapping.at(function_path.to_c_string())];
+        const auto functions = get_function_definitions(function_path);
+        return functions.empty() ? nullptr : functions.front();
+    }
+
+    std::span<function_definition * const> program_structure::get_function_definitions(const cstring &function_path) const {
+        const auto found_functions = _registered_function_mapping.find(function_path.to_c_string());
+        if (found_functions == _registered_function_mapping.end()) return {};
+        return found_functions->second;
     }
 
     module_definition * program_structure::get_module_definition(const cstring &module_path) {

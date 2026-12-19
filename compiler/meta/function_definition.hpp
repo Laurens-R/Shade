@@ -6,12 +6,15 @@
 #define SHADE_FUNCTION_H
 
 #include <deque>
+#include <expected>
 #include <memory>
 #include <vector>
 
 #include "../../shared/utils/cstring.hpp"
 
 #include "attribute.hpp"
+#include "instance_origin.hpp"
+#include "type_error.hpp"
 #include "type_expression.hpp"
 #include "variable_definition.hpp"
 
@@ -49,11 +52,67 @@ namespace shade
         parsed_ranges * related_token_capture = nullptr;
         type_definition* related_type = nullptr;
         type_expression return_type{};
+        /// The type of `this`. Void outside a method.
+        type_expression this_type{};
 
         bool has_return_type = false;
         bool is_method = false;
+        /// Whether the function can only be used inside its struct or module.
+        bool is_private = false;
+        /// False if an error has been logged for the signature, so that the parameters are not all known.
+        bool is_signature_valid = true;
+        /// Whether an error has been logged for the signature or the body.
+        bool has_errors = false;
+
+        /// The function that an instance was made from. For a method of an instance of a struct, this is the method of the generic struct.
+        const function_definition *generic_function = nullptr;
+        /// The arguments of an instance, in the order of the generic parameters of the function itself.
+        std::vector<type_expression> generic_arguments;
+        /// Why this instance exists. Only used if the function has generic arguments.
+        instance_origin origin;
+        /// For a function in an instance or an instance itself: whether the types in its signature refer to instances as well. That is only needed when it is used.
+        bool is_signature_complete = false;
+        /// For a function in an instance or an instance itself: whether its body is in the queue, or has been parsed.
+        bool is_used = false;
+
+        /// Whether the function has generic parameters, or belongs to a struct that has them. Its types are then not complete.
+        [[nodiscard]] bool is_generic() const;
 
         static function_definition create(const cstring &full_path, bool is_method);
+
+        /// An instance with the types in the signature filled in. A type of which the modifiers cannot be combined becomes invalid. There must be as many arguments as generic parameters.
+        [[nodiscard]] function_definition monomorphize(const std::vector<type_expression> &type_arguments) const;
+
+        /// A copy without a body that was made from this function, in which every type of the signature is replaced by the result of `fill_in`.
+        [[nodiscard]] function_definition create_with_types(const auto &fill_in) const {
+            function_definition function = *this;
+            function.generic_function = this;
+            function.variables.clear();
+            function.ast = nullptr;
+            function.has_errors = false;
+            function.is_signature_complete = false;
+            function.is_used = false;
+
+            const auto replace = [&fill_in](type_expression &type) {
+                if (const auto filled_in_type = fill_in(type)) {
+                    type = *filled_in_type;
+                } else {
+                    type.is_valid = false;
+                }
+            };
+            replace(function.return_type);
+            replace(function.this_type);
+            for (auto &argument : function.arguments) {
+                replace(argument.type);
+            }
+            return function;
+        }
+
+        /// The type of the function when it is used as a value, such as `ref func(i32) -> bool`.
+        [[nodiscard]] type_expression get_type() const;
+
+        /// Replaces the generic parameters of the function itself in a type, see `type_expression::fill_in_generics`.
+        [[nodiscard]] std::expected<type_expression, type_error> fill_in_generics(const type_expression &type, const std::vector<type_expression> &type_arguments) const;
 
         void add_variable(variable_definition &var);
 

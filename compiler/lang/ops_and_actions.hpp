@@ -5,8 +5,10 @@
 #ifndef SHADE_OPERATIONS_HPP
 #define SHADE_OPERATIONS_HPP
 
+#include <string_view>
+#include <unordered_map>
+
 #include "../lexer/lexer.hpp"
-#include "../../shared/utils/ctmap.hpp"
 #include "spelling.hpp"
 
 namespace shade
@@ -21,6 +23,7 @@ namespace shade
         multiply,
         divide,
         modulo,
+        negate,
 
         //logic
         logical_and,
@@ -47,6 +50,8 @@ namespace shade
         compare_less,
         compare_greater_equal,
         compare_less_equal,
+        compare_reference_equal,
+        compare_reference_not_equal,
 
         define_variable,
         define_struct,
@@ -63,9 +68,10 @@ namespace shade
         unknown
     };
 
-    inline ops_and_actions get_operation_from_token(const language_token& token)
+    /// Only for a keyword or symbol. A `-` is always a subtraction, because only its place shows that it negates.
+    inline ops_and_actions get_operation_from_spelling(const cstring& text)
     {
-        static constexpr auto action_map = make_map<std::string_view, ops_and_actions>({
+        static const std::unordered_map<std::string_view, ops_and_actions> action_map = {
             {spelling::variables::assignment, ops_and_actions::assignment},
 
             //math
@@ -84,6 +90,7 @@ namespace shade
             {spelling::operators::operator_bitwise_and, ops_and_actions::bitwise_and},
             {spelling::operators::operator_bitwise_or, ops_and_actions::bitwise_or},
             {spelling::operators::operator_bitwise_xor, ops_and_actions::bitwise_xor},
+            {spelling::operators::operator_bitwise_not, ops_and_actions::bitwise_not},
             {spelling::operators::operator_bitwise_or_assign, ops_and_actions::bitwise_or_assign},
             {spelling::operators::operator_bitwise_xor_assign, ops_and_actions::bitwise_xor_assign},
             {spelling::operators::operator_bitwise_and_assign, ops_and_actions::bitwise_and_assign},
@@ -97,6 +104,8 @@ namespace shade
             {spelling::comparisons::comparison_less, ops_and_actions::compare_less},
             {spelling::comparisons::comparison_greater_equal, ops_and_actions::compare_greater_equal},
             {spelling::comparisons::comparison_less_equal, ops_and_actions::compare_less_equal},
+            {spelling::comparisons::comparison_reference_equal, ops_and_actions::compare_reference_equal},
+            {spelling::comparisons::comparison_reference_not_equal, ops_and_actions::compare_reference_not_equal},
 
             //actions
             {spelling::actions::keyword_return, ops_and_actions::return_value},
@@ -105,15 +114,20 @@ namespace shade
             {spelling::loops::keyword_for, ops_and_actions::start_for_loop},
             {spelling::loops::keyword_foreach, ops_and_actions::start_foreach_loop},
             {spelling::loops::keyword_while, ops_and_actions::start_while_loop}
-        });
+        };
 
-        if (const auto result = action_map.find(token.text.to_std_string_view()); result != nullptr)
+        if (const auto result = action_map.find(text.to_std_string_view()); result != action_map.end())
         {
-            return *result;
+            return result->second;
         }
 
         return ops_and_actions::unknown;
 
+    }
+
+    inline ops_and_actions get_operation_from_token(const language_token& token)
+    {
+        return get_operation_from_spelling(token.text);
     }
 }
 

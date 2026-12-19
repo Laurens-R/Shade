@@ -345,7 +345,7 @@ TEST(function_parser, default_values) {
     expect_signatures({
         {"func f(string path, bool write = false) { }", "(string path, bool write = false)"},
         {"func f(i32 a = 5) { }", "(i32 a = 5)"},
-        {"func f(i32 a = -2 * (3 + 4), string b = \"x\" + 1, ref point c = null) { }", "(i32 a = (* (- 2) (+ 3 4)), string b = (+ \"x\" 1), ref point c = null)"},
+        {"func f(i32 a = -2 * (3 + 4), string b = \"x\" + 1, ref point c = null) { }", "(i32 a = (* (- 2) (+ 3 4)), string b = (+ \"x\" string(1)), ref point c = null)"},
         //a `<` belongs to the type before the `=`, and to the value after it
         {"func f(bool a = 1 < 2, pair<i32, i32> b = null, i32 c = 1 << 4, bool d = 3 > 2) { }", "(bool a = (< 1 2), pair<i32, i32> b = null, i32 c = (<< 1 4), bool d = (> 3 2))"},
         {"func f(string a = \",\", u8 b = ')') { }", "(string a = \",\", u8 b = 41)"},
@@ -368,7 +368,7 @@ TEST(function_parser, types_in_signature) {
     expect_invalid_signatures({"func f(box a) { }", "func f(func() a) { }", "func f() -> box<i32, i32> { }", "func f() -> i32[0] { }"});
 }
 
-//see /docs/language/generics.md#generic-functions
+//see /docs/language/generics/declarations.md#generic-functions
 TEST(function_parser, generic_functions) {
     expect_signatures({
         {"func f<T>(T a, T b) -> T { }", "<T>(T a, T b) -> T"},

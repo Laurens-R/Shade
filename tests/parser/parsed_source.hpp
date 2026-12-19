@@ -100,6 +100,10 @@ std::string describe_nodes(const size_t node_count, const auto & get_node) {
 /// Writes a node in prefix notation, together with everything in it:
 /// - `a + g(1)` becomes `(+ a g[1])`, and `i32 a = 1` becomes `(define a (= a 1))`
 /// - `if (a) { g(); }` becomes `(if a {g[]})`, and loops are written in the same way
+/// - `p.x` and `p.g(1)` become `p.x` and `p.g[1]`, also if `p` is a larger expression
+/// - `a[0]` becomes `(at a 0)`, and `p.action(1)` becomes `(call p.action 1)` if `action` is a field
+/// - a function that is used as a value becomes its name, without `[]`
+/// - a conversion becomes `i64(a)`, also if it is not written in the source
 /// - a node that could not be parsed becomes `<error>`
 inline std::string describe_node(const shade::ast_node & node) {
     using shade::ast_node_types;
@@ -123,7 +127,13 @@ inline std::string describe_node(const shade::ast_node & node) {
         case ast_node_types::loop_while: return with_body("while");
         case ast_node_types::empty: return "<empty>";
         case ast_node_types::unknown: return "<unknown>";
-        case ast_node_types::function_call: return value + "[" + arguments() + "]";
+        case ast_node_types::conversion: return describe_type(*node.related_type_expression) + "(" + children() + ")";
+        case ast_node_types::subscript: return "(at " + children() + " " + arguments() + ")";
+        case ast_node_types::function_call:
+            if (node.is_function_value) return value;
+            if (value.empty()) return "(call " + children() + (node.get_argument_node_count() == 0 ? "" : " " + arguments()) + ")";
+            return (node.get_child_node_count() == 0 ? "" : children() + ".") + value + "[" + arguments() + "]";
+        case ast_node_types::member_access: return children() + "." + value;
         case ast_node_types::variable_definition: return "(define " + value + (node.get_child_node_count() == 0 ? "" : " " + children()) + ")";
         case ast_node_types::constant_value: return node.token->kind == shade::token_kind::string ? "\"" + value + "\"" : value;
         default: break;
@@ -157,6 +167,11 @@ inline std::string describe_signature(const shade::function_definition * functio
     }
 
     return (generics.empty() ? "" : "<" + generics + ">") + "(" + arguments + ")" + (function->has_return_type ? " -> " + describe_type(function->return_type) : "");
+}
+
+/// Writes the signature as it is declared in the source: for an instance such as `max<u8>`, that of `max<T>`.
+inline std::string describe_declaration(const shade::function_definition * function) {
+    return describe_signature(function != nullptr && !function->generic_arguments.empty() ? function->generic_function : function);
 }
 
 #endif //SHADE_PARSED_SOURCE_HPP

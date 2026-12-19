@@ -3,6 +3,7 @@
 //
 
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -10,6 +11,7 @@
 
 #include <compiler/exceptions.hpp>
 #include <compiler/meta/function_definition.hpp>
+#include <compiler/meta/function_type.hpp>
 #include <compiler/meta/module_definition.hpp>
 #include <compiler/meta/type_definition.hpp>
 #include <compiler/meta/type_expression.hpp>
@@ -98,7 +100,7 @@ TEST_F(type_definition_layout, fields_keep_their_own_name) {
     EXPECT_EQ(type.find_field("point"), nullptr);
 }
 
-//the example in /docs/language/types.md#layout
+//the example in /docs/language/types/layout.md#layout
 TEST_F(type_definition_layout, struct_has_the_layout_of_c) {
     auto type = type_definition::create("sample");
     type.add_field("a", {.type = &u8_type});
@@ -136,7 +138,7 @@ TEST_F(type_definition_layout, references_pointers_and_arrays) {
     EXPECT_EQ(type.get_size(), 56);
 }
 
-//a modifier applies to the array as a whole, see /docs/language/types.md#modifiers
+//a modifier applies to the array as a whole, see /docs/language/types/type-expressions.md#modifiers
 TEST_F(type_definition_layout, reference_to_an_array_is_one_reference) {
     const type_expression reference{.type = &i32_type, .array_parts = {{.size = 5}}, .is_ref = true};
     const type_expression owned_reference{.type = &i32_type, .array_parts = {{.size = 5}}, .is_owned = true, .is_ref = true};
@@ -150,7 +152,7 @@ TEST_F(type_definition_layout, reference_to_an_array_is_one_reference) {
     EXPECT_EQ(reference.get_alignment(), 8);
 }
 
-//the last brackets are the innermost array, see /docs/language/types.md#arrays
+//the last brackets are the innermost array, see /docs/language/types/arrays.md#arrays
 TEST_F(type_definition_layout, several_array_parts) {
     const type_expression grid{.type = &i32_type, .array_parts = {{.size = 3}, {.size = 4}}};
     const type_expression rows{.type = &i32_type, .array_parts = {{.size = 3}, {.is_dynamic = true}}};
@@ -254,7 +256,7 @@ TEST(type_definition, added_method_belongs_to_the_type) {
 }
 
 TEST_F(type_definition_generics, monomorphize_fills_in_the_argument) {
-    auto result = box_type.monomorphize({&i64_type});
+    auto result = box_type.monomorphize({{.type = &i64_type}});
 
     ASSERT_TRUE(result.has_value());
     ASSERT_NE(result->find_field("value"), nullptr);
@@ -264,17 +266,17 @@ TEST_F(type_definition_generics, monomorphize_fills_in_the_argument) {
 
     //all arguments are filled in, so there is nothing left to monomorphize
     EXPECT_FALSE(result->is_generic_type);
-    EXPECT_EQ(result->monomorphize({&i64_type}).error(), shade::generics_error::not_a_generic_type);
+    EXPECT_EQ(result->monomorphize({{.type = &i64_type}}).error(), shade::generics_error::not_a_generic_type);
 }
 
 TEST_F(type_definition_generics, monomorphize_does_not_change_the_generic_type) {
-    ASSERT_TRUE(box_type.monomorphize({&i64_type}).has_value());
+    ASSERT_TRUE(box_type.monomorphize({{.type = &i64_type}}).has_value());
 
     EXPECT_EQ(box_type.name, "box");
     EXPECT_EQ(box_type.find_field("value")->type_declaration.type, &parameter_type);
 
     //so it can be used again, with another type
-    auto second_result = box_type.monomorphize({&i32_type});
+    auto second_result = box_type.monomorphize({{.type = &i32_type}});
     ASSERT_TRUE(second_result.has_value());
     EXPECT_EQ(second_result->find_field("value")->type_declaration.type, &i32_type);
     EXPECT_EQ(get_offsets(*second_result), (std::vector<size_t>{0, 4, 8}));
@@ -282,7 +284,7 @@ TEST_F(type_definition_generics, monomorphize_does_not_change_the_generic_type) 
 
 TEST_F(type_definition_generics, monomorphize_keeps_the_modifiers_of_a_field) {
     box_type.add_field("reference", {.type = &parameter_type, .is_ref = true});
-    auto result = box_type.monomorphize({&u8_type});
+    auto result = box_type.monomorphize({{.type = &u8_type}});
 
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(result->find_field("reference")->type_declaration.type, &u8_type);
@@ -295,9 +297,9 @@ TEST_F(type_definition_generics, each_combination_of_arguments_is_a_different_ty
     auto tag_type = type_definition::create("m::tag");
     tag_type.generics = {"T", "U"};
 
-    const auto first = tag_type.monomorphize({&i32_type, &u8_type});
-    const auto same = tag_type.monomorphize({&i32_type, &u8_type});
-    const auto swapped = tag_type.monomorphize({&u8_type, &i32_type});
+    const auto first = tag_type.monomorphize({{.type = &i32_type}, {.type = &u8_type}});
+    const auto same = tag_type.monomorphize({{.type = &i32_type}, {.type = &u8_type}});
+    const auto swapped = tag_type.monomorphize({{.type = &u8_type}, {.type = &i32_type}});
     ASSERT_TRUE(first.has_value() && same.has_value() && swapped.has_value());
 
     EXPECT_EQ(first->full_path, same->full_path);
@@ -307,19 +309,33 @@ TEST_F(type_definition_generics, each_combination_of_arguments_is_a_different_ty
     EXPECT_EQ(first->module_path, "m");
 }
 
+TEST_F(type_definition_generics, monomorphize_fills_in_nested_arguments) {
+    box_type.add_field("next", {.type = &box_type, .generic_arguments = {{.type = &parameter_type}}, .is_ref = true});
+    box_type.add_field("change", {.function = std::make_shared<const shade::function_type>(std::vector<type_expression>{{.type = &parameter_type}}, type_expression{.type = &parameter_type}), .is_ref = true});
+    auto result = box_type.monomorphize({{.type = &u8_type}});
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->find_field("next")->type_declaration.generic_arguments.at(0).type, &u8_type);
+    EXPECT_EQ(result->find_field("change")->type_declaration.function->parameter_types.at(0).type, &u8_type);
+    EXPECT_EQ(result->find_field("change")->type_declaration.function->return_type.type, &u8_type);
+
+    //the function type is shared between copies, so the generic type must still have its own
+    EXPECT_EQ(box_type.find_field("change")->type_declaration.function->return_type.type, &parameter_type);
+}
+
 TEST_F(type_definition_generics, monomorphize_errors) {
-    EXPECT_EQ(i32_type.monomorphize({&i32_type}).error(), shade::generics_error::not_a_generic_type);
+    EXPECT_EQ(i32_type.monomorphize({{.type = &i32_type}}).error(), shade::generics_error::not_a_generic_type);
     EXPECT_EQ(box_type.monomorphize({}).error(), shade::generics_error::generic_count_mismatch);
-    EXPECT_EQ(box_type.monomorphize({&i32_type, &i32_type}).error(), shade::generics_error::generic_count_mismatch);
-    EXPECT_EQ(box_type.monomorphize({nullptr}).error(), shade::generics_error::target_type_does_not_exist);
+    EXPECT_EQ(box_type.monomorphize({{.type = &i32_type}, {.type = &i32_type}}).error(), shade::generics_error::generic_count_mismatch);
+    EXPECT_EQ(box_type.monomorphize({{.type = nullptr}}).error(), shade::generics_error::target_type_does_not_exist);
 
     box_type.fields.push_back({.name = "unfinished"});
-    EXPECT_EQ(box_type.monomorphize({&i32_type}).error(), shade::generics_error::incomplete_type);
+    EXPECT_EQ(box_type.monomorphize({{.type = &i32_type}}).error(), shade::generics_error::incomplete_type);
 }
 
 TEST_F(type_definition_generics, methods_belong_to_the_monomorphized_type_once_it_is_added) {
     box_type.add_method(shade::function_definition::create("m::box::get", true));
-    auto result = box_type.monomorphize({&i32_type});
+    auto result = box_type.monomorphize({{.type = &i32_type}});
     ASSERT_TRUE(result.has_value());
 
     shade::module_definition global_module;

@@ -4,17 +4,24 @@
 
 #include "definition_parser.hpp"
 
+#include <algorithm>
+#include <cstddef>
+#include <ranges>
+#include <vector>
+
 #include "../../lang/path_utils.hpp"
 #include "../../lang/spelling.hpp"
+#include "../../lang/symbol_utils.hpp"
 #include "../../meta/function_definition.hpp"
 #include "../../meta/module_definition.hpp"
 #include "../../meta/program_structure.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_definition.hpp"
 #include "../scanning/parser_range_keys.hpp"
 #include "functionparser.hpp"
 #include "generic_parameter_parser.hpp"
+#include "instance_parser.hpp"
 #include "structparser.hpp"
-#include "symbol_utils.hpp"
 
 namespace shade {
     /// A function that has been registered, but of which the signature and the body still have to be parsed.
@@ -69,6 +76,19 @@ namespace shade {
                                                                     : "This declaration is not supported yet.");
     }
 
+    /// Reports a name that a definition of another kind already has. The new definition must still be registered, so that code that uses it gives no further errors.
+    static void report_name_of_other_kind(const parsed_ranges &construct, const language_token &name_token, const cstring &full_path, compile_context &context) {
+        auto &program_structure = context.get_program_structure();
+
+        if (construct.type_key != range_keys::module_type_key && program_structure.contains_module_definition(full_path)) {
+            context.log_error(name_token.line, name_token.column, "This name is already used for a module.");
+        } else if (construct.type_key != range_keys::struct_type_key && program_structure.contains_type_definition(full_path)) {
+            context.log_error(name_token.line, name_token.column, "This name is already used for a struct.");
+        } else if (construct.type_key != range_keys::function_type_key && program_structure.contains_function_definition(full_path)) {
+            context.log_error(name_token.line, name_token.column, "This name is already used for a function.");
+        }
+    }
+
     /// Registers all modules, types and functions in a scope and the scopes in it. The parent type is null outside a struct.
     static void register_definitions(std::vector<parsed_ranges> &constructs, const std::vector<language_token> &tokens, compile_context &context, module_definition &parent_module, type_definition *parent_type, registered_definitions &definitions) {
         auto &program_structure = context.get_program_structure();
@@ -84,6 +104,7 @@ namespace shade {
                     continue;
                 }
 
+                report_name_of_other_kind(construct, *name_token, full_path, context);
                 auto *added_type = program_structure.add_type_definition(type_definition::create(full_path, nullptr));
                 added_type->related_token_capture = &construct;
                 definitions.types.push_back({&construct, added_type, &parent_module});
@@ -96,6 +117,7 @@ namespace shade {
                 const auto full_path = get_full_path(parent_module.full_path, name_token->text);
                 auto *module = program_structure.get_module_definition(full_path);
                 if (module == nullptr) {
+                    report_name_of_other_kind(construct, *name_token, full_path, context);
                     module = program_structure.add_module_definition(full_path);
                     module->related_token_capture = &construct;
                 }
@@ -107,12 +129,19 @@ namespace shade {
 
                 //the name is validated together with the rest of the signature
                 const auto &parent_path = parent_type != nullptr ? parent_type->full_path : parent_module.full_path;
-                const auto definition = function_definition::create(get_full_path(parent_path, tokens[name_range->from_token_index].text), parent_type != nullptr);
+                const auto &name_token = tokens[name_range->from_token_index];
+                const auto full_path = get_full_path(parent_path, name_token.text);
+                const auto definition = function_definition::create(full_path, parent_type != nullptr);
+
+                if (parent_type == nullptr && symbol_utils::is_valid_identifier(name_token.text)) {
+                    report_name_of_other_kind(construct, name_token, full_path, context);
+                }
 
                 auto *added_function = parent_type != nullptr
                                            ? program_structure.add_function_to_type(parent_path, definition)
                                            : program_structure.add_function_to_module(parent_path, definition);
                 added_function->related_token_capture = &construct;
+                added_function->is_private = construct.contains_key(range_keys::private_keyword);
                 definitions.functions.push_back({&construct, added_function});
             } else if (parent_type == nullptr && is_module_statement(construct)) {
                 parent_module.module_statements.push_back(construct);
@@ -133,6 +162,22 @@ namespace shade {
         type.definition->set_generic_parameters(parameters);
     }
 
+    /// Reports functions that cannot be told apart from an earlier one. Must be called when the signatures of all functions are known.
+    static void report_same_functions(const std::vector<registered_function> &functions, const std::vector<language_token> &tokens, compile_context &context) {
+        for (const auto &[ranges, definition] : functions) {
+            const auto same_path = context.get_program_structure().get_function_definitions(definition->full_path);
+            const auto earlier_functions = std::ranges::subrange(same_path.begin(), std::ranges::find(same_path, definition));
+            const bool is_same = std::ranges::any_of(earlier_functions, [definition](const function_definition *earlier_function) {
+                return earlier_function->is_signature_valid && type_checker::has_same_parameters(*earlier_function, *definition);
+            });
+
+            if (is_same) {
+                const auto &name_token = tokens[ranges->get_captured_range(range_keys::function_name)->from_token_index];
+                context.log_error(name_token.line, name_token.column, "A function with this name and the same parameter types already exists.");
+            }
+        }
+    }
+
     void definition_parser::parse(const std::vector<language_token> &tokens, std::vector<parsed_ranges> &code_map, compile_context &context) {
         //declaration order does not matter in the language, so each step needs the complete result of the previous one.
         registered_definitions definitions;
@@ -140,16 +185,33 @@ namespace shade {
 
         for (const auto &type : definitions.types) parse_generic_parameters(type, tokens, context);
         for (const auto &type : definitions.types) struct_parser::parse_fields(tokens, *type.ranges, context, *type.definition);
+
+        auto &instances = context.get_program_structure().get_instance_queue();
+        instances.tokens = &tokens;
+        instances.are_fields_known = true;
+        instance_parser::fill_instances(context);
+
         for (const auto &type : definitions.types) struct_parser::finish_layout(tokens, *type.ranges, context, *type.definition);
 
         auto &functions = definitions.functions;
 
         std::erase_if(functions, [&tokens, &context](const registered_function &function) {
-            return !function_parser::parse_signature(tokens, *function.ranges, context, *function.definition);
+            function.definition->is_signature_valid = function_parser::parse_signature(tokens, *function.ranges, context, *function.definition);
+            function.definition->has_errors = !function.definition->is_signature_valid;
+            return function.definition->has_errors;
         });
+        report_same_functions(functions, tokens, context);
+
+        instances.are_signatures_known = true;
+        instance_parser::fill_instances(context);
 
         for (const auto &function : functions) {
+            const size_t error_count = context.get_errors().size();
             function_parser::parse_body(tokens, *function.ranges, context, *function.definition);
+            function.definition->has_errors = context.get_errors().size() > error_count;
         }
+
+        //every ordinary function has been parsed, so all instances that are used first by one of them are known
+        instance_parser::parse_used_functions(context);
     }
 } // shade

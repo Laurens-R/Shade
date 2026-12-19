@@ -57,6 +57,32 @@ store(<- b);        // b cannot be used after this
 store(b);           // error: a move is required
 ```
 
+An argument is [converted](types/conversions.md#automatic-conversions) to the type of an ordinary parameter if needed. This also works for `const ref`, which then refers to a temporary value. For `ref`, `owned ref` and `ptr`, the underlying type of the argument must be the same, because a change to a temporary value would be lost. For the same reason, a literal or a calculated value cannot be passed to a `ref` parameter. A `const` variable can only be passed to a reference parameter that is `const` too, see [Modifiers](types/type-expressions.md#modifiers).
+
+```shade
+func show(const ref string text) { }
+func increase(ref i64 x) { }
+
+i32 a = 1;
+show(a);            // text refers to the text "1"
+increase(a);        // error: a is not an i64
+increase(5);        // error: a literal is a temporary value
+
+const i64 b = 1;
+increase(b);        // error: b is const
+```
+
+An integer literal for a `ptr` parameter is a raw address, as it is after [`:=`](types/references.md#assigning-to-references):
+
+```shade
+func write(ptr i64 target) { }
+
+write(0xFFFF0000);  // a raw address
+write(a + 8);       // error: write ptr(a + 8)
+```
+
+This holds for every type of `ptr`. A calculated address needs `ptr(...)`, and any other temporary value that is not a new struct value is an error, also for a `const ptr`.
+
 `<-` also works for an ordinary parameter. The argument is then moved instead of copied.
 
 ### Default values
@@ -101,6 +127,7 @@ geometry::area(10, 20);
 - Each argument is an [expression](expressions.md). Arguments are separated by a comma.
 - An argument cannot contain an assignment or a declaration.
 - The function can be named by a [path](modules.md#paths).
+- If functions call each other so deeply that there is no room left for another call, it is a runtime error.
 
 ## Overloading
 
@@ -113,16 +140,17 @@ func print(string value) { }
 
 The overload for a call is chosen as follows:
 
-1. Only overloads to which every argument can be [converted automatically](types.md#automatic-conversions) are considered.
+1. Only overloads to which every argument can be [converted automatically](types/conversions.md#automatic-conversions) are considered.
 2. The overload with the best conversions is used, in this order:
-   1. exactly the same type; a number literal counts as its [default type](types.md#types-of-literals)
+   1. exactly the same type; a number literal counts as its [default type](types/conversions.md#types-of-literals)
    2. a number to a number type in which it always fits; for a literal, a type in which its value fits
    3. any other conversion between numbers and `bool`, and conversions to `bool`
    4. a conversion to `string`
+   5. an integer literal as a raw address, for a `ptr` parameter
 3. With several arguments, an overload is better if it is at least as good for every argument, and better for at least one.
 4. If no overload matches, or if none is better than all others, it is a compile error.
 
-For generic functions, see [Overloading](generics.md#overloading) in the chapter on generics.
+For generic functions, see [Overloading](generics/calls.md#overloading) in the chapter on generics.
 
 ```shade
 func show(i32 value) { }
@@ -159,6 +187,7 @@ apply((i32 x) -> i32 { return x + 1; }, 5);     // 6
 ```
 
 - A function or lambda is always passed as a `ref`. Its type is therefore always written with `ref`: `ref func(i32) -> i32`.
+- A function that shares its name with other functions cannot be used as a value. The required type is not used to choose one, so it is a compile error. Use a lambda that calls the right one instead.
 - Internally, a lambda refers to a struct with a predefined interface. That struct also owns the captured variables.
 
 ### Captured variables
@@ -168,6 +197,7 @@ A lambda can use the variables of the surrounding function.
 - Without a capture list, every variable that the lambda uses is captured by reference.
 - A capture list between `[` and `]`, before the parameters, states exactly what is captured: `ref a` captures by reference, and `a` captures a copy.
 - With a capture list, nothing is captured automatically. Every variable that the lambda uses must be in the list. `[]` captures nothing.
+- A variable can be in the list only once.
 
 ```shade
 i32 a = 1;
@@ -182,7 +212,7 @@ A variable cannot be moved into a lambda: `[<- a]` is an error. Pass something t
 
 ### Lifetime of a lambda
 
-A lambda exists until the end of the block that creates it. To keep it longer, for example to return it or to store it in a field, an `owned ref func` must own it. The normal rules for [`owned`](types.md#modifiers) then apply.
+A lambda exists until the end of the block that creates it. To keep it longer, for example to return it or to store it in a field, an `owned ref func` must own it. The normal rules for [`owned`](types/type-expressions.md#modifiers) then apply.
 
 ```shade
 func adder(i32 n) -> owned ref func(i32) -> i32 {
@@ -221,6 +251,7 @@ i32 a = abs(-5);
 - A C function is declared as a `ref func`, because it is stored in a function pointer internally.
 - The first argument of `@external_c` is the library, without the file extension of the platform. The second argument is the name of the function in that library. It can be left out if the name is the same as in Shade.
 - An external function is called like any other function.
+- If the library or the function does not exist, it is a runtime error when the function is first called. A function that is never called is not reported.
 
 ### Exchanging values with C
 
@@ -244,8 +275,47 @@ Return values:
 | a pointer to a struct | the pointer, as a `ptr` to a struct |
 | a string (`char *`) | a new string with a copy of the whole text, or null if C returns null |
 
-Structs can be exchanged directly, because they have the same [layout](types.md#layout) as in C. The struct in Shade must be the counterpart of the one in C, with an identical layout. The compiler cannot check this.
+Structs can be exchanged directly, because they have the same [layout](types/layout.md#layout) as in C. The struct in Shade must be the counterpart of the one in C, with an identical layout. The compiler cannot check this.
 
-A string can be passed to C directly, because a [null character is always stored after its text](types.md#strings). If the text itself contains `\0`, the string ends there for C.
+A string can be passed to C directly, because a [null character is always stored after its text](types/primitive-types.md#strings). If the text itself contains `\0`, the string ends there for C.
 
 Shade does not release the memory of a string that C returns. That remains the responsibility of the C side. A C function cannot return an array, only a `ptr`.
+
+## Errors
+
+| Error state | Raised when | Reported |
+|---|---|---|
+| Missing body | A function without an attribute for external functions has no body | compile |
+| Function in a function | A function is defined inside another function | compile |
+| Invalid parameter | A parameter has no type or no name, or is empty, as in `func a(,)` | compile |
+| Comma after the last item | A list of parameters or arguments ends with a `,` | compile |
+| Parameter without a default value | A parameter follows one that has a default value, but has none itself | compile |
+| Default value is not constant | A default value uses another parameter, a field, a function call or anything else that the compiler cannot calculate | compile |
+| Missing return type | There is no type after `->` | compile |
+| Missing `return` | A path of a function with a return type does not end with `return` or `exit` | compile |
+| Function already exists | Two functions with the same path have the same parameter types | compile |
+| Assignment in an argument | An argument contains an assignment or a declaration | compile |
+| Wrong number of arguments | A call has more arguments than there are parameters, or leaves out an argument without a default value | compile |
+| Calls are too deep | There is no room left for another call, for example because a function keeps calling itself | runtime |
+| Argument does not convert | An argument cannot be [converted automatically](types/conversions.md#automatic-conversions) to the type of an ordinary or `const ref` parameter | compile |
+| Argument has another type | An argument for a `ref`, `owned ref` or `ptr` parameter has another underlying type. An integer literal for a `ptr` parameter is a raw address, and not an error. | compile |
+| Argument is a temporary value | An argument for a `ref` parameter that is not `const`, or for a `ptr` parameter, is a literal or another temporary value that is not a new struct value. An integer literal for a `ptr` is allowed. | compile |
+| Argument is `const` | A `const` variable is passed to a `ref` or `ptr` parameter that is not `const` | compile |
+| Argument is not moved | An argument for an `owned ref` parameter is a variable without `<-` before it | compile |
+| No matching overload | Several functions have the name, and the arguments do not fit any of them | compile |
+| Ambiguous call | Several overloads fit, and none is better than all others | compile |
+| Function type without `ref` | The type of a function is written without `ref`, as in `func(i32) -> i32 f` | compile |
+| Overloaded function as a value | A function that shares its name with other functions is used as a value | compile |
+| Variable is not captured | A lambda with a capture list uses a variable of the surrounding function that is not in the list | compile |
+| Variable is captured twice | A capture list contains the same variable more than once | compile |
+| Move into a lambda | A capture list contains a move, as in `[<- a]` | compile |
+| Copy in a capture list is not possible | A variable is captured as a copy, and its type cannot be [copied](structs.md#copying-and-moving) | compile |
+| Lambda or captured variable no longer exists | A lambda is called after the end of its block without an `owned ref func` that owns it, or after a variable that it captured by reference has been released. See [Using a released object](structs.md#using-a-released-object). | compile, debug |
+| External function with a body | A function with `@external_host` or `@external_c` has a body | compile |
+| Wrong declaration of an external function | A function with `@external_c` is not declared with `ref func`, or one with `@external_host` is not declared with `func` | compile |
+| Array from C | A function with `@external_c` has an array as its return type | compile |
+| External function not found | A function with `@external_c` or `@external_host` is called, and the library, the function in it, or the function of the host does not exist | runtime |
+
+Not checked: whether a struct has the same layout as its counterpart in C.
+
+For the value after `return`, see [Statements](statements.md#errors). For an unknown function, see [Modules](modules.md#errors). For generic functions, see [Calls to generic functions](generics/calls.md#errors). For the arguments of an attribute, see [Attributes](attributes.md#errors).

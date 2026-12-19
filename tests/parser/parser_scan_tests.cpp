@@ -208,6 +208,40 @@ TEST(parser_analysis, struct_that_is_defined_twice) {
     EXPECT_EQ(describe_function(source.get_function("f")), "");
 }
 
+//see /docs/language/modules.md#name-conflicts
+TEST(parser_analysis, name_of_another_kind_of_definition) {
+    const auto get_message = [](const std::string & position, const std::string & kind) {
+        return position + " This name is already used for a " + kind + ".\n";
+    };
+    for (const auto & [source_text, expected] : std::vector<std::pair<const char *, std::string>>{
+        {"struct a { }\nmodule a { }", get_message("2:8", "struct")}, {"module a { }\nstruct a { }", get_message("2:8", "module")},
+        {"struct a { }\nfunc a() { }", get_message("2:6", "struct")}, {"func a() { }\nstruct a { }", get_message("2:8", "function")},
+        {"module a { }\nfunc a() { }", get_message("2:6", "module")}, {"func a() { }\nmodule a { }", get_message("2:8", "function")},
+        {"module m { struct a<T> { }\nfunc a() { } }", get_message("2:6", "struct")}, {"module m { struct a { } }\nmodule m { module a { } }", get_message("2:19", "struct")},
+        //a module that is opened again gives no second error
+        {"struct a { }\nmodule a { }\nmodule a { }", get_message("2:8", "struct")}
+    }) {
+        SCOPED_TRACE(source_text);
+        EXPECT_EQ(parsed_source(source_text).describe_errors(), expected);
+    }
+
+    for (const auto * source_text : {
+        "struct a { } module m { struct a { } module n { func a() { } } }", "struct a { func a() { } }", "module a { struct a { } } module b { module a { } func b() { } }",
+        "func a() { } func a(i32 x) { }"
+    }) {
+        SCOPED_TRACE(source_text);
+        EXPECT_EQ(parsed_source(source_text).describe_errors(), "");
+    }
+}
+
+//the contents can still be used, so that they give no errors of their own
+TEST(parser_analysis, contents_after_a_name_conflict) {
+    parsed_source source("struct a { i32 x; }\nmodule a { struct b { } func c() { } }\nfunc f(a v, a::b w) { v.x; a::c(); }");
+    EXPECT_EQ(source.describe_errors(), "2:8 This name is already used for a struct.\n");
+    EXPECT_NE(source.context.get_program_structure().get_type_definition("a::b"), nullptr);
+    EXPECT_EQ(describe_function(source.get_function("f")), "v.x c[]");
+}
+
 TEST(parser_analysis, invalid_names) {
     for (const auto * declaration : {
         "struct 5 { }", "struct if { }", "struct i32 { }", "struct import { }", "struct true { }", "struct + { }", "struct 'b' { }",
@@ -258,7 +292,7 @@ TEST(parser_analysis, declarations_without_parser_are_reported) {
 TEST(parser_analysis, damaged_source_does_not_crash) {
     parsed_source undamaged(R"(
         module m {
-            struct a { i32 x; private owned ref a[2] y = null; func b(i32 c, const ref a d) -> a { c = -c * (c + 1); } func e() { b(1, e()); } func h() -> i32 { return x + 1; } }
+            struct a { i32 x; private owned ref a[2] y = null; func b(i32 c, const ref a d) -> a { c = -c * (c + 1); } func e() { b(1, e()); } func h() -> i32 { this.x = d.x; return x + 1; } owned ref a d; }
             module n { func f(m::a x, i32[4] y) -> i32[] { g("s", 'c' << 2); } }
         }
         func g(string s, i64 t) {
@@ -273,7 +307,7 @@ TEST(parser_analysis, damaged_source_does_not_crash) {
     ASSERT_TRUE(undamaged.context.get_errors().empty()) << undamaged.describe_errors();
     EXPECT_EQ(describe_function(undamaged.get_function("m::a::b")), "(= c (* (- c) (+ c 1)))");
     EXPECT_EQ(describe_function(undamaged.get_function("m::a::e")), "b[1 e[]]");
-    EXPECT_EQ(describe_function(undamaged.get_function("m::a::h")), "(return (+ x 1))");
+    EXPECT_EQ(describe_function(undamaged.get_function("m::a::h")), "(= this.x d.x) (return (+ x 1))");
     EXPECT_EQ(describe_function(undamaged.get_function("m::n::f")), "g[\"s\" (<< 99 2)]");
     EXPECT_EQ(describe_function(undamaged.get_function("g")),
               "(define u (= u (* (+ 1 2) 3))) (define z) (= z null) "

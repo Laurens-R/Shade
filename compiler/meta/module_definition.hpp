@@ -68,6 +68,9 @@ namespace shade {
 
             function_definition * find_function_by_relative_path(const cstring & path);
 
+            /// All functions with the name, from the first module that has one. Functions of different modules are never combined.
+            std::vector<function_definition *> find_functions_by_relative_path(const cstring & path);
+
             variable_definition *find_variable_by_absolute_path(const cstring & path);
 
             variable_definition *find_variable_by_relative_path(const cstring & path);

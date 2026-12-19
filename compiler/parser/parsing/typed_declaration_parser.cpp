@@ -5,8 +5,8 @@
 #include "typed_declaration_parser.hpp"
 
 #include "../../lang/spelling.hpp"
+#include "../../lang/symbol_utils.hpp"
 #include "constant_expression_parser.hpp"
-#include "symbol_utils.hpp"
 #include "typeexpressionparser.hpp"
 
 namespace shade {

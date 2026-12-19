@@ -6,6 +6,7 @@
 
 #include <compiler/lang/path_utils.hpp>
 #include "compiler/exceptions.hpp"
+#include "function_type.hpp"
 #include "type_definition.hpp"
 
 namespace shade
@@ -19,6 +20,48 @@ namespace shade
         result.is_method = is_method;
 
         return result;
+    }
+
+    type_expression function_definition::get_type() const {
+        function_type type;
+        type.return_type = return_type;
+        for (const auto &argument : arguments) {
+            type.parameter_types.push_back(argument.type);
+        }
+
+        return {.function = std::make_shared<const function_type>(type), .is_ref = true};
+    }
+
+    function_definition function_definition::monomorphize(const std::vector<type_expression> &type_arguments) const {
+        if (type_arguments.empty() || type_arguments.size() != generic_parameters.size()) {
+            throw compiler_exception("monomorphize: the number of arguments is not equal to the number of generic parameters of the function.");
+        }
+
+        auto instance = create_with_types([this, &type_arguments](const type_expression &type) {
+            return fill_in_generics(type, type_arguments);
+        });
+        instance.generic_parameters.clear();
+        instance.generic_arguments = type_arguments;
+
+        //every argument is part of the name, as for a struct
+        const cstring arguments_in_name(("<" + type_expression::get_names(type_arguments) + ">").c_str());
+        instance.name = name + arguments_in_name;
+        instance.full_path = full_path + arguments_in_name;
+        instance.origin = {.name = instance.full_path, .is_function = true};
+        return instance;
+    }
+
+    bool function_definition::is_generic() const {
+        return !generic_parameters.empty() || (related_type != nullptr && related_type->is_generic_type);
+    }
+
+    std::expected<type_expression, type_error> function_definition::fill_in_generics(const type_expression &type, const std::vector<type_expression> &type_arguments) const {
+        std::vector<cstring> parameter_names;
+        for (const auto &parameter : generic_parameters) {
+            parameter_names.push_back(parameter->name);
+        }
+
+        return type.fill_in_generics(parameter_names, type_arguments);
     }
 
     void function_definition::add_variable(variable_definition &var) {

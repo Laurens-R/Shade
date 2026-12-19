@@ -5,16 +5,27 @@
 #ifndef SHADE_COMPILECONTEXT_H
 #define SHADE_COMPILECONTEXT_H
 
+#include <optional>
 #include <vector>
 
 #include "../shared/utils/cstring.hpp"
+#include "meta/instance_origin.hpp"
 #include "meta/program_structure.hpp"
+#include "meta/source_position.hpp"
 
 namespace shade {
     struct diagnostic {
         size_t line;
         size_t column;
         cstring message;
+    };
+
+    /// The use of generic code that the parser is working on. Errors in that code are reported at the place of use.
+    struct generic_use {
+        source_position position;
+        /// The instance, or the method of it, such as `box<i32>::get`.
+        cstring name;
+        const instance_origin *instance;
     };
 
     class compile_context {
@@ -26,6 +37,7 @@ namespace shade {
         std::vector<cstring> _lookup_paths;
 
         program_structure _types;
+        std::optional<generic_use> _generic_use;
     public:
         const std::vector<diagnostic>& get_errors() const;
         const std::vector<diagnostic>& get_warnings() const;
@@ -33,6 +45,13 @@ namespace shade {
         const std::vector<diagnostic>& get_debug_messages() const;
         const std::vector<cstring>& get_lookup_paths() const;
         program_structure & get_program_structure();
+
+        /// Empty while the parser works on code that is not generic, or on the generic code itself.
+        const std::optional<generic_use>& get_generic_use() const;
+        void set_generic_use(const std::optional<generic_use> & use);
+
+        /// The place outside an instance where something at the given token is used.
+        source_position get_position_of_use(const language_token & token) const;
 
         void log_error(const size_t line, const size_t column, const cstring & message);
         void log_warning(const size_t line, const size_t column, const cstring & message);

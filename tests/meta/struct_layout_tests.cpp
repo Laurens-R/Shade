@@ -2,7 +2,7 @@
 // Created by Laurens Ruijtenberg on 19/12/2026.
 //
 
-// Compares the layout of structs with /docs/language/types.md#layout: the same as in C. The expected offsets, sizes and
+// Compares the layout of structs with /docs/language/types/layout.md#layout: the same as in C. The expected offsets, sizes and
 // alignments are not written out, but come from the C++ compiler that builds this test. It uses the layout of C for every
 // standard-layout struct.
 //
@@ -274,7 +274,7 @@ TEST_F(struct_layout, monomorphized_struct) {
         using c_struct = c_struct_of_three<uint8_t, c_type, c_type[3]>;
         SCOPED_TRACE(argument.name.to_c_string());
 
-        auto result = box_type.monomorphize({&argument});
+        auto result = box_type.monomorphize({{.type = &argument}});
         ASSERT_TRUE(result.has_value());
         expect_layout_of<c_struct>(*result, {
             offsetof(c_struct, first), offsetof(c_struct, second), offsetof(c_struct, third)
