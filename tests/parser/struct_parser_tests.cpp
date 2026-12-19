@@ -1,0 +1,169 @@
+//
+// Created by Laurens Ruijtenberg on 19/12/2026.
+//
+
+#include <cstddef>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <compiler/ast/ast_node.hpp>
+#include <compiler/meta/type_definition.hpp>
+#include <compiler/meta/type_expression.hpp>
+#include <compiler/meta/variable_definition.hpp>
+
+#include "parsed_source.hpp"
+
+/// Writes all fields of a struct, such as `i32 x; private i32 y = 5;`.
+static std::string describe_fields(parsed_source & source, const char * path) {
+    const auto * type = source.context.get_program_structure().get_type_definition(path);
+    if (type == nullptr) return "<no struct>";
+
+    std::string result;
+    for (const auto & field : type->fields) {
+        result += (result.empty() ? "" : " ") + std::string(field.is_private ? "private " : "") + describe_type(field.type_declaration) + " " + field.name.to_c_string();
+        if (field.variable_expression != nullptr) result += " = " + describe_node(*field.variable_expression);
+        result += ";";
+    }
+    return result;
+}
+
+static std::vector<size_t> get_offsets(parsed_source & source, const char * path) {
+    std::vector<size_t> offsets;
+    for (const auto & field : source.context.get_program_structure().get_type_definition(path)->fields) offsets.push_back(field.offset);
+    return offsets;
+}
+
+static size_t get_size(parsed_source & source, const char * path) {
+    return source.context.get_program_structure().get_type_definition(path)->get_size();
+}
+
+//see /docs/language/structs.md#fields
+TEST(struct_parser, fields) {
+    const std::vector<std::pair<const char *, const char *>> structs = {
+        {"struct s { }", ""},
+        {"struct s { i32 x; i32 y; }", "i32 x; i32 y;"},
+        {"struct s { ; i32 x;; }", "i32 x;"},
+        {"struct s { i32 x; i32 y = 5; }", "i32 x; i32 y = 5;"},
+        {"struct s { i32 x = -(1 + 2) * 3; string t = \"a;b\"; bool b = 1 < 2; ref s n = null; }", "i32 x = (* (- (+ 1 2)) 3); string t = \"a;b\"; bool b = (< 1 2); ref s n = null;"},
+        {"struct s { private i32 x; i32 y; private const ref s z = null; }", "private i32 x; i32 y; private const ref s z = null;"},
+        {"struct s { i32[2 * 2][] a; ref func(s) -> i32 f; owned ref s n; s[] c; ptr s p; }", "i32[4][] a; ref func(s) -> i32 f; owned ref s n; s[] c; ptr s p;"},
+        {"struct s { later a; m::later b; } struct later { } module m { struct later { } }", "later a; m::later b;"},
+        {"struct s { i32 x; func f() { } i32 y; }", "i32 x; i32 y;"}
+    };
+
+    for (const auto & [code, expected] : structs) {
+        SCOPED_TRACE(code);
+        parsed_source source(code);
+        EXPECT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+        EXPECT_EQ(describe_fields(source, "s"), expected);
+    }
+}
+
+TEST(struct_parser, invalid_fields) {
+    const std::vector<std::pair<const char *, const char *>> structs = {
+        {"i32;", ""}, {"i32 5;", ""}, {"i32 if;", ""}, {"unknown x;", ""}, {"var x;", ""}, {"var x = 5;", ""}, {"x = 5;", ""}, {"g();", ""}, {"return;", ""}, {"private;", ""},
+        {"i32 x y;", ""}, {"i32 x, y;", ""}, {"i32 x =;", ""}, {"i32 x = 1 2;", ""}, {"i32 x = 1 = 2;", ""}, {"owned i32 x;", ""}, {"i32[0] x;", ""}, {"func() x;", ""}, {"box x;", ""},
+        //only constant expressions are allowed
+        {"i32 x; i32 y = x;", "i32 x;"}, {"i32 x = g();", ""},
+        //the other fields are still there
+        {"i32 x; u8 x; u8 y;", "i32 x; u8 y;"}, {"unknown x; u8 y;", "u8 y;"}
+    };
+
+    for (const auto & [fields, expected] : structs) {
+        SCOPED_TRACE(fields);
+        parsed_source source(shade::cstring("struct box<T> { } func g() -> i32 { return 1; } struct s { ") + fields + " }");
+        EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+        EXPECT_EQ(describe_fields(source, "s"), expected);
+    }
+}
+
+TEST(struct_parser, struct_cannot_contain_itself) {
+    for (const auto * code : {
+        "struct a { a x; }", "struct a { i32 y; a[2][3] x; }", "struct a { b x; } struct b { a y; }", "struct a { b[2] x; } struct b { c y; } struct c { a z; }", "struct a<T> { a<T> x; }"
+    }) {
+        SCOPED_TRACE(code);
+        parsed_source source(code);
+        EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+    }
+
+    for (const auto * code : {
+        "struct a { ref a x; owned ref a y; ptr a z; a[] v; a[4][] w; ref a[2] u; ref func(a) -> a f; }", "struct a { b x; } struct b { ref a y; }", "struct a { b x; b y; } struct b { i32 z; }"
+    }) {
+        SCOPED_TRACE(code);
+        parsed_source source(code);
+        EXPECT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+    }
+}
+
+//see /docs/language/types.md#layout
+TEST(struct_parser, layout_does_not_depend_on_declaration_order) {
+    for (const auto * code : {
+        "struct outer { u8 a; inner b; u8 c; inner[2] d; u8 e; } struct inner { u8 x; deepest y; } struct deepest { i64 z; u8 w; }",
+        "struct deepest { i64 z; u8 w; } struct inner { u8 x; deepest y; } struct outer { u8 a; inner b; u8 c; inner[2] d; u8 e; }"
+    }) {
+        SCOPED_TRACE(code);
+        parsed_source source(code);
+        ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+        EXPECT_EQ(get_size(source, "deepest"), 16);
+        EXPECT_EQ(get_size(source, "inner"), 24);
+        EXPECT_EQ(get_offsets(source, "outer"), (std::vector<size_t>{0, 8, 32, 40, 88}));
+        EXPECT_EQ(get_size(source, "outer"), 96);
+    }
+}
+
+TEST(struct_parser, too_large) {
+    for (const auto * code : {
+        "struct a { i64[0x1000000000000000] x; }",
+        //only too large once the other struct is known, also if more structs depend on it
+        "struct a { b[0x0400000000000000] x; i32 y; } struct b { i64 x; i64 y; i64 z; i64 w; } struct c { a x; i32 y; a[2] z; }",
+        "struct a { u8[0x6000000000000000] x; u8[0x6000000000000000] y; u8[0x6000000000000000] z; } struct b { a x; }"
+    }) {
+        SCOPED_TRACE(code);
+        parsed_source source(code);
+        EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+    }
+}
+
+TEST(struct_parser, fields_in_methods) {
+    parsed_source source(R"(
+        struct point {
+            i32 x;
+            func sum() -> i32 { return x + y; }
+            func set(i32 x) { y = x; i32 z = 1; }
+            i32 y = 5;
+            string z;
+        }
+    )");
+    ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+
+    auto * point = source.context.get_program_structure().get_type_definition("point");
+    const auto * sum = source.get_function("point::sum");
+    EXPECT_EQ(describe_function(sum), "(return (+ x y))");
+    const auto & addition = sum->ast->at(0).get_child_node(1);
+    EXPECT_EQ(addition.get_child_node(0).related_type_expression, &point->find_field("x")->type_declaration);
+    EXPECT_EQ(addition.get_child_node(1).related_type_expression, &point->find_field("y")->type_declaration);
+
+    //a parameter or local variable hides the field
+    const auto * set = source.get_function("point::set");
+    EXPECT_EQ(describe_function(set), "(= y x) (define z (= z 1))");
+    EXPECT_EQ(set->ast->at(0).get_child_node(1).related_type_expression, &set->arguments[0].type);
+
+    parsed_source source_with_conflict("struct a { i32 f; func f() { } }");
+    EXPECT_EQ(source_with_conflict.context.get_errors().size(), 1) << source_with_conflict.describe_errors();
+}
+
+TEST(struct_parser, generic_fields) {
+    parsed_source source("module m { struct box<T> { T value; private T[2] items; ref box<T> next = null; pair<T, i32> other; } struct pair<K, V> { K a; V b; } }");
+    ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+    EXPECT_EQ(describe_fields(source, "m::box"), "T value; private T[2] items; ref m::box<T> next = null; m::pair<T, i32> other;");
+
+    const auto * box = source.context.get_program_structure().get_type_definition("m::box");
+    EXPECT_EQ(box->fields[0].type_declaration.type, box->generic_parameters[0].get());
+    EXPECT_EQ(box->fields[1].type_declaration.type, box->generic_parameters[0].get());
+}
