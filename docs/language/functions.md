@@ -1,0 +1,250 @@
+# Functions
+
+## Defining a function
+
+```shade
+func add(i32 a, i32 b) -> i32 {
+    return a + b;
+}
+
+func do_nothing() {
+}
+```
+
+```ebnf
+function_definition = "func" identifier [ generic_parameters ]
+                      "(" [ parameter { "," parameter } ] ")"
+                      [ "->" type_expression ]
+                      block ;
+
+parameter           = type_expression identifier [ "=" expression ] ;
+```
+
+- A function can be defined in the global module, in a module, or in a struct. In a struct it is a [method](structs.md#methods).
+- The name must be a valid [identifier](lexical-structure.md#identifiers).
+- The body is required, except for [external functions](#external-functions). There are no forward declarations, and none are needed, because declaration order does not matter.
+- Functions cannot be defined inside other functions. Use a [lambda](#functions-as-values) instead.
+
+## Parameters
+
+- Every parameter has a type and a name.
+- Parameters are separated by a comma. An empty parameter, as in `func a(,)`, is an error.
+- A comma after the last parameter is not allowed. This holds for every list in Shade, including arguments, enums, arrays and initializer lists.
+- Parameters can be used in the body as variables.
+
+### Passing arguments
+
+An argument is passed to an ordinary parameter as with `=`: the function gets its own copy. It can change the copy without affecting the caller. Use `const ref` to avoid copying something large.
+
+```shade
+func f(string text) {
+    text += "!";                    // changes only the copy
+}
+
+func g(const ref string text) { }   // no copy
+```
+
+The compiler can leave out a copy if this makes no visible difference.
+
+A `ref` parameter refers to the argument, without any notation in the call. A move is marked with `<-` before the argument, because the variable cannot be used afterwards.
+
+```shade
+func change(ref point p) { }
+func store(owned ref node n) { }
+
+change(a);          // can change a
+store(<- b);        // b cannot be used after this
+store(b);           // error: a move is required
+```
+
+`<-` also works for an ordinary parameter. The argument is then moved instead of copied.
+
+### Default values
+
+The last parameters of a function can have a default value. Their arguments can then be left out, from the end.
+
+```shade
+func open(string path, bool write = false) { }
+
+open("a.txt");          // write is false
+open("a.txt", true);
+```
+
+- After a parameter with a default value, every following parameter needs one too.
+- If a call matches an overload without missing arguments and also one with default values, the overload without missing arguments is chosen.
+
+## Return type
+
+- The return type follows the parameters, after `->`.
+- Without `->`, the function returns no value.
+- A value is returned with the [`return`](statements.md#return) statement.
+- After `->`, a type is required. `func a() -> { }` is a compile error.
+
+A function with a return type must end with `return` or [`exit`](statements.md#ending-the-program) on every path. Otherwise it is a compile error. A loop does not count as a path that always returns, except `while (true)` without a `break`.
+
+```shade
+func a(i32 x) -> i32 {
+    if (x > 0) {
+        return 1;
+    }
+}                       // error: no return if x <= 0
+```
+
+## Calling a function
+
+```shade
+i32 total = add(1, 2 * 3);
+geometry::area(10, 20);
+```
+
+- Each argument is an [expression](expressions.md). Arguments are separated by a comma.
+- An argument cannot contain an assignment or a declaration.
+- The function can be named by a [path](modules.md#paths).
+
+## Overloading
+
+Functions, methods and constructors can share a name if their parameter types differ.
+
+```shade
+func print(i32 value) { }
+func print(string value) { }
+```
+
+The overload for a call is chosen as follows:
+
+1. Only overloads to which every argument can be [converted automatically](types.md#automatic-conversions) are considered.
+2. The overload with the best conversions is used, in this order:
+   1. exactly the same type; a number literal counts as its [default type](types.md#types-of-literals)
+   2. a number to a number type in which it always fits; for a literal, a type in which its value fits
+   3. any other conversion between numbers and `bool`, and conversions to `bool`
+   4. a conversion to `string`
+3. With several arguments, an overload is better if it is at least as good for every argument, and better for at least one.
+4. If no overload matches, or if none is better than all others, it is a compile error.
+
+For generic functions, see [Overloading](generics.md#overloading) in the chapter on generics.
+
+```shade
+func show(i32 value) { }
+func show(i64 value) { }
+
+show(10);       // i64: the default type of the literal
+
+i16 b = 1;
+show(b);        // error: both overloads are equally good
+show(i32(b));   // i32
+
+func print(i32 value) { }
+func print(string value) { }
+
+f64 f = 1.5;
+print(10);      // i32: the literal fits, which is better than string
+print(f);       // i32: rounded to 2, which is better than string
+print(1.5);     // string: a floating-point literal cannot become an integer
+```
+
+## Functions as values
+
+A function can be stored in a variable and passed to another function. A lambda defines a function without a name inside an expression.
+
+```shade
+func apply(ref func(i32) -> i32 f, i32 x) -> i32 {
+    return f(x);
+}
+
+func twice(i32 x) -> i32 { return x * 2; }
+
+apply(twice, 5);                                // 10
+apply((i32 x) -> i32 { return x + 1; }, 5);     // 6
+```
+
+- A function or lambda is always passed as a `ref`. Its type is therefore always written with `ref`: `ref func(i32) -> i32`.
+- Internally, a lambda refers to a struct with a predefined interface. That struct also owns the captured variables.
+
+### Captured variables
+
+A lambda can use the variables of the surrounding function.
+
+- Without a capture list, every variable that the lambda uses is captured by reference.
+- A capture list between `[` and `]`, before the parameters, states exactly what is captured: `ref a` captures by reference, and `a` captures a copy.
+- With a capture list, nothing is captured automatically. Every variable that the lambda uses must be in the list. `[]` captures nothing.
+
+```shade
+i32 a = 1;
+i32 b = 2;
+
+(i32 x) -> i32 { return a + b + x; }                // a and b by reference
+[a, ref b](i32 x) -> i32 { return a + b + x; }      // a copy of a, b by reference
+[a](i32 x) -> i32 { return a + b + x; }             // error: b is not in the list
+```
+
+A variable cannot be moved into a lambda: `[<- a]` is an error. Pass something that is owned as an argument instead.
+
+### Lifetime of a lambda
+
+A lambda exists until the end of the block that creates it. To keep it longer, for example to return it or to store it in a field, an `owned ref func` must own it. The normal rules for [`owned`](types.md#modifiers) then apply.
+
+```shade
+func adder(i32 n) -> owned ref func(i32) -> i32 {
+    return [n](i32 x) -> i32 { return x + n; };
+}
+
+owned ref func(i32) -> i32 f <- adder(5);
+f(1);               // 6
+```
+
+A variable that is captured by reference must still exist when the lambda is called. Capture copies in a lambda that outlives its function.
+
+## External functions
+
+A function that is implemented outside Shade is declared without a body, with an [attribute](attributes.md) that tells where it comes from.
+
+| Attribute | Implemented by | Declared with |
+|---|---|---|
+| `@external_host` | the program that runs Shade (the host) | `func` |
+| `@external_c` | a C library | `ref func` |
+
+```shade
+@external_host
+func print(const ref string text);
+
+@external_c("libc")
+ref func abs(i32 value) -> i32;
+
+@external_c("libm", "cos")
+ref func cosine(f64 x) -> f64;
+
+print("hello");
+i32 a = abs(-5);
+```
+
+- A C function is declared as a `ref func`, because it is stored in a function pointer internally.
+- The first argument of `@external_c` is the library, without the file extension of the platform. The second argument is the name of the function in that library. It can be left out if the name is the same as in Shade.
+- An external function is called like any other function.
+
+### Exchanging values with C
+
+Arguments:
+
+| Shade | C receives |
+|---|---|
+| numbers, `bool`, enums | the value |
+| `ptr T` | the pointer |
+| `ref T` | a pointer to the value |
+| struct | a copy or a pointer, depending on the parameter of the C function |
+| `string` | a `char *` to the text of the string itself, not to a copy |
+| `T[]`, `T[n]` | a pointer to the first element; pass the length separately if C needs it |
+
+Return values:
+
+| C returns | Shade receives |
+|---|---|
+| a number | the value |
+| a struct | a copy |
+| a pointer to a struct | the pointer, as a `ptr` to a struct |
+| a string (`char *`) | a new string with a copy of the whole text, or null if C returns null |
+
+Structs can be exchanged directly, because they have the same [layout](types.md#layout) as in C. The struct in Shade must be the counterpart of the one in C, with an identical layout. The compiler cannot check this.
+
+A string can be passed to C directly, because a [null character is always stored after its text](types.md#strings). If the text itself contains `\0`, the string ends there for C.
+
+Shade does not release the memory of a string that C returns. That remains the responsibility of the C side. A C function cannot return an array, only a `ptr`.

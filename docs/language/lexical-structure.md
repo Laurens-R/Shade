@@ -1,0 +1,189 @@
+# Lexical structure
+
+## Source files
+
+- Shade source files use the extension `.shade`.
+- A source file is encoded in UTF-8. Strings and comments can contain any character.
+
+## Whitespace
+
+- Spaces, tabs and carriage returns separate tokens and have no other meaning.
+- A newline has no meaning of its own: statements end with `;`, not at the end of a line.
+- A newline separates tokens, like any other whitespace.
+
+## Comments
+
+```shade
+// a line comment, up to the end of the line
+
+/* a block comment,
+   which can span lines */
+```
+
+- Comments produce no tokens.
+- Comment markers inside a string literal are part of the string.
+- Quotes inside a comment do not start a string.
+- Block comments can be nested: every `/*` needs its own `*/`.
+- A block comment that is never closed is a compile error, reported where the comment starts.
+
+## Identifiers
+
+Identifiers name modules, structs, functions, parameters, variables and fields.
+
+An identifier must not be:
+
+- empty
+- a numeric or boolean literal
+- a keyword
+- the name of a primitive type
+
+An identifier consists of the letters `a`-`z` and `A`-`Z`, digits and `_`. It does not start with a digit. Any other character in an identifier is a compile error.
+
+Identifiers are case-sensitive.
+
+## Keywords
+
+| Group | Keywords |
+|---|---|
+| Declarations | `import` `module` `struct` `enum` `func` `var` `constructor` `destructor` |
+| Control flow | `if` `else` `for` `foreach` `in` `while` `break` `continue` `return` `exit` |
+| Visibility | `private` |
+| Creating objects | `new` |
+| Size of a type | `sizeof` |
+| Type modifiers | `owned` `const` `ref` `ptr` |
+| Current value | `this` |
+| Built-in functions | `length` |
+| Literals | `true` `false` `null` |
+| Primitive types | `bool` `string` `u8` `u16` `u32` `u64` `i8` `i16` `i32` `i64` `f32` `f64` |
+
+Keywords are case-sensitive, except `true` and `false`. See [Boolean literals](#boolean-literals).
+
+## Literals
+
+### Integer literals
+
+| Form | Example |
+|---|---|
+| Decimal | `100` |
+| Hexadecimal | `0xFF`, `0xff` |
+| Binary | `0b1010` |
+
+- The prefixes `0x` and `0b` are lower case. Hexadecimal digits can be upper or lower case.
+- `_` can group the digits of every number literal, including floating-point literals: `1_000_000`, `0xFF_FF`, `1_000.5`. Only a single `_` between two digits is allowed, so `1000_`, `0x_FF` and `1_.5` are not valid.
+- A literal never contains a sign. `-20` consists of two tokens, `-` and `20`, which the parser combines.
+
+### Floating-point literals
+
+```shade
+3.5
+1.5e-3
+2e+8
+```
+
+- A decimal point with digits on both sides.
+- An optional exponent: `e` or `E`, an optional sign, and at least one digit.
+- `.5` and `5.` are not valid. This is deliberate, for readability.
+
+### Boolean literals
+
+`true` and `false`, in any casing: `true`, `True` and `TRUE` mean the same. None of these spellings can be used as an identifier.
+
+### Character literals
+
+```shade
+'c'
+'\n'
+```
+
+- A character literal holds exactly one character or one escape sequence. `''` is not valid.
+- It is an integer literal: its value is the Unicode code point of the character, so `'c'` equals `99` and `'€'` equals `8364`.
+- Its type follows the rules for [integer literals](types.md#types-of-literals): the type that the context requires, if the value fits, and otherwise `i64`. `u8 c = '€';` is a compile error.
+
+### String literals
+
+```shade
+"this is some string value"
+```
+
+- A string literal is enclosed in double quotes.
+- It can span source lines. The newline itself is **not** part of the value; all other characters are, including the indentation of the next line. Use `\n` for a newline in the value.
+- `""` is the empty string.
+- A string that is never closed is a compile error, reported where the string starts.
+
+```shade
+"this is some
+ string value"      // equal to "this is some string value"
+```
+
+### Escape sequences
+
+These are valid in both string and character literals.
+
+| Sequence | Value |
+|---|---|
+| `\n` | newline |
+| `\t` | tab |
+| `\r` | carriage return |
+| `\0` | null character |
+| `\\` | backslash |
+| `\"` | double quote |
+| `\'` | single quote |
+| `\x41` | the ASCII character with this code, written as exactly two hexadecimal digits from `00` to `7F` |
+| `\u{20AC}` | the Unicode character with this code point, written in hexadecimal digits |
+
+Any other escape sequence, such as `\q`, is a compile error.
+
+### Null literal
+
+`null` means that there is no value. See [Null](types.md#null).
+
+## Operators and punctuation
+
+When several tokens can match, the longest one wins.
+
+| Purpose | Tokens |
+|---|---|
+| Grouping | `(` `)` `{` `}` `[` `]` |
+| Separators | `,` `;` |
+| Path separator | `::` |
+| Return type | `->` |
+| Dynamic array | `[]` |
+| Member access | `.` |
+| Attribute | `@` |
+| Assignment | `=` |
+| Compound assignment | `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` `<<=` `>>=` |
+| Increment, decrement | `++` `--` |
+| Arithmetic | `+` `-` `*` `/` `%` |
+| Shift | `<<` `>>`, each read as two tokens, see below |
+| Bitwise | `&` `\|` `^` `~` |
+| Comparison | `==` `!=` `<` `>` `<=` `>=` |
+| Reference comparison | `:==` `!==` |
+| Logical | `&&` `\|\|` `!` |
+| Conditional | `?` `:` |
+| Reference assignment | `:=` |
+| Move | `<-` |
+| Compiler directive | `#` followed by a name, see below |
+
+The meaning of each operator is covered in [Expressions](expressions.md).
+
+### Shift operators and generics
+
+The lexer always produces separate `<` and `>` tokens. Inside an expression, the parser combines `<<` or `>>` into a shift operator if there is nothing between the two characters. In a type expression they stay separate, so nested generic arguments such as `box<box<i32>>` need no space. This also holds for generic arguments inside an expression, as in `empty<box<i32>>()`.
+
+Inside an expression, `<` after a name can start generic arguments or be a comparison. They are generic arguments if the `<` is followed by a valid list of types and a `>`, and the next token is one of `(` `)` `{` `[` `]` `,` `;`. Otherwise it is a comparison. The meaning of the names plays no part in this. Use parentheses for the rare case in which comparisons are meant:
+
+```shade
+f(a < b, c > (d));      // one argument: a<b, c>(d)
+f(a < b, c > d);        // two comparisons
+f((a < b), c > (d));    // two comparisons
+```
+
+### Compiler directives
+
+`#` followed by a name is reserved for instructions to the compiler. No directives exist yet, so using one is a compile error.
+
+### Consequences to be aware of
+
+- `x<-1` is read as `x`, `<-`, `1`: a move, which is a compile error here. A comparison with a negative number needs a space: `x < -1`.
+- `[]` is a single token. `[ ]`, with a space, is two tokens and does not denote a dynamic array.
+- `:` and `::` are separate tokens that always end an identifier. Spaces around them are optional: `a::b` equals `a :: b`, and `c ? a:b` equals `c ? a : b`.

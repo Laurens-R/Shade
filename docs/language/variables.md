@@ -1,0 +1,87 @@
+# Variables
+
+## Declaration
+
+```shade
+i32 count;
+i32 total = 10 + 5;
+const i32 limit = 100;
+var name = "shade";
+```
+
+```ebnf
+variable_declaration = ( type_expression | "var" ) identifier [ ( "=" | ":=" | "<-" ) expression ] ";" ;
+```
+
+- A declaration consists of a [type expression](types.md#type-expressions) and a name, with an optional initial value.
+- With `var`, the type follows from the initial value, which is then required. See [Inferred types](types.md#inferred-types).
+- `=` gives a value, `:=` makes a `ref` or `ptr` refer to something, and `<-` moves. See [Assigning to references](types.md#assigning-to-references).
+- The name must be a valid [identifier](lexical-structure.md#identifiers).
+- A declaration creates one variable: `i32 a, b;` is an error. This also holds for fields.
+
+### Zero value
+
+A variable without an initial value gets the zero value of its type.
+
+| Type | Zero value |
+|---|---|
+| numbers | `0` |
+| `bool` | `false` |
+| enum | the first name in the list, whatever its value |
+| types that can be [null](types.md#null), including `string` and `T[]` | `null` |
+| `T[n]` | every element has its zero value |
+| struct without a constructor | every field has its default value, or otherwise its zero value |
+| struct with a constructor | the result of the constructor without parameters; if there is none, an initial value is required |
+
+```shade
+i32 count;      // 0
+string name;    // null
+point p;        // x is 0, y is 5 if that is its default value
+```
+
+The name of a type followed by `()` gives its zero value as an expression: `i32()` is 0, `string()` is null and `point()` is a `point` with its default values.
+
+The elements of a new array get the zero value too: `counter[10]` calls the constructor without parameters for every element, and is a compile error if `counter` has constructors, but none without parameters.
+
+## Assignment
+
+```shade
+total = total + 1;
+```
+
+- The target must be a variable or field that already exists. Assigning to an unknown name is an error; it does not declare a variable.
+- Assignment is a statement, not a value. An assignment cannot be used inside another expression, so `if (a = 5)` is an error.
+- A statement contains at most one assignment, so `a = b = 1;` is an error.
+- The target can be a member or an element of an array or string: `value.x = 1;`, `this.x = 1;` and `items[0] = 1;`.
+
+For the other assignment operators, see [Expressions](expressions.md#assignment-operators).
+
+## Scope
+
+A variable can be declared in:
+
+- a function body
+- a module, or the global module
+- the header of a `for` statement
+
+See [Name lookup](modules.md#name-lookup) for the order in which names are found.
+
+A local variable is visible from its declaration to the end of its block. A variable in the header of a `for` statement is visible in that statement.
+
+Inside a function, a name that is still visible as a parameter or local variable cannot be declared again, also not in an inner block. After the end of the block, the name can be used again.
+
+```shade
+func f() {
+    i32 a = 1;
+
+    if (true) {
+        i32 b = 2;
+        i32 a = 3;      // error: a is still visible
+    }
+
+    b = 4;              // error: b no longer exists
+    i32 b = 5;          // ok
+}
+```
+
+A parameter or local variable can have the same name as a field or a module variable, and then hides it. Use [`this`](structs.md#methods) or a [path](modules.md#paths) to reach the hidden one.

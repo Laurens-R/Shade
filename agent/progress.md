@@ -1,0 +1,18 @@
+# Progress
+
+## Language specification
+
+**Status on 2026-12-19:** all chapters in `/docs/language` written; the user is reviewing them. All status markers were removed at the user's request. The generics chapter was worked out with the user (Q67 to Q86), and the rules for moving were completed (Q87 to Q89). No questions are open.
+
+No compiler work should start until the user marks the specification as complete.
+
+Next steps:
+
+1. The user reviews the chapters and marks the specification as complete.
+2. The differences in [implementation-gaps.md](implementation-gaps.md) can then be planned.
+
+## Working notes
+
+- Only `/docs/language` counts for the specification. What the compiler or the tests do now is not a source and not an argument for an answer. (Instruction from the user, 2026-12-19.)
+- No status markers such as `[Defined]` in the specification. Whatever it states is defined. (Instruction from the user, 2026-12-19.)
+- For documentation tasks, only write Markdown files. Do not build or run code. (Instruction from the user for the specification task, 2026-12-19.)

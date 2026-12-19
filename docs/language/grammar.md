@@ -1,0 +1,207 @@
+# Grammar
+
+This chapter combines the syntax of the other chapters. The other chapters describe the meaning, and they take precedence if there is a difference.
+
+Notation: `[ x ]` is optional, `{ x }` is zero or more times, `x | y` is a choice.
+
+## Program and declarations
+
+```ebnf
+program             = { import | module_member } ;
+
+import              = "import" string_literal ";" ;
+
+module_member       = { attribute } [ "private" ] ( module_definition
+                                                  | struct_definition
+                                                  | enum_definition
+                                                  | function_definition
+                                                  | external_function
+                                                  | variable_declaration ";" )
+                    | statement ;
+
+external_function   = [ "ref" ] "func" identifier             (* "ref" with @external_c *)
+                      "(" [ parameter { "," parameter } ] ")"
+                      [ "->" type_expression ] ";" ;
+
+enum_definition     = "enum" [ primitive_type ] identifier    (* an integer type *)
+                      "{" enum_value { "," enum_value } "}" ;
+enum_value          = identifier [ "=" expression ] ;
+
+module_definition   = "module" identifier "{" { module_member } "}" ;
+
+struct_definition   = "struct" identifier [ generic_parameters ]
+                      "{" { struct_member } "}" ;
+
+struct_member       = { attribute } [ "private" ] ( field_declaration
+                                                  | constructor
+                                                  | function_definition )
+                    | destructor
+                    | ";" ;
+
+constructor         = "constructor" "(" [ parameter { "," parameter } ] ")" block ;
+destructor          = "destructor" "(" ")" block ;
+
+field_declaration   = type_expression identifier [ ( "=" | ":=" | "<-" ) expression ] ";" ;
+
+function_definition = "func" identifier [ generic_parameters ]
+                      "(" [ parameter { "," parameter } ] ")"
+                      [ "->" type_expression ]
+                      block ;
+
+parameter           = type_expression identifier [ "=" expression ] ;
+
+generic_parameters  = "<" identifier { "," identifier } ">" ;
+
+attribute           = "@" identifier
+                      [ "(" [ expression { "," expression } ] ")" ] ;   (* constant expressions *)
+```
+
+## Types
+
+```ebnf
+type_expression     = [ "owned" ] [ "const" ] [ "ref" ] [ "ptr" ]
+                      type_name [ generic_arguments ]
+                      { "[]" | "[" expression "]" } ;   (* a constant expression *)
+
+type_name           = primitive_type | path | function_type ;
+
+function_type       = "func" "(" [ type_expression { "," type_expression } ] ")"
+                      [ "->" type_expression ] ;                   (* only with "ref" *)
+
+generic_arguments   = "<" type_expression { "," type_expression } ">" ;
+
+primitive_type      = "bool" | "string"
+                    | "u8" | "u16" | "u32" | "u64"
+                    | "i8" | "i16" | "i32" | "i64"
+                    | "f32" | "f64" ;
+
+path                = [ "::" ] identifier { "::" identifier } ;
+```
+
+## Statements
+
+```ebnf
+block                = "{" { statement } "}" ;
+
+statement            = variable_declaration ";"
+                     | assignment ";"
+                     | expression ";"
+                     | return_statement ";"
+                     | ( "break" | "continue" ) ";"
+                     | "exit" [ expression ] ";"
+                     | if_statement
+                     | while_statement
+                     | for_statement
+                     | foreach_statement
+                     | block
+                     | ";" ;
+
+variable_declaration = ( type_expression | "var" ) identifier [ ( "=" | ":=" | "<-" ) expression ] ;
+
+assignment           = assignment_target assignment_operator expression ;
+assignment_target    = ( path | "this" ) { "." identifier | "[" expression "]" } ;
+assignment_operator  = "=" | ":=" | "<-"
+                     | "+=" | "-=" | "*=" | "/=" | "%="
+                     | "&=" | "|=" | "^=" | "<<=" | ">>=" ;
+
+return_statement     = "return" [ expression ] ;
+
+if_statement         = "if" "(" expression ")" block
+                       { "else" "if" "(" expression ")" block }
+                       [ "else" block ] ;
+
+while_statement      = "while" "(" expression ")" block ;
+
+for_statement        = "for" "(" for_initializer ";" expression ";" for_update ")" block ;
+for_initializer      = variable_declaration | assignment ;
+for_update           = assignment | expression ;
+
+foreach_statement    = "foreach" "(" ( type_expression | "var" ) identifier "in" expression ")" block ;
+```
+
+## Expressions
+
+Each level binds more tightly than the one above it.
+
+```ebnf
+expression          = conditional ;
+
+conditional         = logical_or [ "?" expression ":" expression ] ;
+logical_or          = logical_and { "||" logical_and } ;
+logical_and         = comparison { "&&" comparison } ;
+comparison          = bitwise_or [ comparison_operator bitwise_or ] ;
+comparison_operator = "==" | "!=" | "<" | ">" | "<=" | ">="
+                    | ":==" | "!==" ;
+bitwise_or          = bitwise_xor { "|" bitwise_xor } ;
+bitwise_xor         = bitwise_and { "^" bitwise_and } ;
+bitwise_and         = shift { "&" shift } ;
+shift               = additive { ( "<<" | ">>" ) additive } ;
+additive            = multiplicative { ( "+" | "-" ) multiplicative } ;
+multiplicative      = unary { ( "*" | "/" | "%" ) unary } ;
+unary               = { "!" | "~" | "-" | "++" | "--" } postfix ;
+postfix             = primary { "." identifier [ arguments ] | "[" expression "]" }
+                      [ "++" | "--" ] ;
+
+primary             = literal
+                    | "this"
+                    | path [ generic_arguments ]                   (* arguments: a generic function as a value *)
+                    | function_call
+                    | conversion
+                    | "length" "(" expression ")"
+                    | "sizeof" "(" ( type_expression | expression ) ")"
+                    | struct_value
+                    | "new" ( function_call | struct_value )
+                    | array_value
+                    | lambda
+                    | "(" expression ")" ;
+
+lambda              = [ "[]" | "[" capture { "," capture } "]" ]
+                      "(" [ parameter { "," parameter } ] ")"
+                      [ "->" type_expression ] block ;
+capture             = [ "ref" ] identifier ;
+
+conversion          = ( primitive_type | "ptr" ) "(" expression ")"
+                    | primitive_type "(" ")" ;                     (* the zero value *)
+
+struct_value        = [ path [ generic_arguments ] ]
+                      "{" [ field_value { "," field_value } ] "}" ;
+field_value         = identifier ( "=" | ":=" | "<-" ) expression ;
+
+array_value         = "{" [ expression { "," expression } ] "}"
+                    | type_name [ generic_arguments ] "[" expression "]" { "[" expression "]" } ;
+
+function_call       = path [ generic_arguments ] arguments ;
+arguments           = "(" [ argument { "," argument } ] ")" ;
+argument            = [ "<-" ] expression ;
+```
+
+## Literals
+
+```ebnf
+literal             = integer_literal | float_literal | boolean_literal
+                    | character_literal | string_literal | "null" ;
+
+integer_literal     = decimal_literal | hexadecimal_literal | binary_literal ;
+decimal_literal     = digits ;
+hexadecimal_literal = "0x" hexadecimal_digit { [ "_" ] hexadecimal_digit } ;
+binary_literal      = "0b" binary_digit { [ "_" ] binary_digit } ;
+
+float_literal       = digits "." digits [ exponent ]
+                    | digits exponent ;
+exponent            = ( "e" | "E" ) [ "+" | "-" ] digits ;
+digits              = digit { [ "_" ] digit } ;
+
+boolean_literal     = "true" | "false" ;                       (* in any casing *)
+
+character_literal   = "'" ( character | escape ) "'" ;
+string_literal      = '"' { character | escape } '"' ;
+escape              = "\" ( "n" | "t" | "r" | "0" | "\" | '"' | "'" )
+                    | "\x" hexadecimal_digit hexadecimal_digit
+                    | "\u{" hexadecimal_digit { hexadecimal_digit } "}" ;
+
+digit               = "0" ... "9" ;
+binary_digit        = "0" | "1" ;
+hexadecimal_digit   = digit | "a" ... "f" | "A" ... "F" ;
+```
+
+For the definition of `identifier`, see [Identifiers](lexical-structure.md#identifiers).
