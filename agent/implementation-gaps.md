@@ -74,6 +74,52 @@ Source:
 | `foreach` is not parsed, and `in` is not a keyword | `compiler/parser/parser.cpp` | read |
 | The bodies of `if`, `else`, `for` and `while` receive an AST node as environment where a function is expected | `compiler/parser/conditional_parser.cpp:31`, `compiler/parser/loopparser.cpp:68` | read |
 
+## Parser design
+
+Differences between [the parser design](../docs/compiler/parser.md) and the parser, found on 2026-12-19 at commit `d99d198` while that document was written. All of them were found by reading the code, and none was confirmed by running it. Differences that are already listed above are not repeated.
+
+### Pass 1
+
+| Gap | Location |
+|---|---|
+| If no rule matches, the index does not advance, which causes an endless loop. A missing `;` at the end of a body is enough. | `compiler/parser/parser.cpp:27` |
+| An empty source causes the same endless loop: `_tokens.size() - 1` wraps around to the largest number | `compiler/parser/parser.cpp:218` |
+| After the first statement in a module or struct, the rest of that scope is read as statements. A function after a field or a module variable is therefore not recognised, and a struct there can cause the endless loop. | `compiler/parser/parser.cpp:140`, `compiler/parser/parser.cpp:210` |
+| One token is skipped after a `for`, a `while` and a method, because 1 is added to a `range_to_index` that already points past the `}`. Of two methods in a row, the second is not recognised. | `compiler/parser/parser.cpp:84`, `compiler/parser/parser.cpp:101`, `compiler/parser/parser.cpp:136` |
+| A block as a statement is not recognised: the rule `raw_scope` is never tried | `compiler/parser/parser.cpp:27` |
+| A bracket that is not closed gives no error, and the captured range ends one token past the end | `compiler/parser/range_parser.cpp:248` |
+| The text of a string literal is compared like any other token, so strings such as `"}"`, `";"` and `"="` are read as symbols | `compiler/parser/range_parser.cpp:249`, `compiler/parser/expressionparser.cpp:306` |
+
+### Pass 2
+
+| Gap | Location |
+|---|---|
+| Registering and parsing happen in one walk: a function body is parsed as soon as the function is registered. Code can therefore not use anything that is defined further down. | `compiler/parser/parser.cpp:319` |
+| A relative path is compared with the full path of a type or function. Inside a named module, its own types and functions are not found by their short name. | `compiler/meta/module_definition.cpp:127`, `compiler/meta/module_definition.cpp:179` |
+| A struct that is defined twice stops the parsing of the rest of the scope | `compiler/parser/parser.cpp:239` |
+| `else if` and `else` at module level are not collected, so they are lost | `compiler/parser/parser.cpp:324` |
+| Generic parameters and arguments are captured, but not stored or used | `compiler/parser/parse_methods.cpp:31`, `compiler/parser/parse_methods.cpp:38`, `compiler/parser/parse_methods.cpp:81` |
+| Parameters are divided at every `,`, including one inside generic arguments | `compiler/parser/functionparser.cpp:83` |
+| Two `,` in a row are only detected directly after the `(`. Elsewhere, they give a parameter without a type. | `compiler/parser/functionparser.cpp:84` |
+
+### Expressions
+
+| Gap | Location |
+|---|---|
+| The name of a declared variable is read one token too late: in `i32 c = 1;`, the variable gets the name `=`. It is accepted because `is_valid_identifier` does not reject symbols. | `compiler/parser/expressionparser.cpp:335`, `compiler/parser/symbol_utils.cpp:9` |
+| A sub-expression does not receive the function or module it belongs to, so variables and functions in it are not found | `compiler/parser/expressionparser.cpp:475`, `compiler/parser/expressionparser.cpp:495` |
+| The arguments of a call are not separated: each one is parsed up to the end of the list, and the first one includes the `(` | `compiler/parser/expressionparser.cpp:475` |
+| `? :` has no node type of its own: `conditional_expression` does not exist, and the tree builder expects the type `conditional`, with the condition as the left child | `compiler/ast/ast_node.hpp:31`, `compiler/parser/expressionparser.cpp:152` |
+
+### Pointers and diagnostics
+
+| Gap | Location |
+|---|---|
+| Methods are stored in a `std::vector`, while the program structure keeps pointers to them. Adding another method can make those pointers invalid. | `compiler/meta/type_definition.cpp:136`, `compiler/meta/program_structure.cpp:85` |
+| AST nodes keep a pointer to the type of a variable inside a `std::vector`. Declaring another variable can make it invalid. | `compiler/parser/expressionparser.cpp:443` |
+| Many errors are logged at line 0, column 0 | `compiler/parser/parser.cpp:320`, `compiler/parser/conditional_parser.cpp:24`, `compiler/parser/loopparser.cpp:57` |
+| `compiler_exception::what()` always returns an empty text, because the field `message` is never filled | `compiler/exceptions.hpp:29` |
+
 ## Tests
 
 A parser test contains `func f2 () -> i32 { }`, with an empty body. The specification makes this a compile error, so the test needs a `return` as soon as the compiler checks for it.

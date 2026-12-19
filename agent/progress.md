@@ -11,6 +11,10 @@ Next steps:
 1. The user reviews the chapters and marks the specification as complete.
 2. The differences in [implementation-gaps.md](implementation-gaps.md) can then be planned.
 
+## Compiler documentation
+
+**Status on 2026-12-19:** `/docs/compiler/parser.md` rewritten, based on the code and the language specification. The user decided that definitions are registered in pass 2 (Q90), and that `? :` has its own node type (Q91). No questions about the parser design are open. New differences in the code are listed under "Parser design" in [implementation-gaps.md](implementation-gaps.md).
+
 ## Working notes
 
 - Only `/docs/language` counts for the specification. What the compiler or the tests do now is not a source and not an argument for an answer. (Instruction from the user, 2026-12-19.)

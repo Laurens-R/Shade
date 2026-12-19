@@ -13,6 +13,10 @@
 
 ## Code structure
 
+### Structure
+- Always follow DRY and SOLID principles as much as possible. Repeated tasks prefer for seperate functions, methods within the same struct/class/module/namespace or new ones if that is logical.
+- Always try to figure out if certain logic and related domains have already been implemented to again make sure that you don't repeat yourself. If additional logic is needed in those domains: extend and use them, instead of introducing a new section in the code base which is a different version of the same domain. For example: there is a single place in the code base that stores and resolves type information. Never re-invent the wheel in that case, always use (and if needed extend) the already existing code for that particular domain.
+
 ### Code files
 
 - classes are always defined in both a .cpp and .hpp file. The only exceptions are templated classes, which may only have a .hpp file.
