@@ -26,11 +26,9 @@ namespace shade {
         }
 
         if (_str) {
-#ifndef PLATFORM_WINDOWS
-            strcpy(new_ptr.get(), _str.get());
-#else
-            strncpy_s(new_ptr.get(), capacity, _str.get(), capacity - 1);
-#endif
+            //copy by length: the content can contain a null character.
+            std::memcpy(new_ptr.get(), _str.get(), _current_offset);
+            new_ptr.get()[_current_offset] = '\0';
         }
 
         //swap (not release): new_ptr ends up holding the OLD buffer and frees it on scope exit.
@@ -82,11 +80,7 @@ namespace shade {
 
     cstring::cstring(const cstring& other) {
         alloc(other.capacity());
-#ifndef PLATFORM_WINDOWS
-        std::strcpy(_str.get(), other.to_c_string());
-#else
-        strncpy_s(_str.get(), _capacity, other.to_c_string(), other.length());
-#endif
+        std::memcpy(_str.get(), other.to_c_string(), other.length());
         _current_offset = other.length();
     }
 
@@ -128,12 +122,7 @@ namespace shade {
 
             alloc(other.capacity());
             std::memset(_str.get(), 0, _capacity);
-
-#ifndef PLATFORM_WINDOWS
-            std::strcpy(_str.get(), other.to_c_string());
-#else
-            strncpy_s(_str.get(), _capacity, other.to_c_string(), other.length());
-#endif
+            std::memcpy(_str.get(), other.to_c_string(), other.length());
             _current_offset = other.length();
         }
 
@@ -212,11 +201,11 @@ namespace shade {
     }
 
     auto cstring::operator==(const cstring& other) const -> bool {
-        return strcmp(_str.get(), other.to_c_string()) == 0;
+        return length() == other.length() && std::memcmp(_str.get(), other.to_c_string(), length()) == 0;
     }
 
     auto cstring::operator!=(const cstring& other) const -> bool {
-        return strcmp(_str.get(), other.to_c_string()) != 0;
+        return !(*this == other);
     }
 
     auto cstring::at(const size_t index) const -> char& {
@@ -409,7 +398,7 @@ namespace shade {
         }
 
         for (size_t i = 2; i < _current_offset; ++i) {
-            bool is_binary   = (str[i] == '0' || str[i] <= '1');
+            bool is_binary   = (str[i] == '0' || str[i] == '1');
             bool is_seperator = str[i] == '_';
             if (!is_binary && !is_seperator) {
                 return false;

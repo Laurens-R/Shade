@@ -22,6 +22,7 @@ namespace shade {
             match_single,
             match_range,
             take_n,
+            take_joined,
             take_until,
             skip_until,
             skip_count,
@@ -63,6 +64,12 @@ namespace shade {
              * Simply take the next tokens by count and capture them under the given key.
              */
             range_parser &capture_tokens_by_count(size_t count, const cstring &key);
+
+            /**
+             * Capture one token, and every next token that is joined to it by the separator, including the separators.
+             * A separator before the first token is captured as well.
+             */
+            range_parser &capture_joined_tokens(const cstring &separator, const cstring &key);
 
             /**
              * A conditional requirement that will return early if the next token is not present. If it is present, the rest of the instructions will execute.

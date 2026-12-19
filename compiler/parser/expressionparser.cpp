@@ -8,11 +8,31 @@
 
 #include "parse_methods.hpp"
 #include "parsedranges.hpp"
+#include "parser_range_keys.hpp"
 #include "typeexpressionparser.hpp"
 #include "symbol_utils.hpp"
+#include "../lang/path_utils.hpp"
 #include "../lang/spelling.hpp"
 
 namespace shade {
+    namespace {
+        struct path_in_source {
+            cstring path;
+            size_t  to_token_index;
+        };
+
+        /// Read the path that starts at the given token. This is a single token if it is not followed by a `::`.
+        path_in_source read_path(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t last_token_index) {
+            const auto path_result = parse_methods::get_instance().paths.try_capture(tokens, from_token_index, last_token_index);
+            const auto path_range = path_result.get_captured_range(range_keys::path);
+
+            if (!path_range) return {tokens[from_token_index].text, from_token_index};
+
+            const size_t to_token_index = path_range.value().to_token_index;
+            return {path_utils::get_path_from_tokens(tokens, from_token_index, to_token_index), to_token_index};
+        }
+    }
+
     auto expression_parser::describe_operand(const ast_node &operand) -> cstring {
         if (operand.type == ast_node_types::end_precedence) return "the parenthesised value";
         if (operand.type == ast_node_types::initializer_list) return "`{...}`";
@@ -303,7 +323,7 @@ namespace shade {
             std::vector<size_t> assignment_indices;
 
             for (size_t i = expression_from_index; i <= expression_to_index; ++i) {
-                if (tokens[i].text == spelling::variables::assignment) {
+                if (tokens[i].has_spelling(spelling::variables::assignment)) {
                     assignment_indices.push_back(i);
                 }
             }
@@ -357,7 +377,7 @@ namespace shade {
                     //we are putting something into an existing variable, we need to check if it exists and load the information
 
                     //if no type is defined we expect the variable name is located at the very beginning of the expression
-                    auto variable_name = tokens[expression_from_index].text;
+                    auto variable_name = read_path(tokens, expression_from_index, expression_to_index).path;
                     variable_node.token = const_cast<language_token *>(&tokens[expression_from_index]);
                     variable_node.value = variable_name;
                     const std::vector<variable_definition> *variables = nullptr;
@@ -385,24 +405,19 @@ namespace shade {
             }
         }
 
-        bool in_string = false;
-        cstring current_string_value;
-
         //next we are going to walk through the operations side of the expression.
         while (current_token_index <= last_token_index) {
             auto & current_token = tokens[current_token_index];
 
-            if (current_token.text == spelling::literals::literal_string_indicator) {
-                in_string = !in_string;
+            if (current_token.has_spelling(spelling::literals::literal_string_indicator)) {
                 current_token_index++;
                 continue;
             }
 
-            if (in_string) {
-                current_string_value = current_token.text;
+            if (current_token.kind == token_kind::string) {
                 ast_node node;
                 node.type = ast_node_types::constant_value;
-                node.value = current_string_value;
+                node.value = current_token.text;
                 node.token = const_cast<language_token*>(&current_token);
                 node.related_type = context.get_program_structure().get_type_definition(spelling::types::keyword_string);
                 flat_generated_nodes.push_back(node);
@@ -434,7 +449,8 @@ namespace shade {
             }
 
             //if it's not operations or literals we go look for a variable
-            auto found_variable = find_variable(current_token.text, parent_module, parent_function, context);
+            const auto [symbol_path, symbol_to_token_index] = read_path(tokens, current_token_index, last_token_index);
+            auto found_variable = find_variable(symbol_path, parent_module, parent_function, context);
 
             if (found_variable) {
                 ast_node node;
@@ -444,15 +460,15 @@ namespace shade {
                 node.related_type = found_variable->type_declaration.type;
                 node.value = found_variable->name;
                 flat_generated_nodes.push_back(node);
-                current_token_index++;
+                current_token_index = symbol_to_token_index + 1;
                 continue;
             }
 
-            auto found_function = find_function(current_token.text, parent_module, parent_function, context);
+            auto found_function = find_function(symbol_path, parent_module, parent_function, context);
 
             if (found_function) {
                 auto & argument_parser = parse_methods::get_instance().function_arguments;
-                auto argument_capture_result = argument_parser.try_capture(tokens, current_token_index + 1, last_token_index);
+                auto argument_capture_result = argument_parser.try_capture(tokens, symbol_to_token_index + 1, last_token_index);
 
                 ast_node node;
                 node.type = ast_node_types::function_call;
@@ -470,8 +486,8 @@ namespace shade {
 
                     //parse through all the sub-expressions for each argument and recursively call this parse method to parse them individually.
                     while (current_argument_token_index <= to_argument_index) {
-                        auto & current_argument_token = tokens[current_argument_token_index].text;
-                        if (current_argument_token == spelling::functions::func_argument_seperator || current_argument_token == spelling::functions::end_arguments) {
+                        auto & current_argument_token = tokens[current_argument_token_index];
+                        if (current_argument_token.has_spelling(spelling::functions::func_argument_seperator) || current_argument_token.has_spelling(spelling::functions::end_arguments)) {
                             ast_node argument_node = parse(tokens, from_argument_index, to_argument_index, host_type::expression, nullptr, context);
                             node.add_argument_node(argument_node);
                             from_argument_index = current_argument_token_index + 1;
@@ -482,12 +498,12 @@ namespace shade {
                 }
 
                 flat_generated_nodes.push_back(node);
-                current_token_index++;
+                current_token_index = symbol_to_token_index + 1;
                 continue;
             }
 
             //we are beginning a sub argument
-            if (tokens[current_token_index].text == spelling::groups::begin_group) {
+            if (tokens[current_token_index].has_spelling(spelling::groups::begin_group)) {
                 auto & sub_expression_parser = parse_methods::get_instance().sub_expressions;
                 auto sub_expression_result = sub_expression_parser.try_capture(tokens, current_token_index, last_token_index);
 
@@ -503,7 +519,7 @@ namespace shade {
                 }
             }
 
-            if (tokens[current_token_index].text == spelling::actions::end_of_statement) {
+            if (tokens[current_token_index].has_spelling(spelling::actions::end_of_statement)) {
                 break;
             }
 

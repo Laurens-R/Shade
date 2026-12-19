@@ -1,6 +1,6 @@
 # Implementation gaps
 
-Differences between the draft language specification in `/docs/language` and the compiler, found on 2026-12-19 at commit `76cf76e`. Nothing was changed in the code.
+Differences between the draft language specification in `/docs/language` and the compiler, found on 2026-12-19 at commit `76cf76e`. Line numbers refer to that commit. Gaps that have been closed are removed from the tables.
 
 Source:
 
@@ -9,23 +9,17 @@ Source:
 
 ## Lexer
 
+The lexer follows [Lexical structure](../docs/language/lexical-structure.md) since 2026-12-19. What remains is work for the parser:
+
 | Gap | Location | Source |
 |---|---|---|
-| `<<` and `>>` become two tokens, as specified, but the expression parser does not combine them into a shift operator. `<<=` and `>>=` are not supported either | `compiler/parser/symbol_utils.cpp:92` | run (lexer), read (parser) |
-| A newline does not end a token. If the next line starts in the first column, the last word of a line and the first word of the next are joined. | `compiler/lexer/lexer.hpp:31`, `compiler/lexer/lexer.cpp:315` | read |
-| An unclosed string gives no diagnostic; the specification requires an error for strings and block comments | `compiler/lexer/lexer.cpp` | run |
-| Only the exact text `#label` is recognised, and `tests/parser/lexer_tests.cpp:130` covers it; the specification uses `#` followed by a name for compiler directives | `compiler/lexer/lexer.hpp:58` | read |
-| `:=`, `:==` and `!==` are not tokens | `compiler/lexer/lexer.hpp:44` | read |
-| `x:y` and `a::b` are each one token; the specification makes `:` and `::` separate tokens | `compiler/lexer/lexer.hpp:35` | run |
+| The expression parser does not combine two adjacent `<` or `>` into a shift operator, and does not handle `<<=` and `>>=`. The lexer produces the tokens as specified. | `compiler/parser/symbol_utils.cpp:92` | read |
 
 ## Literals
 
 | Gap | Location | Source |
 |---|---|---|
 | Positive integer literals default to `u64`; the specification requires `i64`, and the type required by the context if there is one | `compiler/parser/symbol_utils.cpp:66` | read |
-| `_` is not accepted in decimal and floating-point literals | `shared/utils/cstring.cpp` | read |
-| Unknown escape sequences stand for themselves instead of giving an error, and `\x41` and `\u{20AC}` are not supported | `compiler/lexer/lexer.cpp:113` | read |
-| Binary literals accept every character that sorts below `1`, because of `<= '1'` | `shared/utils/cstring.cpp:412` | read |
 
 ## Declarations
 
@@ -34,7 +28,6 @@ Source:
 | A declaration inside a function is rejected with "Variable not found". The path of the function is used as a module path, so the type is not found. | `compiler/parser/expressionparser.cpp:291` | run |
 | All variables of a function are kept in one list; the specification gives each block its own scope | `compiler/parser/expressionparser.cpp` | read |
 | Comparisons bind more tightly than `&` `^` `\|`, as in C; the specification has the opposite order | `compiler/parser/expressionparser.cpp` | read |
-| The first `*/` ends a block comment; the specification allows nesting | lexer | read |
 | Chained comparisons such as `a < b < c` are accepted; the specification makes them an error | `compiler/parser/expressionparser.cpp` | read |
 | A declaration without an initial value is rejected with "Unknown token found" | `compiler/parser/expressionparser.cpp:313` | run |
 | Types are looked up only in the given module, not in enclosing modules. Primitive types are therefore not found inside a named module. | `compiler/meta/module_definition.cpp:117` | read |
@@ -66,6 +59,7 @@ Source:
 | Parentheses appear to cause endless recursion: the sub-expression starts at the same `(`. This includes the condition of an `if`. | `compiler/parser/expressionparser.cpp:495` | read |
 | A `for` statement appears to cause an endless loop: the index does not advance past the opening `(` | `compiler/parser/loopparser.cpp:39` | read |
 | After a function call only the name is skipped, not the argument list | `compiler/parser/expressionparser.cpp:485` | read |
+| Any call in a function body, such as `g();`, crashes the compiler. The likely cause is the endless recursion on parentheses above. | `compiler/parser/expressionparser.cpp:475` | run |
 | `else if` reads the condition under the wrong key | `compiler/parser/conditional_parser.cpp:49` | read |
 | Only one `else if` is read; the specification allows any number | `compiler/parser/parser.cpp:45` | read |
 | `new` is not a keyword; the AST has nodes for allocating and for freeing, but the specification has no `free` | `compiler/ast/ast_node.hpp` | read |
@@ -82,7 +76,7 @@ Differences between [the parser design](../docs/compiler/parser.md) and the pars
 
 | Gap | Location |
 |---|---|
-| If no rule matches, the index does not advance, which causes an endless loop. A missing `;` at the end of a body is enough. | `compiler/parser/parser.cpp:27` |
+| If no rule matches, the index does not advance, which causes an endless loop. A missing `;` at the end of a body is enough, and so is the invalid `module a::b { }` (observed). | `compiler/parser/parser.cpp:27` |
 | An empty source causes the same endless loop: `_tokens.size() - 1` wraps around to the largest number | `compiler/parser/parser.cpp:218` |
 | After the first statement in a module or struct, the rest of that scope is read as statements. A function after a field or a module variable is therefore not recognised, and a struct there can cause the endless loop. | `compiler/parser/parser.cpp:140`, `compiler/parser/parser.cpp:210` |
 | One token is skipped after a `for`, a `while` and a method, because 1 is added to a `range_to_index` that already points past the `}`. Of two methods in a row, the second is not recognised. | `compiler/parser/parser.cpp:84`, `compiler/parser/parser.cpp:101`, `compiler/parser/parser.cpp:136` |

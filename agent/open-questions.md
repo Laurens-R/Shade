@@ -8,7 +8,16 @@ When a question is answered: update the chapter in `/docs/language`, and move th
 
 The proposals are suggestions from the agent, not decisions.
 
-No questions are open at the moment.
+## Open
+
+Found on 2026-12-19, while the lexer was updated. None of them blocks the lexer; "now" is what it currently does.
+
+| # | Question | Now | Proposal |
+|---|---|---|---|
+| Q92 | How does the parser see that a token comes from a literal? `"a" + 'b'` must give `"ab"`, but the token of `'b'` is the same as that of the number `98`. The text of a string such as `"}"` is also the same as the symbol `}`. | A token only has a text and a position | Give each token a kind: name, number, character, string or symbol |
+| Q93 | Can a character literal contain a newline itself, instead of `\n`? | An error: the literal is not closed | Keep the error |
+| Q94 | In a source file with Windows line endings, is the carriage return in a string that spans lines part of the value? The specification only leaves out "the newline itself". | It is part of the value | Leave it out, so that the value does not depend on the editor |
+| Q95 | Can a source file start with a UTF-8 byte order mark? | An error in the first name | Ignore it |
 
 ## Closed
 

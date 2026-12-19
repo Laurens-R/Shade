@@ -2,7 +2,7 @@
 
 ## Language specification
 
-**Status on 2026-12-19:** all chapters in `/docs/language` written; the user is reviewing them. All status markers were removed at the user's request. The generics chapter was worked out with the user (Q67 to Q86), and the rules for moving were completed (Q87 to Q89). No questions are open.
+**Status on 2026-12-19:** all chapters in `/docs/language` written; the user is reviewing them. All status markers were removed at the user's request. The generics chapter was worked out with the user (Q67 to Q86), and the rules for moving were completed (Q87 to Q89). No questions about these chapters were open at that point.
 
 No compiler work should start until the user marks the specification as complete.
 
@@ -10,6 +10,10 @@ Next steps:
 
 1. The user reviews the chapters and marks the specification as complete.
 2. The differences in [implementation-gaps.md](implementation-gaps.md) can then be planned.
+
+## Lexer
+
+**Status on 2026-12-19:** rewritten at the user's request to follow `/docs/language/lexical-structure.md`, with tests in `tests/parser/lexer_tests.cpp`. The parser was only changed to put the separate tokens of a path such as `m::a` back together. Q92 to Q95 in [open-questions.md](open-questions.md) are open.
 
 ## Compiler documentation
 

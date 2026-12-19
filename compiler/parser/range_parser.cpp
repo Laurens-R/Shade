@@ -5,6 +5,7 @@
 #include "range_parser.hpp"
 #include "parsedranges.hpp"
 
+#include <algorithm>
 #include <ranges>
 
 namespace shade {
@@ -48,6 +49,17 @@ namespace shade {
             .type = instruction_type::take_n,
             .match_tokens = {},
             .skip_count = count,
+            .key = key,
+            .previous_key = cstring::empty()
+        });
+        return *this;
+    }
+
+    range_parser &range_parser::capture_joined_tokens(const cstring &separator, const cstring &key) {
+        _parse_instructions.push_back({
+            .type = instruction_type::take_joined,
+            .match_tokens = {separator},
+            .skip_count = 0,
             .key = key,
             .previous_key = cstring::empty()
         });
@@ -156,8 +168,8 @@ namespace shade {
         results.range_from_index   = from_index;
         size_t current_token_index = from_index;
 
-        auto contains_token = [](const cstring &token, const std::vector<cstring> &tokens_to_check) -> bool {
-            return std::find(tokens_to_check.begin(), tokens_to_check.end(), token) != tokens_to_check.end();
+        auto contains_token = [](const language_token &token, const std::vector<cstring> &tokens_to_check) -> bool {
+            return std::ranges::any_of(tokens_to_check, [&](const cstring &spelling) { return token.has_spelling(spelling); });
         };
 
         for (auto &instruction: _parse_instructions) {
@@ -173,7 +185,7 @@ namespace shade {
 
             switch (instruction.type) {
                 case instruction_type::optional_match_single: {
-                    if (contains_token(tokens[current_token_index].text, instruction.match_tokens)) {
+                    if (contains_token(tokens[current_token_index], instruction.match_tokens)) {
                         results.add_captured_range(current_token_index, current_token_index, instruction.key);
                         matched = true;
                     } else {
@@ -181,7 +193,7 @@ namespace shade {
                     }
                 }
                 case instruction_type::match_single: {
-                    if (contains_token(tokens[current_token_index].text, instruction.match_tokens)) {
+                    if (contains_token(tokens[current_token_index], instruction.match_tokens)) {
                         results.add_captured_range(current_token_index, current_token_index, instruction.key);
                         matched = true;
                     } else {
@@ -194,7 +206,7 @@ namespace shade {
                 }
                 break;
                 case instruction_type::match_any: {
-                    if (contains_token(tokens[current_token_index].text, instruction.match_tokens)) {
+                    if (contains_token(tokens[current_token_index], instruction.match_tokens)) {
                         results.add_captured_range(current_token_index, current_token_index, instruction.key);
                         matched = true;
                     } else {
@@ -216,7 +228,7 @@ namespace shade {
                     auto from_token = instruction.match_tokens.at(0);
                     auto to_token   = instruction.match_tokens.at(1);
 
-                    if (tokens[current_token_index].text != from_token) {
+                    if (!tokens[current_token_index].has_spelling(from_token)) {
                         continue;
                     }
                 }
@@ -232,7 +244,7 @@ namespace shade {
                     auto from_token = instruction.match_tokens.at(0);
                     auto to_token   = instruction.match_tokens.at(1);
 
-                    if (tokens[current_token_index].text != from_token) {
+                    if (!tokens[current_token_index].has_spelling(from_token)) {
                         results.failure_message = "Did not find expected opening token at start of range.";
                         matched                 = false;
                         break;
@@ -246,9 +258,9 @@ namespace shade {
                     current_token_index++;
 
                     while (open_count > close_count && current_token_index <= to_index) {
-                        if (tokens[current_token_index].text == to_token) {
+                        if (tokens[current_token_index].has_spelling(to_token)) {
                             close_count++;
-                        } else if (tokens[current_token_index].text == from_token) {
+                        } else if (tokens[current_token_index].has_spelling(from_token)) {
                             open_count++;
                         }
 
@@ -279,8 +291,35 @@ namespace shade {
                     matched = true;
                 }
                 break;
+                case instruction_type::take_joined: {
+                    const auto &separator = instruction.match_tokens.front();
+                    const size_t start_index = current_token_index;
+                    const auto is_separator_at = [&](const size_t index) {
+                        return index <= to_index && index < tokens.size() && tokens[index].has_spelling(separator);
+                    };
+
+                    if (is_separator_at(current_token_index)) {
+                        current_token_index++;
+                    }
+
+                    //each step moves past one separator, onto the token after it
+                    while (is_separator_at(current_token_index + 1)) {
+                        current_token_index += 2;
+                    }
+
+                    if (current_token_index > to_index || current_token_index >= tokens.size()) {
+                        results.failure_message = "Expected a token after the separator.";
+                        matched                 = false;
+                        break;
+                    }
+
+                    results.add_captured_range(start_index, current_token_index, instruction.key);
+                    current_token_index++;
+                    matched = true;
+                }
+                break;
                 case instruction_type::if_next_token_present: {
-                    if (contains_token(tokens[current_token_index].text, instruction.match_tokens)) {
+                    if (contains_token(tokens[current_token_index], instruction.match_tokens)) {
 
                         if (current_token_index > to_index) {
                             results.failure_message = "Range not found within tokens.";
@@ -340,7 +379,7 @@ namespace shade {
                     bool found = false;
                     while (current_token_index <= to_index) {
 
-                        if (token_to_find == tokens[current_token_index].text) {
+                        if (tokens[current_token_index].has_spelling(token_to_find)) {
                             found = true;
                             break;
                         }

@@ -3,6 +3,7 @@
 //
 
 #include "typeexpressionparser.hpp"
+#include "../lang/path_utils.hpp"
 #include "../lang/spelling.hpp"
 #include "parser_range_keys.hpp"
 #include "parse_methods.hpp"
@@ -47,7 +48,8 @@ namespace shade {
             if (!parse_result.contains_key(range_keys::type_expression_typename)) return std::unexpected(type_expression_errors::core_type_not_in_expression);
 
             auto core_type_name = parse_result.get_captured_range(range_keys::type_expression_typename).value();
-            auto core_type = ps.find_type_definition(tokens[core_type_name.from_token_index].text, current_namespace);
+            auto core_type_path = path_utils::get_path_from_tokens(tokens, core_type_name.from_token_index, core_type_name.to_token_index);
+            auto core_type = ps.find_type_definition(core_type_path, current_namespace);
 
 
             if (!core_type) return std::unexpected(type_expression_errors::core_type_not_found_in_namespace);

@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <compiler/lexer/lexer.hpp>
+#include <compiler/parser/parser.hpp>
 #include <compiler/parser/typeexpressionparser.hpp>
 
 TEST(type_expression_parser, basic_expression) {
@@ -213,4 +214,20 @@ TEST(type_expression_parser, basic_dynamic_array) {
     ASSERT_EQ(detected_type->is_ref, false);
 }
 
+TEST(type_expression_parser, type_in_module) {
+    shade::compile_context context;
+    const auto tokens = shade::lexer("module m { struct a { } }", context).tokenize();
+    auto parser = shade::parser(context, tokens);
+    parser.first_mapping_pass();
+    parser.second_parsing_pass();
 
+    const auto type_tokens = shade::lexer("const m::a[] x", context).tokenize();
+    const auto detected_type = shade::type_expression_parser::parse(type_tokens, 0, type_tokens.size() - 1, context, shade::cstring::empty());
+
+    ASSERT_TRUE(detected_type.has_value());
+    ASSERT_EQ(detected_type->type, context.get_program_structure().get_type_definition("m::a"));
+    ASSERT_NE(detected_type->type, nullptr);
+    ASSERT_TRUE(detected_type->is_const);
+    ASSERT_TRUE(detected_type->is_dynamic_array);
+    ASSERT_EQ(type_tokens[detected_type->token_index_to].text, "x");
+}

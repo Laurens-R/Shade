@@ -64,7 +64,9 @@ SET( LIB_SHADE_SHARED shared/utils/cstring.hpp
         shared/utils/ctmap.hpp
         shared/instruction.hpp
         shared/opcodes.hpp
-        shared/utils/flagutils.hpp)
+        shared/utils/flagutils.hpp
+        shared/utils/unicode.hpp
+        shared/utils/unicode.cpp)
 
 SET( LIB_SHADE_COMPILER
 
@@ -125,6 +127,7 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsedranges.cpp
         compiler/parser/parsedranges.hpp
         compiler/lexer/language_token.hpp
+        compiler/lexer/token_kind.hpp
 )
 
 SET( LIB_SHADE_RUNTIME

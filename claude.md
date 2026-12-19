@@ -14,3 +14,12 @@ While working on this project, refer to /docs/ for all relevant information abou
 - always use the /agent folder for storing memory related matters that pertain to this project. Never use global system memory for the agent. Also use this /agent subfolder to track progress, open questions, closed questions with their awnsers, etc.
 - only load certain pieces of documentation, agent files, memory, etc into context when they are actually needed. Never load in everything and be very specific about it.
 - under /docs/project you can find all information related to ways of working, coding standards etc. Always follow the rules in these files. The facts in this folder is always required in every session.
+
+## building & testing
+
+- use a maximum of 6 build threads when using CMake
+- only perform one build at a time
+- note that this project is being developed using CLion
+- make sure changes and functionality are always tested through unit tests.
+- run specific unit tests while developing and only the full suite when the build of a feature is completed.
+- in general: never change unit tests to make it pass. Always make sure a test reflects the design/language spec and fix the actual code of the corresponding subsystems instead.

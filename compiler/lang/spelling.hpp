@@ -9,6 +9,13 @@ namespace shade {
     namespace spelling {
         namespace compiler {
             inline constexpr const char *source_ext = ".shade";
+            inline constexpr const char *directive_indicator = "#";
+        }
+
+        namespace comments {
+            inline constexpr const char *begin_line_comment = "//";
+            inline constexpr const char *begin_block_comment = "/*";
+            inline constexpr const char *end_block_comment = "*/";
         }
 
         namespace actions {
@@ -18,6 +25,8 @@ namespace shade {
 
         namespace variables {
             inline constexpr const char *assignment = "=";
+            inline constexpr const char *reference_assignment = ":=";
+            inline constexpr const char *move_assignment = "<-";
             inline constexpr const char *literal_null = "null";
             inline constexpr const char *keyword_auto_type = "var";
         }
@@ -50,6 +59,7 @@ namespace shade {
 
         namespace structs {
             inline constexpr const char *keyword_struct = "struct";
+            inline constexpr const char *member_access = ".";
             inline constexpr const char *begin_body = scopes::begin_body;
             inline constexpr const char *end_body = scopes::end_body;
         }
@@ -106,6 +116,16 @@ namespace shade {
             inline constexpr const char *operator_bitwise_and = "&";
             inline constexpr const char *operator_bitwise_or = "|";
             inline constexpr const char *operator_bitwise_xor = "^";
+            inline constexpr const char *operator_bitwise_not = "~";
+            inline constexpr const char *operator_increment = "++";
+            inline constexpr const char *operator_decrement = "--";
+            inline constexpr const char *operator_add_assign = "+=";
+            inline constexpr const char *operator_sub_assign = "-=";
+            inline constexpr const char *operator_mul_assign = "*=";
+            inline constexpr const char *operator_div_assign = "/=";
+            inline constexpr const char *operator_mod_assign = "%=";
+            inline constexpr const char *operator_lshift_assign = "<<=";
+            inline constexpr const char *operator_rshift_assign = ">>=";
             inline constexpr const char *operator_bitwise_or_assign = "|=";
             inline constexpr const char *operator_bitwise_xor_assign = "^=";
             inline constexpr const char *operator_bitwise_and_assign = "&=";
@@ -114,6 +134,8 @@ namespace shade {
         namespace comparisons {
             inline constexpr const char *comparison_equal = "==";
             inline constexpr const char *comparison_not_equal = "!=";
+            inline constexpr const char *comparison_reference_equal = ":==";
+            inline constexpr const char *comparison_reference_not_equal = "!==";
             inline constexpr const char *comparison_greater = ">";
             inline constexpr const char *comparison_less = "<";
             inline constexpr const char *comparison_greater_equal = ">=";
@@ -130,6 +152,10 @@ namespace shade {
             inline constexpr const char *literal_string_indicator = "\"";
             inline constexpr const char *litaral_negative_number = operators::operator_sub;
             inline constexpr const char *literal_decimal_symbol = ".";
+            inline constexpr const char *literal_character_indicator = "'";
+            inline constexpr const char *literal_hexadecimal_prefix = "0x";
+            inline constexpr const char *literal_digit_seperator = "_";
+            inline constexpr const char *literal_escape_indicator = "\\";
         }
 
         namespace types {

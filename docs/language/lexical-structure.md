@@ -4,6 +4,7 @@
 
 - Shade source files use the extension `.shade`.
 - A source file is encoded in UTF-8. Strings and comments can contain any character.
+- A UTF-8 byte order mark at the start of the file is ignored.
 
 ## Whitespace
 
@@ -96,6 +97,7 @@ Keywords are case-sensitive, except `true` and `false`. See [Boolean literals](#
 ```
 
 - A character literal holds exactly one character or one escape sequence. `''` is not valid.
+- The character cannot be a newline in the source. Use `'\n'`.
 - It is an integer literal: its value is the Unicode code point of the character, so `'c'` equals `99` and `'€'` equals `8364`.
 - Its type follows the rules for [integer literals](types.md#types-of-literals): the type that the context requires, if the value fits, and otherwise `i64`. `u8 c = '€';` is a compile error.
 
@@ -107,6 +109,7 @@ Keywords are case-sensitive, except `true` and `false`. See [Boolean literals](#
 
 - A string literal is enclosed in double quotes.
 - It can span source lines. The newline itself is **not** part of the value; all other characters are, including the indentation of the next line. Use `\n` for a newline in the value.
+- A carriage return directly before the newline belongs to that newline, so the value is the same for Windows and Unix line endings.
 - `""` is the empty string.
 - A string that is never closed is a compile error, reported where the string starts.
 

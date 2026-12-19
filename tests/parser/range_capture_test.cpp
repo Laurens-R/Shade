@@ -269,3 +269,25 @@ TEST(range_capture, module_test) {
     ASSERT_TRUE(result.get_captured_range("mbody").has_value());
 }
 
+TEST(range_capture, joined_tokens) {
+    const auto capture_path_length = [](const char * source) -> size_t {
+        shade::compile_context context;
+        const auto tokens = shade::lexer(source, context).tokenize();
+
+        shade::range_parser capture;
+        capture.capture_joined_tokens(shade::spelling::modules::module_seperator, "path");
+        const auto result = capture.try_capture(tokens, 0, tokens.size() - 1);
+
+        const auto path = result.get_captured_range("path");
+        return path ? path->to_token_index - path->from_token_index + 1 : 0;
+    };
+
+    ASSERT_EQ(capture_path_length("a b"), 1);
+    ASSERT_EQ(capture_path_length("a::b c"), 3);
+    ASSERT_EQ(capture_path_length("a::b::c"), 5);
+    ASSERT_EQ(capture_path_length("::a::b c"), 4);
+
+    //a name is missing after the separator
+    ASSERT_EQ(capture_path_length("a::"), 0);
+    ASSERT_EQ(capture_path_length("::"), 0);
+}

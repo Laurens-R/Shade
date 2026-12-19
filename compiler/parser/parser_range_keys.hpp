@@ -67,6 +67,8 @@ namespace shade {
         static inline const char * statement_type_key = "statement";
         static inline const char * statement_expression = "statement_expression";
 
+        static inline const char * path = "path";
+
         static inline const char * type_expression_owning = "type_exp_owned";
         static inline const char * type_expression_constant = "type_exp_constant";
         static inline const char * type_expression_reference = "type_exp_reference";

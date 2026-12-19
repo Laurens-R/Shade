@@ -100,8 +100,22 @@ TEST(cstring, empty_literal){
     ASSERT_EQ(shade::cstring::empty(), "");
 }
 
+TEST(cstring, is_binary_integer) {
+    ASSERT_TRUE(shade::cstring("0b1010").is_binary_integer());
+    ASSERT_FALSE(shade::cstring("0b12").is_binary_integer());
+    ASSERT_FALSE(shade::cstring("0b1#").is_binary_integer());
+}
 
+TEST(cstring, null_characters_are_part_of_the_content) {
+    const shade::cstring original("a\0b", 3);
+    const shade::cstring copied = original;
+    shade::cstring assigned = "something else";
+    assigned = original;
 
-
-
-
+    ASSERT_EQ(copied.length(), 3);
+    ASSERT_EQ(copied.at(2), 'b');
+    ASSERT_EQ(assigned.at(2), 'b');
+    ASSERT_TRUE(copied == original);
+    ASSERT_FALSE(original == shade::cstring("a"));
+    ASSERT_TRUE(original != shade::cstring("a\0c", 3));
+}

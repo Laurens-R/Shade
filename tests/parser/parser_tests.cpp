@@ -569,3 +569,21 @@ TEST(parser, module_struct_func) {
     ASSERT_EQ(tokens[function_result.from_token_index].text, "f");
 }
 
+TEST(parser, strings_with_the_text_of_a_symbol) {
+    shade::compile_context context;
+    constexpr const char * source = R"(
+        func a() { "}"; ";"; "func"; }
+        func b() { "{"; }
+    )";
+
+    auto lex = shade::lexer(source, context);
+    const auto tokens = lex.tokenize();
+    auto parse = shade::parser(context, tokens);
+    const auto parse_map = parse.first_mapping_pass();
+
+    ASSERT_EQ(parse_map.size(), 2);
+    ASSERT_EQ(parse_map[0].type_key, shade::range_keys::function_type_key);
+    ASSERT_EQ(parse_map[0].child_results.size(), 3);
+    ASSERT_EQ(parse_map[1].type_key, shade::range_keys::function_type_key);
+    ASSERT_EQ(parse_map[1].child_results.size(), 1);
+}

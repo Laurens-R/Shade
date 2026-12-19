@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../../shared/utils/cstring.hpp"
+#include "../lexer/language_token.hpp"
 #include "spelling.hpp"
 
 namespace shade {
@@ -20,6 +21,9 @@ namespace shade {
             }
 
             static cstring get_path_from_parts(const std::vector<cstring> &parts);
+
+            /// The path that is written in the given tokens, including the first and the last one.
+            static cstring get_path_from_tokens(const std::vector<language_token> &tokens, size_t from_token_index, size_t to_token_index);
 
             static bool is_part_of(const cstring &full_path, const cstring &begin);
 

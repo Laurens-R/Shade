@@ -77,10 +77,12 @@ namespace shade {
                         .optional_match_and_capture_token(spelling::types::keyword_constant, range_keys::type_expression_constant)
                         .optional_match_and_capture_token(spelling::types::keyword_reference, range_keys::type_expression_reference)
                         .optional_match_and_capture_token(spelling::types::keyword_pointer, range_keys::type_expression_pointer)
-                        .capture_tokens_by_count(1, range_keys::type_expression_typename)
+                        .capture_joined_tokens(spelling::modules::module_seperator, range_keys::type_expression_typename)
                         .optional_capture_range(spelling::generics::generic_begin, spelling::generics::generic_end, range_keys::type_expression_generic_range )
                         .optional_match_and_capture_token(spelling::types::dynamic_array, range_keys::type_expression_dynamic_array_range)
                         .optional_capture_range(spelling::types::array_index_begin, spelling::types::array_index_end, range_keys::type_expression_fixed_array_range);
+
+        paths.capture_joined_tokens(spelling::modules::module_seperator, range_keys::path);
 
         function_arguments.capture_range(spelling::functions::begin_arguments, spelling::functions::end_arguments, range_keys::function_arguments);
 

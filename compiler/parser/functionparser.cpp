@@ -69,6 +69,13 @@ namespace shade {
         //first validate the name of the function
         if (!validate_function_name(tokens, ranges, context, func)) return false;
 
+        //parsing a function again replaces the earlier result
+        func.arguments.clear();
+        func.variables.clear();
+        func.return_type = {};
+        func.has_return_type = false;
+        func.ast = nullptr;
+
         //then parse all the arguments
         if (ranges.contains_key(range_keys::function_arguments)) {
             auto arguments_range = ranges.get_captured_range(range_keys::function_arguments).value();
@@ -80,7 +87,7 @@ namespace shade {
 
             if (arguments_range.to_token_index - arguments_range.from_token_index > 1) {
                 for (size_t argument_token_index = arguments_range.from_token_index; argument_token_index <= arguments_range.to_token_index; argument_token_index++) {
-                    if (tokens[argument_token_index].text == spelling::functions::func_argument_seperator) {
+                    if (tokens[argument_token_index].has_spelling(spelling::functions::func_argument_seperator)) {
                         if (argument_token_index == previous_seperator_index + 1) {
                             context.log_error(tokens[argument_token_index].line, tokens[argument_token_index].column, "Found two argument seperators in a row.");
                             return false;

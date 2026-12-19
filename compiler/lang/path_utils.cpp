@@ -29,6 +29,15 @@ namespace shade {
         return result;
     }
 
+    cstring path_utils::get_path_from_tokens(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index) {
+        cstring result = cstring::empty();
+        for (size_t token_index = from_token_index; token_index <= to_token_index; ++token_index) {
+            result += tokens[token_index].text;
+        }
+
+        return result;
+    }
+
     bool path_utils::is_part_of(const cstring &full_path, const cstring &begin) {
         return full_path.begins_with(begin);
     }

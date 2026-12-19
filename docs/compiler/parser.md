@@ -104,6 +104,20 @@ In each scope, the parser tries the rules in a fixed order and uses the first on
 - A field in a struct is captured as a statement. Pass 2 decides what it means.
 - `else if` and `else` are only tried directly after an `if`. In the code map they are not children of the `if`, but follow it in the same list. The keys and functions for `else if` are called `if_else`.
 
+### Token kinds
+
+A token has a text, a position in the source, and a kind:
+
+| `token_kind` | Tokens |
+|---|---|
+| `name` | Identifiers and keywords, including `true`, `false` and `null` |
+| `number` | Integer and floating-point literals. The text does not contain the `_` between digits. |
+| `character` | Character literals. The text is the code point as a decimal number. |
+| `string` | The value of a string literal, without quotes and with all escape sequences replaced |
+| `symbol` | Operators and punctuation, including the two `"` around a string |
+
+The text alone is not enough to recognise a token: the string `"}"` has the same text as the symbol `}`, and `'b'` has the same text as the number `98`. Always use `language_token::has_spelling` to look for a keyword or symbol. It never matches a literal.
+
 ### Token positions
 
 All positions are indices in the list of tokens, starting at 0.
@@ -181,6 +195,7 @@ while_loop.match_and_capture_token(spelling::loops::keyword_while, range_keys::w
 | `match_and_capture_any_token` | Captures one token that is in a list | No match |
 | `optional_match_and_capture_token` | Captures one specific token | Continues with the next instruction |
 | `capture_tokens_by_count` | Captures a fixed number of tokens, whatever they are | No match if there are too few tokens |
+| `capture_joined_tokens` | Captures one token, and every next token that is joined to it by the given separator, such as the path `a::b`. A separator before the first token is captured as well. | No match |
 | `skip_tokens_by` | Skips a fixed number of tokens | No match if there are too few tokens |
 | `capture_range` | Captures from an opening up to and including its closing token; nested pairs are counted | No match |
 | `optional_capture_range` | The same | Continues with the next instruction |
@@ -206,7 +221,7 @@ Because of the last case, `matched` does not guarantee that every required part 
 
 Rules always use the constants in `compiler/lang/spelling.hpp`, never string literals. Changing a keyword then only requires changing one constant.
 
-In the patterns below, `(…)`, `{…}` and `<…>` are ranges including their brackets, and `[ ]` is optional.
+In the patterns below, `(…)`, `{…}` and `<…>` are ranges including their brackets, `[ ]` is optional, and `{ }` without `…` is zero or more times.
 
 | Rule | Pattern | Type key |
 |---|---|---|
@@ -221,7 +236,8 @@ In the patterns below, `(…)`, `{…}` and `<…>` are ranges including their b
 | `raw_scope` | `{…}` | `raw_type_key` |
 | `statements` | everything up to and including `;` | `statement_type_key` |
 | `attributes` | `@` name [ `(…)` ] | `attribute_type_key` |
-| `type_expressions` | [ `owned` ] [ `const` ] [ `ref` ] [ `ptr` ] name [ `<…>` ], then array parts | none |
+| `type_expressions` | [ `owned` ] [ `const` ] [ `ref` ] [ `ptr` ] path [ `<…>` ], then array parts | none |
+| `paths` | [ `::` ] name { `::` name } | none |
 | `function_arguments` | `(…)` | none |
 | `sub_expressions` | `(…)` | none |
 
@@ -261,7 +277,7 @@ The first three steps only change the program structure. Only step 4 creates AST
 
 ### Functions
 
-`function_parser::parse` fills a registered `function_definition`:
+`function_parser::parse` fills a registered `function_definition`. Parsing the same function again replaces the earlier result:
 
 1. **Name**: it must be a valid identifier. A method cannot have the name of a field of its struct, and a function cannot have the name of a variable of its module.
 2. **Parameters**: the range between the parentheses is divided at each `,` that separates two parameters. Each part consists of a type, a name and an optional default value.
@@ -333,7 +349,7 @@ If there is an assignment operator, a node for the variable and a node for the o
 
 The parser goes through the tokens from left to right. For each token, the first case that applies is used:
 
-1. **String literal**: the token between two `"` tokens becomes a constant.
+1. **String literal**: a token of the kind `string` becomes a constant. The `"` tokens around it are skipped.
 2. **Number or `bool`**: becomes a constant.
 3. **Operator**: becomes an operation.
 4. **Variable**: becomes a reference to the variable that is found.

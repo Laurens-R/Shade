@@ -36,14 +36,14 @@ namespace shade {
             while (true) {
                 auto & token = tokens[current_token_index];
 
-                if (token.text == spelling::loops::begin_conditions) continue;
-                if (token.text == spelling::loops::end_conditions) {
+                if (token.has_spelling(spelling::loops::begin_conditions)) continue;
+                if (token.has_spelling(spelling::loops::end_conditions)) {
                     //no need to increment current_condition_node_index as this is the last condition.
                     condition_nodes[current_condition_node_index++] = expression_parser::parse(tokens, current_start_token_index, current_token_index - 1, host_environment_type, host_environment, context);
                     break;
                 }
 
-                if (token.text == spelling::loops::condition_seperator) {
+                if (token.has_spelling(spelling::loops::condition_seperator)) {
                     condition_nodes[current_condition_node_index++] = expression_parser::parse(tokens, current_start_token_index, current_token_index - 1, host_environment_type, host_environment, context);
                     current_token_index++;
                     current_start_token_index = current_token_index;
