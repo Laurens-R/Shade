@@ -13,6 +13,7 @@
 #include "../scanning/parser_range_keys.hpp"
 #include "functionparser.hpp"
 #include "generic_parameter_parser.hpp"
+#include "structparser.hpp"
 #include "symbol_utils.hpp"
 
 namespace shade {
@@ -22,7 +23,7 @@ namespace shade {
         function_definition *definition;
     };
 
-    /// A struct that has been registered, but of which the generic parameters still have to be parsed.
+    /// A struct that has been registered, but of which the generic parameters and fields still have to be parsed.
     struct registered_type {
         const parsed_ranges *ranges;
         type_definition *definition;
@@ -63,17 +64,9 @@ namespace shade {
     static void report_unregistered_construct(const parsed_ranges &construct, const std::vector<language_token> &tokens, compile_context &context) {
         const auto &first_token = tokens[construct.range_from_index];
 
-        //a `;` without a statement does nothing
-        if (construct.type_key == range_keys::statement_type_key && first_token.has_spelling(spelling::actions::end_of_statement)) return;
-
-        const char *message = "This declaration is not supported yet.";
-        if (construct.type_key == range_keys::statement_type_key) {
-            message = "Fields are not supported yet, and other statements are not allowed in a struct.";
-        } else if (is_module_statement(construct)) {
-            message = "Statements are not allowed in a struct: use a method instead.";
-        }
-
-        context.log_error(first_token.line, first_token.column, message);
+        context.log_error(first_token.line, first_token.column, is_module_statement(construct)
+                                                                    ? "Statements are not allowed in a struct: use a method instead."
+                                                                    : "This declaration is not supported yet.");
     }
 
     /// Registers all modules, types and functions in a scope and the scopes in it. The parent type is null outside a struct.
@@ -123,7 +116,8 @@ namespace shade {
                 definitions.functions.push_back({&construct, added_function});
             } else if (parent_type == nullptr && is_module_statement(construct)) {
                 parent_module.module_statements.push_back(construct);
-            } else {
+            } else if (construct.type_key != range_keys::statement_type_key) {
+                //a statement in a struct is a field, which is parsed when all types are known
                 report_unregistered_construct(construct, tokens, context);
             }
         }
@@ -145,6 +139,8 @@ namespace shade {
         register_definitions(code_map, tokens, context, *context.get_program_structure().get_global_module(), nullptr, definitions);
 
         for (const auto &type : definitions.types) parse_generic_parameters(type, tokens, context);
+        for (const auto &type : definitions.types) struct_parser::parse_fields(tokens, *type.ranges, context, *type.definition);
+        for (const auto &type : definitions.types) struct_parser::finish_layout(tokens, *type.ranges, context, *type.definition);
 
         auto &functions = definitions.functions;
 

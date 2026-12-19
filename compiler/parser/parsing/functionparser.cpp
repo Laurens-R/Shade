@@ -5,8 +5,8 @@
 #include "functionparser.hpp"
 
 #include "body_parser.hpp"
-#include "constant_expression_parser.hpp"
 #include "generic_parameter_parser.hpp"
+#include "typed_declaration_parser.hpp"
 #include "typeexpressionparser.hpp"
 #include "../scanning/range_parser.hpp"
 #include "../scanning/parsedranges.hpp"
@@ -101,39 +101,21 @@ namespace shade {
     }
 
     bool function_parser::parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func) {
-        const auto log_error = [&](const size_t token_index, const char *message) {
-            context.log_error(tokens[token_index].line, tokens[token_index].column, message);
+        const auto argument = typed_declaration_parser::parse(tokens, argument_part, context, func.related_module->full_path, generic_scope::create(func));
+        if (!argument) return false;
+
+        const auto &name_token = tokens[argument->name_token_index];
+        const auto log_error = [&name_token, &context](const char *message) {
+            context.log_error(name_token.line, name_token.column, message);
             return false;
         };
 
-        if (argument_part.is_empty()) return log_error(argument_part.end_token_index, "Expected an argument. Make sure it contains at least a valid type and a name.");
-
-        const auto type = type_expression_parser::parse(tokens, argument_part.from_token_index, argument_part.end_token_index - 1, context, func.related_module->full_path, generic_scope::create(func));
-        if (!type.has_value()) return log_error(argument_part.from_token_index, "Invalid argument type. Could not determine the type for the argument.");
-        //the type expression parser has already logged what is wrong with it
-        if (!type->is_valid) return false;
-
-        const size_t name_index = type->token_index_to;
-        if (name_index >= argument_part.end_token_index) return log_error(argument_part.from_token_index, "Invalid argument. Make sure it contains at least a valid type and a name.");
-
-        const auto &name = tokens[name_index].text;
-        if (tokens[name_index].kind != token_kind::name || !symbol_utils::is_valid_identifier(name)) return log_error(name_index, "Invalid argument name.");
-        if (func.find_argument(name) != nullptr) return log_error(name_index, "An argument with this name already exists.");
-
-        function_argument argument = {.name = name, .type = *type, .default_value = nullptr};
-
-        const size_t next_index = name_index + 1;
-        if (next_index != argument_part.end_token_index) {
-            if (!tokens[next_index].has_spelling(spelling::variables::assignment)) return log_error(next_index, "Expected a `,`, `=` or `)` after the name of the argument.");
-
-            const auto value = constant_expression_parser::parse(tokens, {next_index + 1, argument_part.end_token_index}, context);
-            if (value.node_state != ast_node_state::ok) return false;
-            argument.default_value = std::make_shared<ast_node>(value);
-        } else if (!func.arguments.empty() && func.arguments.back().default_value != nullptr) {
-            return log_error(name_index, "This argument needs a default value, because the one before it has one.");
+        if (func.find_argument(argument->name) != nullptr) return log_error("An argument with this name already exists.");
+        if (argument->default_value == nullptr && !func.arguments.empty() && func.arguments.back().default_value != nullptr) {
+            return log_error("This argument needs a default value, because the one before it has one.");
         }
 
-        func.arguments.push_back(argument);
+        func.arguments.push_back({.name = argument->name, .type = argument->type, .default_value = argument->default_value});
         return true;
     }
 

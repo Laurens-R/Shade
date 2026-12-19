@@ -57,6 +57,8 @@ namespace shade {
             static bool parse_call_arguments(ast_node &call_node, const std::vector<language_token> &tokens, const parsed_range &argument_range, const name_scope &scope, compile_context &context);
             /// Converts tokens into a flat list of operands and operators. Returns false after logging an error.
             static bool parse_nodes(const std::vector<language_token> &tokens, const token_part &expression, const name_scope &scope, compile_context &context, std::vector<ast_node> &nodes);
+            /// Parses the statement that starts with the given `return`. The value is everything after it.
+            static ast_node parse_return(const std::vector<language_token> &tokens, const token_part &statement, const name_scope &scope, compile_context &context);
             static ast_node parse_value(const std::vector<language_token> &tokens, const token_part &expression, const name_scope &scope, compile_context &context);
         public:
             /// Parses a statement: an expression, an assignment or a declaration.

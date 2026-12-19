@@ -248,7 +248,7 @@ TEST(parser_analysis, statements_in_struct) {
 }
 
 TEST(parser_analysis, declarations_without_parser_are_reported) {
-    for (const auto * source_text : {"enum a { b }", "@a func f() { }", "func f();", "struct a { constructor() { } }", "struct a { destructor() { } }", "struct a { i32 b; }"}) {
+    for (const auto * source_text : {"enum a { b }", "@a func f() { }", "func f();", "struct a { constructor() { } }", "struct a { destructor() { } }"}) {
         SCOPED_TRACE(source_text);
         parsed_source source(source_text);
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
@@ -258,7 +258,7 @@ TEST(parser_analysis, declarations_without_parser_are_reported) {
 TEST(parser_analysis, damaged_source_does_not_crash) {
     parsed_source undamaged(R"(
         module m {
-            struct a { func b(i32 c, const ref a d) -> a { c = -c * (c + 1); } func e() { b(1, e()); } }
+            struct a { i32 x; private owned ref a[2] y = null; func b(i32 c, const ref a d) -> a { c = -c * (c + 1); } func e() { b(1, e()); } func h() -> i32 { return x + 1; } }
             module n { func f(m::a x, i32[4] y) -> i32[] { g("s", 'c' << 2); } }
         }
         func g(string s, i64 t) {
@@ -273,6 +273,7 @@ TEST(parser_analysis, damaged_source_does_not_crash) {
     ASSERT_TRUE(undamaged.context.get_errors().empty()) << undamaged.describe_errors();
     EXPECT_EQ(describe_function(undamaged.get_function("m::a::b")), "(= c (* (- c) (+ c 1)))");
     EXPECT_EQ(describe_function(undamaged.get_function("m::a::e")), "b[1 e[]]");
+    EXPECT_EQ(describe_function(undamaged.get_function("m::a::h")), "(return (+ x 1))");
     EXPECT_EQ(describe_function(undamaged.get_function("m::n::f")), "g[\"s\" (<< 99 2)]");
     EXPECT_EQ(describe_function(undamaged.get_function("g")),
               "(define u (= u (* (+ 1 2) 3))) (define z) (= z null) "

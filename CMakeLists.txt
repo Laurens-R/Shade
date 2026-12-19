@@ -104,6 +104,8 @@ SET( LIB_SHADE_COMPILER
         compiler/lang/path_utils.cpp
         compiler/parser/parsing/structparser.cpp
         compiler/parser/parsing/structparser.hpp
+        compiler/parser/parsing/typed_declaration_parser.cpp
+        compiler/parser/parsing/typed_declaration_parser.hpp
         compiler/parser/parsing/typeexpressionparser.cpp
         compiler/parser/parsing/typeexpressionparser.hpp
         compiler/parser/parsing/generic_parameter_parser.cpp
@@ -181,6 +183,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/meta/program_structure_tests.cpp
         tests/parser/type_expression_parser_tests.cpp
         tests/parser/function_parser_tests.cpp
+        tests/parser/struct_parser_tests.cpp
         tests/parser/body_parser_tests.cpp
         tests/parser/expression_parser_tests.cpp)
 target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})

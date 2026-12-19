@@ -3,3 +3,69 @@
 //
 
 #include "structparser.hpp"
+
+#include "../../lang/spelling.hpp"
+#include "../../meta/generic_scope.hpp"
+#include "../scanning/parser_range_keys.hpp"
+#include "typed_declaration_parser.hpp"
+
+namespace shade {
+    void struct_parser::parse_field(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type) {
+        const auto statement_range = ranges.get_captured_range(range_keys::statement_expression);
+        const bool is_private = ranges.contains_key(range_keys::private_keyword);
+        if (!statement_range) return;
+
+        //the last token of the range is the `;`
+        const token_part field_part = {statement_range->from_token_index, statement_range->to_token_index};
+
+        //a `;` without a field does nothing
+        if (field_part.is_empty() && !is_private) return;
+
+        const auto field = typed_declaration_parser::parse(tokens, field_part, context, type.module_path, {.type = &type, .function = nullptr});
+        if (!field) return;
+
+        const auto &name_token = tokens[field->name_token_index];
+        if (type.find_field(field->name) != nullptr) {
+            context.log_error(name_token.line, name_token.column, "A field with this name already exists in this struct.");
+            return;
+        }
+
+        if (!field->type.is_stored_by_address() && field->type.type->contains_by_value(type)) {
+            context.log_error(name_token.line, name_token.column, "A struct cannot contain itself, because its size would be infinite. Use a reference, a pointer or a dynamic array instead.");
+            return;
+        }
+
+        type.add_field(field->name, field->type);
+        type.fields.back().variable_expression = field->default_value;
+        type.fields.back().is_private = is_private;
+    }
+
+    void struct_parser::parse_fields(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type) {
+        for (const auto &member : ranges.child_results) {
+            if (member.type_key == range_keys::statement_type_key) parse_field(tokens, member, context, type);
+        }
+    }
+
+    void struct_parser::finish_layout(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type) {
+        type.calculate_offsets();
+
+        //a type that is too large itself is only reported at the place where that type is defined
+        bool is_cause_in_field = false;
+        for (const auto &field : type.fields) {
+            const auto &field_type = field.type_declaration;
+            if (field_type.get_size() < largest_size) continue;
+
+            is_cause_in_field = true;
+            if (field_type.has_valid_array_size()) continue;
+
+            const auto &type_token = tokens[field_type.token_index_from];
+            context.log_error(type_token.line, type_token.column, "This array is too large.");
+        }
+
+        if (is_cause_in_field || type.get_size() < largest_size) return;
+
+        const auto name_range = ranges.get_captured_range(range_keys::struct_name);
+        const auto &name_token = tokens[name_range ? name_range->from_token_index : ranges.range_from_index];
+        context.log_error(name_token.line, name_token.column, "This struct is too large.");
+    }
+} // shade

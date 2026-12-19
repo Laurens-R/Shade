@@ -5,30 +5,15 @@
 #include "type_expression.hpp"
 
 #include <algorithm>
-#include <limits>
-#include <optional>
 #include <ranges>
 
 #include "../exceptions.hpp"
 #include "type_definition.hpp"
 
 namespace shade {
-    /// The size of an array with the given parts. Empty if it does not fit in a size_t.
-    static std::optional<size_t> calculate_array_size(const std::vector<array_part> &array_parts, const size_t element_size) {
-        size_t size = element_size;
-
-        //the last part is the innermost array
-        for (const auto &part : array_parts | std::views::reverse) {
-            if (part.is_dynamic) {
-                size = address_with_length_size;
-                continue;
-            }
-
-            if (size != 0 && part.size > std::numeric_limits<size_t>::max() / size) return std::nullopt;
-            size *= part.size;
-        }
-
-        return size;
+    /// The size of an array in which every element has the given size.
+    static size_t get_array_size(const array_part &part, const size_t element_size) {
+        return part.is_dynamic ? address_with_length_size : multiply_size(element_size, part.size);
     }
 
     bool type_expression::has_dynamic_array_part() const {
@@ -38,7 +23,14 @@ namespace shade {
     bool type_expression::has_valid_array_size() const {
         if (is_void()) throw compiler_exception("has_valid_array_size: the type expression has no type.");
 
-        return calculate_array_size(array_parts, is_function() ? address_with_length_size : type->get_size()).has_value();
+        size_t size = is_function() ? address_with_length_size : type->get_size();
+        if (size >= largest_size) return true;
+
+        //the last part is the innermost array
+        return std::ranges::all_of(array_parts | std::views::reverse, [&size](const array_part &part) {
+            size = get_array_size(part, size);
+            return size < largest_size;
+        });
     }
 
     size_t type_expression::get_size() const {
@@ -48,9 +40,9 @@ namespace shade {
         if (is_ref || is_function()) return address_with_length_size;
 
         //the size of the type is only needed if its values are stored in place. Otherwise a struct that refers to itself would never end.
-        const auto size = calculate_array_size(array_parts, has_dynamic_array_part() ? 0 : type->get_size());
-        if (!size) throw compiler_exception("get_size: the array is too large.");
-        return *size;
+        size_t size = has_dynamic_array_part() ? 0 : type->get_size();
+        for (const auto &part : array_parts | std::views::reverse) size = get_array_size(part, size);
+        return size;
     }
 
     size_t type_expression::get_alignment() const {

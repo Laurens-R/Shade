@@ -25,8 +25,8 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 | Gap | Location | Source |
 |---|---|---|
 | Declarations with `:=`, `<-` or `var` are rejected | `compiler/parser/parsing/expressionparser.cpp` | read |
-| Struct fields give the error "not supported yet", and `structparser.cpp` is empty | `compiler/parser/parsing/definition_parser.cpp` | run |
-| When struct fields are parsed: call `calculate_offsets` on every struct after the fields of all structs are known. A struct can be used as a field before its own fields are added, and the offsets after it are then outdated. | `compiler/parser/parsing/definition_parser.cpp` | read |
+| The default value of a field or parameter only accepts `=`. `:=` and `<-` give an error, although the grammar allows them for a field, as in `ptr u8 p := 0xFF;`. | `compiler/parser/parsing/typed_declaration_parser.cpp` | run |
+| A generic struct that contains itself through its argument, as in `struct a { box<a> x; }`, is not found. This is only possible when `box<a>` is monomorphized. | `compiler/parser/parsing/structparser.cpp` | read |
 | Module-level statements are collected but not parsed further | `compiler/parser/parsing/definition_parser.cpp` | read |
 | `import`, `this` and `length` have no parse rules | `compiler/parser/parsing/expressionparser.cpp` | read |
 | Functions are registered by path only, so a second overload replaces the first in the lookup table | `compiler/meta/program_structure.cpp:71` | read |
@@ -34,7 +34,7 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 | Names in a constant expression (array size, default value) give the error "not supported yet": constants, enum values and `sizeof`. The parser does not know module variables and enums before the types are parsed. An array size also does not accept `bool`s and comparisons, such as `i32[5 + true]`. | `compiler/parser/parsing/constant_expression_parser.cpp` | run |
 | Structs with the same name and a different number of generic parameters give the error "Struct with name already exists" | `compiler/parser/parsing/definition_parser.cpp` | read |
 | The type of a default value is not compared with the type of the parameter. This is a task for the type checker. | `compiler/parser/parsing/functionparser.cpp` | read |
-| The check for an array that is too large uses the size of a struct at that moment. `get_size` throws an exception if the struct gets more fields later. | `compiler/meta/type_expression.cpp` | read |
+| A local variable, parameter or field with `ref`, `ptr` or `[]` can refer to an array that only becomes too large when the fields of a later struct are known. This is not reported. | `compiler/parser/parsing/structparser.cpp` | read |
 | `monomorphize` receives types without modifiers, so `box<ref i32>` cannot be made. It also does not fill in the arguments in the signatures of methods, in `generic_arguments` such as `box<T>`, or in function types. Nothing calls it yet, so the size of `box<i32>` is that of the generic `box`. | `compiler/meta/type_definition.cpp` | read |
 | The integer type of an enum is not stored, so the size of every enum is that of the default, `i32` | `compiler/meta/type_definition.cpp` | read |
 
@@ -42,7 +42,7 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 
 | Gap | Location | Source |
 |---|---|---|
-| `return` is rejected with "Unknown token found" | `compiler/parser/parsing/expressionparser.cpp:510` | run |
+| The compiler does not check whether every path of a function ends with `return` or `exit`, or whether the value fits the return type. These are tasks for the type checker. | `compiler/parser/parsing/expressionparser.cpp` | read |
 | `? :`, `++`, `--` and all assignment operators except `=` are not handled | `compiler/parser/parsing/expressionparser.cpp` | read |
 | Assigning to a member or an element (`a.b = 1;`, `a[0] = 1;`) gives the error "not supported yet" | `compiler/parser/parsing/expressionparser.cpp` | run |
 | The parser does not join a character literal next to a string as the character. The AST only keeps the difference with a number in `ast_node::token->kind`. | `compiler/parser/parsing/expressionparser.cpp` | read |
@@ -68,7 +68,7 @@ Closed on 2026-12-19, with tests in `tests/parser/code_map_tests.cpp`. What rema
 
 | Gap | Location |
 |---|---|
-| Attributes, enums, constructors, destructors and external functions are in the code map, but pass 2 reports them as "not supported yet". `foreach` and blocks in a function give the same error. `private` is ignored without an error. | `compiler/parser/parsing/definition_parser.cpp`, `compiler/parser/parsing/body_parser.cpp` |
+| Attributes, enums, constructors, destructors and external functions are in the code map, but pass 2 reports them as "not supported yet". `foreach` and blocks in a function give the same error. `private` is ignored without an error. Only for a field is it stored, in `is_private`, but nothing checks it yet. | `compiler/parser/parsing/definition_parser.cpp`, `compiler/parser/parsing/body_parser.cpp` |
 | Calls with written generic arguments, such as `max<u8>(1, 2)`, are not parsed | `compiler/parser/parsing/expressionparser.cpp` |
 
 ### Expressions
@@ -78,7 +78,5 @@ Closed on 2026-12-19, with tests in `tests/parser/code_map_tests.cpp`. What rema
 | `? :` has no node type of its own: `conditional_expression` does not exist, and the tree builder expects the type `conditional`, with the condition as the left child | `compiler/ast/ast_node.hpp:31`, `compiler/parser/parsing/expressionparser.cpp:152` |
 
 ## Tests
-
-`function_parser.DISABLED_return_statement` describes the AST of `return` according to the design. Enable it when the parser supports `return`. Until then, `basic_return` and `basic_params` only check the signature, because their body gives an error node.
 
 A parser test contains `func f2 () -> i32 { }`, with an empty body. The specification makes this a compile error, so the test needs a `return` as soon as the compiler checks for it.

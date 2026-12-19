@@ -20,6 +20,7 @@ struct point {
 - A struct can contain fields and methods.
 - Two structs cannot have the same path, unless they have a [different number of generic parameters](generics.md#structs-with-the-same-name).
 - Statements other than field declarations are not allowed in a struct; they belong in a method.
+- A struct cannot contain itself as a value, directly, in a fixed array or through another struct: its size would be infinite. It can refer to itself with `ref`, `ptr` or a dynamic array, as in `owned ref node next;`.
 - Modules, structs and enums cannot be defined inside a struct. Define them in the module, with [`private`](modules.md#visibility) if they are only meant for internal use.
 
 Structs can have generic parameters. See [Generics](generics.md).
@@ -39,7 +40,9 @@ struct point {
 field_declaration = type_expression identifier [ ( "=" | ":=" | "<-" ) expression ] ";" ;
 ```
 
-The type is always written out: [`var`](types.md#inferred-types) is not allowed.
+The type is always written out: [`var`](types.md#inferred-types) is not allowed. Two fields of a struct cannot have the same name.
+
+A default value is a constant expression, the same as for a [parameter](functions.md#default-values). Use a [constructor](#constructors-and-destructors) for anything else.
 
 ## Methods
 

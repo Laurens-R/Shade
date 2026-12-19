@@ -71,7 +71,8 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 |---|---|
 | `definition_parser` | Pass 2: walks through the code map to register definitions, and has the functions parsed |
 | `functionparser` | Function name, parameters, return type and body |
-| `structparser` | Contents of a struct |
+| `structparser` | The fields of a struct |
+| `typed_declaration_parser` | A type, a name and an optional default value, for a field or a parameter |
 | `typeexpressionparser` | Type expressions, such as `const ref i32` |
 | `generic_parameter_parser` | The generic parameters of a struct or function, such as `<T, U>` |
 | `constant_expression_parser` | Expressions that the compiler can calculate: array sizes and default values |
@@ -299,9 +300,17 @@ The first three steps only change the program structure. Only step 4 creates AST
 - The primitive types and `string` are registered in the global module when the program structure is created.
 - Each definition keeps a pointer to its part of the code map in `related_token_capture`.
 - Module-level statements, including conditionals and loops, are collected in source order in `module_statements` of the module.
-- A statement in a struct that is not a field declaration is an error.
+- A statement in a struct is a field, which is parsed in step 2. Every other construct that is not a method is an error.
 
 `program_structure` is the only place that stores definitions and looks them up. Methods that start with `get_` expect a full path. Methods that start with `find_` expect a path as it is written in the source, and the path of the module in which it is used. The order of the search is defined in [Name lookup](../language/modules.md#name-lookup).
+
+### Fields
+
+`struct_parser::parse_fields` adds the fields of a struct to its `type_definition`. This is done for all structs after their generic parameters, and before the first signature. Each statement in the struct must be a type, a name and an optional default value. The default value is a [constant expression](#constant-expressions), and its AST node is stored in `variable_expression`. `is_private` tells whether the field is private.
+
+A field that cannot be used is reported and left out. This includes a field that would make the struct contain itself, which is found with `contains_by_value`: the last field of the circle gives the error.
+
+A struct can be used as the type of a field before its own fields are known. `struct_parser::finish_layout` therefore calculates the offsets again when the fields of all structs are known. It also reports fields and structs that are too large. Sizes never overflow: they stop at `largest_size`.
 
 ### Functions
 
@@ -396,7 +405,11 @@ The pointer is a `void *`, so the compiler cannot check that it belongs to the `
 
 ### 1. Declaration or assignment
 
-This step is skipped for a sub-expression. The parser searches the statement for an assignment operator, and checks whether it starts with a type:
+This step is skipped for a sub-expression.
+
+A statement that starts with `return` becomes a `return_statement`. Everything after the keyword is parsed as a sub-expression, and stored as its operand. It is an error outside a function, without a value in a function with a return type, and with a value in a function without one. The parser does not check whether every path of a function ends with `return`, or whether the value fits the return type.
+
+For every other statement, the parser searches the statement for an assignment operator, and checks whether it starts with a type:
 
 | The statement | Meaning |
 |---|---|
@@ -447,7 +460,7 @@ The lexer produces `<<` and `>>` as two separate tokens. Combining them is the t
 `build_expression_tree` uses the shunting yard algorithm. It first puts the nodes in postfix order, in which an operator comes after its operands. It then builds the tree by combining each operator with the operands before it.
 
 - The levels and the associativity come from the [precedence table](../language/expressions.md#precedence) in the language specification. `get_precedence` and `is_right_associative` must match it.
-- A unary operator takes one operand, `return` takes one or none, and all other operators take two.
+- A unary operator takes one operand, and all other operators take two. `return` is not part of the list, because it takes the whole expression after it, see [step 1](#1-declaration-or-assignment).
 - The conditional expression `? :` takes only its condition from the list. Both branches are complete expressions, which are parsed at the `?` and stored as arguments of the `conditional_expression` node. Operators around the conditional expression therefore do not affect the branches.
 - Exactly one node must remain. If there are more, an operator or `,` is missing, as in `1 2`, and this is logged as an error.
 
@@ -479,6 +492,7 @@ An `ast_node` has two lists of nodes: *children* and *arguments*. Their meaning 
 | `conditional_expression` | 0: condition, 1: value if true, 2: value if false | |
 | `loop_for` | 0: initializer, 1: condition, 2: update | the body |
 | `loop_while` | 0: condition | the body |
+| `return_statement` | | 1: the value, if there is one |
 | `empty` | | |
 
 - An operator with a single operand, such as a unary operator or `return`, stores it as the right operand. Child 0 is then a node of type `unknown`.
@@ -546,7 +560,8 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `parser_tests.cpp` | Pass 1: the code map for each construct |
 | `code_map_tests.cpp` | Pass 1: combinations of constructs, and errors |
 | `parser_scan_tests.cpp` | Both passes: registering modules, types and functions |
-| `function_parser_tests.cpp` | Parameters, return types and errors in functions |
+| `function_parser_tests.cpp` | Parameters, return types, `return` and errors in functions |
+| `struct_parser_tests.cpp` | The fields of structs, and their layout |
 | `type_expression_parser_tests.cpp` | Modifiers, arrays, function types and generic arguments in type expressions |
 | `body_parser_tests.cpp` | Conditionals, loops and the scope of variables |
 | `expression_parser_tests.cpp` | The AST of an expression |

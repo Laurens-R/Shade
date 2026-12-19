@@ -21,6 +21,9 @@ namespace shade {
         size_t offset = 0;
         /// Whether the block in which the variable is declared has not ended yet. Only used while parsing.
         bool is_visible = true;
+        /// Whether the field can only be used inside its struct.
+        bool is_private = false;
+        /// The default value of a field. Empty if there is none.
         std::shared_ptr<ast_node> variable_expression;
 
         /// The first offset after this variable at which a variable of the given type can be placed.

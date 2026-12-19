@@ -21,6 +21,17 @@ namespace shade {
     /// The size of a `ref`, a `string` and a dynamic array: an address and a length.
     inline constexpr size_t address_with_length_size = 2 * address_size;
 
+    /// The limit for every size and offset. A calculation that gives more stops at this value, so it can never overflow.
+    inline constexpr size_t largest_size = size_t{1} << 63;
+
+    constexpr size_t add_sizes(const size_t first, const size_t second) {
+        return first >= largest_size || second >= largest_size - first ? largest_size : first + second;
+    }
+
+    constexpr size_t multiply_size(const size_t size, const size_t count) {
+        return size != 0 && count > (largest_size - 1) / size ? largest_size : size * count;
+    }
+
     /// The first offset from the given one on that is a multiple of the alignment.
     constexpr size_t get_aligned_offset(const size_t offset, const size_t alignment) {
         return (offset + alignment - 1) / alignment * alignment;
@@ -65,10 +76,10 @@ namespace shade {
             return is_ref || is_ptr || is_function() || has_dynamic_array_part();
         }
 
-        /// Whether the arrays, without `ref` or `ptr`, are small enough to have a size. Throws if there is no type.
+        /// Whether the arrays, without `ref` or `ptr`, are smaller than the limit. Also true if the type of the elements is too large itself. Throws if there is no type.
         [[nodiscard]] bool has_valid_array_size() const;
 
-        /// The number of bytes that a value of this type takes, including modifiers and arrays. Throws if there is no type, or if an array is too large.
+        /// The number of bytes that a value of this type takes, including modifiers and arrays. At most `largest_size`. Throws if there is no type.
         [[nodiscard]] size_t get_size() const;
 
         /// The offset of a value of this type is always a multiple of its alignment, which is at least 1. Throws if there is no type.

@@ -63,7 +63,6 @@ namespace shade {
 
     bool expression_parser::is_right_associative(const ast_node &node) {
         return node.type == ast_node_types::assignment
-               || node.type == ast_node_types::return_statement
                || node.type == ast_node_types::conditional
                || node.is_unary_operation;
     }
@@ -75,14 +74,12 @@ namespace shade {
         return node.type == ast_node_types::operation
                || node.type == ast_node_types::assignment
                || node.type == ast_node_types::binary_logic
-               || node.type == ast_node_types::return_statement
                || node.type == ast_node_types::conditional;
     }
 
     uint8_t expression_parser::get_precedence(const ast_node &node) {
         if (node.is_unary_operation) return 12;
         if (node.type == ast_node_types::assignment) return 1;
-        if (node.type == ast_node_types::return_statement) return 1;
         if (node.type == ast_node_types::conditional) return 2;
         if (node.value == spelling::logic::logic_or) return 3;
         if (node.value == spelling::logic::logic_and) return 4;
@@ -480,6 +477,32 @@ namespace shade {
         return build_expression_tree(nodes, context);
     }
 
+    ast_node expression_parser::parse_return(const std::vector<language_token> &tokens, const token_part &statement, const name_scope &scope, compile_context &context) {
+        const auto &return_token = tokens[statement.from_token_index];
+        const auto log_error = [&return_token, &context](const char *message) {
+            context.log_error(return_token.line, return_token.column, message);
+            return create_error_node();
+        };
+
+        const token_part value = {statement.from_token_index + 1, statement.end_token_index};
+
+        if (scope.function == nullptr) return log_error("`return` can only be used in a function.");
+        if (value.is_empty() && scope.function->has_return_type) return log_error("This function has a return type, so `return` needs a value.");
+        if (!value.is_empty() && !scope.function->has_return_type) return log_error("This function has no return type, so `return` cannot have a value.");
+
+        ast_node return_node;
+        return_node.type = ast_node_types::return_statement;
+        return_node.token = const_cast<language_token *>(&return_token);
+        return_node.value = return_token.text;
+        if (value.is_empty()) return return_node;
+
+        const auto value_node = parse_value(tokens, value, scope, context);
+        if (value_node.node_state != ast_node_state::ok) return create_error_node();
+
+        return_node.set_right_node(value_node);
+        return return_node;
+    }
+
     ast_node expression_parser::parse_sub_expression(const std::vector<language_token> &tokens, const size_t expression_from_index, const size_t expression_to_index, const host_type parent_type, void *parent, compile_context &context) {
         return parse_value(tokens, {expression_from_index, expression_to_index + 1}, get_name_scope(parent_type, parent), context);
     }
@@ -500,6 +523,8 @@ namespace shade {
         }
 
         const auto scope = get_name_scope(parent_type, parent);
+        if (tokens[statement.from_token_index].has_spelling(spelling::actions::keyword_return)) return parse_return(tokens, statement, scope, context);
+
         const auto assignments = token_utils::find_outside_brackets(tokens, statement, spelling::variables::assignment);
 
         if (assignments.size() > 1) {

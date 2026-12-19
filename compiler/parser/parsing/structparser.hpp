@@ -5,8 +5,25 @@
 #ifndef SHADE_STRUCTPARSER_HPP
 #define SHADE_STRUCTPARSER_HPP
 
+#include <vector>
 
-class struct_parser {};
+#include "../../compilecontext.hpp"
+#include "../../lexer/language_token.hpp"
+#include "../../meta/type_definition.hpp"
+#include "../scanning/parsedranges.hpp"
 
+namespace shade {
+    class struct_parser {
+        private:
+            static void parse_field(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type);
+        public:
+            /// Adds the fields to the type. All types and their generic parameters must be known before this.
+            /// An invalid field is left out, after an error has been logged.
+            static void parse_fields(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type);
+
+            /// Calculates the final offsets, and checks the size. The fields of all structs must be parsed before this.
+            static void finish_layout(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type);
+    };
+} // shade
 
 #endif //SHADE_STRUCTPARSER_HPP

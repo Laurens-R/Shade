@@ -168,7 +168,13 @@ TEST_F(type_definition_layout, several_array_parts) {
 TEST_F(type_definition_layout, array_that_is_too_large) {
     const type_expression array{.type = &i64_type, .array_parts = {{.size = 0x2000000000000000}}};
     EXPECT_FALSE(array.has_valid_array_size());
-    EXPECT_THROW(static_cast<void>(array.get_size()), shade::compiler_exception);
+    EXPECT_EQ(array.get_size(), shade::largest_size);
+
+    //sizes and offsets stop at the limit, so they never become small again
+    auto type = type_definition::create("sample");
+    for (const auto * name : {"a", "b", "c"}) type.add_field(name, {.type = &u8_type, .array_parts = {{.size = 0x6000000000000000}}});
+    EXPECT_EQ(type.get_size(), shade::largest_size);
+    EXPECT_EQ(get_offsets(type), (std::vector<size_t>{0, 0x6000000000000000, shade::largest_size}));
 
     const type_expression pointer{.type = &i64_type, .array_parts = {{.size = 0x2000000000000000}}, .is_ptr = true};
     EXPECT_EQ(pointer.get_size(), 8);

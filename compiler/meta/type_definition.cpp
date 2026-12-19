@@ -56,7 +56,7 @@ namespace shade {
             //the stored offsets are not used: they are outdated if the type of a field got more fields itself
             size_t end_of_fields = 0;
             for (const auto &field: fields) {
-                end_of_fields = get_aligned_offset(end_of_fields, field.type_declaration.get_alignment()) + field.type_declaration.get_size();
+                end_of_fields = add_sizes(get_aligned_offset(end_of_fields, field.type_declaration.get_alignment()), field.type_declaration.get_size());
             }
 
             //the size is rounded up, so that the next struct in an array is aligned as well

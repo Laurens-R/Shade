@@ -10,6 +10,13 @@
 - always use descriptive names that actually tell us what symbols contain, mean or do. for example:
     - a function/method-name: apply_typechecks_after_first_parse_pass
     - a variable-name: all_types_in_struct
+- constant values and/or simple constexpressions that evaluate to a value must be written in capital letters and prefixed by CONST. For example CONST_SOME_MAXIMUM_NUMBER.
+- constexpr functions follow regular naming conventions.
+- if-then-else/conditional blocks are always within curly braces. No single line statements like if(condition) continue;
+- loop bodies are also always within curly braces.
+
+## Comments
+- only comment if it is ambiguous what the code is doing and only explain the WHY the code is doing things. The WHAT we can always distill from the code itself.
 
 ## Code structure
 

@@ -27,6 +27,8 @@ Next steps:
 
 **Type expressions and signatures, 2026-12-19:** completed at the user's request, after Q97 and Q107 to Q109 were answered: any number of array parts, calculated array sizes, function types, generic parameters and arguments, and default values. The documentation was changed first; the user still has to review that. Q106 (arrays of functions) is open. What remains is listed in [implementation-gaps.md](implementation-gaps.md).
 
+**`return` and struct fields, 2026-12-19:** built at the user's request, after Q102 and Q110 were answered. Parameters and fields share `typed_declaration_parser`. Sizes stop at `largest_size` instead of overflowing, because a struct can still grow while other structs are parsed. The user still has to review the changes in `/docs`.
+
 ## Program structure (`compiler/meta`)
 
 **Status on 2026-12-19:** checked against the specification and made more robust at the user's request, with tests in `tests/meta`. Sizes and offsets follow [Layout](../docs/language/types.md#layout), and one rule (`variable_definition::get_offset_for_next`) is used for fields, local variables and module variables. Adding a definition under a module or type that does not exist returns `nullptr`. `type_definition::alignment` was removed, because the alignment follows from the fields. Q101 was answered on the same day; Q102 and Q103 are open, and Q104 (arrays of references) is deferred by the user.

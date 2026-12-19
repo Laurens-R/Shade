@@ -11,6 +11,7 @@
 #include <compiler/lexer/lexer.hpp>
 #include <compiler/parser/parser.hpp>
 #include <compiler/parser/scanning/parser_range_keys.hpp>
+#include <compiler/parser/parsing/expressionparser.hpp>
 #include <compiler/parser/parsing/functionparser.hpp>
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/meta/type_definition.hpp>
@@ -75,6 +76,7 @@ TEST(function_parser, basic_return) {
     ASSERT_EQ(function_def->has_return_type, true);
     ASSERT_NE(function_def->return_type.type, nullptr);
     ASSERT_EQ(function_def->return_type.type->is_primitive, true);
+    EXPECT_EQ(describe_function(function_def), "(return true)");
     ASSERT_EQ(function_def->return_type.type->primitive_type, shade::primitive_types::boolean);
 }
 
@@ -103,6 +105,7 @@ TEST(function_parser, basic_params) {
 
     ASSERT_EQ(function_def->arguments.size(), 2);
     ASSERT_EQ(function_def->arguments[0].name, "b");
+    EXPECT_EQ(describe_function(function_def), "(return true)");
     ASSERT_EQ(function_def->arguments[1].name, "c");
     ASSERT_EQ(function_def->arguments[0].type.type->primitive_type, shade::primitive_types::i32);
     ASSERT_EQ(function_def->arguments[1].type.type->primitive_type, shade::primitive_types::i32);
@@ -132,12 +135,18 @@ TEST(function_parser, basic_param_fault) {
     EXPECT_EQ(describe_function(function_def), "<no body>");
 }
 
-/// Disabled until the parser supports `return`, see /agent/implementation-gaps.md.
-TEST(function_parser, DISABLED_return_statement) {
+//see /docs/language/statements.md#return
+TEST(function_parser, return_statement) {
     const std::vector<std::pair<const char *, const char *>> functions = {
         {"func f() -> bool { return true; }", "(return true)"},
         {"func f(i32 a, i32 b) -> i32 { return a + b * 2; }", "(return (+ a (* b 2)))"},
-        {"func f() { return; }", "return"}
+        {"func f() { return; }", "return"},
+        {"func f() -> i32 { return -1; }", "(return (- 1))"},
+        {"func f() -> i32 { return (1 + 2) * 3; }", "(return (* (+ 1 2) 3))"},
+        {"func f() -> bool { return 1 < 2 && true; }", "(return (&& (< 1 2) true))"},
+        {"func f() -> i32 { return f(); }", "(return f[])"},
+        {"func f() -> string { return \"return\"; }", "(return \"return\")"},
+        {"func f() -> ref i32 { return null; }", "(return null)"}
     };
 
     for (const auto & [function, expected] : functions) {
@@ -147,6 +156,52 @@ TEST(function_parser, DISABLED_return_statement) {
         EXPECT_EQ(describe_function(source.get_function("f")), expected);
         EXPECT_EQ(source.get_function("f")->ast->at(0).type, shade::ast_node_types::return_statement);
     }
+}
+
+TEST(function_parser, return_in_nested_blocks) {
+    parsed_source source(R"(
+        func f(i32 a) -> i32 {
+            if (a > 1) { return 1; } else if (a) { return 2; } else { while (a) { return a; } }
+            for (i32 i = 0; i < a; i = i + 1) { return i; }
+            return 0;
+        }
+        struct s { func g(i32 a) -> i32 { return a; } func h() { return; } }
+    )");
+    ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+    EXPECT_EQ(describe_function(source.get_function("f")),
+              "(if (> a 1) {(return 1)}) (else-if a {(return 2)}) (else {(while a {(return a)})}) "
+              "(for (define i (= i 0)) (< i a) (= i (+ i 1)) {(return i)}) (return 0)");
+    EXPECT_EQ(describe_function(source.get_function("s::g")), "(return a)");
+    EXPECT_EQ(describe_function(source.get_function("s::h")), "return");
+}
+
+TEST(function_parser, invalid_return) {
+    for (const auto * function : {
+        "func f() { return 1; }", "func f() -> i32 { return; }", "func f(i32 a) -> i32 { return a = 5; }", "func f() -> i32 { return i32 a; }", "func f() -> i32 { return return 1; }",
+        "func f() -> i32 { return 1 2; }", "func f() -> i32 { return 1 +; }", "func f() -> i32 { return unknown; }", "func f() -> i32 { 1 + return 2; }", "func f() -> i32 { f(return 1); }"
+    }) {
+        SCOPED_TRACE(function);
+        parsed_source source(function);
+        EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+        EXPECT_EQ(describe_function(source.get_function("f")), "<error>");
+    }
+
+    //`return` is a statement, so it cannot be a part of the header of a loop
+    for (const auto * header : {"return; 1; f()", "i32 i = 0; return; f()", "i32 i = 0; 1; return"}) {
+        SCOPED_TRACE(header);
+        parsed_source source(shade::cstring("func f() { for (") + header + ") { } }");
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+        EXPECT_EQ(describe_function(source.get_function("f")), "<error>");
+    }
+}
+
+TEST(function_parser, return_outside_a_function) {
+    shade::compile_context context;
+    const auto tokens = shade::lexer("return;", context).tokenize();
+    const auto node = shade::expression_parser::parse(tokens, 0, tokens.size() - 1, shade::host_type::module, context.get_program_structure().get_global_module(), context);
+    EXPECT_EQ(describe_node(node), "<error>");
+    EXPECT_EQ(context.get_errors().size(), 1);
 }
 
 TEST(function_parser, declaration_order_does_not_matter) {
