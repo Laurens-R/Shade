@@ -15,6 +15,7 @@
 #include "token_utils.hpp"
 #include "../../lang/path_utils.hpp"
 #include "../../lang/spelling.hpp"
+#include "../../meta/generic_scope.hpp"
 
 namespace shade {
     namespace {
@@ -255,16 +256,18 @@ namespace shade {
     }
 
     std::optional<type_expression> expression_parser::find_declared_type(const std::vector<language_token> &tokens, const token_part &target, const bool has_assignment, const name_scope &scope, compile_context &context) {
-        const auto module_path = get_module(scope, context)->full_path;
-        const auto type = type_expression_parser::parse(tokens, target.from_token_index, target.end_token_index - 1, context, module_path);
+        const auto type_end = type_expression_parser::find_end(tokens, target.from_token_index, target.end_token_index - 1);
 
         //a type without anything after it has no name, so it can only be the name of a variable.
-        if (!type.has_value() || type->token_index_to >= target.end_token_index) return std::nullopt;
+        if (!type_end || *type_end >= target.end_token_index) return std::nullopt;
 
         //without an assignment it can also be an expression that starts with a type, such as the conversion `i32(a)`.
-        if (!has_assignment && tokens[type->token_index_to].kind == token_kind::symbol) return std::nullopt;
+        if (!has_assignment && tokens[*type_end].kind == token_kind::symbol) return std::nullopt;
 
-        return type.value();
+        const auto generics = scope.function != nullptr ? generic_scope::create(*scope.function) : generic_scope{};
+        const auto type = type_expression_parser::parse(tokens, target.from_token_index, target.end_token_index - 1, context, get_module(scope, context)->full_path, generics);
+
+        return type ? std::optional(*type) : std::nullopt;
     }
 
     bool expression_parser::declare_variable(const std::vector<language_token> &tokens, const type_expression &type, const size_t end_token_index, const name_scope &scope, compile_context &context, ast_node &variable_node) {

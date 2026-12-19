@@ -12,6 +12,7 @@
 #include "../../meta/type_definition.hpp"
 #include "../scanning/parser_range_keys.hpp"
 #include "functionparser.hpp"
+#include "generic_parameter_parser.hpp"
 #include "symbol_utils.hpp"
 
 namespace shade {
@@ -19,6 +20,18 @@ namespace shade {
     struct registered_function {
         const parsed_ranges *ranges;
         function_definition *definition;
+    };
+
+    /// A struct that has been registered, but of which the generic parameters still have to be parsed.
+    struct registered_type {
+        const parsed_ranges *ranges;
+        type_definition *definition;
+        const module_definition *module;
+    };
+
+    struct registered_definitions {
+        std::vector<registered_type> types;
+        std::vector<registered_function> functions;
     };
 
     static cstring get_full_path(const cstring &parent_path, const cstring &name) {
@@ -64,7 +77,7 @@ namespace shade {
     }
 
     /// Registers all modules, types and functions in a scope and the scopes in it. The parent type is null outside a struct.
-    static void register_definitions(std::vector<parsed_ranges> &constructs, const std::vector<language_token> &tokens, compile_context &context, module_definition &parent_module, type_definition *parent_type, std::vector<registered_function> &functions) {
+    static void register_definitions(std::vector<parsed_ranges> &constructs, const std::vector<language_token> &tokens, compile_context &context, module_definition &parent_module, type_definition *parent_type, registered_definitions &definitions) {
         auto &program_structure = context.get_program_structure();
 
         for (auto &construct : constructs) {
@@ -80,7 +93,8 @@ namespace shade {
 
                 auto *added_type = program_structure.add_type_definition(type_definition::create(full_path, nullptr));
                 added_type->related_token_capture = &construct;
-                register_definitions(construct.child_results, tokens, context, parent_module, added_type, functions);
+                definitions.types.push_back({&construct, added_type, &parent_module});
+                register_definitions(construct.child_results, tokens, context, parent_module, added_type, definitions);
             } else if (construct.type_key == range_keys::module_type_key) {
                 const auto *name_token = get_valid_name(construct, range_keys::module_name, tokens, context);
                 if (name_token == nullptr) continue;
@@ -93,7 +107,7 @@ namespace shade {
                     module->related_token_capture = &construct;
                 }
 
-                register_definitions(construct.child_results, tokens, context, *module, nullptr, functions);
+                register_definitions(construct.child_results, tokens, context, *module, nullptr, definitions);
             } else if (construct.type_key == range_keys::function_type_key) {
                 const auto name_range = construct.get_captured_range(range_keys::function_name);
                 if (!name_range) continue;
@@ -106,7 +120,7 @@ namespace shade {
                                            ? program_structure.add_function_to_type(parent_path, definition)
                                            : program_structure.add_function_to_module(parent_path, definition);
                 added_function->related_token_capture = &construct;
-                functions.push_back({&construct, added_function});
+                definitions.functions.push_back({&construct, added_function});
             } else if (parent_type == nullptr && is_module_statement(construct)) {
                 parent_module.module_statements.push_back(construct);
             } else {
@@ -115,10 +129,24 @@ namespace shade {
         }
     }
 
+    /// Parses the generic parameters of a struct. An invalid one has been logged, and is left out.
+    static void parse_generic_parameters(const registered_type &type, const std::vector<language_token> &tokens, compile_context &context) {
+        const auto generic_range = type.ranges->get_captured_range(range_keys::generic_range);
+        if (!generic_range) return;
+
+        generic_parameter_parser::placeholders parameters;
+        generic_parameter_parser::parse(tokens, *generic_range, context, type.module->full_path, nullptr, parameters);
+        type.definition->set_generic_parameters(parameters);
+    }
+
     void definition_parser::parse(const std::vector<language_token> &tokens, std::vector<parsed_ranges> &code_map, compile_context &context) {
         //declaration order does not matter in the language, so each step needs the complete result of the previous one.
-        std::vector<registered_function> functions;
-        register_definitions(code_map, tokens, context, *context.get_program_structure().get_global_module(), nullptr, functions);
+        registered_definitions definitions;
+        register_definitions(code_map, tokens, context, *context.get_program_structure().get_global_module(), nullptr, definitions);
+
+        for (const auto &type : definitions.types) parse_generic_parameters(type, tokens, context);
+
+        auto &functions = definitions.functions;
 
         std::erase_if(functions, [&tokens, &context](const registered_function &function) {
             return !function_parser::parse_signature(tokens, *function.ranges, context, *function.definition);

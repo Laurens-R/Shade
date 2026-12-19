@@ -114,14 +114,26 @@ namespace shade {
                   .take_token_until_outside_range(spelling::actions::end_of_statement, spelling::scopes::begin_body, spelling::scopes::end_body, range_keys::statement_expression)
                   .set_type(range_keys::statement_type_key);
 
-        type_expressions.optional_match_and_capture_token(spelling::types::keyword_owning, range_keys::type_expression_owning)
-                        .optional_match_and_capture_token(spelling::types::keyword_constant, range_keys::type_expression_constant)
-                        .optional_match_and_capture_token(spelling::types::keyword_reference, range_keys::type_expression_reference)
-                        .optional_match_and_capture_token(spelling::types::keyword_pointer, range_keys::type_expression_pointer)
-                        .capture_joined_tokens(spelling::modules::module_seperator, range_keys::type_expression_typename)
-                        .optional_capture_range(spelling::generics::generic_begin, spelling::generics::generic_end, range_keys::type_expression_generic_range )
-                        .optional_match_and_capture_token(spelling::types::dynamic_array, range_keys::type_expression_dynamic_array_range)
-                        .optional_capture_range(spelling::types::array_index_begin, spelling::types::array_index_end, range_keys::type_expression_fixed_array_range);
+        const auto with_type_modifiers = [](range_parser &rule) -> range_parser & {
+            return rule.optional_match_and_capture_token(spelling::types::keyword_owning, range_keys::type_expression_owning)
+                       .optional_match_and_capture_token(spelling::types::keyword_constant, range_keys::type_expression_constant)
+                       .optional_match_and_capture_token(spelling::types::keyword_reference, range_keys::type_expression_reference)
+                       .optional_match_and_capture_token(spelling::types::keyword_pointer, range_keys::type_expression_pointer);
+        };
+
+        with_type_modifiers(type_expressions)
+            .capture_joined_tokens(spelling::modules::module_seperator, range_keys::type_expression_typename)
+            .optional_capture_range_outside_range(spelling::generics::generic_begin, spelling::generics::generic_end, spelling::types::array_index_begin, spelling::types::array_index_end, range_keys::type_expression_generic_range);
+
+        //the return type is a type expression of its own
+        with_type_modifiers(function_types)
+            .match_and_capture_token(spelling::functions::keyword_func, range_keys::function_keyword)
+            .capture_range(spelling::functions::begin_arguments, spelling::functions::end_arguments, range_keys::function_arguments)
+            .optional_match_and_capture_token(spelling::functions::func_return_type, range_keys::function_return_type_indicator);
+
+        //used repeatedly, because a type can have any number of these
+        array_parts.optional_match_and_capture_token(spelling::types::dynamic_array, range_keys::type_expression_dynamic_array_range)
+                   .optional_capture_range(spelling::types::array_index_begin, spelling::types::array_index_end, range_keys::type_expression_fixed_array_range);
 
         paths.capture_joined_tokens(spelling::modules::module_seperator, range_keys::path);
 

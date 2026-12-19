@@ -31,6 +31,8 @@ namespace shade {
         range_parser raw_scope;
         range_parser statements;
         range_parser type_expressions;
+        range_parser function_types;
+        range_parser array_parts;
         range_parser paths;
         range_parser function_arguments;
         range_parser sub_expressions;

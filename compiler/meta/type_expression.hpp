@@ -6,8 +6,13 @@
 #define SHADE_TYPE_EXPRESSION_HPP
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <vector>
+
+#include "array_part.hpp"
 
 namespace shade {
+    struct function_type;
     struct type_definition;
 
     /// The size of an address, which is also the size of a `ptr`.
@@ -27,29 +32,43 @@ namespace shade {
      * or any other place where a type is defined on one shape or the other.
      */
     struct type_expression {
+        /// The type that the name refers to: a placeholder for a generic parameter, and nullptr for the type of a function.
         type_definition *type = nullptr;
         size_t token_index_from = 0;
         size_t token_index_to = 0;
-        uint64_t fixed_array_size = 0;
+        /// The types between `<` and `>` after the name.
+        std::vector<type_expression> generic_arguments;
+        /// Only set for the type of a function. It is shared between copies, because it never changes.
+        std::shared_ptr<const function_type> function;
+        /// In the order in which they are written: `i32[3][4]` is an array of 3 arrays of 4 numbers.
+        std::vector<array_part> array_parts;
         bool is_owned = false;
         bool is_const = false;
-        bool is_array = false;
         bool is_ptr = false;
         bool is_ref = false;
-        bool is_dynamic_array = false;
-        /// False if the type was found, but its modifiers or array size are wrong. The error has then already been logged.
+        /// False if the type was found, but something else in the expression is wrong, such as its modifiers or an array size. The error has then already been logged.
         bool is_valid = true;
 
         [[nodiscard]] bool is_void() const {
-            return type == nullptr;
+            return type == nullptr && !is_function();
         }
 
-        /// Whether a value of this type is stored somewhere else, so that only its address is stored in place.
+        [[nodiscard]] bool is_function() const {
+            return function != nullptr;
+        }
+
+        /// Whether one of the array parts is dynamic, so that the elements are stored somewhere else.
+        [[nodiscard]] bool has_dynamic_array_part() const;
+
+        /// Whether the values of `type` are stored somewhere else, so that only one or more addresses are stored in place.
         [[nodiscard]] bool is_stored_by_address() const {
-            return is_ref || is_ptr || is_dynamic_array;
+            return is_ref || is_ptr || is_function() || has_dynamic_array_part();
         }
 
-        /// The number of bytes that a value of this type takes, including modifiers and arrays. Throws if there is no type.
+        /// Whether the arrays, without `ref` or `ptr`, are small enough to have a size. Throws if there is no type.
+        [[nodiscard]] bool has_valid_array_size() const;
+
+        /// The number of bytes that a value of this type takes, including modifiers and arrays. Throws if there is no type, or if an array is too large.
         [[nodiscard]] size_t get_size() const;
 
         /// The offset of a value of this type is always a multiple of its alignment, which is at least 1. Throws if there is no type.

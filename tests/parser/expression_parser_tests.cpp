@@ -358,7 +358,7 @@ TEST(expression_parser, variable_declaration_without_initial_value) {
     const auto * function = source.get_function("f");
     ASSERT_EQ(function->variables.size(), 2);
     EXPECT_EQ(function->variables[1].name, "texts");
-    EXPECT_EQ(function->variables[1].type_declaration.fixed_array_size, 4);
+    EXPECT_EQ(describe_type(function->variables[1].type_declaration), "const ref string[4]");
 
     ASSERT_EQ(function->ast->size(), 3);
     const auto & declaration = function->ast->at(0);
@@ -369,6 +369,29 @@ TEST(expression_parser, variable_declaration_without_initial_value) {
     EXPECT_EQ(declaration.related_type, source.context.get_program_structure().get_type_definition("i32"));
     EXPECT_EQ(declaration.related_type_expression, &function->variables[0].type_declaration);
     EXPECT_EQ(describe_function(function), "(define count) (define texts) (= count a)");
+}
+
+TEST(expression_parser, declaration_with_every_kind_of_type) {
+    const std::vector<const char *> types = {"i32[3][]", "ref func(i32) -> i32", "owned ref func()", "pair<i32, box<i32>>", "const ref box<i32[4]>[2]", "ref func() -> i32[]"};
+    for (const auto * type : types) {
+        SCOPED_TRACE(type);
+        parsed_source source(shade::cstring("struct box<T> { } struct pair<K, V> { } func f() { ") + type + " a; " + type + " b = null; }");
+        ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+
+        const auto * function = source.get_function("f");
+        ASSERT_EQ(function->variables.size(), 2);
+        EXPECT_EQ(describe_type(function->variables[0].type_declaration), type);
+        EXPECT_EQ(describe_type(function->variables[1].type_declaration), type);
+        EXPECT_EQ(describe_function(function), "(define a) (define b (= b null))");
+    }
+
+    for (const auto * statement : {"box a;", "box<i32, i32> a = null;", "func() a;", "i32[limit] a;", "ref func(i32 x) a;"}) {
+        SCOPED_TRACE(statement);
+        parsed_source source(shade::cstring("struct box<T> { } func f() { ") + statement + " }");
+        EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+        EXPECT_EQ(describe_function(source.get_function("f")), "<error>");
+    }
 }
 
 TEST(expression_parser, null) {

@@ -32,8 +32,8 @@ static void expect_variables_without_overlap(auto & owner) {
     add_variable(owner, "text", {.type = &string_type});
     add_variable(owner, "other_small", {.type = &u8_type});
     add_variable(owner, "reference", {.type = &u8_type, .is_ref = true});
-    add_variable(owner, "fixed_array", {.type = &i64_type, .fixed_array_size = 5, .is_array = true});
-    add_variable(owner, "dynamic_array", {.type = &u8_type, .is_dynamic_array = true});
+    add_variable(owner, "fixed_array", {.type = &i64_type, .array_parts = {{.size = 5}}});
+    add_variable(owner, "dynamic_array", {.type = &u8_type, .array_parts = {{.is_dynamic = true}}});
     add_variable(owner, "pointer", {.type = &u8_type, .is_ptr = true});
     add_variable(owner, "last", {.type = &u8_type});
 

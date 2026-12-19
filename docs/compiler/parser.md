@@ -73,6 +73,8 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `functionparser` | Function name, parameters, return type and body |
 | `structparser` | Contents of a struct |
 | `typeexpressionparser` | Type expressions, such as `const ref i32` |
+| `generic_parameter_parser` | The generic parameters of a struct or function, such as `<T, U>` |
+| `constant_expression_parser` | Expressions that the compiler can calculate: array sizes and default values |
 | `body_parser` | A list of statements; passes each one to the correct parser |
 | `conditional_parser` | `if`, `else if` and `else` |
 | `loopparser` | `for` and `while` |
@@ -215,6 +217,7 @@ while_loop.match_and_capture_token(spelling::loops::keyword_while, range_keys::w
 | `skip_tokens_by` | Skips a fixed number of tokens | No match if there are too few tokens |
 | `capture_range` | Captures from an opening up to and including its closing token; nested pairs are counted | No match, also if the range is never closed |
 | `optional_capture_range` | The same | Continues with the next instruction |
+| `optional_capture_range_outside_range` | `optional_capture_range`, but skips other ranges while looking for the closing token, such as the size of an array inside generic arguments | Continues with the next instruction |
 | `take_token_until` | Captures up to and including the given token, but does not consume that token | No match |
 | `skip_token_until` | Skips up to the given token, without consuming it | No match |
 | `take_token_until_outside_range` | `take_token_until`, but skips nested ranges, such as the body of a lambda | No match |
@@ -258,7 +261,9 @@ In the patterns below, `(…)`, `{…}` and `<…>` are ranges including their b
 | `raw_scope` | `{…}` | `raw_type_key` |
 | `statements` | [ `private` ] everything up to and including the first `;` outside `{…}` | `statement_type_key` |
 | `attributes` | `@` name [ `(…)` ] | `attribute_type_key` |
-| `type_expressions` | [ `owned` ] [ `const` ] [ `ref` ] [ `ptr` ] path [ `<…>` ], then array parts | none |
+| `type_expressions` | [ `owned` ] [ `const` ] [ `ref` ] [ `ptr` ] path [ `<…>` ] | none |
+| `function_types` | [ `owned` ] [ `const` ] [ `ref` ] [ `ptr` ] `func` `(…)` [ `->` ] | none |
+| `array_parts` | [ `[]` ] [ `[…]` ] | none |
 | `paths` | [ `::` ] name { `::` name } | none |
 | `function_arguments` | `(…)` | none |
 | `sub_expressions` | `(…)` | none |
@@ -274,7 +279,7 @@ The complete syntax is defined in [Grammar](../language/grammar.md).
 `second_parsing_pass` walks through the code map and fills the program structure. The order matters, because each step uses the results of the previous one:
 
 1. **Register** all modules, types and functions under their full path, throughout the whole code map.
-2. **Parse the types**: the fields of structs and their types, and the parameters and return types of functions.
+2. **Parse the types**: first the generic parameters of all structs, and then the fields of structs and their types, and the generic parameters, parameters and return types of functions.
 3. **Parse the variable declarations** of modules and the instantiations of generic types, so that code can refer to them.
 4. **Parse the executable parts**: function bodies and module-level statements.
 
@@ -303,25 +308,54 @@ The first three steps only change the program structure. Only step 4 creates AST
 `function_parser::parse` fills a registered `function_definition`. Parsing the same function again replaces the earlier result:
 
 1. **Name**: it must be a valid identifier. A method cannot have the name of a field of its struct, and a function cannot have the name of a variable of its module.
-2. **Parameters**: the range between the parentheses is divided at each `,` that separates two parameters. Each part consists of a type, a name and an optional default value.
-3. **Return type**: without a `->`, `has_return_type` is `false` and `return_type.is_void()` is `true`.
-4. **Body**: `body_parser` converts `child_results` into a list of AST nodes, stored in `ast`.
+2. **Generic parameters**: see [Generic parameters](#generic-parameters). They can be used in the rest of the signature and in the body.
+3. **Parameters**: the range between the parentheses is divided at each `,` that separates two parameters. Each part consists of a type, a name and an optional default value. A `<` before the `=` belongs to the type, and after it to the default value, where it is a comparison or a shift.
+4. **Return type**: without a `->`, `has_return_type` is `false` and `return_type.is_void()` is `true`.
+5. **Body**: `body_parser` converts `child_results` into a list of AST nodes, stored in `ast`.
 
-`parse_signature` does steps 1 to 3, and `parse_body` does step 4. Pass 2 first parses the signatures of all functions and then the bodies, so a body can call any function. `parse` does both for a single function.
+`parse_signature` does steps 1 to 4, and `parse_body` does step 5. Pass 2 first parses the signatures of all functions and then the bodies, so a body can call any function. `parse` does both for a single function.
 
 `parse_signature` and `parse` return `false` if the name, a parameter or the return type is invalid. The error has then already been logged, and the body is not parsed.
 
+A default value is a [constant expression](#constant-expressions). Its AST node is stored in `default_value` of the parameter, which is empty if there is none. The parser does not check whether the value fits the type of the parameter; that is the task of the type checker.
+
+### Generic parameters
+
+`generic_parameter_parser::parse` handles the list between `<` and `>` after the name of a struct or function. Each parameter becomes a placeholder: a `type_definition` with only a name, in which `is_generic_type` is `true`. The struct or function owns its placeholders, in `generic_parameters`. They are not registered in the program structure, because they only exist inside that struct or function.
+
+- The name must be a valid identifier that is not visible as a type yet, see [Generics](../language/generics.md#what-can-be-generic). The generic parameters of all structs are parsed after all types are registered, so declaration order does not matter for this check.
+- `generic_scope` finds a placeholder by name: first in the function, then in the struct that the function belongs to. It is passed to the type expression parser together with the path of the module.
+
 ### Type expressions
 
-`type_expression_parser::parse` handles every place where a type is written: parameters, return types, variables and fields. It receives a range of tokens and the path of the module in which the type is used.
+`type_expression_parser::parse` handles every place where a type is written: parameters, return types, variables and fields. It receives a range of tokens, the path of the module in which the type is used, and the generic parameters that are visible there. A name is looked up as a generic parameter first, and then as a type.
 
-The result is a `type_expression`, with the type it refers to (`type`), a flag for each modifier (`is_owned`, `is_const`, `is_ref`, `is_ptr`), and the array information (`is_array` with `fixed_array_size`, or `is_dynamic_array`).
+The result is a `type_expression`:
+
+| Field | Contents |
+|---|---|
+| `type` | The type it refers to. This is a placeholder for a generic parameter, and empty for a function type. |
+| `generic_arguments` | The arguments after the name, as a list of type expressions |
+| `function` | For a function type: the types of the parameters and the return type. Otherwise empty. |
+| `array_parts` | Every `[]` and `[n]` in the order in which they are written. A part is dynamic, or has a fixed size. |
+| `is_owned`, `is_const`, `is_ref`, `is_ptr` | The modifiers |
+| `is_valid` | `false` if something is wrong with the type. The error has then already been logged. |
+
 
 - The range can be longer than the type itself. The parser stops at the end of the type, and `token_index_to` is the first token after it. In a declaration, that is the name of the variable.
 - An unknown type gives a `type_expression_errors` value instead of a result. The parser does not log this, because it is not always an error: the expression parser uses it to tell a declaration from an assignment.
-- An invalid array size is logged as an error.
+- `find_end` gives the first token after a type, without looking up names or logging errors. The expression parser uses it to see whether a statement can be a declaration.
+- An array size is a [constant expression](#constant-expressions) that gives an integer of at least 1. An array that does not fit in a 64-bit address space is an error.
+- The number of generic arguments must be equal to the number of generic parameters of the type. The parser only stores the arguments: creating a separate version of the type for them (monomorphizing) is a later step. Until then, the size of such a type is not final.
+- The return type of a function type is a complete type expression. The array parts after it therefore belong to the return type: `ref func() -> i32[]` is a function that returns an array.
 
 Which combinations of modifiers are valid is defined in [Types](../language/types.md).
+
+### Constant expressions
+
+`constant_expression_parser::parse` parses an expression of which the compiler must be able to calculate the value, with the [expression parser](#expressions), and gives its AST node. `evaluate_integer` calculates the value of such a node as an `i64`, the [default type](../language/types.md#types-of-literals) of an integer literal. An overflow and a division by zero are errors.
+
+Every name is an error, because the parser does not know the values of constants and enums yet. See [implementation-gaps.md](../../agent/implementation-gaps.md).
 
 ### Bodies
 
@@ -513,7 +547,7 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `code_map_tests.cpp` | Pass 1: combinations of constructs, and errors |
 | `parser_scan_tests.cpp` | Both passes: registering modules, types and functions |
 | `function_parser_tests.cpp` | Parameters, return types and errors in functions |
-| `type_expression_parser_tests.cpp` | Modifiers and arrays in type expressions |
+| `type_expression_parser_tests.cpp` | Modifiers, arrays, function types and generic arguments in type expressions |
 | `body_parser_tests.cpp` | Conditionals, loops and the scope of variables |
 | `expression_parser_tests.cpp` | The AST of an expression |
 

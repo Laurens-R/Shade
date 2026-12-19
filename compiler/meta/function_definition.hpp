@@ -19,18 +19,23 @@ namespace shade
 {
     struct type_definition;
 
+    struct ast_node;
+
     struct function_argument
     {
         cstring name;
         type_expression type;
+        /// The value if the argument is left out of a call. Empty if it is required.
+        std::shared_ptr<ast_node> default_value;
     };
 
-    struct ast_node;
     struct module_definition;
     struct parsed_ranges;
 
     struct function_definition final
     {
+        /// The placeholders for the generic parameters of the function itself, without those of its struct.
+        std::vector<std::shared_ptr<type_definition>> generic_parameters;
         std::vector<function_argument> arguments;
         std::vector<attribute> attributes;
         /// A deque, because AST nodes keep pointers to the types of the variables.

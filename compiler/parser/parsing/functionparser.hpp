@@ -5,7 +5,10 @@
 #ifndef SHADE_FUNCTIONPARSER_HPP
 #define SHADE_FUNCTIONPARSER_HPP
 
+#include <vector>
+
 #include <shared/utils/cstring.hpp>
+
 #include "../../lexer/lexer.hpp"
 #include "../../compilecontext.hpp"
 #include "../../meta/function_definition.hpp"
@@ -17,6 +20,9 @@ namespace shade {
     class function_parser {
         private:
             static bool validate_function_name(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
+            static bool parse_generic_parameters(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
+            /// Divides the tokens between the parentheses into arguments.
+            static std::vector<token_part> split_arguments(const std::vector<language_token> &tokens, const token_part &arguments);
             static bool parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func);
             static bool parse_return_type(const std::vector<language_token> &tokens, const parsed_range &return_type_range, compile_context &context, function_definition &func);
         public:

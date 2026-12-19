@@ -144,6 +144,13 @@ namespace shade {
         return nullptr;
     }
 
+    void type_definition::set_generic_parameters(const std::vector<std::shared_ptr<type_definition>> &parameters) {
+        generic_parameters = parameters;
+        generics.clear();
+        for (const auto &parameter: generic_parameters) generics.push_back(parameter->name);
+        is_generic_type = !generics.empty();
+    }
+
     function_definition *type_definition::add_method(const function_definition &func_def) {
         methods.push_back(func_def);
         attach_method(methods.back());
@@ -179,7 +186,7 @@ namespace shade {
 
     bool type_definition::are_fields_valid() const {
         for (auto &field: fields) {
-            if (field.type_declaration.type == nullptr) {
+            if (field.type_declaration.is_void()) {
                 return false;
             }
         }
@@ -209,6 +216,7 @@ namespace shade {
 
         type_definition new_type = *this;
         new_type.generics.clear();
+        new_type.generic_parameters.clear();
         new_type.is_generic_type = false;
 
         //every argument is part of the name, because each combination of arguments is a different type
@@ -218,7 +226,7 @@ namespace shade {
         new_type.full_path = path_utils::remove_global_prefix(module_path + spelling::modules::module_seperator + new_type.name);
 
         for (auto &field: new_type.fields) {
-            if (!field.type_declaration.type->is_generic_type) continue;
+            if (field.type_declaration.is_function() || !field.type_declaration.type->is_generic_type) continue;
 
             const auto found_generic = std::ranges::find(generics, field.type_declaration.type->name);
             if (found_generic == generics.end()) continue;
@@ -269,6 +277,16 @@ namespace shade {
         result.module_path = path_utils::get_parent_namespace_from_path(full_path);
         result.is_struct = true;
         result.related_node = related_node;
+
+        return result;
+    }
+
+    type_definition type_definition::create_generic_parameter(const cstring &name) {
+        type_definition result;
+
+        result.name = name;
+        result.full_path = name;
+        result.is_generic_type = true;
 
         return result;
     }

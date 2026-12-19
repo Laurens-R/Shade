@@ -124,16 +124,16 @@ struct struct_layout : testing::Test {
             type_pair<c_address_with_length>{"string", {.type = &string_type}},
             type_pair<c_color>{"color", {.type = &color_type}},
             type_pair<uint8_t *>{"ptr u8", {.type = &u8_type, .is_ptr = true}},
-            type_pair<uint8_t (*)[5]>{"ptr u8[5]", {.type = &u8_type, .fixed_array_size = 5, .is_array = true, .is_ptr = true}},
+            type_pair<uint8_t (*)[5]>{"ptr u8[5]", {.type = &u8_type, .array_parts = {{.size = 5}}, .is_ptr = true}},
             type_pair<c_address_with_length>{"ref u8", {.type = &u8_type, .is_ref = true}},
-            type_pair<c_address_with_length>{"u8[]", {.type = &u8_type, .is_dynamic_array = true}},
-            type_pair<uint8_t[5]>{"u8[5]", {.type = &u8_type, .fixed_array_size = 5, .is_array = true}},
-            type_pair<int32_t[3]>{"i32[3]", {.type = &i32_type, .fixed_array_size = 3, .is_array = true}},
-            type_pair<c_address_with_length[2]>{"string[2]", {.type = &string_type, .fixed_array_size = 2, .is_array = true}},
+            type_pair<c_address_with_length>{"u8[]", {.type = &u8_type, .array_parts = {{.is_dynamic = true}}}},
+            type_pair<uint8_t[5]>{"u8[5]", {.type = &u8_type, .array_parts = {{.size = 5}}}},
+            type_pair<int32_t[3]>{"i32[3]", {.type = &i32_type, .array_parts = {{.size = 3}}}},
+            type_pair<c_address_with_length[2]>{"string[2]", {.type = &string_type, .array_parts = {{.size = 2}}}},
             type_pair<c_small_struct>{"small_struct", {.type = &small_struct}},
-            type_pair<c_small_struct[3]>{"small_struct[3]", {.type = &small_struct, .fixed_array_size = 3, .is_array = true}},
+            type_pair<c_small_struct[3]>{"small_struct[3]", {.type = &small_struct, .array_parts = {{.size = 3}}}},
             type_pair<c_nested_struct>{"nested_struct", {.type = &nested_struct}},
-            type_pair<c_nested_struct[2]>{"nested_struct[2]", {.type = &nested_struct, .fixed_array_size = 2, .is_array = true}}
+            type_pair<c_nested_struct[2]>{"nested_struct[2]", {.type = &nested_struct, .array_parts = {{.size = 2}}}}
         };
     }
 
@@ -145,7 +145,7 @@ struct struct_layout : testing::Test {
             type_pair<uint32_t>{"u32", {.type = &u32_type}},
             type_pair<uint64_t>{"u64", {.type = &u64_type}},
             type_pair<c_address_with_length>{"string", {.type = &string_type}},
-            type_pair<uint8_t[5]>{"u8[5]", {.type = &u8_type, .fixed_array_size = 5, .is_array = true}},
+            type_pair<uint8_t[5]>{"u8[5]", {.type = &u8_type, .array_parts = {{.size = 5}}}},
             type_pair<c_small_struct>{"small_struct", {.type = &small_struct}},
             type_pair<c_nested_struct>{"nested_struct", {.type = &nested_struct}}
         };
@@ -268,7 +268,7 @@ TEST_F(struct_layout, monomorphized_struct) {
     box_type.generics = {"T"};
     box_type.add_field("first", {.type = &u8_type});
     box_type.add_field("second", {.type = &parameter_type});
-    box_type.add_field("third", {.type = &parameter_type, .fixed_array_size = 3, .is_array = true});
+    box_type.add_field("third", {.type = &parameter_type, .array_parts = {{.size = 3}}});
 
     const auto expect_layout_with = [&box_type]<typename c_type>(type_definition & argument) {
         using c_struct = c_struct_of_three<uint8_t, c_type, c_type[3]>;

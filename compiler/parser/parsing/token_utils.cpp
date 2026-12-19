@@ -7,33 +7,39 @@
 #include "../../lang/spelling.hpp"
 
 namespace shade {
-    static bool is_opening_bracket(const language_token &token, const bracket_kinds kinds) {
+    static bool is_opening_bracket(const language_token &token) {
         return token.has_spelling(spelling::groups::begin_group)
                || token.has_spelling(spelling::scopes::begin_body)
-               || token.has_spelling(spelling::types::array_index_begin)
-               || (kinds == bracket_kinds::including_generics && token.has_spelling(spelling::generics::generic_begin));
+               || token.has_spelling(spelling::types::array_index_begin);
     }
 
-    static bool is_closing_bracket(const language_token &token, const bracket_kinds kinds) {
+    static bool is_closing_bracket(const language_token &token) {
         return token.has_spelling(spelling::groups::end_group)
                || token.has_spelling(spelling::scopes::end_body)
-               || token.has_spelling(spelling::types::array_index_end)
-               || (kinds == bracket_kinds::including_generics && token.has_spelling(spelling::generics::generic_end));
+               || token.has_spelling(spelling::types::array_index_end);
     }
 
     std::vector<size_t> token_utils::find_outside_brackets(const std::vector<language_token> &tokens, const token_part part, const cstring &spelling, const bracket_kinds kinds) {
         std::vector<size_t> positions;
         size_t open_bracket_count = 0;
+        size_t open_generic_count = 0;
 
         for (size_t token_index = part.from_token_index; token_index < part.end_token_index; ++token_index) {
             const auto &token = tokens[token_index];
 
-            if (open_bracket_count == 0 && token.has_spelling(spelling)) {
+            if (open_bracket_count == 0 && open_generic_count == 0 && token.has_spelling(spelling)) {
                 positions.push_back(token_index);
-            } else if (is_opening_bracket(token, kinds)) {
+            } else if (is_opening_bracket(token)) {
                 open_bracket_count++;
-            } else if (open_bracket_count > 0 && is_closing_bracket(token, kinds)) {
+            } else if (open_bracket_count > 0 && is_closing_bracket(token)) {
                 open_bracket_count--;
+            } else if (kinds == bracket_kinds::including_generics && open_bracket_count == 0) {
+                //between other brackets, such as in the size of an array, `<` can be a comparison or a shift
+                if (token.has_spelling(spelling::generics::generic_begin)) {
+                    open_generic_count++;
+                } else if (open_generic_count > 0 && token.has_spelling(spelling::generics::generic_end)) {
+                    open_generic_count--;
+                }
             }
         }
 

@@ -7,6 +7,7 @@
 
 #include <deque>
 #include <expected>
+#include <memory>
 #include <vector>
 
 #include "function_definition.hpp"
@@ -68,6 +69,12 @@ namespace shade {
          * All generics that have been specified as potential arguments for the type.
          */
         std::vector<cstring> generics;
+
+        /**
+         * The placeholders for the generics, in the same order. Types inside the struct refer to them.
+         * They are shared between copies of the type, so that those types stay valid.
+         */
+        std::vector<std::shared_ptr<type_definition>> generic_parameters;
 
         /**
          * All the fields that belong to the type.
@@ -193,6 +200,12 @@ namespace shade {
         variable_definition *find_field(const cstring &name);
 
         /**
+         * Makes this a generic type.
+         * @param parameters The placeholders for its generic parameters.
+         */
+        void set_generic_parameters(const std::vector<std::shared_ptr<type_definition>> &parameters);
+
+        /**
          * Adds a method to the type definition.
          * @param func_def The function definition of the method.
          * @return A pointer to the added method.
@@ -229,6 +242,13 @@ namespace shade {
          * @return The type definition for the struct.
          */
         static type_definition create(const cstring &full_path, ast_node *related_node = nullptr);
+
+        /**
+         * Creates the placeholder for a generic parameter.
+         * @param name The name of the parameter, such as `T`.
+         * @return The placeholder, which has no size of its own.
+         */
+        static type_definition create_generic_parameter(const cstring &name);
 
     };
 }

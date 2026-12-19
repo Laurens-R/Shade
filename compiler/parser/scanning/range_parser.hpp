@@ -109,6 +109,11 @@ namespace shade {
             range_parser &optional_capture_range(const cstring &from, const cstring &to, const cstring &key);
 
             /**
+             * Optionally capture the range, without looking for the end in the skipped ranges. A `>` in the size of an array does not end generic arguments, for example.
+             */
+            range_parser &optional_capture_range_outside_range(const cstring &from, const cstring &to, const cstring &skipped_from, const cstring &skipped_to, const cstring &key);
+
+            /**
              * Capture the range. These tokens will be captured under the provided key. The try_capture method will return early if it fails and it's result will have the matches field set to false.
              */
             range_parser &capture_range(const cstring &from, const cstring &to, const cstring &key);

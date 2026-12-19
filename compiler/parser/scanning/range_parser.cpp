@@ -10,8 +10,9 @@
 #include <ranges>
 
 namespace shade {
-    /// The token that closes the range that is opened at @p opening_token_index. Nested pairs are skipped.
-    static std::optional<size_t> find_closing_token(const std::vector<language_token> &tokens, const size_t opening_token_index, const size_t to_index, const cstring &from_token, const cstring &to_token) {
+    /// The token that closes the range that is opened at @p opening_token_index. Nested pairs are skipped, and so are the
+    /// ranges between the two @p skipped_range_tokens, if there are any.
+    static std::optional<size_t> find_closing_token(const std::vector<language_token> &tokens, const size_t opening_token_index, const size_t to_index, const cstring &from_token, const cstring &to_token, const std::vector<cstring> &skipped_range_tokens = {}) {
         size_t open_count = 0;
 
         for (size_t token_index = opening_token_index; token_index <= to_index; ++token_index) {
@@ -19,6 +20,10 @@ namespace shade {
                 open_count++;
             } else if (tokens[token_index].has_spelling(to_token) && --open_count == 0) {
                 return token_index;
+            } else if (!skipped_range_tokens.empty() && tokens[token_index].has_spelling(skipped_range_tokens.front())) {
+                const auto skipped_to_index = find_closing_token(tokens, token_index, to_index, skipped_range_tokens.front(), skipped_range_tokens.back());
+                if (!skipped_to_index) return std::nullopt;
+                token_index = *skipped_to_index;
             }
         }
 
@@ -158,6 +163,18 @@ namespace shade {
         return *this;
     }
 
+    range_parser &range_parser::optional_capture_range_outside_range(const cstring &from, const cstring &to, const cstring &skipped_from, const cstring &skipped_to, const cstring &key) {
+        _parse_instructions.push_back({
+            .type = instruction_type::optional_match_range,
+            .match_tokens = {from, to},
+            .nested_range_tokens = {skipped_from, skipped_to},
+            .skip_count = 0,
+            .key = key,
+            .previous_key = cstring::empty()
+        });
+        return *this;
+    }
+
     range_parser &range_parser::capture_range(const cstring &from, const cstring &to, const cstring &key) {
         _parse_instructions.push_back({
             .type = instruction_type::match_range,
@@ -285,7 +302,7 @@ namespace shade {
                         break;
                     }
 
-                    const auto closing_token_index = find_closing_token(tokens, current_token_index, to_index, from_token, to_token);
+                    const auto closing_token_index = find_closing_token(tokens, current_token_index, to_index, from_token, to_token, instruction.nested_range_tokens);
                     if (!closing_token_index) {
                         if (instruction.type == instruction_type::optional_match_range) {
                             continue;

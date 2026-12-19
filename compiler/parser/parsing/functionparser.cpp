@@ -5,11 +5,14 @@
 #include "functionparser.hpp"
 
 #include "body_parser.hpp"
+#include "constant_expression_parser.hpp"
+#include "generic_parameter_parser.hpp"
 #include "typeexpressionparser.hpp"
 #include "../scanning/range_parser.hpp"
 #include "../scanning/parsedranges.hpp"
 #include "../scanning/parser_range_keys.hpp"
 #include "../../lang/spelling.hpp"
+#include "../../meta/generic_scope.hpp"
 #include "symbol_utils.hpp"
 
 namespace shade {
@@ -65,6 +68,38 @@ namespace shade {
         return true;
     }
 
+    bool function_parser::parse_generic_parameters(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func) {
+        const auto generic_range = ranges.get_captured_range(range_keys::function_generic_arguments);
+        if (!generic_range) return true;
+
+        return generic_parameter_parser::parse(tokens, *generic_range, context, func.related_module->full_path, func.related_type, func.generic_parameters);
+    }
+
+    std::vector<token_part> function_parser::split_arguments(const std::vector<language_token> &tokens, const token_part &arguments) {
+        std::vector<token_part> parts;
+        size_t from_token_index = arguments.from_token_index;
+
+        while (true) {
+            const token_part remaining = {from_token_index, arguments.end_token_index};
+            const auto find_first = [&tokens, &arguments](const token_part &part, const char *spelling, const bracket_kinds kinds) {
+                const auto positions = token_utils::find_outside_brackets(tokens, part, spelling, kinds);
+                return positions.empty() ? arguments.end_token_index : positions.front();
+            };
+
+            size_t end_token_index = find_first(remaining, spelling::functions::func_argument_seperator, bracket_kinds::including_generics);
+            const size_t assignment_index = find_first(remaining, spelling::variables::assignment, bracket_kinds::including_generics);
+
+            //after the `=`, a `<` is no longer the start of generic arguments
+            if (assignment_index < end_token_index) {
+                end_token_index = find_first({assignment_index, arguments.end_token_index}, spelling::functions::func_argument_seperator, bracket_kinds::regular);
+            }
+
+            parts.push_back({from_token_index, end_token_index});
+            if (end_token_index == arguments.end_token_index) return parts;
+            from_token_index = end_token_index + 1;
+        }
+    }
+
     bool function_parser::parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func) {
         const auto log_error = [&](const size_t token_index, const char *message) {
             context.log_error(tokens[token_index].line, tokens[token_index].column, message);
@@ -73,7 +108,7 @@ namespace shade {
 
         if (argument_part.is_empty()) return log_error(argument_part.end_token_index, "Expected an argument. Make sure it contains at least a valid type and a name.");
 
-        const auto type = type_expression_parser::parse(tokens, argument_part.from_token_index, argument_part.end_token_index - 1, context, func.related_module->full_path);
+        const auto type = type_expression_parser::parse(tokens, argument_part.from_token_index, argument_part.end_token_index - 1, context, func.related_module->full_path, generic_scope::create(func));
         if (!type.has_value()) return log_error(argument_part.from_token_index, "Invalid argument type. Could not determine the type for the argument.");
         //the type expression parser has already logged what is wrong with it
         if (!type->is_valid) return false;
@@ -85,14 +120,20 @@ namespace shade {
         if (tokens[name_index].kind != token_kind::name || !symbol_utils::is_valid_identifier(name)) return log_error(name_index, "Invalid argument name.");
         if (func.find_argument(name) != nullptr) return log_error(name_index, "An argument with this name already exists.");
 
+        function_argument argument = {.name = name, .type = *type, .default_value = nullptr};
+
         const size_t next_index = name_index + 1;
         if (next_index != argument_part.end_token_index) {
-            return log_error(next_index, tokens[next_index].has_spelling(spelling::variables::assignment)
-                                             ? "Default values of arguments are not supported yet."
-                                             : "Expected a `,` or `)` after the name of the argument.");
+            if (!tokens[next_index].has_spelling(spelling::variables::assignment)) return log_error(next_index, "Expected a `,`, `=` or `)` after the name of the argument.");
+
+            const auto value = constant_expression_parser::parse(tokens, {next_index + 1, argument_part.end_token_index}, context);
+            if (value.node_state != ast_node_state::ok) return false;
+            argument.default_value = std::make_shared<ast_node>(value);
+        } else if (!func.arguments.empty() && func.arguments.back().default_value != nullptr) {
+            return log_error(name_index, "This argument needs a default value, because the one before it has one.");
         }
 
-        func.arguments.push_back({.name = name, .type = type.value()});
+        func.arguments.push_back(argument);
         return true;
     }
 
@@ -106,22 +147,10 @@ namespace shade {
             return false;
         }
 
-        const auto type = type_expression_parser::parse(tokens, return_type_range.from_token_index, end_token_index - 1, context, func.related_module->full_path);
-        if (!type.has_value()) {
-            context.log_error(first_token.line, first_token.column, "Invalid return type. Could not determine the type.");
-            return false;
-        }
+        const auto type = type_expression_parser::parse_complete(tokens, {return_type_range.from_token_index, end_token_index}, context, func.related_module->full_path, generic_scope::create(func));
+        if (!type) return false;
 
-        //the type expression parser has already logged what is wrong with it
-        if (!type->is_valid) return false;
-
-        if (type->token_index_to != end_token_index) {
-            const auto &next_token = tokens[type->token_index_to];
-            context.log_error(next_token.line, next_token.column, "Unexpected token after the return type.");
-            return false;
-        }
-
-        func.return_type = type.value();
+        func.return_type = *type;
         func.has_return_type = true;
         return true;
     }
@@ -131,17 +160,20 @@ namespace shade {
         if (!validate_function_name(tokens, ranges, context, func)) return false;
 
         //parsing a function again replaces the earlier result
+        func.generic_parameters.clear();
         func.arguments.clear();
         func.variables.clear();
         func.return_type = {};
         func.has_return_type = false;
         func.ast = nullptr;
 
+        if (!parse_generic_parameters(tokens, ranges, context, func)) return false;
+
         if (const auto arguments_range = ranges.get_captured_range(range_keys::function_arguments)) {
             const token_part arguments = {arguments_range->from_token_index + 1, arguments_range->to_token_index};
 
             if (!arguments.is_empty()) {
-                for (const auto &argument : token_utils::split_outside_brackets(tokens, arguments, spelling::functions::func_argument_seperator, bracket_kinds::including_generics)) {
+                for (const auto &argument : split_arguments(tokens, arguments)) {
                     if (!parse_argument(tokens, argument, context, func)) return false;
                 }
             }

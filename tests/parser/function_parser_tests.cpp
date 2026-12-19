@@ -13,6 +13,7 @@
 #include <compiler/parser/scanning/parser_range_keys.hpp>
 #include <compiler/parser/parsing/functionparser.hpp>
 #include <compiler/meta/function_definition.hpp>
+#include <compiler/meta/type_definition.hpp>
 #include <compiler/ast/ast_node.hpp>
 
 #include "parsed_source.hpp"
@@ -67,12 +68,10 @@ TEST(function_parser, basic_return) {
     ASSERT_EQ(function_def->arguments.size(), 0);
     ASSERT_EQ(function_def->return_type.is_void(), false);
     ASSERT_EQ(function_def->return_type.is_ref, false);
-    ASSERT_EQ(function_def->return_type.is_array, false);
     ASSERT_EQ(function_def->return_type.is_const, false);
-    ASSERT_EQ(function_def->return_type.is_dynamic_array, false);
     ASSERT_EQ(function_def->return_type.is_owned, false);
     ASSERT_EQ(function_def->return_type.is_ptr, false);
-    ASSERT_EQ(function_def->return_type.fixed_array_size, 0);
+    ASSERT_TRUE(function_def->return_type.array_parts.empty());
     ASSERT_EQ(function_def->has_return_type, true);
     ASSERT_NE(function_def->return_type.type, nullptr);
     ASSERT_EQ(function_def->return_type.type->is_primitive, true);
@@ -251,7 +250,7 @@ TEST(function_parser, invalid_signatures) {
     for (const auto * function : {
         "func f(i32) { }", "func f(i32 a,) { }", "func f(,i32 a) { }", "func f(i32 a,,i32 b) { }", "func f(i32 a, , i32 b) { }",
         "func f(i32 5) { }", "func f(i32 if) { }", "func f(i32 ,i32 b) { }", "func f(i32 a b) { }", "func f(i32 a, i32 a) { }", "func f(unknown a) { }",
-        "func f(i32 a = 5) { }", "func f(owned i32 a) { }", "func f(i32 a;) { }",
+        "func f(owned i32 a) { }", "func f(i32 a;) { }",
         "func f() -> unknown { }", "func f() -> { }", "func f() -> i32 i32 { }", "func f() -> ref ptr i32 { }",
         "func if() { }", "func 5() { }", "func new() { }"
     }) {
@@ -263,5 +262,107 @@ TEST(function_parser, invalid_signatures) {
         for (const auto * name : {"f", "if", "5", "new"}) {
             if (const auto * definition = source.get_function(name)) EXPECT_EQ(describe_function(definition), "<no body>");
         }
+    }
+}
+
+static void expect_signatures(const std::vector<std::pair<const char *, const char *>> & functions) {
+    for (const auto & [function, expected] : functions) {
+        SCOPED_TRACE(function);
+        parsed_source source(shade::cstring("struct point { } struct box<T> { } struct pair<K, V> { } ") + function);
+        EXPECT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+        EXPECT_EQ(describe_signature(source.get_function("f")), expected);
+        EXPECT_NE(source.get_function("f")->ast, nullptr);
+    }
+}
+
+static void expect_invalid_signatures(const std::vector<const char *> & functions) {
+    for (const auto * function : functions) {
+        SCOPED_TRACE(function);
+        parsed_source source(shade::cstring("struct point { } struct box<T> { } struct pair<K, V> { } ") + function);
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+        EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
+        EXPECT_EQ(describe_function(source.get_function("f")), "<no body>");
+    }
+}
+
+//see /docs/language/functions.md#default-values
+TEST(function_parser, default_values) {
+    expect_signatures({
+        {"func f(string path, bool write = false) { }", "(string path, bool write = false)"},
+        {"func f(i32 a = 5) { }", "(i32 a = 5)"},
+        {"func f(i32 a = -2 * (3 + 4), string b = \"x\" + 1, ref point c = null) { }", "(i32 a = (* (- 2) (+ 3 4)), string b = (+ \"x\" 1), ref point c = null)"},
+        //a `<` belongs to the type before the `=`, and to the value after it
+        {"func f(bool a = 1 < 2, pair<i32, i32> b = null, i32 c = 1 << 4, bool d = 3 > 2) { }", "(bool a = (< 1 2), pair<i32, i32> b = null, i32 c = (<< 1 4), bool d = (> 3 2))"},
+        {"func f(string a = \",\", u8 b = ')') { }", "(string a = \",\", u8 b = 41)"},
+        {"func f(i32[1 << 2] a, i32 b = 1) { }", "(i32[4] a, i32 b = 1)"}
+    });
+    expect_invalid_signatures({
+        "func f(i32 a = 5, i32 b) { }", "func f(i32 a = 5, i32 b, i32 c = 6) { }", "func f(i32 a =) { }", "func f(i32 a = , i32 b = 1) { }", "func f(i32 a = 5 6) { }",
+        "func f(i32 a = 5 = 6) { }", "func f(i32 a := 5) { }", "func f(i32 a <- 5) { }", "func f(i32 = 5) { }",
+        //only constant expressions are allowed
+        "func f(i32 a, i32 b = a) { }", "func f(i32 a = f()) { }"
+    });
+}
+
+TEST(function_parser, types_in_signature) {
+    expect_signatures({
+        {"func f(ref func(i32) -> i32 g, i32 x) -> i32 { }", "(ref func(i32) -> i32 g, i32 x) -> i32"},
+        {"func f(ref func(i32, i32) g) -> owned ref func(i32) -> i32 { }", "(ref func(i32, i32) g) -> owned ref func(i32) -> i32"},
+        {"func f(i32[][4] a, box<point[]> b) -> pair<i32, box<i32>>[2 * 2] { }", "(i32[][4] a, box<point[]> b) -> pair<i32, box<i32>>[4]"}
+    });
+    expect_invalid_signatures({"func f(box a) { }", "func f(func() a) { }", "func f() -> box<i32, i32> { }", "func f() -> i32[0] { }"});
+}
+
+//see /docs/language/generics.md#generic-functions
+TEST(function_parser, generic_functions) {
+    expect_signatures({
+        {"func f<T>(T a, T b) -> T { }", "<T>(T a, T b) -> T"},
+        {"func f<Ta, Tb>(i32 a, i32 b) -> i32 { }", "<Ta, Tb>(i32 a, i32 b) -> i32"},
+        {"func f<T, U>(T[] items, ref func(T) -> U g) -> U[] { }", "<T, U>(T[] items, ref func(T) -> U g) -> U[]"},
+        {"func f<T>(const ref box<T> a, pair<T, i32>[2] b) -> owned ref T { }", "<T>(const ref box<T> a, pair<T, i32>[2] b) -> owned ref T"}
+    });
+    expect_invalid_signatures({
+        "func f<>() { }", "func f<A, A>() { }", "func f<point>(point x) { }", "func f<T,>() { }", "func f<,T>() { }", "func f<i32>() { }", "func f<5>() { }", "func f<T U>() { }",
+        "func f<T>(T<i32> a) { }", "func f<T>(U a) { }"
+    });
+}
+
+TEST(function_parser, generic_methods) {
+    parsed_source source(R"(
+        struct box<T> {
+            func map<U>(ref func(T) -> U f, box<T> other) -> U { T a; U[2] b; box<U> c; }
+        }
+        func after<T, late_name>(T a) { }
+    )");
+    ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+
+    const auto * box = source.context.get_program_structure().get_type_definition("box");
+    ASSERT_EQ(box->generic_parameters.size(), 1);
+    EXPECT_EQ(box->generics, (std::vector<shade::cstring>{"T"}));
+    EXPECT_TRUE(box->is_generic_type);
+
+    const auto * map = source.get_function("box::map");
+    EXPECT_EQ(describe_signature(map), "<U>(ref func(T) -> U f, box<T> other) -> U");
+    EXPECT_EQ(map->arguments[1].type.generic_arguments[0].type, box->generic_parameters[0].get());
+    EXPECT_EQ(map->return_type.type, map->generic_parameters[0].get());
+
+    ASSERT_EQ(map->variables.size(), 3);
+    EXPECT_EQ(map->variables[0].type_declaration.type, box->generic_parameters[0].get());
+    EXPECT_EQ(describe_type(map->variables[1].type_declaration), "U[2]");
+    EXPECT_EQ(describe_type(map->variables[2].type_declaration), "box<U>");
+
+    //every function has its own parameters, also if they have the same name
+    EXPECT_NE(source.get_function("after")->arguments[0].type.type, box->generic_parameters[0].get());
+}
+
+TEST(function_parser, invalid_names_of_generic_parameters) {
+    for (const auto * code : {
+        "struct box<T> { func map<T>() { } }", "struct box<T, T> { }", "struct box<> { }", "struct box<item> { } struct item { }", "struct box<box> { }",
+        "module m { struct item { } struct box<item> { } }", "struct item { } module m { func f<item>() { } }", "struct box<if> { }"
+    }) {
+        SCOPED_TRACE(code);
+        parsed_source source(code);
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+        EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
     }
 }

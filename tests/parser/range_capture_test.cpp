@@ -385,3 +385,18 @@ TEST(range_capture, same_key_twice_gives_the_last_range) {
 
     ASSERT_EQ(result.get_captured_range("key")->from_token_index, 1);
 }
+
+TEST(range_capture, optional_capture_range_outside_range) {
+    shade::compile_context context;
+    const auto rule = shade::range_parser().optional_capture_range_outside_range("<", ">", "[", "]", "generics");
+
+    //the `>` between the square brackets does not end the range
+    const auto tokens = shade::lexer("< a [ 4 > 1 ] > b", context).tokenize();
+    const auto range = rule.try_capture(tokens, 0, tokens.size() - 1).get_captured_range("generics");
+    ASSERT_TRUE(range.has_value());
+    EXPECT_EQ(range->from_token_index, 0);
+    EXPECT_EQ(range->to_token_index, 7);
+
+    const auto unclosed_tokens = shade::lexer("< a [ 4 > b", context).tokenize();
+    EXPECT_FALSE(rule.try_capture(unclosed_tokens, 0, unclosed_tokens.size() - 1).contains_key("generics"));
+}

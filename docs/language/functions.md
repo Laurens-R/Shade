@@ -71,6 +71,7 @@ open("a.txt", true);
 ```
 
 - After a parameter with a default value, every following parameter needs one too.
+- A default value is a constant expression, the same as an argument of an [attribute](attributes.md): anything that the compiler can calculate. It cannot use other parameters, fields or function calls.
 - If a call matches an overload without missing arguments and also one with default values, the overload without missing arguments is chosen.
 
 ## Return type

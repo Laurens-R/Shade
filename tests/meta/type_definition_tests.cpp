@@ -128,8 +128,8 @@ TEST_F(type_definition_layout, references_pointers_and_arrays) {
     auto type = type_definition::create("sample");
     type.add_field("reference", {.type = &u8_type, .is_ref = true});
     type.add_field("pointer", {.type = &u8_type, .is_ptr = true});
-    type.add_field("dynamic_array", {.type = &u8_type, .is_dynamic_array = true});
-    type.add_field("fixed_array", {.type = &u8_type, .fixed_array_size = 5, .is_array = true});
+    type.add_field("dynamic_array", {.type = &u8_type, .array_parts = {{.is_dynamic = true}}});
+    type.add_field("fixed_array", {.type = &u8_type, .array_parts = {{.size = 5}}});
     type.add_field("number", {.type = &i32_type});
 
     EXPECT_EQ(get_offsets(type), (std::vector<size_t>{0, 16, 24, 40, 48}));
@@ -138,16 +138,40 @@ TEST_F(type_definition_layout, references_pointers_and_arrays) {
 
 //a modifier applies to the array as a whole, see /docs/language/types.md#modifiers
 TEST_F(type_definition_layout, reference_to_an_array_is_one_reference) {
-    const type_expression reference{.type = &i32_type, .fixed_array_size = 5, .is_array = true, .is_ref = true};
-    const type_expression owned_reference{.type = &i32_type, .fixed_array_size = 5, .is_owned = true, .is_array = true, .is_ref = true};
-    const type_expression pointer{.type = &i32_type, .fixed_array_size = 5, .is_array = true, .is_ptr = true};
-    const type_expression dynamic_array_reference{.type = &i32_type, .is_ref = true, .is_dynamic_array = true};
+    const type_expression reference{.type = &i32_type, .array_parts = {{.size = 5}}, .is_ref = true};
+    const type_expression owned_reference{.type = &i32_type, .array_parts = {{.size = 5}}, .is_owned = true, .is_ref = true};
+    const type_expression pointer{.type = &i32_type, .array_parts = {{.size = 5}}, .is_ptr = true};
+    const type_expression dynamic_array_reference{.type = &i32_type, .array_parts = {{.is_dynamic = true}}, .is_ref = true};
 
     EXPECT_EQ(reference.get_size(), 16);
     EXPECT_EQ(owned_reference.get_size(), 16);
     EXPECT_EQ(pointer.get_size(), 8);
     EXPECT_EQ(dynamic_array_reference.get_size(), 16);
     EXPECT_EQ(reference.get_alignment(), 8);
+}
+
+//the last brackets are the innermost array, see /docs/language/types.md#arrays
+TEST_F(type_definition_layout, several_array_parts) {
+    const type_expression grid{.type = &i32_type, .array_parts = {{.size = 3}, {.size = 4}}};
+    const type_expression rows{.type = &i32_type, .array_parts = {{.size = 3}, {.is_dynamic = true}}};
+    const type_expression lines{.type = &i32_type, .array_parts = {{.is_dynamic = true}, {.size = 4}}};
+
+    EXPECT_EQ(grid.get_size(), 48);
+    EXPECT_EQ(grid.get_alignment(), 4);
+    EXPECT_FALSE(grid.is_stored_by_address());
+    EXPECT_EQ(rows.get_size(), 48);
+    EXPECT_EQ(rows.get_alignment(), 8);
+    EXPECT_EQ(lines.get_size(), 16);
+    EXPECT_EQ(lines.get_alignment(), 8);
+}
+
+TEST_F(type_definition_layout, array_that_is_too_large) {
+    const type_expression array{.type = &i64_type, .array_parts = {{.size = 0x2000000000000000}}};
+    EXPECT_FALSE(array.has_valid_array_size());
+    EXPECT_THROW(static_cast<void>(array.get_size()), shade::compiler_exception);
+
+    const type_expression pointer{.type = &i64_type, .array_parts = {{.size = 0x2000000000000000}}, .is_ptr = true};
+    EXPECT_EQ(pointer.get_size(), 8);
 }
 
 TEST_F(type_definition_layout, nested_struct_keeps_its_own_alignment) {
@@ -192,7 +216,7 @@ TEST_F(type_definition_layout, struct_can_refer_to_itself) {
     auto node = type_definition::create("node");
     node.add_field("value", {.type = &i32_type});
     node.add_field("next", {.type = &node, .is_owned = true, .is_ref = true});
-    node.add_field("children", {.type = &node, .is_dynamic_array = true});
+    node.add_field("children", {.type = &node, .array_parts = {{.is_dynamic = true}}});
 
     EXPECT_EQ(get_offsets(node), (std::vector<size_t>{0, 8, 24}));
     EXPECT_EQ(node.get_size(), 40);
@@ -203,7 +227,7 @@ TEST_F(type_definition_layout, struct_cannot_contain_itself) {
     auto first = type_definition::create("first");
     auto second = type_definition::create("second");
     EXPECT_THROW(first.add_field("self", {.type = &first}), shade::compiler_exception);
-    EXPECT_THROW(first.add_field("selves", {.type = &first, .fixed_array_size = 2, .is_array = true}), shade::compiler_exception);
+    EXPECT_THROW(first.add_field("selves", {.type = &first, .array_parts = {{.size = 2}}}), shade::compiler_exception);
 
     first.add_field("other", {.type = &second});
     EXPECT_THROW(second.add_field("other", {.type = &first}), shade::compiler_exception);

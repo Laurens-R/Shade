@@ -83,6 +83,10 @@ SET( LIB_SHADE_COMPILER
        compiler/compiler.hpp
        compiler/meta/type_definition.cpp
        compiler/meta/type_definition.hpp
+       compiler/meta/array_part.hpp
+       compiler/meta/function_type.hpp
+       compiler/meta/generic_scope.cpp
+       compiler/meta/generic_scope.hpp
        compiler/meta/program_structure.cpp
        compiler/meta/program_structure.hpp
        compiler/exceptions.hpp
@@ -102,6 +106,10 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/structparser.hpp
         compiler/parser/parsing/typeexpressionparser.cpp
         compiler/parser/parsing/typeexpressionparser.hpp
+        compiler/parser/parsing/generic_parameter_parser.cpp
+        compiler/parser/parsing/generic_parameter_parser.hpp
+        compiler/parser/parsing/constant_expression_parser.cpp
+        compiler/parser/parsing/constant_expression_parser.hpp
         compiler/parser/scanning/parse_methods.cpp
         compiler/parser/scanning/parse_methods.hpp
         runtime/vm/opcode_execution.hpp

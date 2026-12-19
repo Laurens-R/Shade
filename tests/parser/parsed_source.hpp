@@ -15,6 +15,9 @@
 #include <compiler/lexer/lexer.hpp>
 #include <compiler/lexer/token_kind.hpp>
 #include <compiler/meta/function_definition.hpp>
+#include <compiler/meta/function_type.hpp>
+#include <compiler/meta/type_definition.hpp>
+#include <compiler/meta/type_expression.hpp>
 #include <compiler/parser/parser.hpp>
 
 /// Source code that has been through both passes of the parser, together with everything the results refer to.
@@ -53,6 +56,35 @@ struct parsed_source {
         return !context.get_errors().empty();
     }
 };
+
+/// Writes a type with everything in it, such as `const ref m::box<i32>[4][]` or `ref func(i32) -> bool`.
+inline std::string describe_type(const shade::type_expression & type) {
+    if (!type.is_valid) return "<invalid type>";
+    if (type.is_void()) return "<void>";
+
+    const auto describe_list = [](const std::vector<shade::type_expression> & types) {
+        std::string list;
+        for (const auto & item : types) list += (list.empty() ? "" : ", ") + describe_type(item);
+        return list;
+    };
+
+    std::string result;
+    if (type.is_owned) result += "owned ";
+    if (type.is_const) result += "const ";
+    if (type.is_ref) result += "ref ";
+    if (type.is_ptr) result += "ptr ";
+
+    if (type.is_function()) {
+        result += "func(" + describe_list(type.function->parameter_types) + ")";
+        if (!type.function->return_type.is_void()) result += " -> " + describe_type(type.function->return_type);
+    } else {
+        result += type.type->full_path.to_c_string();
+    }
+
+    if (!type.generic_arguments.empty()) result += "<" + describe_list(type.generic_arguments) + ">";
+    for (const auto & part : type.array_parts) result += part.is_dynamic ? "[]" : "[" + std::to_string(part.size) + "]";
+    return result;
+}
 
 inline std::string describe_node(const shade::ast_node & node);
 
@@ -109,6 +141,22 @@ inline std::string describe_function(const shade::function_definition * function
     if (function == nullptr) return "<no function>";
     if (function->ast == nullptr) return "<no body>";
     return describe_nodes(function->ast->size(), [function](const size_t index) -> const shade::ast_node & { return function->ast->at(index); });
+}
+
+/// Writes the generic parameters, arguments and return type of a function, such as `<T>(T a, i32 b = 5) -> T[]`.
+inline std::string describe_signature(const shade::function_definition * function) {
+    if (function == nullptr) return "<no function>";
+
+    std::string generics;
+    for (const auto & parameter : function->generic_parameters) generics += (generics.empty() ? "" : ", ") + std::string(parameter->name.to_c_string());
+
+    std::string arguments;
+    for (const auto & argument : function->arguments) {
+        arguments += (arguments.empty() ? "" : ", ") + describe_type(argument.type) + " " + argument.name.to_c_string();
+        if (argument.default_value != nullptr) arguments += " = " + describe_node(*argument.default_value);
+    }
+
+    return (generics.empty() ? "" : "<" + generics + ">") + "(" + arguments + ")" + (function->has_return_type ? " -> " + describe_type(function->return_type) : "");
 }
 
 #endif //SHADE_PARSED_SOURCE_HPP
