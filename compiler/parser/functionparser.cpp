@@ -75,6 +75,8 @@ namespace shade {
 
         const auto type = type_expression_parser::parse(tokens, argument_part.from_token_index, argument_part.end_token_index - 1, context, func.related_module->full_path);
         if (!type.has_value()) return log_error(argument_part.from_token_index, "Invalid argument type. Could not determine the type for the argument.");
+        //the type expression parser has already logged what is wrong with it
+        if (!type->is_valid) return false;
 
         const size_t name_index = type->token_index_to;
         if (name_index >= argument_part.end_token_index) return log_error(argument_part.from_token_index, "Invalid argument. Make sure it contains at least a valid type and a name.");
@@ -109,6 +111,9 @@ namespace shade {
             context.log_error(first_token.line, first_token.column, "Invalid return type. Could not determine the type.");
             return false;
         }
+
+        //the type expression parser has already logged what is wrong with it
+        if (!type->is_valid) return false;
 
         if (type->token_index_to != end_token_index) {
             const auto &next_token = tokens[type->token_index_to];

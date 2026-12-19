@@ -21,6 +21,8 @@ Next steps:
 
 **Pass 2, 2026-12-19:** the parts that already existed were checked against the specification at the user's request, and fixed: registering definitions, name lookup, functions and methods, type expressions, conditionals, `for` and `while`, and expressions with their operators, calls, assignments and declarations. Constructs without a parser were out of scope; they give an error instead of being ignored. `/docs/compiler/parser.md` was changed in the same places; the user still has to review that. Declarations without an initial value and `null` were added on the same day, after Q98 to Q100 were answered.
 
+**Tests, 2026-12-19:** at the user's request, every test that runs pass 2 or the expression parser compares the resulting AST, also for invalid code (`describe_node` and `describe_function` in `tests/parser/parsed_source.hpp`). Do the same in new tests: only checking for errors is not enough. This showed that an invalid type, such as `owned i32` or `i32[0]`, gave an error but also an ordinary AST; fixed with `type_expression::is_valid`.
+
 ## Compiler documentation
 
 **Status on 2026-12-19:** `/docs/compiler/parser.md` rewritten, based on the code and the language specification. The user decided that definitions are registered in pass 2 (Q90), and that `? :` has its own node type (Q91). No questions about the parser design are open. New differences in the code are listed under "Parser design" in [implementation-gaps.md](implementation-gaps.md).

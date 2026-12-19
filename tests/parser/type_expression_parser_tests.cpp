@@ -1,13 +1,39 @@
 //
 // Created by Laurens Ruijtenberg on 15/09/2026.
 //
+#include <expected>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
 #include <gtest/gtest.h>
 
 #include <compiler/lexer/lexer.hpp>
+#include <compiler/meta/type_definition.hpp>
+#include <compiler/meta/type_expression.hpp>
 #include <compiler/parser/parser.hpp>
 #include <compiler/parser/typeexpressionparser.hpp>
 
 #include "parsed_source.hpp"
+
+using parsed_type = std::expected<shade::type_expression, shade::type_expression_errors>;
+
+/// Writes a type with all its modifiers and its array part, such as `const ref m::a[4]`.
+static std::string describe_type(const parsed_type & parsed) {
+    if (!parsed.has_value()) return "<no type>";
+    if (!parsed->is_valid) return "<invalid type>";
+
+    std::string result;
+    if (parsed->is_owned) result += "owned ";
+    if (parsed->is_const) result += "const ";
+    if (parsed->is_ref) result += "ref ";
+    if (parsed->is_ptr) result += "ptr ";
+    result += parsed->type == nullptr ? "<no name>" : parsed->type->full_path.to_c_string();
+    if (parsed->is_dynamic_array) result += "[]";
+    if (parsed->is_array) result += "[" + std::to_string(parsed->fixed_array_size) + "]";
+    return result;
+}
 
 TEST(type_expression_parser, basic_expression) {
     shade::compile_context context;
@@ -22,6 +48,7 @@ TEST(type_expression_parser, basic_expression) {
 
     auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
+    ASSERT_EQ(describe_type(detected_type), "i32");
     ASSERT_EQ(detected_type->is_array, false);
     ASSERT_EQ(detected_type->fixed_array_size, 0);
     ASSERT_EQ(detected_type->is_const, false);
@@ -46,6 +73,7 @@ TEST(type_expression_parser, const_expression) {
 
     auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
+    ASSERT_EQ(describe_type(detected_type), "const i32");
     ASSERT_EQ(detected_type->is_array, false);
     ASSERT_EQ(detected_type->fixed_array_size, 0);
     ASSERT_EQ(detected_type->is_const, true);
@@ -70,6 +98,7 @@ TEST(type_expression_parser, ref_expression) {
 
     auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
+    ASSERT_EQ(describe_type(detected_type), "ref i32");
     ASSERT_EQ(detected_type->is_array, false);
     ASSERT_EQ(detected_type->fixed_array_size, 0);
     ASSERT_EQ(detected_type->is_const, false);
@@ -94,6 +123,7 @@ TEST(type_expression_parser, ptr_expression) {
 
     auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
+    ASSERT_EQ(describe_type(detected_type), "ptr i32");
     ASSERT_EQ(detected_type->is_array, false);
     ASSERT_EQ(detected_type->fixed_array_size, 0);
     ASSERT_EQ(detected_type->is_const, false);
@@ -101,8 +131,6 @@ TEST(type_expression_parser, ptr_expression) {
     ASSERT_EQ(detected_type->is_owned, false);
     ASSERT_EQ(detected_type->is_ptr, true);
     ASSERT_EQ(detected_type->is_ref, false);
-
-    //ASSERT_NE(detected_type.type, nullptr);
 }
 
 TEST(type_expression_parser, const_ptr_expression) {
@@ -118,6 +146,7 @@ TEST(type_expression_parser, const_ptr_expression) {
 
     auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
+    ASSERT_EQ(describe_type(detected_type), "const ptr i32");
     ASSERT_EQ(detected_type->is_array, false);
     ASSERT_EQ(detected_type->fixed_array_size, 0);
     ASSERT_EQ(detected_type->is_const, true);
@@ -141,6 +170,7 @@ TEST(type_expression_parser, const_ref_expression) {
 
     auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
+    ASSERT_EQ(describe_type(detected_type), "const ref i32");
     ASSERT_EQ(detected_type->is_array, false);
     ASSERT_EQ(detected_type->fixed_array_size, 0);
     ASSERT_EQ(detected_type->is_const, true);
@@ -163,6 +193,7 @@ TEST(type_expression_parser, owning_ref_expression) {
 
     auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
+    ASSERT_EQ(describe_type(detected_type), "owned ref i32");
     ASSERT_EQ(detected_type->is_array, false);
     ASSERT_EQ(detected_type->fixed_array_size, 0);
     ASSERT_EQ(detected_type->is_const, false);
@@ -185,6 +216,7 @@ TEST(type_expression_parser, basic_static_array) {
 
     auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
+    ASSERT_EQ(describe_type(detected_type), "i32[5]");
     ASSERT_EQ(detected_type->is_array, true);
     ASSERT_EQ(detected_type->fixed_array_size, 5);
     ASSERT_EQ(detected_type->is_const, false);
@@ -207,6 +239,7 @@ TEST(type_expression_parser, basic_dynamic_array) {
 
     auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
+    ASSERT_EQ(describe_type(detected_type), "i32[]");
     ASSERT_EQ(detected_type->is_array, false);
     ASSERT_EQ(detected_type->fixed_array_size, 0);
     ASSERT_EQ(detected_type->is_const, false);
@@ -231,10 +264,11 @@ TEST(type_expression_parser, type_in_module) {
     ASSERT_NE(detected_type->type, nullptr);
     ASSERT_TRUE(detected_type->is_const);
     ASSERT_TRUE(detected_type->is_dynamic_array);
+    ASSERT_EQ(describe_type(detected_type), "const m::a[]");
     ASSERT_EQ(type_tokens[detected_type->token_index_to].text, "x");
 }
 
-static std::expected<shade::type_expression, shade::type_expression_errors> parse_type(const char * type, parsed_source & source, const char * module_path = "") {
+static parsed_type parse_type(const char * type, parsed_source & source, const char * module_path = "") {
     const auto tokens = shade::lexer(type, source.context).tokenize();
     return shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, source.context, module_path);
 }
@@ -243,15 +277,22 @@ TEST(type_expression_parser, combinations_of_modifiers) {
     for (const auto * type : {"i32", "const i32", "ref i32", "ptr i32", "const ref i32", "const ptr i32", "owned ref i32"}) {
         SCOPED_TRACE(type);
         parsed_source source("");
-        EXPECT_TRUE(parse_type(type, source).has_value());
+        EXPECT_EQ(describe_type(parse_type(type, source)), type);
         EXPECT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
     }
 
-    for (const auto * type : {"owned i32", "owned ptr i32", "owned const ref i32", "owned const i32", "ref ptr i32", "const ref ptr i32", "ref const i32", "const owned ref i32", "ref ref i32"}) {
+    for (const auto * type : {"owned i32", "owned ptr i32", "owned const ref i32", "owned const i32", "ref ptr i32", "const ref ptr i32"}) {
         SCOPED_TRACE(type);
         parsed_source source("");
-        const auto result = parse_type(type, source);
-        EXPECT_TRUE(!result.has_value() || source.has_only_errors_with_position());
+        EXPECT_EQ(describe_type(parse_type(type, source)), "<invalid type>");
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+    }
+
+    //the order of the modifiers is part of the grammar, so these are not types at all.
+    for (const auto * type : {"ref const i32", "const owned ref i32", "ref ref i32"}) {
+        SCOPED_TRACE(type);
+        parsed_source source("");
+        EXPECT_EQ(describe_type(parse_type(type, source)), "<no type>");
     }
 }
 
@@ -264,13 +305,14 @@ TEST(type_expression_parser, array_size) {
         ASSERT_TRUE(result.has_value());
         EXPECT_TRUE(result->is_array);
         EXPECT_EQ(result->fixed_array_size, expected_size);
+        EXPECT_EQ(describe_type(result), "i32[" + std::to_string(expected_size) + "]");
         EXPECT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
     }
 
     for (const auto * type : {"i32[0]", "i32[ ]", "i32[-1]", "i32[1.5]", "i32[true]", "i32[\"5\"]", "i32[2 3]", "i32[99999999999999999999999]"}) {
         SCOPED_TRACE(type);
         parsed_source source("");
-        parse_type(type, source);
+        EXPECT_EQ(describe_type(parse_type(type, source)), "<invalid type>");
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
     }
 }
@@ -297,6 +339,7 @@ TEST(type_expression_parser, name_lookup) {
         const auto result = parse_type(path, source, module_path);
         ASSERT_TRUE(result.has_value());
         EXPECT_EQ(result->type, program.get_type_definition(expected));
+        EXPECT_EQ(describe_type(result), expected);
     }
 
     for (const auto & [path, module_path] : std::vector<std::pair<const char *, const char *>>{{"c", "m"}, {"::c", "m::n"}, {"n::c", ""}, {"m::x::a", ""}, {"x::m::a", ""}}) {

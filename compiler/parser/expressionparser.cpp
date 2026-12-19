@@ -527,6 +527,8 @@ namespace shade {
 
         ast_node definition_node = variable_node;
         definition_node.type = ast_node_types::variable_definition;
+        //the variable still exists, so that using it does not give more errors
+        if (declared_type && !declared_type->is_valid) definition_node.node_state = ast_node_state::compiler_error;
         if (!has_assignment) return definition_node;
 
         ast_node assignment_node;

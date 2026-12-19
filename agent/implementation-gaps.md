@@ -80,4 +80,6 @@ Closed on 2026-12-19, with tests in `tests/parser/code_map_tests.cpp`. What rema
 
 ## Tests
 
+`function_parser.DISABLED_return_statement` describes the AST of `return` according to the design. Enable it when the parser supports `return`. Until then, `basic_return` and `basic_params` only check the signature, because their body gives an error node.
+
 A parser test contains `func f2 () -> i32 { }`, with an empty body. The specification makes this a compile error, so the test needs a `return` as soon as the compiler checks for it.

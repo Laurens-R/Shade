@@ -173,11 +173,20 @@ TEST(parser_analysis, functions) {
     ASSERT_NE(f2, nullptr);
     ASSERT_NE(f3, nullptr);
     ASSERT_NE(f4, nullptr);
+
+    for (const auto * function : {f1, f2, f3, f4}) {
+        EXPECT_EQ(describe_function(function), "");
+    }
 }
 
 TEST(parser_analysis, valid_program_has_no_errors) {
     parsed_source source("module m { struct a { func b() { } }; func c() { } module n { } } struct e { ; } func d() { } ;");
     EXPECT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+
+    for (const auto * path : {"m::a::b", "m::c", "d"}) {
+        SCOPED_TRACE(path);
+        EXPECT_EQ(describe_function(source.get_function(path)), "");
+    }
 }
 
 TEST(parser_analysis, module_can_be_opened_again) {
@@ -188,7 +197,7 @@ TEST(parser_analysis, module_can_be_opened_again) {
     EXPECT_EQ(program.get_modules().size(), 2);
     EXPECT_NE(program.get_type_definition("m::a"), nullptr);
     EXPECT_NE(program.get_type_definition("m::b"), nullptr);
-    EXPECT_NE(program.get_function_definition("m::n::f"), nullptr);
+    EXPECT_EQ(describe_function(program.get_function_definition("m::n::f")), "");
 }
 
 TEST(parser_analysis, struct_that_is_defined_twice) {
@@ -196,7 +205,7 @@ TEST(parser_analysis, struct_that_is_defined_twice) {
     EXPECT_EQ(source.context.get_errors().size(), 1);
     EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
     EXPECT_NE(source.context.get_program_structure().get_type_definition("b"), nullptr);
-    EXPECT_NE(source.get_function("f"), nullptr);
+    EXPECT_EQ(describe_function(source.get_function("f")), "");
 }
 
 TEST(parser_analysis, invalid_names) {
@@ -247,8 +256,7 @@ TEST(parser_analysis, declarations_without_parser_are_reported) {
 }
 
 TEST(parser_analysis, damaged_source_does_not_crash) {
-    shade::compile_context lexer_context;
-    const auto tokens = shade::lexer(R"(
+    parsed_source undamaged(R"(
         module m {
             struct a { func b(i32 c, const ref a d) -> a { c = -c * (c + 1); } func e() { b(1, e()); } }
             module n { func f(m::a x, i32[4] y) -> i32[] { g("s", 'c' << 2); } }
@@ -259,7 +267,17 @@ TEST(parser_analysis, damaged_source_does_not_crash) {
             for (i32 i = 0; i < u; i = i + 1) { while (i >> 1) { g(s, t); } }
         }
         i32 w = 1;
-    )", lexer_context).tokenize();
+    )");
+    const auto & tokens = undamaged.tokens;
+
+    ASSERT_TRUE(undamaged.context.get_errors().empty()) << undamaged.describe_errors();
+    EXPECT_EQ(describe_function(undamaged.get_function("m::a::b")), "(= c (* (- c) (+ c 1)))");
+    EXPECT_EQ(describe_function(undamaged.get_function("m::a::e")), "b[1 e[]]");
+    EXPECT_EQ(describe_function(undamaged.get_function("m::n::f")), "g[\"s\" (<< 99 2)]");
+    EXPECT_EQ(describe_function(undamaged.get_function("g")),
+              "(define u (= u (* (+ 1 2) 3))) (define z) (= z null) "
+              "(if (&& (< u 4) (! (== t 5))) {(define v (= v u))}) (else-if t {f[]}) (else {<empty>}) "
+              "(for (define i (= i 0)) (< i u) (= i (+ i 1)) {(while (>> i 1) {g[s t]})})");
 
     const auto parse = [](const std::vector<shade::language_token> & damaged_tokens) {
         shade::compile_context context;
@@ -268,8 +286,6 @@ TEST(parser_analysis, damaged_source_does_not_crash) {
         parser.second_parsing_pass();
         return context.get_errors().size();
     };
-
-    ASSERT_EQ(parse(tokens), 0);
 
     for (size_t index = 0; index < tokens.size(); ++index) {
         SCOPED_TRACE("token " + std::to_string(index) + ": " + tokens[index].text.to_c_string());

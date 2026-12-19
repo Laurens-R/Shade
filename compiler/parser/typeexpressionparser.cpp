@@ -56,6 +56,7 @@ namespace shade {
         if (!has_valid_modifiers(result)) {
             const auto &first_token = tokens[from_token_index];
             context.log_error(first_token.line, first_token.column, "Invalid combination of type modifiers.");
+            result.is_valid = false;
         }
 
         if (const auto array_range = parse_result.get_captured_range(range_keys::type_expression_fixed_array_range)) {
@@ -66,6 +67,7 @@ namespace shade {
             } else {
                 const auto &size_token = tokens[array_range->from_token_index + 1];
                 context.log_error(size_token.line, size_token.column, "Invalid size specified for array. It must be an integer literal of at least 1; constants and calculations are not supported yet.");
+                result.is_valid = false;
             }
         }
 

@@ -25,6 +25,8 @@ namespace shade {
         bool is_ptr = false;
         bool is_ref = false;
         bool is_dynamic_array = false;
+        /// False if the type was found, but its modifiers or array size are wrong. The error has then already been logged.
+        bool is_valid = true;
 
         bool is_void() {
             return type == nullptr;

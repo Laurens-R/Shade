@@ -2,6 +2,9 @@
 // Created by Laurens Ruijtenberg on 25/10/2026.
 //
 
+#include <utility>
+#include <vector>
+
 #include <gtest/gtest.h>
 
 #include <shared/utils/cstring.hpp>
@@ -37,6 +40,7 @@ TEST(function_parser, basic_parser) {
     ASSERT_EQ(function_def->name, "a");
     ASSERT_EQ(function_def->arguments.size(), 0);
     ASSERT_EQ(function_def->return_type.is_void(), true);
+    EXPECT_EQ(describe_function(function_def), "");
 }
 
 TEST(function_parser, basic_return) {
@@ -126,6 +130,24 @@ TEST(function_parser, basic_param_fault) {
     bool fp_result = shade::function_parser::parse(tokens, parse_map.front(), context, *function_def);
 
     ASSERT_FALSE(fp_result);
+    EXPECT_EQ(describe_function(function_def), "<no body>");
+}
+
+/// Disabled until the parser supports `return`, see /agent/implementation-gaps.md.
+TEST(function_parser, DISABLED_return_statement) {
+    const std::vector<std::pair<const char *, const char *>> functions = {
+        {"func f() -> bool { return true; }", "(return true)"},
+        {"func f(i32 a, i32 b) -> i32 { return a + b * 2; }", "(return (+ a (* b 2)))"},
+        {"func f() { return; }", "return"}
+    };
+
+    for (const auto & [function, expected] : functions) {
+        SCOPED_TRACE(function);
+        parsed_source source(function);
+        ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+        EXPECT_EQ(describe_function(source.get_function("f")), expected);
+        EXPECT_EQ(source.get_function("f")->ast->at(0).type, shade::ast_node_types::return_statement);
+    }
 }
 
 TEST(function_parser, declaration_order_does_not_matter) {
@@ -146,6 +168,9 @@ TEST(function_parser, declaration_order_does_not_matter) {
     EXPECT_EQ(first->return_type.type, program.get_type_definition("m::later"));
     EXPECT_EQ(first->ast->at(0).related_function_definition, source.get_function("second"));
     EXPECT_EQ(first->ast->at(1).related_function_definition, source.get_function("m::third"));
+    EXPECT_EQ(describe_function(first), "second[1] third[]");
+    EXPECT_EQ(describe_function(source.get_function("second")), "first[a]");
+    EXPECT_EQ(describe_function(source.get_function("m::third")), "second[1]");
 }
 
 TEST(function_parser, names_in_module) {
@@ -175,6 +200,7 @@ TEST(function_parser, names_in_module) {
     EXPECT_EQ(function->return_type.type, program.get_type_definition("m::a"));
     EXPECT_EQ(function->ast->at(0).related_function_definition, source.get_function("m::g"));
     EXPECT_EQ(function->ast->at(1).related_function_definition, source.get_function("m::n::f2"));
+    EXPECT_EQ(describe_function(function), "g[] f2[]");
 }
 
 TEST(function_parser, methods) {
@@ -206,6 +232,8 @@ TEST(function_parser, methods) {
     EXPECT_EQ(first->ast->at(1).related_function_definition, source.get_function("m::helper"));
     EXPECT_EQ(first->ast->at(2).related_function_definition, source.get_function("m::c::shared"));
     ASSERT_EQ(second->variables.size(), 1);
+    EXPECT_EQ(describe_function(first), "second[a] helper[] shared[]");
+    EXPECT_EQ(describe_function(second), "(define d (= d b))");
 }
 
 TEST(function_parser, comma_in_generic_arguments) {
@@ -216,6 +244,7 @@ TEST(function_parser, comma_in_generic_arguments) {
     ASSERT_EQ(function->arguments.size(), 2);
     EXPECT_EQ(function->arguments[0].name, "a");
     EXPECT_EQ(function->arguments[1].name, "b");
+    EXPECT_EQ(describe_function(function), "");
 }
 
 TEST(function_parser, invalid_signatures) {
@@ -229,5 +258,10 @@ TEST(function_parser, invalid_signatures) {
         SCOPED_TRACE(function);
         parsed_source source(function);
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+
+        //the body of a function with an invalid signature is not parsed.
+        for (const auto * name : {"f", "if", "5", "new"}) {
+            if (const auto * definition = source.get_function(name)) EXPECT_EQ(describe_function(definition), "<no body>");
+        }
     }
 }

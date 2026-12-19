@@ -87,6 +87,7 @@ TEST(expression_parser, character_is_distinguished_from_number) {
     ASSERT_EQ(node.get_child_node_count(), 2);
     ASSERT_EQ(node.get_child_node(0).token->kind, shade::token_kind::string);
     ASSERT_EQ(node.get_child_node(1).token->kind, shade::token_kind::character);
+    EXPECT_EQ(describe_node(node), "(+ \"a\" 98)");
 }
 
 static shade::ast_node parse_in_global_module(const char * expression, const std::vector<shade::language_token> & tokens, shade::compile_context & context) {
@@ -103,14 +104,14 @@ static void register_functions(const char * source, shade::compile_context & con
 }
 
 TEST(expression_parser, function_call_arguments) {
-    const std::vector<std::pair<const char *, std::vector<const char *>>> calls = {
-        {"g();", {}},
-        {"g(1);", {"1"}},
-        {"g(1, 2, 3);", {"1", "2", "3"}},
-        {"g(1 + 2, \",\", \")\");", {"+", ",", ")"}}
+    const std::vector<std::pair<const char *, const char *>> calls = {
+        {"g();", "g[]"},
+        {"g(1);", "g[1]"},
+        {"g(1, 2, 3);", "g[1 2 3]"},
+        {"g(1 + 2, \",\", \")\");", "g[(+ 1 2) \",\" \")\"]"}
     };
 
-    for (const auto & [expression, expected_values] : calls) {
+    for (const auto & [expression, expected] : calls) {
         SCOPED_TRACE(expression);
         shade::compile_context context;
         register_functions("func g() { }", context);
@@ -121,11 +122,7 @@ TEST(expression_parser, function_call_arguments) {
 
         EXPECT_EQ(context.get_errors().size(), error_count);
         ASSERT_EQ(node.type, shade::ast_node_types::function_call);
-        EXPECT_EQ(node.value, "g");
-        ASSERT_EQ(node.get_argument_node_count(), expected_values.size());
-        for (size_t index = 0; index < expected_values.size(); ++index) {
-            EXPECT_EQ(node.get_argument_node(index).value, expected_values[index]);
-        }
+        EXPECT_EQ(describe_node(node), expected);
     }
 }
 
@@ -141,6 +138,7 @@ TEST(expression_parser, function_call_as_operand) {
     ASSERT_EQ(node.type, shade::ast_node_types::operation);
     ASSERT_EQ(node.get_child_node(0).type, shade::ast_node_types::function_call);
     ASSERT_EQ(node.get_child_node(1).value, "2");
+    EXPECT_EQ(describe_node(node), "(+ g[1] 2)");
 }
 
 TEST(expression_parser, invalid_function_call_arguments) {
@@ -151,9 +149,10 @@ TEST(expression_parser, invalid_function_call_arguments) {
         const auto error_count = context.get_errors().size();
 
         const auto tokens = shade::lexer(expression, context).tokenize();
-        parse_in_global_module(expression, tokens, context);
+        const auto node = parse_in_global_module(expression, tokens, context);
 
         EXPECT_GT(context.get_errors().size(), error_count);
+        EXPECT_EQ(describe_node(node), "<error>");
     }
 }
 
@@ -179,6 +178,7 @@ TEST(expression_parser, function_call_in_function) {
     ASSERT_EQ(function->ast->at(0).get_argument_node_count(), 1);
     ASSERT_EQ(function->ast->at(1).related_function_definition, program.get_function_definition("m::g"));
     ASSERT_EQ(function->ast->at(1).get_argument_node_count(), 0);
+    EXPECT_EQ(describe_function(function), "g[1] g[]");
 }
 
 /// Parses one statement in a function with the parameters a, b, c and d.
@@ -203,7 +203,23 @@ TEST(expression_parser, precedence) {
         {"a != b;", "(!= a b)"},
         {"a <= b;", "(<= a b)"},
         {"a :== b;", "(:== a b)"},
-        {"a !== b;", "(!== a b)"}
+        {"a !== b;", "(!== a b)"},
+        {"a - b + c;", "(+ (- a b) c)"},
+        {"a + b - c;", "(- (+ a b) c)"},
+        {"a << b - c;", "(<< a (- b c))"},
+        {"a * b + c;", "(+ (* a b) c)"},
+        {"a + b << c;", "(<< (+ a b) c)"},
+        {"a >> b << c;", "(<< (>> a b) c)"},
+        {"a / b * c;", "(* (/ a b) c)"},
+        {"a % b * c;", "(* (% a b) c)"},
+        {"a & b & c;", "(& (& a b) c)"},
+        {"a ^ b ^ c;", "(^ (^ a b) c)"},
+        {"a | b | c;", "(| (| a b) c)"},
+        {"a && b && c;", "(&& (&& a b) c)"},
+        {"a || b || c;", "(|| (|| a b) c)"},
+        {"a && b || c;", "(|| (&& a b) c)"},
+        {"a = b || c;", "(= a (|| b c))"},
+        {"a || b && c == d | a ^ b & c << d + a * -b;", "(|| a (&& b (== c (| d (^ a (& b (<< c (+ d (* a (- b))))))))))"}
     };
 
     for (const auto & [expression, expected] : expressions) {
@@ -315,10 +331,9 @@ TEST(expression_parser, variable_declaration) {
     EXPECT_EQ(function->variables[2].type_declaration.type, program.get_type_definition("m::point"));
 
     ASSERT_EQ(function->ast->size(), 4);
+    EXPECT_EQ(describe_function(function), "(define count (= count (+ 1 2))) (define p (= p make[])) (define q (= q make[])) (= count 3)");
     const auto & declaration = function->ast->at(0);
     EXPECT_EQ(declaration.type, shade::ast_node_types::variable_definition);
-    EXPECT_EQ(describe_node(declaration), "(define count (= count (+ 1 2)))");
-    EXPECT_EQ(describe_node(function->ast->at(3)), "(= count 3)");
 
     const auto & initialization = declaration.get_child_node(0);
     EXPECT_EQ(initialization.type, shade::ast_node_types::assignment);
@@ -353,7 +368,7 @@ TEST(expression_parser, variable_declaration_without_initial_value) {
     EXPECT_EQ(declaration.get_child_node_count(), 0);
     EXPECT_EQ(declaration.related_type, source.context.get_program_structure().get_type_definition("i32"));
     EXPECT_EQ(declaration.related_type_expression, &function->variables[0].type_declaration);
-    EXPECT_EQ(describe_node(function->ast->at(2)), "(= count a)");
+    EXPECT_EQ(describe_function(function), "(define count) (define texts) (= count a)");
 }
 
 TEST(expression_parser, null) {
@@ -388,7 +403,13 @@ TEST(expression_parser, invalid_variable_declaration) {
         SCOPED_TRACE(declaration);
         parsed_source source(in_function(declaration));
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+        EXPECT_EQ(describe_function(source.get_function("f")), "<error>");
     }
+
+    //a variable with an invalid type still exists, so using it is not a second error.
+    parsed_source source(in_function("owned i32 e = 1; e = 2;"));
+    EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
+    EXPECT_EQ(describe_function(source.get_function("f")), "<error> (= e 2)");
 }
 
 TEST(expression_parser, variable_of_module_is_found_in_function) {
@@ -397,7 +418,8 @@ TEST(expression_parser, variable_of_module_is_found_in_function) {
     auto * module = source.context.get_program_structure().get_module_definition("m");
 
     const auto declaration = shade::lexer("i32 count = 1;", source.context).tokenize();
-    shade::expression_parser::parse(declaration, 0, declaration.size() - 1, shade::host_type::module, module, source.context);
+    const auto declaration_node = shade::expression_parser::parse(declaration, 0, declaration.size() - 1, shade::host_type::module, module, source.context);
+    EXPECT_EQ(describe_node(declaration_node), "(define count (= count 1))");
 
     for (const auto * path : {"m::f", "m::n::f"}) {
         for (const auto * expression : {"count + 1;", "m::count + 1;", "::m::count + 1;"}) {
