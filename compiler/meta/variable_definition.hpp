@@ -14,6 +14,8 @@ namespace shade {
         cstring name = cstring::empty();
         type_expression type_declaration;
         size_t offset = 0;
+        /// Whether the block in which the variable is declared has not ended yet. Only used while parsing.
+        bool is_visible = true;
         std::shared_ptr<ast_node> variable_expression;
     };
 }

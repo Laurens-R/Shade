@@ -4,6 +4,10 @@
 
 #ifndef SHADE_SYMBOLS_HPP
 #define SHADE_SYMBOLS_HPP
+
+#include <cstdint>
+#include <optional>
+
 #include "shared/utils/cstring.hpp"
 
 namespace shade {
@@ -20,6 +24,12 @@ namespace shade {
             static bool is_primitive_literal(const cstring &symbol);
 
             static cstring get_approximate_literal_typename(const cstring &symbol);
+
+            /// The value of an integer or character literal. Empty if it is not an integer, or does not fit.
+            static std::optional<uint64_t> get_integer_value(const cstring &symbol);
+
+            /// Whether this is an operator that always has one operand: `!` or `~`.
+            static bool is_unary_only_operator(const cstring &symbol);
 
             static bool is_operator(const cstring &symbol);
     };

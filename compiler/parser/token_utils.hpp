@@ -1,0 +1,46 @@
+//
+// Created by Laurens Ruijtenberg on 19/12/2026.
+//
+
+#ifndef SHADE_TOKEN_UTILS_HPP
+#define SHADE_TOKEN_UTILS_HPP
+
+#include <cstddef>
+#include <vector>
+
+#include <shared/utils/cstring.hpp>
+
+#include "../lexer/language_token.hpp"
+
+namespace shade {
+    /// A part of the list of tokens. The end is the first token after it, so an empty part is possible.
+    struct token_part {
+        size_t from_token_index;
+        size_t end_token_index;
+
+        [[nodiscard]] bool is_empty() const {
+            return from_token_index == end_token_index;
+        }
+    };
+
+    enum class bracket_kinds {
+        /// `(`, `[` and `{`
+        regular,
+        /// Also `<`. Only for types: in an expression, `<` can be a comparison.
+        including_generics
+    };
+
+    class token_utils {
+        public:
+            /// The positions of a keyword or symbol. The ones between nested brackets are skipped.
+            static std::vector<size_t> find_outside_brackets(const std::vector<language_token> &tokens, token_part part, const cstring &spelling, bracket_kinds kinds = bracket_kinds::regular);
+
+            /// Divides the tokens at each separator that is not between nested brackets. There is always at least one part.
+            static std::vector<token_part> split_outside_brackets(const std::vector<language_token> &tokens, token_part part, const cstring &separator, bracket_kinds kinds = bracket_kinds::regular);
+
+            /// Whether there is nothing between the two tokens in the source. Both must be symbols.
+            static bool are_adjacent_symbols(const language_token &first, const language_token &second);
+    };
+} // shade
+
+#endif //SHADE_TOKEN_UTILS_HPP

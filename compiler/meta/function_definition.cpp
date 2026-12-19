@@ -40,11 +40,27 @@ namespace shade
 
     variable_definition * function_definition::find_variable(const cstring &name) {
         for (auto & variable : variables) {
-            if (variable.name == name) {
+            if (variable.is_visible && variable.name == name) {
                 return &variable;
             }
         }
 
         return nullptr;
+    }
+
+    function_argument * function_definition::find_argument(const cstring &name) {
+        for (auto & argument : arguments) {
+            if (argument.name == name) {
+                return &argument;
+            }
+        }
+
+        return nullptr;
+    }
+
+    void function_definition::hide_variables_from(const size_t variable_index) {
+        for (size_t index = variable_index; index < variables.size(); ++index) {
+            variables[index].is_visible = false;
+        }
     }
 } // shade

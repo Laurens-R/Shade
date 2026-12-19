@@ -8,7 +8,7 @@ When a question is answered: update the chapter in `/docs/language`, and move th
 
 The proposals are suggestions from the agent, not decisions.
 
-No questions need an answer now. The user deferred these on 2026-12-19; do not raise them again until the user does.
+The user deferred Q96 and Q97 on 2026-12-19; do not raise them again until the user does.
 
 | # | Question | Proposal |
 |---|---|---|
@@ -216,3 +216,6 @@ No questions need an answer now. The user deferred these on 2026-12-19; do not r
 | Q93 | Can a character literal contain a newline itself, instead of `\n`? | No, that is an error. | 2026-12-19 |
 | Q94 | With Windows line endings, is the carriage return in a string that spans lines part of the value? | No, a carriage return directly before a newline belongs to that newline. | 2026-12-19 |
 | Q95 | Can a source file start with a UTF-8 byte order mark? | Yes, it is ignored. | 2026-12-19 |
+| Q98 | Which AST node does a declaration give? | Always a `variable_definition`, with or without an initial value. The initial value is the complete assignment, as an optional child. See [parser.md](../docs/compiler/parser.md#1-declaration-or-assignment). | 2026-12-19 |
+| Q99 | How does the AST store `null`? | In a separate node type, `null_value`, without a type, because `null` has no type of its own. | 2026-12-19 |
+| Q100 | Are `var a = null;`, `if (null)` and `null == null` allowed? | No, all three are compile errors, because no type follows from the context. See [Null](../docs/language/types.md#null). | 2026-12-19 |

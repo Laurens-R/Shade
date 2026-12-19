@@ -138,7 +138,7 @@ namespace shade {
         added_method->related_type = this;
         added_method->full_path = full_path + spelling::modules::module_seperator + added_method->name;
         added_method->related_module = related_module;
-        added_method->parent_path = related_module->full_path;
+        added_method->parent_path = full_path;
         return added_method;
     }
 

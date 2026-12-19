@@ -226,6 +226,14 @@ i32[][4] b = i32[n][4];     // n rows of 4 zeros
 | `T[]` | yes |
 | numbers, `bool`, structs and `T[n]` | no |
 
+`null` has no type of its own: the context determines it. It is a compile error if there is no such context:
+
+```shade
+var a = null;       // error: there is no type to infer
+if (null) { }       // error: null itself does not convert to bool
+null == null;       // error: neither side has a type
+```
+
 Using a `ref`, `string` or dynamic array that is null stops the program with a runtime error, in debug and release builds. A `ptr` is not checked.
 
 The compiler does not have to check at every access. It can leave out a check if an earlier one already covers it, for example when several fields of the same object are used in a row.
@@ -358,6 +366,7 @@ The operator decides the kind of type:
 var total = 10;     // i64
 var r := total;     // ref i64
 var none;           // error: no initial value
+var empty = null;   // error: null has no type
 ```
 
 `var` cannot be used as the type of a struct field or as the element type of an array. Those types are always written out.

@@ -21,6 +21,7 @@ namespace shade {
         namespace actions {
             inline constexpr const char *end_of_statement = ";";
             inline constexpr const char *keyword_return = "return";
+            inline constexpr const char *keyword_exit = "exit";
         }
 
         namespace variables {
@@ -56,6 +57,7 @@ namespace shade {
 
         namespace modules {
             inline constexpr const char *keyword_module = "module";
+            inline constexpr const char *keyword_import = "import";
             inline constexpr const char *module_seperator = "::";
             inline constexpr const char *begin_body = scopes::begin_body;
             inline constexpr const char *end_body = scopes::end_body;
@@ -65,6 +67,8 @@ namespace shade {
             inline constexpr const char *keyword_struct = "struct";
             inline constexpr const char *keyword_constructor = "constructor";
             inline constexpr const char *keyword_destructor = "destructor";
+            inline constexpr const char *keyword_new = "new";
+            inline constexpr const char *keyword_this = "this";
             inline constexpr const char *member_access = ".";
             inline constexpr const char *begin_body = scopes::begin_body;
             inline constexpr const char *end_body = scopes::end_body;
@@ -83,6 +87,8 @@ namespace shade {
             inline constexpr const char *begin_arguments = groups::begin_group;
             inline constexpr const char *end_arguments = groups::end_group;
             inline constexpr const char *func_argument_seperator = groups::group_seperator_arguments;
+            inline constexpr const char *keyword_length = "length";
+            inline constexpr const char *keyword_sizeof = "sizeof";
             inline constexpr const char *lambda_begin_capture = "[";
             inline constexpr const char *labda_end_capture = "]";
             inline constexpr const char *begin_body = scopes::begin_body;
@@ -110,6 +116,9 @@ namespace shade {
             inline constexpr const char *keyword_for = "for";
             inline constexpr const char *keyword_foreach = "foreach";
             inline constexpr const char *keyword_while = "while";
+            inline constexpr const char *keyword_in = "in";
+            inline constexpr const char *keyword_break = "break";
+            inline constexpr const char *keyword_continue = "continue";
             inline constexpr const char *begin_conditions = groups::begin_group;
             inline constexpr const char *end_conditions = groups::end_group;
             inline constexpr const char *condition_seperator = groups::group_seperator_directives;

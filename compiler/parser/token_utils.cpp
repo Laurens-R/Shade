@@ -1,0 +1,62 @@
+//
+// Created by Laurens Ruijtenberg on 19/12/2026.
+//
+
+#include "token_utils.hpp"
+
+#include "../lang/spelling.hpp"
+
+namespace shade {
+    static bool is_opening_bracket(const language_token &token, const bracket_kinds kinds) {
+        return token.has_spelling(spelling::groups::begin_group)
+               || token.has_spelling(spelling::scopes::begin_body)
+               || token.has_spelling(spelling::types::array_index_begin)
+               || (kinds == bracket_kinds::including_generics && token.has_spelling(spelling::generics::generic_begin));
+    }
+
+    static bool is_closing_bracket(const language_token &token, const bracket_kinds kinds) {
+        return token.has_spelling(spelling::groups::end_group)
+               || token.has_spelling(spelling::scopes::end_body)
+               || token.has_spelling(spelling::types::array_index_end)
+               || (kinds == bracket_kinds::including_generics && token.has_spelling(spelling::generics::generic_end));
+    }
+
+    std::vector<size_t> token_utils::find_outside_brackets(const std::vector<language_token> &tokens, const token_part part, const cstring &spelling, const bracket_kinds kinds) {
+        std::vector<size_t> positions;
+        size_t open_bracket_count = 0;
+
+        for (size_t token_index = part.from_token_index; token_index < part.end_token_index; ++token_index) {
+            const auto &token = tokens[token_index];
+
+            if (open_bracket_count == 0 && token.has_spelling(spelling)) {
+                positions.push_back(token_index);
+            } else if (is_opening_bracket(token, kinds)) {
+                open_bracket_count++;
+            } else if (open_bracket_count > 0 && is_closing_bracket(token, kinds)) {
+                open_bracket_count--;
+            }
+        }
+
+        return positions;
+    }
+
+    std::vector<token_part> token_utils::split_outside_brackets(const std::vector<language_token> &tokens, const token_part part, const cstring &separator, const bracket_kinds kinds) {
+        std::vector<token_part> parts;
+        size_t from_token_index = part.from_token_index;
+
+        for (const size_t separator_index : find_outside_brackets(tokens, part, separator, kinds)) {
+            parts.push_back({from_token_index, separator_index});
+            from_token_index = separator_index + 1;
+        }
+
+        parts.push_back({from_token_index, part.end_token_index});
+        return parts;
+    }
+
+    bool token_utils::are_adjacent_symbols(const language_token &first, const language_token &second) {
+        return first.kind == token_kind::symbol
+               && second.kind == token_kind::symbol
+               && first.line == second.line
+               && first.column + first.text.length() == second.column;
+    }
+} // shade

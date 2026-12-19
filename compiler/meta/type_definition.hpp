@@ -5,6 +5,7 @@
 #ifndef SHADE_TYPE_INFORMATION_H
 #define SHADE_TYPE_INFORMATION_H
 
+#include <deque>
 #include <expected>
 #include <vector>
 
@@ -70,9 +71,9 @@ namespace shade {
         std::vector<variable_definition> fields;
 
         /**
-         * All the methods that belong to the type.
+         * All the methods that belong to the type. A deque, because the program structure keeps pointers to them.
          */
-        std::vector<function_definition> methods;
+        std::deque<function_definition> methods;
 
         /**
          * All the enum entries that belong to the type.

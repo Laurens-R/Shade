@@ -4,6 +4,7 @@
 
 #include "expressionparser.hpp"
 
+#include <algorithm>
 #include <format>
 
 #include "parse_methods.hpp"
@@ -11,6 +12,7 @@
 #include "parser_range_keys.hpp"
 #include "typeexpressionparser.hpp"
 #include "symbol_utils.hpp"
+#include "token_utils.hpp"
 #include "../lang/path_utils.hpp"
 #include "../lang/spelling.hpp"
 
@@ -33,36 +35,29 @@ namespace shade {
         }
     }
 
+    expression_parser::name_scope expression_parser::get_name_scope(const host_type host_environment_type, void *host_environment) {
+        if (host_environment_type == host_type::function) {
+            return {.function = static_cast<function_definition *>(host_environment), .module = nullptr};
+        }
+        if (host_environment_type == host_type::module) {
+            return {.function = nullptr, .module = static_cast<module_definition *>(host_environment)};
+        }
+        return {.function = nullptr, .module = nullptr};
+    }
+
+    ast_node expression_parser::create_error_node() {
+        ast_node node;
+        node.node_state = ast_node_state::compiler_error;
+        return node;
+    }
+
     auto expression_parser::describe_operand(const ast_node &operand) -> cstring {
-        if (operand.type == ast_node_types::end_precedence) return "the parenthesised value";
-        if (operand.type == ast_node_types::initializer_list) return "`{...}`";
+        if (operand.has_child_nodes()) return "the parenthesised value";
         if (!operand.value.is_empty()) {
             return cstring("`") + operand.value + cstring("`");
         }
 
         return "a value";
-    }
-
-    auto expression_parser::is_operand(const ast_node &node) -> bool {
-        switch (node.type) {
-            case ast_node_types::constant_value:
-            case ast_node_types::variable_reference:
-            case ast_node_types::function_call:
-            case ast_node_types::extern_function_call:
-            case ast_node_types::extern_c_function_call:
-            case ast_node_types::array_alloc:
-            case ast_node_types::initializer_list:
-            case ast_node_types::break_statement:
-            case ast_node_types::exit_statement:
-            case ast_node_types::continue_statement:
-            case ast_node_types::free_statement:
-            case ast_node_types::sizeof_statement:
-            case ast_node_types::length_of_statement:
-                return true;
-            //default-is-safe: a MEMBERSHIP test — every enumerator not named is outside the set by definition, so a new kind is refused, never admitted
-            default:
-                return false;
-        }
     }
 
     bool expression_parser::is_right_associative(const ast_node &node) {
@@ -73,6 +68,9 @@ namespace shade {
     }
 
     bool expression_parser::is_operator(const ast_node &node) {
+        //an operator that already has its operands is the result of an expression in parentheses, so it is an operand itself.
+        if (node.has_child_nodes()) return false;
+
         return node.type == ast_node_types::operation
                || node.type == ast_node_types::assignment
                || node.type == ast_node_types::binary_logic
@@ -85,60 +83,85 @@ namespace shade {
         if (node.type == ast_node_types::assignment) return 1;
         if (node.type == ast_node_types::return_statement) return 1;
         if (node.type == ast_node_types::conditional) return 2;
-        if (node.token->text == spelling::logic::logic_or) return 3;
-        if (node.token->text == spelling::logic::logic_and) return 4;
-        if (node.token->text == spelling::operators::operator_bitwise_or) return 5;
-        if (node.token->text == spelling::operators::operator_bitwise_xor) return 6;
-        if (node.token->text == spelling::operators::operator_bitwise_and) return 7;
-        if (node.token->text == spelling::comparisons::comparison_equal
-            || node.token->text == spelling::comparisons::comparison_not_equal
-            || node.token->text == spelling::comparisons::comparison_less
-            || node.token->text == spelling::comparisons::comparison_greater
-            || node.token->text == spelling::comparisons::comparison_less_equal
-            || node.token->text == spelling::comparisons::comparison_greater_equal)
-            return 8;
-        if (node.token->text == spelling::operators::operator_lshift
-            || node.token->text == spelling::operators::operator_rshift)
+        if (node.value == spelling::logic::logic_or) return 3;
+        if (node.value == spelling::logic::logic_and) return 4;
+        if (node.value == spelling::comparisons::comparison_equal
+            || node.value == spelling::comparisons::comparison_not_equal
+            || node.value == spelling::comparisons::comparison_less
+            || node.value == spelling::comparisons::comparison_greater
+            || node.value == spelling::comparisons::comparison_less_equal
+            || node.value == spelling::comparisons::comparison_greater_equal
+            || node.value == spelling::comparisons::comparison_reference_equal
+            || node.value == spelling::comparisons::comparison_reference_not_equal)
+            return comparison_precedence;
+        if (node.value == spelling::operators::operator_bitwise_or) return 6;
+        if (node.value == spelling::operators::operator_bitwise_xor) return 7;
+        if (node.value == spelling::operators::operator_bitwise_and) return 8;
+        if (node.value == spelling::operators::operator_lshift
+            || node.value == spelling::operators::operator_rshift)
             return 9;
-        if (node.token->text == spelling::operators::operator_add
-            || node.token->text == spelling::operators::operator_sub)
+        if (node.value == spelling::operators::operator_add
+            || node.value == spelling::operators::operator_sub)
             return 10;
-        if (node.token->text == spelling::operators::operator_mul
-            || node.token->text == spelling::operators::operator_div
-            || node.token->text == spelling::operators::operator_mod)
+        if (node.value == spelling::operators::operator_mul
+            || node.value == spelling::operators::operator_div
+            || node.value == spelling::operators::operator_mod)
             return 11;
         return 0;
     }
 
+    bool expression_parser::validate_operand_order(const std::vector<ast_node> &nodes, compile_context &context) {
+        const auto log_error = [&context](const ast_node &node, const std::string &message) {
+            context.log_error(node.token->line, node.token->column, cstring(message));
+            return false;
+        };
+
+        bool is_operand_expected = true;
+
+        for (size_t node_index = 0; node_index < nodes.size(); ++node_index) {
+            const auto &node = nodes[node_index];
+            const bool is_binary_operator = is_operator(node) && !node.is_unary_operation;
+
+            if (is_binary_operator) {
+                if (is_operand_expected) return log_error(node, std::format("`{}` has no value to its left.", node.value.to_c_string()));
+                is_operand_expected = true;
+                continue;
+            }
+
+            if (!is_operand_expected) {
+                return log_error(node, std::format("{} and {} are two values with nothing joining them — an operator or a `,` separator is missing.",
+                                                   describe_operand(nodes[node_index - 1]).to_c_string(), describe_operand(node).to_c_string()));
+            }
+
+            is_operand_expected = node.is_unary_operation && is_operator(node);
+        }
+
+        if (is_operand_expected) return log_error(nodes.back(), std::format("`{}` has no value to its right.", nodes.back().value.to_c_string()));
+        return true;
+    }
+
     ast_node expression_parser::build_expression_tree(const std::vector<ast_node> &nodes, compile_context &context) {
+        //every operator has its operands from here on, so exactly one node remains at the end.
+        if (!validate_operand_order(nodes, context)) return create_error_node();
+
         std::vector<ast_node> output_queue;
         std::vector<ast_node> operator_stack;
 
         // Shunting Yard: Convert infix to postfix
         for (const auto &node: nodes) {
-            //an operand goes straight to the output queue. A POSTFIX string subscript is one too: it
-            //binds tighter than every operator on the stack, so its operand is already the last thing in
-            //the queue and nothing needs popping first.
-            if (is_operand(node)) {
+            if (!is_operator(node)) {
                 output_queue.push_back(node);
-            } else if (node.type == ast_node_types::begin_precedence) {
-                operator_stack.push_back(node);
-            } else if (node.type == ast_node_types::end_precedence) {
-                //pop operators back to the matching '(' then discard the '('.
-                while (!operator_stack.empty() &&
-                       operator_stack.back().type != ast_node_types::begin_precedence) {
-                    output_queue.push_back(operator_stack.back());
-                    operator_stack.pop_back();
-                }
-                if (!operator_stack.empty()) {
-                    operator_stack.pop_back();
-                }
-            } else if (is_operator(node)) {
+            } else {
                 while (!operator_stack.empty() &&
                        is_operator(operator_stack.back())
                        && (get_precedence(operator_stack.back()) > get_precedence(node)
                            || (get_precedence(operator_stack.back()) == get_precedence(node)
                                && !is_right_associative(node)))) {
+                    if (get_precedence(node) == comparison_precedence && get_precedence(operator_stack.back()) == comparison_precedence) {
+                        context.log_error(node.token->line, node.token->column, "Comparisons cannot be chained. Use `&&` or parentheses.");
+                        return create_error_node();
+                    }
+
                     output_queue.push_back(operator_stack.back());
                     operator_stack.pop_back();
                 }
@@ -148,62 +171,28 @@ namespace shade {
         }
 
         while (!operator_stack.empty()) {
-            //a leftover '(' would mean unbalanced parentheses; skip it defensively.
-            if (operator_stack.back().type != ast_node_types::begin_precedence) {
-                output_queue.push_back(operator_stack.back());
-            }
+            output_queue.push_back(operator_stack.back());
             operator_stack.pop_back();
         }
 
         // Build tree from postfix expression
         std::vector<ast_node> eval_stack;
         for (auto &token: output_queue) {
-            if (token.type == ast_node_types::string_subscript) {
-                //a POSTFIX operator: it takes the ONE value to its left. With no value there the source
-                //wrote a subscript where nothing precedes it, which is a malformed expression rather
-                //than a subscript of anything.
-                if (eval_stack.empty()) {
-                    context.log_error(token.token->line, token.token->column, "Subscript [...] has no value to its left.");
-                }
-                ast_node subscript_node = token;
-                subscript_node.set_left_node(eval_stack.back());
-                eval_stack.pop_back();
-                eval_stack.push_back(subscript_node);
-            } else if (token.type == ast_node_types::conditional) {
-                //the conditional binds exactly ONE operand here — its CONDITION, the value to its left.
-                //Its two arms were parsed whole at the `?` (each is a complete sub-expression), so they
-                //are already on the node and never pass through the yard: that is what makes the arms
-                //independent of the operators around the conditional, and what makes exactly one of them
-                //evaluable at run time.
-                if (eval_stack.empty()) {
-                    context.log_error(token.token->line, token.token->column, "A ? conditional has no condition to its left.");
-                }
-                ast_node conditional_node = token;
-                conditional_node.set_left_node(eval_stack.back());
-                eval_stack.pop_back();
-                eval_stack.push_back(conditional_node);
-            } else if (is_operator(token)) {
+            if (is_operator(token)) {
                 ast_node op_node = token;
 
                 if (token.is_unary_operation) {
-                    // prefix unary (!, ~): a single operand to the right.
-                    if (!eval_stack.empty()) {
-                        auto operand = eval_stack.back();
-                        eval_stack.pop_back();
-                        op_node.set_right_node(operand);
-                    }
-                } else if (eval_stack.size() >= 2) {
+                    // prefix unary (!, ~, -): a single operand to the right.
+                    auto operand = eval_stack.back();
+                    eval_stack.pop_back();
+                    op_node.set_right_node(operand);
+                } else {
                     auto right = eval_stack.back();
                     eval_stack.pop_back();
                     auto left = eval_stack.back();
                     eval_stack.pop_back();
                     op_node.set_left_node(left);
                     op_node.set_right_node(right);
-                } else if (eval_stack.size() == 1) {
-                    // Unary operator (e.g., return)
-                    auto operand = eval_stack.back();
-                    eval_stack.pop_back();
-                    op_node.set_right_node(operand);
                 }
 
                 eval_stack.push_back(op_node);
@@ -212,358 +201,347 @@ namespace shade {
             }
         }
 
-        //A well-formed expression reduces to exactly ONE node. More than one means two operands stood side
-        //by side with nothing joining them, and taking `evalStack[0]` silently threw the others away —
-        //which is what every "a missing `,` was accepted" case in the language actually was. See the
-        //header: `{1 2}`, `h(1 2)` and `g[1 1]` all reached here with two operands and no operator.
-        if (eval_stack.size() > 1) {
-            context.log_error(nodes.front().token->line, nodes.front().token->column, cstring(std::format(
-                                  "{} and {} are two values with nothing joining them — an operator or a `,` separator "
-                                  "is missing.", describe_operand(eval_stack[0]).to_c_string(),
-                                  describe_operand(eval_stack[1]).to_c_string())));
-        }
-
-        if (eval_stack.empty()) {
-            context.log_error(nodes.front().token->line, nodes.front().token->column, "Expression is empty");
-        }
-
         return eval_stack.front();
     }
 
-    variable_definition * expression_parser::find_variable(const cstring & name, module_definition *module, function_definition *function, compile_context & context) {
-        if (module) {
-            return module->find_variable_by_relative_path(name);
-        }
-
-        if (function) {
-            auto found_variable = function->find_variable(name);
-
-            if (!found_variable && function->is_method) {
-                auto parent_type = context.get_program_structure().get_type_definition(function->parent_path);
-                if (parent_type) {
-                    auto found_field = parent_type->find_field(name);
-                    if (found_field) {
-                        return found_field;
-                    } else {
-                        auto parent_module = context.get_program_structure().get_module_definition(function->parent_path);
-                        if (parent_module) {
-                            found_variable = parent_module->find_variable_by_relative_path(name);
-                            if (found_variable) {
-                                return found_variable;
-                            } else {
-                                return nullptr;
-                            }
-                        } else {
-                            return nullptr;
-                        }
-                    }
-                }
-                return nullptr;
-            }
-
-            if (found_variable) {
-                return found_variable;
-            }
-        }
-
-        return nullptr;
+    module_definition * expression_parser::get_module(const name_scope &scope, compile_context &context) {
+        if (scope.module != nullptr) return scope.module;
+        if (scope.function != nullptr && scope.function->related_module != nullptr) return scope.function->related_module;
+        return context.get_program_structure().get_global_module();
     }
 
-    function_definition * expression_parser::find_function(const cstring &name, module_definition *module, function_definition *function, compile_context &context) {
-        if (module) {
-            return module->find_function_by_relative_path(name);
-        }
+    std::optional<expression_parser::found_variable> expression_parser::find_variable(const cstring &path, const name_scope &scope, compile_context &context) {
+        const auto describe_variable = [](variable_definition &variable) {
+            return found_variable{.name = variable.name, .type = &variable.type_declaration};
+        };
 
-        if (function) {
-            if (function->is_method) {
-                auto parent_type = context.get_program_structure().get_type_definition(function->parent_path);
-                auto found_method = parent_type->find_method(name);
-                if (!found_method) {
-                    auto parent_module = context.get_program_structure().get_module_definition(function->parent_path);
-                    return parent_module->find_function_by_relative_path(name);
-                }
+        if (scope.function != nullptr) {
+            if (auto * const variable = scope.function->find_variable(path)) return describe_variable(*variable);
+            if (auto * const argument = scope.function->find_argument(path)) return found_variable{.name = argument->name, .type = &argument->type};
 
-                return found_method;
-
-            } else {
-                auto parent_module = context.get_program_structure().get_module_definition(function->parent_path);
-                return parent_module->find_function_by_relative_path(name);
+            if (scope.function->is_method) {
+                auto * const parent_type = context.get_program_structure().get_type_definition(scope.function->parent_path);
+                if (auto * const field = parent_type != nullptr ? parent_type->find_field(path) : nullptr) return describe_variable(*field);
             }
         }
 
-        return nullptr;
+        if (auto * const variable = get_module(scope, context)->find_variable_by_relative_path(path)) return describe_variable(*variable);
+        return std::nullopt;
     }
 
-    void expression_parser::parse_call_arguments(ast_node &call_node, const std::vector<language_token> &tokens, const size_t begin_token_index, const size_t end_token_index, compile_context &context) {
+    function_definition * expression_parser::find_function(const cstring &path, const name_scope &scope, compile_context &context) {
+        if (scope.function != nullptr && scope.function->is_method) {
+            auto * const parent_type = context.get_program_structure().get_type_definition(scope.function->parent_path);
+            if (auto * const method = parent_type != nullptr ? parent_type->find_method(path) : nullptr) return method;
+        }
+
+        return get_module(scope, context)->find_function_by_relative_path(path);
+    }
+
+    bool expression_parser::parse_call_arguments(ast_node &call_node, const std::vector<language_token> &tokens, const parsed_range &argument_range, const name_scope &scope, compile_context &context) {
+        const token_part arguments = {argument_range.from_token_index + 1, argument_range.to_token_index};
+
         //a call without arguments: there is nothing between the parentheses
-        if (begin_token_index + 1 == end_token_index) return;
+        if (arguments.is_empty()) return true;
 
-        size_t argument_from_index = begin_token_index + 1;
-        size_t open_group_count = 0;
-
-        for (size_t token_index = argument_from_index; token_index <= end_token_index; ++token_index) {
-            const auto &token = tokens[token_index];
-            const bool is_end_of_arguments = token_index == end_token_index;
-            const bool is_seperator = open_group_count == 0 && token.has_spelling(spelling::functions::func_argument_seperator);
-
-            if (is_end_of_arguments || is_seperator) {
-                if (argument_from_index == token_index) {
-                    context.log_error(token.line, token.column, "Expected an argument.");
-                } else {
-                    call_node.add_argument_node(parse(tokens, argument_from_index, token_index - 1, host_type::expression, nullptr, context));
-                }
-
-                argument_from_index = token_index + 1;
-                continue;
-            }
-
-            //a seperator between nested brackets does not belong to this call
-            if (token.has_spelling(spelling::groups::begin_group) || token.has_spelling(spelling::scopes::begin_body) || token.has_spelling(spelling::types::array_index_begin)) {
-                open_group_count++;
-            } else if (open_group_count > 0 && (token.has_spelling(spelling::groups::end_group) || token.has_spelling(spelling::scopes::end_body) || token.has_spelling(spelling::types::array_index_end))) {
-                open_group_count--;
-            }
+        bool is_valid = true;
+        for (const auto &argument : token_utils::split_outside_brackets(tokens, arguments, spelling::functions::func_argument_seperator)) {
+            const auto argument_node = parse_value(tokens, argument, scope, context);
+            is_valid = is_valid && argument_node.node_state == ast_node_state::ok;
+            call_node.add_argument_node(argument_node);
         }
+
+        return is_valid;
     }
 
-    ast_node expression_parser::parse(const std::vector<language_token> &tokens, const size_t expression_from_index, const size_t expression_to_index, host_type parent_type, void *parent, compile_context &context) {
-        ast_node result;
-        std::vector<ast_node> flat_generated_nodes;
+    std::optional<type_expression> expression_parser::find_declared_type(const std::vector<language_token> &tokens, const token_part &target, const bool has_assignment, const name_scope &scope, compile_context &context) {
+        const auto module_path = get_module(scope, context)->full_path;
+        const auto type = type_expression_parser::parse(tokens, target.from_token_index, target.end_token_index - 1, context, module_path);
 
-        function_definition *parent_function = nullptr;
-        module_definition *parent_module = nullptr;
-        size_t current_token_index = expression_from_index;
-        size_t last_token_index = expression_to_index;
+        //a type without anything after it has no name, so it can only be the name of a variable.
+        if (!type.has_value() || type->token_index_to >= target.end_token_index) return std::nullopt;
 
-        cstring parent_namespace;
+        //without an assignment it can also be an expression that starts with a type, such as the conversion `i32(a)`.
+        if (!has_assignment && tokens[type->token_index_to].kind == token_kind::symbol) return std::nullopt;
 
-        //check for the parent type. Expressions cannot be part of a type/struct defintion.
-        if (parent_type == host_type::function) {
-            parent_function = static_cast<function_definition *>(parent);
-            parent_namespace = parent_function->full_path;
-        } else if (parent_type == host_type::module) {
-            parent_module = static_cast<module_definition *>(parent);
-            parent_namespace = parent_module->full_path;
-        } else if (parent_type == host_type::type) {
-            context.log_error(tokens[expression_from_index].line, tokens[expression_from_index].column, "Statements are not allowed within a type definition: use a method instead.");
-            return result;
+        return type.value();
+    }
+
+    bool expression_parser::declare_variable(const std::vector<language_token> &tokens, const type_expression &type, const size_t end_token_index, const name_scope &scope, compile_context &context, ast_node &variable_node) {
+        const auto &name_token = tokens[type.token_index_to];
+        const auto log_error = [&](const language_token &token, const char *message) {
+            context.log_error(token.line, token.column, message);
+            return false;
+        };
+
+        if (name_token.kind != token_kind::name || !symbol_utils::is_valid_identifier(name_token.text)) return log_error(name_token, "Invalid variable name");
+        if (type.token_index_to + 1 != end_token_index) return log_error(tokens[type.token_index_to + 1], "Expected `=` or `;` after the name of the variable.");
+
+        if (scope.function != nullptr && (scope.function->find_variable(name_token.text) || scope.function->find_argument(name_token.text))) {
+            return log_error(name_token, "A variable or parameter with this name already exists in this scope.");
         }
 
-        //check if we are part of a sub expression and sub expression can't have assignments or variable defintions.
-        if (parent_type != host_type::expression) {
-            //first scan for assignment symbols.
-            std::vector<size_t> assignment_indices;
+        variable_definition variable;
+        variable.name = name_token.text;
+        variable.type_declaration = type;
 
-            for (size_t i = expression_from_index; i <= expression_to_index; ++i) {
-                if (tokens[i].has_spelling(spelling::variables::assignment)) {
-                    assignment_indices.push_back(i);
-                }
-            }
-
-            //we have found an assignment. We must resolve if it is a declaration or an existing variable and add the corresponding
-            //nodes;
-            if (assignment_indices.size() == 1) {
-                ast_node variable_node;
-                variable_node.type = ast_node_types::variable_reference;
-                ast_node assignment_node;
-                assignment_node.type = ast_node_types::assignment;
-
-                size_t assignment_index = assignment_indices[0];
-                if (assignment_index == expression_from_index) {
-                    context.log_error(tokens[assignment_indices[0]].line, tokens[assignment_indices[0]].column, "Assignment at start of expression. An assignment must always point to a variable or field.");
-                    return result;
-                }
-
-                //either we create a new one in here in case we are dealing with a new variable declaration
-                //or we put in the existing variable.
-                variable_definition variable;
-
-                auto found_type_expression = type_expression_parser::parse(tokens, expression_from_index, expression_to_index, context, parent_namespace);
-                bool starts_with_type = found_type_expression.has_value();
-
-                if (starts_with_type) {
-                    //there is a variable declaration here. We need to add a new one.
-                    auto type_expr = found_type_expression.value();
-                    size_t variable_declaration_token_index = type_expr.token_index_to + 1;
-                    auto variable_name = tokens[variable_declaration_token_index].text;
-                    bool is_valid_name = symbol_utils::is_valid_identifier(variable_name);
-
-                    if (!is_valid_name) {
-                        context.log_error(tokens[variable_declaration_token_index].line, tokens[variable_declaration_token_index].column, "Invalid variable name");
-                        return result;
-                    }
-
-                    variable_definition variable;
-                    variable.name = variable_name;
-                    variable.type_declaration = type_expr;
-
-                    if (parent_function) {
-                        parent_function->add_variable(variable);
-                    } else if (parent_module) {
-                        parent_module->add_variable(variable);
-                    }
-
-                    variable_node.token = const_cast<language_token *>(&tokens[variable_declaration_token_index]);
-                    variable_node.value = variable_name;
-                } else {
-                    //we are putting something into an existing variable, we need to check if it exists and load the information
-
-                    //if no type is defined we expect the variable name is located at the very beginning of the expression
-                    auto variable_name = read_path(tokens, expression_from_index, expression_to_index).path;
-                    variable_node.token = const_cast<language_token *>(&tokens[expression_from_index]);
-                    variable_node.value = variable_name;
-                    const std::vector<variable_definition> *variables = nullptr;
-
-                    if (parent_function) {
-                        variables = &parent_function->variables;
-                    } else if (parent_module) {
-                        variables = &parent_module->variables;
-                    }
-
-                    variable_definition *found_definition = find_variable(variable_name, parent_module, parent_function, context);
-
-                    if (!found_definition) {
-                        context.log_error(tokens[expression_from_index].line, tokens[expression_from_index].column, "Variable not found. Make sure to declare it at a valid scope.");
-                        return result;
-                    }
-                }
-
-                flat_generated_nodes.push_back(variable_node);
-                flat_generated_nodes.push_back(assignment_node);
-
-                current_token_index = assignment_index + 1;
-            } else if (assignment_indices.size() > 1) {
-                context.log_error(tokens[expression_from_index].line, tokens[expression_to_index].column, "Multiple assignments in expression");
-            }
+        variable_definition *added_variable = nullptr;
+        if (scope.function != nullptr) {
+            scope.function->add_variable(variable);
+            added_variable = &scope.function->variables.back();
+        } else {
+            scope.module->add_variable(variable);
+            added_variable = &scope.module->variables.back();
         }
 
-        //next we are going to walk through the operations side of the expression.
-        while (current_token_index <= last_token_index) {
-            auto & current_token = tokens[current_token_index];
+        set_variable(variable_node, {.name = added_variable->name, .type = &added_variable->type_declaration}, name_token);
+        return true;
+    }
+
+    void expression_parser::set_variable(ast_node &node, const found_variable &variable, const language_token &token) {
+        node.type = ast_node_types::variable_reference;
+        node.token = const_cast<language_token *>(&token);
+        node.value = variable.name;
+        node.related_type_expression = variable.type;
+        node.related_type = variable.type->type;
+    }
+
+    bool expression_parser::parse_assignment_target(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t assignment_index, const name_scope &scope, compile_context &context, ast_node &variable_node) {
+        const auto &first_token = tokens[from_token_index];
+        const auto [path, path_to_token_index] = read_path(tokens, from_token_index, assignment_index - 1);
+
+        if (path_to_token_index + 1 != assignment_index) {
+            const auto &next_token = tokens[path_to_token_index + 1];
+            const bool is_member_or_element = next_token.has_spelling(spelling::structs::member_access) || next_token.has_spelling(spelling::types::array_index_begin);
+            context.log_error(next_token.line, next_token.column, is_member_or_element
+                                  ? "Assigning to a member or an element is not supported yet."
+                                  : "Only a variable or field can be assigned to, or the type of the declaration is unknown.");
+            return false;
+        }
+
+        const auto variable = find_variable(path, scope, context);
+        if (!variable) {
+            context.log_error(first_token.line, first_token.column, "Variable not found. Make sure to declare it at a valid scope.");
+            return false;
+        }
+
+        set_variable(variable_node, *variable, first_token);
+        return true;
+    }
+
+    bool expression_parser::parse_nodes(const std::vector<language_token> &tokens, const token_part &expression, const name_scope &scope, compile_context &context, std::vector<ast_node> &nodes) {
+        size_t current_token_index = expression.from_token_index;
+        const size_t last_token_index = expression.end_token_index - 1;
+
+        while (current_token_index < expression.end_token_index) {
+            const auto &current_token = tokens[current_token_index];
 
             if (current_token.has_spelling(spelling::literals::literal_string_indicator)) {
                 current_token_index++;
                 continue;
             }
 
-            if (current_token.kind == token_kind::string) {
-                ast_node node;
-                node.type = ast_node_types::constant_value;
-                node.value = current_token.text;
-                node.token = const_cast<language_token*>(&current_token);
-                node.related_type = context.get_program_structure().get_type_definition(spelling::types::keyword_string);
-                flat_generated_nodes.push_back(node);
+            ast_node node;
+            node.token = const_cast<language_token *>(&current_token);
+            node.value = current_token.text;
+
+            //null is not a constant value, because it has no type of its own
+            if (current_token.has_spelling(spelling::variables::literal_null)) {
+                node.type = ast_node_types::null_value;
+                nodes.push_back(node);
                 current_token_index++;
                 continue;
             }
 
-            if (symbol_utils::is_primitive_literal(current_token.text)) {
-                auto literal_typename = symbol_utils::get_approximate_literal_typename(current_token.text);
+            if (current_token.kind == token_kind::string || symbol_utils::is_primitive_literal(current_token.text)) {
+                const auto type_name = current_token.kind == token_kind::string
+                                           ? cstring(spelling::types::keyword_string)
+                                           : symbol_utils::get_approximate_literal_typename(current_token.text);
 
-                ast_node node;
                 node.type = ast_node_types::constant_value;
-                node.value = current_token.text;
-                node.token = const_cast<language_token*>(&current_token);
-                node.related_type = context.get_program_structure().get_type_definition(literal_typename);
-                flat_generated_nodes.push_back(node);
+                node.related_type = context.get_program_structure().get_type_definition(type_name);
+                nodes.push_back(node);
                 current_token_index++;
                 continue;
             }
 
-            if (symbol_utils::is_operator(current_token.text)) {
-                ast_node node;
+            //the lexer produces `<<` and `>>` as two tokens, because they can also be part of nested generic arguments.
+            const bool is_angle_bracket = current_token.has_spelling(spelling::comparisons::comparison_less) || current_token.has_spelling(spelling::comparisons::comparison_greater);
+            if (is_angle_bracket && current_token_index < last_token_index) {
+                const auto &next_token = tokens[current_token_index + 1];
+                if (next_token.text == current_token.text && token_utils::are_adjacent_symbols(current_token, next_token)) {
+                    node.type = ast_node_types::operation;
+                    node.value = current_token.text + next_token.text;
+                    nodes.push_back(node);
+                    current_token_index += 2;
+                    continue;
+                }
+            }
+
+            if (current_token.kind == token_kind::symbol && symbol_utils::is_operator(current_token.text)) {
+                const bool is_at_operand = nodes.empty() || is_operator(nodes.back());
+
                 node.type = ast_node_types::operation;
-                node.value = current_token.text;
-                node.token = const_cast<language_token*>(&current_token);
-                flat_generated_nodes.push_back(node);
+                node.is_unary_operation = symbol_utils::is_unary_only_operator(current_token.text)
+                                          || (is_at_operand && current_token.has_spelling(spelling::operators::operator_sub));
+                nodes.push_back(node);
                 current_token_index++;
+                continue;
+            }
+
+            //we are beginning a sub expression
+            if (current_token.has_spelling(spelling::groups::begin_group)) {
+                const auto group_result = parse_methods::get_instance().sub_expressions.try_capture(tokens, current_token_index, last_token_index);
+                const auto group_range = group_result.get_captured_range(range_keys::statement_expression);
+
+                if (!group_result.matched || !group_range) {
+                    context.log_error(current_token.line, current_token.column, "Could not parse sub expression. Check for a missing `)`.");
+                    return false;
+                }
+
+                const auto group_node = parse_value(tokens, {group_range->from_token_index + 1, group_range->to_token_index}, scope, context);
+                if (group_node.node_state != ast_node_state::ok) return false;
+
+                nodes.push_back(group_node);
+                current_token_index = group_range->to_token_index + 1;
                 continue;
             }
 
             //if it's not operations or literals we go look for a variable
             const auto [symbol_path, symbol_to_token_index] = read_path(tokens, current_token_index, last_token_index);
-            auto found_variable = find_variable(symbol_path, parent_module, parent_function, context);
 
-            if (found_variable) {
-                ast_node node;
-                node.type = ast_node_types::variable_reference;
-                node.token = const_cast<language_token*>(&current_token);
-                node.related_type_expression = &found_variable->type_declaration;
-                node.related_type = found_variable->type_declaration.type;
-                node.value = found_variable->name;
-                flat_generated_nodes.push_back(node);
+            if (const auto variable = find_variable(symbol_path, scope, context)) {
+                set_variable(node, *variable, current_token);
+                nodes.push_back(node);
                 current_token_index = symbol_to_token_index + 1;
                 continue;
             }
 
-            auto found_function = find_function(symbol_path, parent_module, parent_function, context);
-
-            if (found_function) {
-                auto & argument_parser = parse_methods::get_instance().function_arguments;
-                auto argument_capture_result = argument_parser.try_capture(tokens, symbol_to_token_index + 1, last_token_index);
-
-                ast_node node;
+            if (auto * const found_function = find_function(symbol_path, scope, context)) {
                 node.type = ast_node_types::function_call;
-                node.token = const_cast<language_token*>(&current_token);
                 node.related_function_definition = found_function;
                 node.related_type_expression = &found_function->return_type;
-                node.related_type = !found_function->return_type.is_void() ? found_function->return_type.type : nullptr;
+                node.related_type = found_function->return_type.type;
                 node.value = found_function->name;
+                current_token_index = symbol_to_token_index + 1;
 
-                //there are function call arguments. (it is also fine if there are none, in case a function is passed as a lambda)
-                size_t call_to_token_index = symbol_to_token_index;
-                if (argument_capture_result.matched) {
-                    const auto argument_range = argument_capture_result.get_captured_range(range_keys::function_arguments).value();
-                    call_to_token_index = argument_range.to_token_index;
+                //it is also fine if there are no function call arguments, in case a function is passed as a lambda
+                if (current_token_index < expression.end_token_index && tokens[current_token_index].has_spelling(spelling::functions::begin_arguments)) {
+                    const auto argument_result = parse_methods::get_instance().function_arguments.try_capture(tokens, current_token_index, last_token_index);
+                    const auto argument_range = argument_result.get_captured_range(range_keys::function_arguments);
 
-                    //without a closing token, the captured range ends past the last token.
-                    if (call_to_token_index > last_token_index || call_to_token_index >= tokens.size()) {
+                    if (!argument_result.matched || !argument_range) {
                         context.log_error(current_token.line, current_token.column, "The arguments of this function call are never closed.");
-                        result.node_state = ast_node_state::compiler_error;
-                        return result;
+                        return false;
                     }
 
-                    parse_call_arguments(node, tokens, argument_range.from_token_index, call_to_token_index, context);
+                    if (!parse_call_arguments(node, tokens, *argument_range, scope, context)) return false;
+                    current_token_index = argument_range->to_token_index + 1;
                 }
 
-                flat_generated_nodes.push_back(node);
-                current_token_index = call_to_token_index + 1;
+                nodes.push_back(node);
                 continue;
             }
 
-            //we are beginning a sub argument
-            if (tokens[current_token_index].has_spelling(spelling::groups::begin_group)) {
-                auto & sub_expression_parser = parse_methods::get_instance().sub_expressions;
-                auto sub_expression_result = sub_expression_parser.try_capture(tokens, current_token_index, last_token_index);
-
-                if (sub_expression_result.matched) {
-                    ast_node sub_expression_node = parse(tokens, sub_expression_result.range_from_index, sub_expression_result.range_to_index, host_type::expression, nullptr, context);
-                    flat_generated_nodes.push_back(sub_expression_node);
-                    current_token_index = sub_expression_result.range_to_index  + 1;
-                    continue;
-                } else {
-                    context.log_error(tokens[current_token_index].line, tokens[current_token_index].column, "Could not parse sub expression.");
-                    result.node_state = ast_node_state::compiler_error;
-                    return result;
-                }
-            }
-
-            if (tokens[current_token_index].has_spelling(spelling::actions::end_of_statement)) {
-                break;
-            }
-
-            context.log_error(tokens[current_token_index].line, tokens[current_token_index].column, "Could not parse expression. Unknown token found.");
-            result.node_state = ast_node_state::compiler_error;
-            return result;
+            context.log_error(current_token.line, current_token.column, "Could not parse expression. Unknown token found.");
+            return false;
         }
 
-        if (!flat_generated_nodes.empty()) {
-            //after we've parsed the entire token scope for the expression, we apply shunting yard to it:
-            result = build_expression_tree(flat_generated_nodes, context);
-        } else {
-            result.type = ast_node_types::empty;
+        return true;
+    }
+
+    ast_node expression_parser::parse_value(const std::vector<language_token> &tokens, const token_part &expression, const name_scope &scope, compile_context &context) {
+        if (expression.is_empty()) {
+            const auto &token = tokens[std::min(expression.from_token_index, tokens.size() - 1)];
+            context.log_error(token.line, token.column, "Expected an expression.");
+            return create_error_node();
         }
 
-        return result;
+        const auto assignments = token_utils::find_outside_brackets(tokens, expression, spelling::variables::assignment);
+        if (!assignments.empty()) {
+            const auto &token = tokens[assignments.front()];
+            context.log_error(token.line, token.column, "An assignment has no value, so it cannot be used inside an expression.");
+            return create_error_node();
+        }
+
+        std::vector<ast_node> nodes;
+        if (!parse_nodes(tokens, expression, scope, context, nodes)) return create_error_node();
+
+        //quotes do not become a node, so without a string between them there is nothing left
+        if (nodes.empty()) {
+            const auto &token = tokens[expression.from_token_index];
+            context.log_error(token.line, token.column, "Expected an expression.");
+            return create_error_node();
+        }
+
+        return build_expression_tree(nodes, context);
+    }
+
+    ast_node expression_parser::parse_sub_expression(const std::vector<language_token> &tokens, const size_t expression_from_index, const size_t expression_to_index, const host_type parent_type, void *parent, compile_context &context) {
+        return parse_value(tokens, {expression_from_index, expression_to_index + 1}, get_name_scope(parent_type, parent), context);
+    }
+
+    ast_node expression_parser::parse(const std::vector<language_token> &tokens, const size_t expression_from_index, const size_t expression_to_index, host_type parent_type, void *parent, compile_context &context) {
+        if (parent_type == host_type::type) {
+            context.log_error(tokens[expression_from_index].line, tokens[expression_from_index].column, "Statements are not allowed within a type definition: use a method instead.");
+            return create_error_node();
+        }
+
+        token_part statement = {expression_from_index, expression_to_index + 1};
+        if (!statement.is_empty() && tokens[expression_to_index].has_spelling(spelling::actions::end_of_statement)) statement.end_token_index--;
+
+        if (statement.is_empty()) {
+            ast_node empty_node;
+            empty_node.type = ast_node_types::empty;
+            return empty_node;
+        }
+
+        const auto scope = get_name_scope(parent_type, parent);
+        const auto assignments = token_utils::find_outside_brackets(tokens, statement, spelling::variables::assignment);
+
+        if (assignments.size() > 1) {
+            const auto &token = tokens[assignments[1]];
+            context.log_error(token.line, token.column, "Multiple assignments in expression");
+            return create_error_node();
+        }
+
+        const bool has_assignment = !assignments.empty();
+        const size_t assignment_index = has_assignment ? assignments.front() : statement.end_token_index;
+
+        if (assignment_index == statement.from_token_index) {
+            const auto &token = tokens[assignment_index];
+            context.log_error(token.line, token.column, "Assignment at start of expression. An assignment must always point to a variable or field.");
+            return create_error_node();
+        }
+
+        ast_node variable_node;
+        const auto declared_type = find_declared_type(tokens, {statement.from_token_index, assignment_index}, has_assignment, scope, context);
+
+        if (declared_type) {
+            if (!declare_variable(tokens, *declared_type, assignment_index, scope, context, variable_node)) return create_error_node();
+        } else if (!has_assignment) {
+            return parse_value(tokens, statement, scope, context);
+        } else if (!parse_assignment_target(tokens, statement.from_token_index, assignment_index, scope, context, variable_node)) {
+            return create_error_node();
+        }
+
+        ast_node definition_node = variable_node;
+        definition_node.type = ast_node_types::variable_definition;
+        if (!has_assignment) return definition_node;
+
+        ast_node assignment_node;
+        assignment_node.type = ast_node_types::assignment;
+        assignment_node.token = const_cast<language_token *>(&tokens[assignment_index]);
+        assignment_node.value = tokens[assignment_index].text;
+
+        std::vector<ast_node> nodes = {variable_node, assignment_node};
+        if (!parse_nodes(tokens, {assignment_index + 1, statement.end_token_index}, scope, context, nodes)) return create_error_node();
+
+        const auto assignment_tree = build_expression_tree(nodes, context);
+        if (!declared_type || assignment_tree.node_state != ast_node_state::ok) return assignment_tree;
+
+        //the initial value of a declaration is an assignment inside the definition of the variable
+        definition_node.add_child_node(assignment_tree);
+        return definition_node;
     }
 }

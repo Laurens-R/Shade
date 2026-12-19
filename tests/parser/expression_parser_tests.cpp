@@ -15,6 +15,8 @@
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/ast/ast_node.hpp>
 
+#include "parsed_source.hpp"
+
 TEST(expression_parser, basic_parser) {
     shade::compile_context context;
     constexpr const char * source = R"(
@@ -177,4 +179,233 @@ TEST(expression_parser, function_call_in_function) {
     ASSERT_EQ(function->ast->at(0).get_argument_node_count(), 1);
     ASSERT_EQ(function->ast->at(1).related_function_definition, program.get_function_definition("m::g"));
     ASSERT_EQ(function->ast->at(1).get_argument_node_count(), 0);
+}
+
+/// Parses one statement in a function with the parameters a, b, c and d.
+static shade::cstring in_function(const char * statement) {
+    return shade::cstring("func g(i32 x, i32 y) { } func h() -> i32 { } func f(i32 a, i32 b, i32 c, i32 d) { ") + statement + " }";
+}
+
+TEST(expression_parser, precedence) {
+    const std::vector<std::pair<const char *, const char *>> expressions = {
+        {"a - b - c;", "(- (- a b) c)"},
+        {"a + b * c;", "(+ a (* b c))"},
+        {"a * b % c / d;", "(/ (% (* a b) c) d)"},
+        {"a << b + c;", "(<< a (+ b c))"},
+        {"a << b >> c;", "(>> (<< a b) c)"},
+        {"a & b << c;", "(& a (<< b c))"},
+        {"a ^ b & c;", "(^ a (& b c))"},
+        {"a | b ^ c;", "(| a (^ b c))"},
+        {"a & b == c;", "(== (& a b) c)"},
+        {"a == b | c;", "(== a (| b c))"},
+        {"a < b && c >= d;", "(&& (< a b) (>= c d))"},
+        {"a || b && c;", "(|| a (&& b c))"},
+        {"a != b;", "(!= a b)"},
+        {"a <= b;", "(<= a b)"},
+        {"a :== b;", "(:== a b)"},
+        {"a !== b;", "(!== a b)"}
+    };
+
+    for (const auto & [expression, expected] : expressions) {
+        SCOPED_TRACE(expression);
+        parsed_source source(in_function(expression));
+        ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+        EXPECT_EQ(describe_node(source.get_function("f")->ast->at(0)), expected);
+    }
+}
+
+TEST(expression_parser, parentheses) {
+    const std::vector<std::pair<const char *, const char *>> expressions = {
+        {"(a);", "a"},
+        {"((1));", "1"},
+        {"(a + b) * c;", "(* (+ a b) c)"},
+        {"a * (b + c);", "(* a (+ b c))"},
+        {"(a - (b - c)) - d;", "(- (- a (- b c)) d)"},
+        {"(a < b) == c;", "(== (< a b) c)"},
+        {"(a) + (b);", "(+ a b)"},
+        {"g((1), (a + b) * c);", "g[1 (* (+ a b) c)]"}
+    };
+
+    for (const auto & [expression, expected] : expressions) {
+        SCOPED_TRACE(expression);
+        parsed_source source(in_function(expression));
+        ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+        EXPECT_EQ(describe_node(source.get_function("f")->ast->at(0)), expected);
+    }
+}
+
+TEST(expression_parser, unary_operators) {
+    const std::vector<std::pair<const char *, const char *>> expressions = {
+        {"-20;", "(- 20)"},
+        {"a - -b;", "(- a (- b))"},
+        {"a * -b + c;", "(+ (* a (- b)) c)"},
+        {"-a * b;", "(* (- a) b)"},
+        {"-(a + b);", "(- (+ a b))"},
+        {"!a && !b;", "(&& (! a) (! b))"},
+        {"!!a;", "(! (! a))"},
+        {"~a & b;", "(& (~ a) b)"},
+        {"a = -1;", "(= a (- 1))"},
+        {"g(-a, !b);", "g[(- a) (! b)]"}
+    };
+
+    for (const auto & [expression, expected] : expressions) {
+        SCOPED_TRACE(expression);
+        parsed_source source(in_function(expression));
+        ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+        EXPECT_EQ(describe_node(source.get_function("f")->ast->at(0)), expected);
+    }
+
+    parsed_source source(in_function("-a; a - b;"));
+    EXPECT_TRUE(source.get_function("f")->ast->at(0).is_unary_operation);
+    EXPECT_FALSE(source.get_function("f")->ast->at(1).is_unary_operation);
+}
+
+TEST(expression_parser, names_in_arguments) {
+    parsed_source source(in_function("g(a, h() + g(b, 1));"));
+    ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+    EXPECT_EQ(describe_node(source.get_function("f")->ast->at(0)), "g[a (+ h[] g[b 1])]");
+}
+
+TEST(expression_parser, invalid_expressions) {
+    for (const auto * expression : {
+        "a < b < c;", "a < b == c;", "a == b + 1 != c;", "a +;", "+ a;", "* a;", "a + * b;", "a ! b;", "a -;", "-;", "*;",
+        "a b;", "1 2;", "1 2 +;", "(a b);", "(a) (b);", "g(1 2, 3);", "();", "a + ();", "(a;", "a);", "a < < b;", "a > > b;",
+        "unknown;", "unknown + 1;", "unknown(1);", "g(unknown, 1);", "(unknown);",
+        "(a = 5);", "g(a = 5, 1);", "a = (b = 1);", "a = b = 1;", "null = 1;", "null null;", "null();", "= 1;", "a =;", "unknown = 1;", "5 = 1;", "a + b = 1;", "a[0] = 1;", "a.b = 1;"
+    }) {
+        SCOPED_TRACE(expression);
+        parsed_source source(in_function(expression));
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+        ASSERT_NE(source.get_function("f"), nullptr);
+        ASSERT_NE(source.get_function("f")->ast, nullptr);
+        ASSERT_FALSE(source.get_function("f")->ast->empty());
+        EXPECT_EQ(source.get_function("f")->ast->at(0).node_state, shade::ast_node_state::compiler_error);
+    }
+}
+
+TEST(expression_parser, default_types_of_literals) {
+    const std::vector<std::pair<const char *, const char *>> literals = {
+        {"10;", "i64"}, {"0xFF;", "i64"}, {"0b101;", "i64"}, {"'c';", "i64"}, {"0;", "i64"}, {"1.5;", "f64"}, {"2e8;", "f64"},
+        {"true;", "bool"}, {"False;", "bool"}, {"\"\";", "string"}, {"\"1\";", "string"}
+    };
+
+    for (const auto & [literal, expected_type] : literals) {
+        SCOPED_TRACE(literal);
+        parsed_source source(in_function(literal));
+        ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+        const auto & node = source.get_function("f")->ast->at(0);
+        ASSERT_EQ(node.type, shade::ast_node_types::constant_value);
+        EXPECT_EQ(node.related_type, source.context.get_program_structure().get_type_definition(expected_type));
+    }
+}
+
+TEST(expression_parser, variable_declaration) {
+    parsed_source source("module m { struct point { } func make() -> point { } func f() { i32 count = 1 + 2; const ref point p = make(); m::point q = make(); count = 3; } }");
+    ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+
+    auto & program = source.context.get_program_structure();
+    const auto * function = source.get_function("m::f");
+    ASSERT_EQ(function->variables.size(), 3);
+    EXPECT_EQ(function->variables[0].name, "count");
+    EXPECT_EQ(function->variables[0].type_declaration.type, program.get_type_definition("i32"));
+    EXPECT_EQ(function->variables[1].name, "p");
+    EXPECT_EQ(function->variables[1].type_declaration.type, program.get_type_definition("m::point"));
+    EXPECT_TRUE(function->variables[1].type_declaration.is_const);
+    EXPECT_TRUE(function->variables[1].type_declaration.is_ref);
+    EXPECT_EQ(function->variables[2].type_declaration.type, program.get_type_definition("m::point"));
+
+    ASSERT_EQ(function->ast->size(), 4);
+    const auto & declaration = function->ast->at(0);
+    EXPECT_EQ(declaration.type, shade::ast_node_types::variable_definition);
+    EXPECT_EQ(describe_node(declaration), "(define count (= count (+ 1 2)))");
+    EXPECT_EQ(describe_node(function->ast->at(3)), "(= count 3)");
+
+    const auto & initialization = declaration.get_child_node(0);
+    EXPECT_EQ(initialization.type, shade::ast_node_types::assignment);
+    ASSERT_NE(initialization.token, nullptr);
+    EXPECT_EQ(initialization.token->text, "=");
+    EXPECT_EQ(initialization.get_child_node(0).type, shade::ast_node_types::variable_reference);
+
+    //the type stays available, also after other variables have been added.
+    const shade::ast_node & target = initialization.get_child_node(0);
+    for (const auto * node : {&declaration, &target}) {
+        ASSERT_NE(node->token, nullptr);
+        EXPECT_EQ(node->token->text, "count");
+        EXPECT_EQ(node->related_type, program.get_type_definition("i32"));
+        EXPECT_EQ(node->related_type_expression, &function->variables[0].type_declaration);
+    }
+}
+
+TEST(expression_parser, variable_declaration_without_initial_value) {
+    parsed_source source(in_function("i32 count; const ref string[4] texts; count = a;"));
+    ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+
+    const auto * function = source.get_function("f");
+    ASSERT_EQ(function->variables.size(), 2);
+    EXPECT_EQ(function->variables[1].name, "texts");
+    EXPECT_EQ(function->variables[1].type_declaration.fixed_array_size, 4);
+
+    ASSERT_EQ(function->ast->size(), 3);
+    const auto & declaration = function->ast->at(0);
+    EXPECT_EQ(declaration.type, shade::ast_node_types::variable_definition);
+    EXPECT_EQ(declaration.value, "count");
+    EXPECT_EQ(declaration.token->text, "count");
+    EXPECT_EQ(declaration.get_child_node_count(), 0);
+    EXPECT_EQ(declaration.related_type, source.context.get_program_structure().get_type_definition("i32"));
+    EXPECT_EQ(declaration.related_type_expression, &function->variables[0].type_declaration);
+    EXPECT_EQ(describe_node(function->ast->at(2)), "(= count a)");
+}
+
+TEST(expression_parser, null) {
+    const std::vector<std::pair<const char *, const char *>> statements = {
+        {"a = null;", "(= a null)"},
+        {"string s = null;", "(define s (= s null))"},
+        {"a != null && b == null;", "(&& (!= a null) (== b null))"},
+        {"g(null, (null));", "g[null null]"}
+    };
+
+    for (const auto & [statement, expected] : statements) {
+        SCOPED_TRACE(statement);
+        parsed_source source(in_function(statement));
+        ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+        EXPECT_EQ(describe_node(source.get_function("f")->ast->at(0)), expected);
+    }
+
+    //the string "null" is an ordinary constant
+    parsed_source source(in_function("null; \"null\";"));
+    const auto & nodes = *source.get_function("f")->ast;
+    EXPECT_EQ(nodes[0].type, shade::ast_node_types::null_value);
+    EXPECT_EQ(nodes[0].related_type, nullptr);
+    EXPECT_EQ(nodes[1].type, shade::ast_node_types::constant_value);
+}
+
+TEST(expression_parser, invalid_variable_declaration) {
+    for (const auto * declaration : {
+        "i32 5 = 1;", "i32 if = 1;", "i32 this = 1;", "i32 length = 1;", "i32 u8 = 1;", "i32 TRUE = 1;", "i32 + = 1;",
+        "i32 e f = 1;", "i32 = 1;", "i32 e =;", "unknown e = 1;", "owned i32 e = 1;", "i32[0] e = 1;",
+        "i32 5;", "i32 if;", "i32;", "i32 e f;", "i32 e, f;", "i32 e + 1;", "i32 e += 1;", "unknown e;", "owned i32 e;", "i32[0] e;", "i32 null;", "i32 null = 1;"
+    }) {
+        SCOPED_TRACE(declaration);
+        parsed_source source(in_function(declaration));
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+    }
+}
+
+TEST(expression_parser, variable_of_module_is_found_in_function) {
+    parsed_source source("module m { func f(i32 a) { } module n { func f() { } } }");
+    ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+    auto * module = source.context.get_program_structure().get_module_definition("m");
+
+    const auto declaration = shade::lexer("i32 count = 1;", source.context).tokenize();
+    shade::expression_parser::parse(declaration, 0, declaration.size() - 1, shade::host_type::module, module, source.context);
+
+    for (const auto * path : {"m::f", "m::n::f"}) {
+        for (const auto * expression : {"count + 1;", "m::count + 1;", "::m::count + 1;"}) {
+            SCOPED_TRACE(expression);
+            const auto tokens = shade::lexer(expression, source.context).tokenize();
+            const auto node = shade::expression_parser::parse(tokens, 0, tokens.size() - 1, shade::host_type::function, source.get_function(path), source.context);
+            EXPECT_EQ(describe_node(node), "(+ count 1)");
+        }
+    }
+    EXPECT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 }

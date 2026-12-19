@@ -12,6 +12,8 @@
 #include "../meta/module_definition.hpp"
 #include "../meta/function_definition.hpp"
 #include "parse_methods.hpp"
+#include "symbol_utils.hpp"
+#include "../lang/path_utils.hpp"
 
 //todo: refactor file
 
@@ -129,131 +131,117 @@ namespace shade {
         return _code_map;
     }
 
-    static void parse_map(std::vector<parsed_ranges> &captured_information, const std::vector<language_token> &tokens, compile_context &context, parsed_ranges *parent = nullptr, module_definition *parent_module = nullptr, type_definition *parent_type = nullptr) {
-        auto &program_structure = context.get_program_structure();
-        std::vector<parsed_ranges> scope_level_statements;
+    /// A function that has been registered, but of which the signature and the body still have to be parsed.
+    struct registered_function {
+        const parsed_ranges *ranges;
+        function_definition *definition;
+    };
 
-        for (auto &result: captured_information) {
-            if (result.type_key == range_keys::struct_type_key) {
-                auto struct_result = result.get_captured_range(range_keys::struct_name);
-                if (struct_result) {
-                    auto &struct_information = struct_result.value();
+    static cstring get_full_path(const cstring &parent_path, const cstring &name) {
+        return path_utils::remove_global_prefix(parent_path + spelling::modules::module_seperator + name);
+    }
 
-                    auto &original_token = tokens[struct_information.from_token_index];
-                    auto name = original_token.text;
+    /// The token with the name of a module or struct. Logs an error and returns nullptr if it is not a valid identifier.
+    static const language_token *get_valid_name(const parsed_ranges &construct, const char *name_key, const std::vector<language_token> &tokens, compile_context &context) {
+        const auto name_range = construct.get_captured_range(name_key);
+        const auto &name_token = tokens[name_range ? name_range->from_token_index : construct.range_from_index];
 
-                    if (parent_module != nullptr) {
-                        name = path_utils::remove_global_prefix(parent_module->full_path + spelling::modules::module_seperator + name);
-                    }
+        if (name_range && name_token.kind == token_kind::name && symbol_utils::is_valid_identifier(name_token.text)) return &name_token;
 
-                    if (program_structure.contains_type_definition(name)) {
-                        context.log_error(original_token.line, original_token.column, "Struct with name already exists.");
-                        return;
-                    }
+        context.log_error(name_token.line, name_token.column, "Invalid name. Expected an identifier.");
+        return nullptr;
+    }
 
-                    auto new_type = type_definition::create(name, nullptr);
-                    auto added_type = program_structure.add_type_definition(new_type);
-                    added_type->related_token_capture = &result;
+    static bool is_module_statement(const parsed_ranges &construct) {
+        for (const auto *statement_key : {
+                 range_keys::statement_type_key, range_keys::if_type_key, range_keys::if_else_type_key, range_keys::else_type_key,
+                 range_keys::for_type_key, range_keys::foreach_type_key, range_keys::while_type_key, range_keys::raw_type_key
+             }) {
+            if (construct.type_key == statement_key) return true;
+        }
+        return false;
+    }
 
-                    parse_map(result.child_results, tokens, context, &result, parent_module, added_type);;
-                } else {
-                    auto &original_token = tokens[result.range_from_index];
-                    context.log_error(original_token.line, original_token.column, "Error during parsing of struct.");
-                }
-            }
+    /// Logs an error for a construct that is in the code map, but that cannot be registered.
+    static void report_unregistered_construct(const parsed_ranges &construct, const std::vector<language_token> &tokens, compile_context &context) {
+        const auto &first_token = tokens[construct.range_from_index];
 
-            if (result.type_key == range_keys::module_type_key) {
-                auto module_result = result.get_captured_range((range_keys::module_name));
+        //a `;` without a statement does nothing
+        if (construct.type_key == range_keys::statement_type_key && first_token.has_spelling(spelling::actions::end_of_statement)) return;
 
-                if (module_result) {
-                    auto &module_name = tokens[module_result.value().from_token_index].text;
-                    module_definition *added_module = nullptr;
-
-                    if (parent_module == program_structure.get_global_module()) {
-                        added_module = program_structure.add_module_definition(module_name);
-                    } else {
-                        auto full_path = parent_module->full_path + spelling::modules::module_seperator + module_name;
-                        added_module = program_structure.add_module_definition(full_path);
-                    }
-
-                    added_module->related_token_capture = &result;
-                    parse_map(result.child_results, tokens, context, &result, added_module);
-                }
-            }
-
-            if (result.type_key == range_keys::function_type_key) {
-                auto function_result = result.get_captured_range((range_keys::function_name));
-                auto body_result = result.get_captured_range(range_keys::function_body);
-
-                function_definition *created_function = nullptr;
-
-                if (function_result) {
-                    auto &function_name = tokens[function_result.value().from_token_index].text;
-
-                    if (parent_module == nullptr) continue;
-
-                    //parent could be null in case we have a function definition in the global scope
-                    if (parent == nullptr || parent->type_key == range_keys::module_type_key) {
-                        //it's a function in a module or the global scope!
-                        cstring full_function_name = cstring::empty();
-
-                        //if the parent module has no path, then it's a global module.
-                        if (parent_module->full_path == cstring::empty()) {
-                            full_function_name = function_name;
-                        } else {
-                            full_function_name = parent_module->full_path + spelling::modules::module_seperator + function_name;
-                        }
-
-                        function_definition func_def = function_definition::create(full_function_name, false);
-                        func_def.related_token_capture = &result;
-                        created_function = program_structure.add_function_to_module(parent_module->full_path, func_def);
-                        created_function->related_token_capture = &result;
-                    } else if (parent->type_key == range_keys::struct_type_key) {
-                        //it's a function/method in a struct!
-                        auto struct_result = parent->get_captured_range(range_keys::struct_name);
-
-                        if (struct_result) {
-                            auto &struct_information = struct_result.value();
-                            auto &original_struct_token = tokens[struct_information.from_token_index];
-                            auto struct_full_path = parent_type->full_path;
-                            auto full_function_name = struct_full_path + spelling::modules::module_seperator + function_name;
-
-                            function_definition func_def = function_definition::create(full_function_name, true);
-                            func_def.related_token_capture = &result;
-                            created_function = program_structure.add_function_to_type(struct_full_path, func_def);
-                            created_function->related_token_capture = &result;
-                        }
-                    }
-                }
-
-                if (created_function && !function_parser::parse(tokens, result, context, *created_function)) {
-                    context.log_error(0, 0, "Could not parse function body");
-                }
-            }
-
-            bool is_statement = (result.type_key == range_keys::statement_type_key
-                 || result.type_key == range_keys::for_type_key
-                 || result.type_key == range_keys::while_type_key
-                 || result.type_key == range_keys::if_type_key);
-
-            if ((parent == nullptr || parent->type_key == range_keys::module_type_key) && is_statement) {
-                scope_level_statements.push_back(result);
-            } else {
-                if (is_statement) {
-                    context.log_error(0, 0, "Statement expressions are not allowed in this scope.");
-                } else {
-                    context.log_error(0, 0, "Unexpected token in scope.");
-                }
-            }
+        const char *message = "This declaration is not supported yet.";
+        if (construct.type_key == range_keys::statement_type_key) {
+            message = "Fields are not supported yet, and other statements are not allowed in a struct.";
+        } else if (is_module_statement(construct)) {
+            message = "Statements are not allowed in a struct: use a method instead.";
         }
 
-        if (!scope_level_statements.empty()) {
-            parent_module->module_statements.append_range(scope_level_statements);
+        context.log_error(first_token.line, first_token.column, message);
+    }
+
+    /// Registers all modules, types and functions in a scope and the scopes in it. The parent type is null outside a struct.
+    static void register_definitions(std::vector<parsed_ranges> &constructs, const std::vector<language_token> &tokens, compile_context &context, module_definition &parent_module, type_definition *parent_type, std::vector<registered_function> &functions) {
+        auto &program_structure = context.get_program_structure();
+
+        for (auto &construct : constructs) {
+            if (construct.type_key == range_keys::struct_type_key) {
+                const auto *name_token = get_valid_name(construct, range_keys::struct_name, tokens, context);
+                if (name_token == nullptr) continue;
+
+                const auto full_path = get_full_path(parent_module.full_path, name_token->text);
+                if (program_structure.contains_type_definition(full_path)) {
+                    context.log_error(name_token->line, name_token->column, "Struct with name already exists.");
+                    continue;
+                }
+
+                auto *added_type = program_structure.add_type_definition(type_definition::create(full_path, nullptr));
+                added_type->related_token_capture = &construct;
+                register_definitions(construct.child_results, tokens, context, parent_module, added_type, functions);
+            } else if (construct.type_key == range_keys::module_type_key) {
+                const auto *name_token = get_valid_name(construct, range_keys::module_name, tokens, context);
+                if (name_token == nullptr) continue;
+
+                //a module can be opened again: all parts together form one module
+                const auto full_path = get_full_path(parent_module.full_path, name_token->text);
+                auto *module = program_structure.get_module_definition(full_path);
+                if (module == nullptr) {
+                    module = program_structure.add_module_definition(full_path);
+                    module->related_token_capture = &construct;
+                }
+
+                register_definitions(construct.child_results, tokens, context, *module, nullptr, functions);
+            } else if (construct.type_key == range_keys::function_type_key) {
+                const auto name_range = construct.get_captured_range(range_keys::function_name);
+                if (!name_range) continue;
+
+                //the name is validated together with the rest of the signature
+                const auto &parent_path = parent_type != nullptr ? parent_type->full_path : parent_module.full_path;
+                const auto definition = function_definition::create(get_full_path(parent_path, tokens[name_range->from_token_index].text), parent_type != nullptr);
+
+                auto *added_function = parent_type != nullptr
+                                           ? program_structure.add_function_to_type(parent_path, definition)
+                                           : program_structure.add_function_to_module(parent_path, definition);
+                added_function->related_token_capture = &construct;
+                functions.push_back({&construct, added_function});
+            } else if (parent_type == nullptr && is_module_statement(construct)) {
+                parent_module.module_statements.push_back(construct);
+            } else {
+                report_unregistered_construct(construct, tokens, context);
+            }
         }
     }
 
     void parser::second_parsing_pass() {
-        auto &ps = _context.get_program_structure();
-        parse_map(_code_map, _tokens, _context, nullptr, ps.get_global_module());
+        //declaration order does not matter in the language, so each step needs the complete result of the previous one.
+        std::vector<registered_function> functions;
+        register_definitions(_code_map, _tokens, _context, *_context.get_program_structure().get_global_module(), nullptr, functions);
+
+        std::erase_if(functions, [this](const registered_function &function) {
+            return !function_parser::parse_signature(_tokens, *function.ranges, _context, *function.definition);
+        });
+
+        for (const auto &function : functions) {
+            function_parser::parse_body(_tokens, *function.ranges, _context, *function.definition);
+        }
     }
 } // shade

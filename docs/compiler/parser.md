@@ -70,6 +70,7 @@ All files are in `compiler/parser`, unless stated otherwise.
 | `loopparser` | `for` and `while` |
 | `expressionparser` | Expressions, assignments and variable declarations |
 | `symbol_utils` | Classifies a single token: identifier, literal or operator |
+| `token_utils` | Finds or divides at a symbol in a range of tokens, without looking between nested brackets |
 | `host_type.hpp` | The kind of definition that contains an expression |
 | `compiler/lang/spelling.hpp` | All keywords and symbols of the language |
 | `compiler/ast/ast_node` | The AST node |
@@ -277,6 +278,7 @@ The first three steps only change the program structure. Only step 4 creates AST
 | Function in a module | `add_function_to_module` | path of the module, `::`, name |
 | Method | `add_function_to_type` | path of the struct, `::`, name |
 
+- A module that is opened again is not registered twice: its contents are added to the existing module.
 - The path of the global module is empty. Names in the global module have no prefix: `d`, not `::d`.
 - The primitive types and `string` are registered in the global module when the program structure is created.
 - Each definition keeps a pointer to its part of the code map in `related_token_capture`.
@@ -294,7 +296,9 @@ The first three steps only change the program structure. Only step 4 creates AST
 3. **Return type**: without a `->`, `has_return_type` is `false` and `return_type.is_void()` is `true`.
 4. **Body**: `body_parser` converts `child_results` into a list of AST nodes, stored in `ast`.
 
-`parse` returns `false` if the name or a parameter is invalid. The error has then already been logged.
+`parse_signature` does steps 1 to 3, and `parse_body` does step 4. Pass 2 first parses the signatures of all functions and then the bodies, so a body can call any function. `parse` does both for a single function.
+
+`parse_signature` and `parse` return `false` if the name, a parameter or the return type is invalid. The error has then already been logged, and the body is not parsed.
 
 ### Type expressions
 
@@ -325,6 +329,8 @@ The conditional and loop parsers pass the condition to the expression parser, wi
 
 A `for` header is divided at each `;` into exactly three expressions: initializer, condition and update. Any other number is an error.
 
+All variables of a function stay in its list `variables`. At the end of a block, and at the end of a `for` statement, the variables that were declared in it get `is_visible = false`. They are then no longer found, and their name can be used again.
+
 ### Host
 
 An expression is always part of a module or a function. This *host* determines where names are looked up and where a new variable is added. It is passed as a `host_type` with a pointer to the definition:
@@ -334,7 +340,8 @@ An expression is always part of a module or a function. This *host* determines w
 | `function` | `function_definition *` | Code in a function or method |
 | `module` | `module_definition *` | Module-level statements |
 | `type` | | Not allowed: a statement cannot be directly in a struct |
-| `expression` | | A sub-expression, in which assignments and declarations are not allowed. Names are looked up in the same function or module as for the surrounding expression. |
+
+A sub-expression has no host of its own: its names are looked up in the function or module of the surrounding expression. Use `parse_sub_expression` for an expression that must have a value, such as a condition. Assignments and declarations are errors there.
 
 The pointer is a `void *`, so the compiler cannot check that it belongs to the `host_type`. The bodies of conditionals and loops receive the host of the surrounding function or module, never their own AST node.
 
@@ -355,18 +362,36 @@ This step is skipped for a sub-expression. The parser searches the statement for
 
 If there is an assignment operator, a node for the variable and a node for the operator are placed at the start of the list of step 2. Parsing continues after the operator.
 
+Every declaration gives a `variable_definition` node. Its initial value, if there is one, is the complete assignment as a child. The operator is therefore kept as well:
+
+```text
+i32 a;        variable_definition "a"
+
+i32 a = 1;    variable_definition "a"
+              └─ assignment "="
+                 ├─ variable_reference "a"
+                 └─ constant_value "1"
+
+a = 1;        assignment "="
+              ├─ variable_reference "a"
+              └─ constant_value "1"
+```
+
+A `variable_definition` without a child gives the variable its [zero value](../language/variables.md#zero-value), every time the statement is executed.
+
 ### 2. From tokens to a flat list of nodes
 
 The parser goes through the tokens from left to right. For each token, the first case that applies is used:
 
 1. **String literal**: a token of the kind `string` becomes a constant. The `"` tokens around it are skipped.
 2. **Number or `bool`**: becomes a constant.
-3. **Operator**: becomes an operation.
-4. **Variable**: becomes a reference to the variable that is found.
-5. **Function**: becomes a call. Each argument is parsed as a sub-expression.
-6. **`(`**: the range up to the matching `)` is parsed as a sub-expression, which gives one node.
-7. **`;`**: ends the expression.
-8. Anything else is an error.
+3. **`null`**: becomes a `null_value`. It is not a constant, because it has no type of its own.
+4. **Operator**: becomes an operation.
+5. **Variable**: becomes a reference to the variable that is found.
+6. **Function**: becomes a call. Each argument is parsed as a sub-expression.
+7. **`(`**: the range up to the matching `)` is parsed as a sub-expression, which gives one node.
+8. **`;`**: ends the expression.
+9. Anything else is an error.
 
 A name is looked up as a variable first, and then as a function.
 
@@ -400,6 +425,8 @@ An `ast_node` has two lists of nodes: *children* and *arguments*. Their meaning 
 | `operation` | | 0: left operand, 1: right operand |
 | `assignment` | | 0: variable, 1: value |
 | `constant_value` | | |
+| `null_value` | | |
+| `variable_definition` | | 0: the assignment of the initial value, if there is one |
 | `variable_reference` | | |
 | `function_call` | the arguments of the call | |
 | `conditional`, `conditional_else_if` | 0: condition | the body |
@@ -420,7 +447,7 @@ The other fields:
 |---|---|
 | `value` | The text of the literal or operator, or the name of the variable or function |
 | `token` | The token from which the node was made, for the position in an error message |
-| `related_type`, `related_type_expression` | The type of a constant, a variable, or the result of a call |
+| `related_type`, `related_type_expression` | The type of a constant, a variable, or the result of a call. Empty for `null_value`: the type checker has to take it from the context. |
 | `related_function_definition` | The function that is called |
 | `is_unary_operation`, `is_binary_node` | Whether the operator has one operand, and whether children 0 and 1 are a left and a right operand |
 | `node_state` | `compiler_error` if the node could not be parsed completely |
@@ -476,6 +503,7 @@ The tests are in `tests/parser`:
 | `parser_scan_tests.cpp` | Both passes: registering modules, types and functions |
 | `function_parser_tests.cpp` | Parameters, return types and errors in functions |
 | `type_expression_parser_tests.cpp` | Modifiers and arrays in type expressions |
+| `body_parser_tests.cpp` | Conditionals, loops and the scope of variables |
 | `expression_parser_tests.cpp` | The AST of an expression |
 | `module_definition_tests.cpp`, `namespace_tests.cpp` | Paths and looking up definitions |
 | `lexer_tests.cpp` | The tokens that the parser receives |

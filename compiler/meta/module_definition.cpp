@@ -32,6 +32,14 @@ namespace shade {
             return _parent_module->module_definition::find_namespace_by_absolute_path(path);
         }
 
+        if (path == full_path) return this;
+
+        //the global module has no path, but any other module can be a root as well
+        const cstring root_prefix = full_path + spelling::modules::module_seperator;
+        if (!full_path.is_empty() && path.begins_with(root_prefix)) {
+            return find_namespace(path.substring(root_prefix.length(), path.length()));
+        }
+
         return find_namespace(path);
     }
 
@@ -41,57 +49,50 @@ namespace shade {
         }
 
         module_definition *current_module = this;
-        auto path_parts = path_utils::get_parts_from_path(path);
 
-        for (size_t current_depth = 0; current_depth < path_parts.size(); ++current_depth) {
-            for (auto & mod : *current_module) {
-                if (path_parts[current_depth] == mod.name) {
-                    current_module = &mod;
+        for (const auto &module_name : path_utils::get_parts_from_path(path)) {
+            module_definition *found_child = nullptr;
+
+            for (auto &child_module : *current_module) {
+                if (child_module.name == module_name) {
+                    found_child = &child_module;
                     break;
                 }
             }
 
-            if (current_module->full_path == path) {
-                //success! We've found the correct module
-                return current_module;
-            }
-
-            //we need to explore the remaining children
-            if (current_module->size() > 0) {
-                continue;
-            }
-
-            //uh-oh we ended up here. which means the path wasn't found
-            //because either we would have jumped in the next child
-            //or we've reached the end of the child modules without a
-            //full match on the path
-            return nullptr;
+            if (found_child == nullptr) return nullptr;
+            current_module = found_child;
         }
 
-        return nullptr;
+        return current_module;
+    }
+
+    template<typename find_function>
+    auto module_definition::find_by_relative_path(const cstring &path, find_function find_in_module) {
+        const bool starts_at_global_module = path.begins_with(spelling::modules::module_seperator);
+        const auto module_path = path_utils::get_parent_namespace_from_path(path);
+        const auto name_in_module = path_utils::get_object_from_path(path);
+
+        using result_type = decltype(find_in_module(*this, name_in_module));
+
+        for (module_definition *start_module = this; start_module != nullptr; start_module = start_module->_parent_module) {
+            if (starts_at_global_module && start_module->_parent_module != nullptr) continue;
+
+            module_definition *found_module = start_module->find_namespace(module_path);
+            if (found_module == nullptr) continue;
+
+            if (auto found_definition = find_in_module(*found_module, name_in_module)) return found_definition;
+        }
+
+        return static_cast<result_type>(nullptr);
     }
 
     module_definition * module_definition::find_namespace_by_relative_path(const cstring &relative_path) {
-        //first check if the module can be found straight down from here.
-        auto initial_module_result = find_namespace(relative_path);
-        if (initial_module_result != nullptr) return initial_module_result;
+        if (relative_path.is_empty()) return this;
 
-        if (_parent_module == nullptr) {
-            return nullptr;
-        }
-
-        module_definition * current_module = _parent_module;
-
-        while (current_module != nullptr) {
-            auto found_module = current_module->find_namespace(relative_path);
-            if (found_module != nullptr) {
-                return found_module;
-            } else {
-                current_module = current_module->_parent_module;
-            }
-        }
-
-        return nullptr;
+        return find_by_relative_path(relative_path, [](module_definition &module, const cstring &module_name) {
+            return module.find_namespace(module_name);
+        });
     }
 
     type_definition * module_definition::find_type_by_absolute_path(const cstring &path) {
@@ -115,21 +116,12 @@ namespace shade {
     }
 
     type_definition * module_definition::find_type_by_relative_path(const cstring &path) {
-        module_definition * found_module = this;
-
-        auto parent_namespace = path_utils::get_parent_namespace_from_path(path);
-        if (!parent_namespace.is_empty()) {
-            found_module = find_namespace_by_relative_path(parent_namespace);
-            if (found_module == nullptr) return nullptr;
-        }
-
-        for (auto &type : found_module->_child_types) {
-            if (type.full_path == path) {
-                return &type;
+        return find_by_relative_path(path, [](module_definition &module, const cstring &type_name) -> type_definition * {
+            for (auto &type : module._child_types) {
+                if (type.name == type_name) return &type;
             }
-        }
-
-        return nullptr;
+            return nullptr;
+        });
     }
 
     function_definition * module_definition::find_function_by_absolute_path(const cstring &path) {
@@ -167,21 +159,12 @@ namespace shade {
     }
 
     function_definition * module_definition::find_function_by_relative_path(const cstring &path) {
-        module_definition * found_module = this;
-
-        auto parent_namespace = path_utils::get_parent_namespace_from_path(path);
-        if (!parent_namespace.is_empty()) {
-            found_module = find_namespace_by_relative_path(parent_namespace);
-            if (found_module == nullptr) return nullptr;
-        }
-
-        for (auto &child_function : found_module->_child_functions) {
-            if (child_function.full_path == path) {
-                return &child_function;
+        return find_by_relative_path(path, [](module_definition &module, const cstring &function_name) -> function_definition * {
+            for (auto &child_function : module._child_functions) {
+                if (child_function.name == function_name) return &child_function;
             }
-        }
-
-        return nullptr;
+            return nullptr;
+        });
     }
 
     variable_definition * module_definition::find_variable_by_absolute_path(const cstring &path) {
@@ -205,23 +188,9 @@ namespace shade {
     }
 
     variable_definition * module_definition::find_variable_by_relative_path(const cstring &path) {
-        module_definition * found_module = this;
-
-        auto parent_namespace = path_utils::get_parent_namespace_from_path(path);
-        if (!parent_namespace.is_empty()) {
-            found_module = find_namespace_by_relative_path(parent_namespace);
-            if (found_module == nullptr) return nullptr;
-        }
-
-        auto variable_name = path_utils::get_object_from_path(path);
-
-        for (auto &variable : found_module->variables) {
-            if (variable.name == variable_name) {
-                return &variable;
-            }
-        }
-
-        return nullptr;
+        return find_by_relative_path(path, [](module_definition &module, const cstring &variable_name) {
+            return module.find_variable(variable_name);
+        });
     }
 
     module_definition *module_definition::add_child_module(const cstring &full_module_path) {

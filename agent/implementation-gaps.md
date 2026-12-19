@@ -7,44 +7,35 @@ Source:
 - **run**: observed by running the lexer and parser on a small example
 - **read**: concluded from reading the code, not confirmed by running it
 
+Line numbers in `compiler/parser` are outdated since pass 2 was reworked on 2026-12-19.
+
 ## Lexer
 
-The lexer follows [Lexical structure](../docs/language/lexical-structure.md) since 2026-12-19. What remains is work for the parser:
-
-| Gap | Location | Source |
-|---|---|---|
-| The expression parser does not combine two adjacent `<` or `>` into a shift operator, and does not handle `<<=` and `>>=`. The lexer produces the tokens as specified. | `compiler/parser/symbol_utils.cpp:92` | read |
+The lexer follows [Lexical structure](../docs/language/lexical-structure.md) since 2026-12-19.
 
 ## Literals
 
 | Gap | Location | Source |
 |---|---|---|
-| Positive integer literals default to `u64`; the specification requires `i64`, and the type required by the context if there is one | `compiler/parser/symbol_utils.cpp:66` | read |
+| A number literal always gets its default type; the type that the context requires is not used yet | `compiler/parser/symbol_utils.cpp` | read |
+| `null` is accepted everywhere in an expression. The type checker has to reject it where no type follows from the context, or where the type cannot be null. | `compiler/parser/expressionparser.cpp` | run |
 
 ## Declarations
 
 | Gap | Location | Source |
 |---|---|---|
-| A declaration inside a function is rejected with "Variable not found". The path of the function is used as a module path, so the type is not found. | `compiler/parser/expressionparser.cpp:291` | run |
-| All variables of a function are kept in one list; the specification gives each block its own scope | `compiler/parser/expressionparser.cpp` | read |
-| Comparisons bind more tightly than `&` `^` `\|`, as in C; the specification has the opposite order | `compiler/parser/expressionparser.cpp` | read |
-| Chained comparisons such as `a < b < c` are accepted; the specification makes them an error | `compiler/parser/expressionparser.cpp` | read |
-| A declaration without an initial value is rejected with "Unknown token found" | `compiler/parser/expressionparser.cpp:313` | run |
-| Types are looked up only in the given module, not in enclosing modules. Primitive types are therefore not found inside a named module. | `compiler/meta/module_definition.cpp:117` | read |
-| An unknown return type is not handled: `.value()` is called without a check | `compiler/parser/functionparser.cpp:125` | read |
-| Parameters are not searched when a variable name is resolved | `compiler/parser/expressionparser.cpp:213` | read |
-| Struct fields are rejected as statements, and `structparser.cpp` is empty | `compiler/parser/parser.cpp:333` | read |
+| Declarations with `:=`, `<-` or `var` are rejected | `compiler/parser/expressionparser.cpp` | read |
+| The size of an array must be a literal; constants and calculations give the error "not supported yet" | `compiler/parser/typeexpressionparser.cpp` | run |
+| `add_variable` adds the size of the new variable to the previous offset, instead of the size of the previous variable, so variables can overlap. It also ignores `ref`, `ptr` and arrays. | `compiler/meta/function_definition.cpp`, `compiler/meta/module_definition.cpp` | read |
+| Struct fields give the error "not supported yet", and `structparser.cpp` is empty | `compiler/parser/parser.cpp` | run |
 | `add_field` stores the name of the type instead of the name of the field | `compiler/meta/type_definition.cpp:119` | read |
-| `add_method` sets the parent path to the module, after which the name validation searches for a type with that path | `compiler/meta/type_definition.cpp:141`, `compiler/parser/functionparser.cpp:37` | read |
-| Every module, struct and function also logs "Unexpected token in scope." (observed for functions) | `compiler/parser/parser.cpp:335` | run |
 | Module-level statements are collected but not parsed further | `compiler/parser/parser.cpp:341` | read |
-| A module that is defined twice throws an exception; the specification allows a module to be opened again | `compiler/meta/program_structure.cpp:42` | read |
 | Struct fields are aligned to the size of a machine address by default; the specification requires the layout of C | `compiler/meta/type_definition.cpp` | read |
 | A reference has the size of one machine address; the specification requires an address plus a size (128 bits) | `compiler/meta/type_definition.cpp:47` | read |
 | `import`, `this` and `length` have no spelling constants or parse rules | `compiler/lang/spelling.hpp` | read |
 | Functions are registered by path only, so a second overload replaces the first in the lookup table | `compiler/meta/program_structure.cpp:71` | read |
 | A type accepts at most one `[]` followed by one `[n]`; the specification allows any number and combination | `compiler/parser/parse_methods.cpp` | read |
-| Function types, lambdas and default values of parameters are not parsed | `compiler/parser/parse_methods.cpp` | read |
+| Function types and lambdas are not parsed. Default values of parameters give the error "not supported yet". | `compiler/parser/parse_methods.cpp`, `compiler/parser/functionparser.cpp` | read |
 | `monomorphize` changes the fields of the generic type instead of the new type | `compiler/meta/type_definition.cpp:193` | read |
 
 ## Expressions and statements
@@ -52,17 +43,14 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 | Gap | Location | Source |
 |---|---|---|
 | `return` is rejected with "Unknown token found" | `compiler/parser/expressionparser.cpp:510` | run |
-| `!`, `~`, `?`, `:`, `++`, `--` and compound assignments are not handled as operators, and unary `-` is never marked as unary | `compiler/parser/symbol_utils.cpp:76` | read |
+| `? :`, `++`, `--` and all assignment operators except `=` are not handled | `compiler/parser/expressionparser.cpp` | read |
+| Assigning to a member or an element (`a.b = 1;`, `a[0] = 1;`) gives the error "not supported yet" | `compiler/parser/expressionparser.cpp` | run |
 | The parser does not join a character literal next to a string as the character. The AST only keeps the difference with a number in `ast_node::token->kind`. | `compiler/parser/expressionparser.cpp` | read |
-| Initializer lists are not parsed, and the `=` signs inside one would be reported as "Multiple assignments in expression" | `compiler/parser/expressionparser.cpp:383` | read |
-| Parentheses around an expression cause endless recursion, which crashes the compiler: the sub-expression starts at the same `(`. This includes an argument such as `g((1))`, and probably the condition of an `if`. | `compiler/parser/expressionparser.cpp:495` | run |
-| A `for` statement appears to cause an endless loop: the index does not advance past the opening `(` | `compiler/parser/loopparser.cpp:39` | read |
-| `else if` reads the condition under the wrong key | `compiler/parser/conditional_parser.cpp:49` | read |
+| Initializer lists are not parsed | `compiler/parser/expressionparser.cpp` | read |
 | `new` is not a keyword; the AST has nodes for allocating and for freeing, but the specification has no `free` | `compiler/ast/ast_node.hpp` | read |
 | `exit` and `sizeof` have an AST node, but no keyword and are not parsed | `compiler/ast/ast_node.hpp` | read |
 | `break` and `continue` have AST nodes, but no keywords and are not parsed | `compiler/parser/parser.cpp` | read |
 | `foreach` is not parsed, and `in` is not a keyword | `compiler/parser/parser.cpp` | read |
-| The bodies of `if`, `else`, `for` and `while` receive an AST node as environment where a function is expected | `compiler/parser/conditional_parser.cpp:31`, `compiler/parser/loopparser.cpp:68` | read |
 
 ## Parser design
 
@@ -81,33 +69,14 @@ Closed on 2026-12-19, with tests in `tests/parser/code_map_tests.cpp`. What rema
 
 | Gap | Location |
 |---|---|
-| Attributes, `private`, enums, constructors, destructors and external functions are in the code map, but pass 2 does not use them. `foreach` and blocks give the error "This statement is not supported yet." | `compiler/parser/parser.cpp`, `compiler/parser/body_parser.cpp` |
-| The names of modules and structs are not validated: `struct 5 { }` is accepted | `compiler/parser/parser.cpp` |
-| Registering and parsing happen in one walk: a function body is parsed as soon as the function is registered. Code can therefore not use anything that is defined further down. | `compiler/parser/parser.cpp:319` |
-| A relative path is compared with the full path of a type or function. Inside a named module, its own types and functions are not found by their short name. | `compiler/meta/module_definition.cpp:127`, `compiler/meta/module_definition.cpp:179` |
-| A struct that is defined twice stops the parsing of the rest of the scope | `compiler/parser/parser.cpp:239` |
-| `else if` and `else` at module level are not collected, so they are lost | `compiler/parser/parser.cpp:324` |
+| Attributes, enums, constructors, destructors and external functions are in the code map, but pass 2 reports them as "not supported yet". `foreach` and blocks in a function give the same error. `private` is ignored without an error. | `compiler/parser/parser.cpp`, `compiler/parser/body_parser.cpp` |
 | Generic parameters and arguments are captured, but not stored or used | `compiler/parser/parse_methods.cpp:31`, `compiler/parser/parse_methods.cpp:38`, `compiler/parser/parse_methods.cpp:81` |
-| Parameters are divided at every `,`, including one inside generic arguments | `compiler/parser/functionparser.cpp:83` |
-| Two `,` in a row are only detected directly after the `(`. Elsewhere, they give a parameter without a type. | `compiler/parser/functionparser.cpp:84` |
 
 ### Expressions
 
 | Gap | Location |
 |---|---|
-| The name of a declared variable is read one token too late: in `i32 c = 1;`, the variable gets the name `=`. It is accepted because `is_valid_identifier` does not reject symbols. | `compiler/parser/expressionparser.cpp:335`, `compiler/parser/symbol_utils.cpp:9` |
-| A sub-expression does not receive the function or module it belongs to, so variables and functions in it are not found. This includes the arguments of a call: `g(a)` and `g(h())` give an error. | `compiler/parser/expressionparser.cpp:475`, `compiler/parser/expressionparser.cpp:495` |
-| The lookup of a function called in a method uses the path of the struct as a module path, which gives a null pointer. It cannot be reached yet, because the bodies of methods are never parsed. | `compiler/parser/expressionparser.cpp:262` |
 | `? :` has no node type of its own: `conditional_expression` does not exist, and the tree builder expects the type `conditional`, with the condition as the left child | `compiler/ast/ast_node.hpp:31`, `compiler/parser/expressionparser.cpp:152` |
-
-### Pointers and diagnostics
-
-| Gap | Location |
-|---|---|
-| Methods are stored in a `std::vector`, while the program structure keeps pointers to them. Adding another method can make those pointers invalid. | `compiler/meta/type_definition.cpp:136`, `compiler/meta/program_structure.cpp:85` |
-| AST nodes keep a pointer to the type of a variable inside a `std::vector`. Declaring another variable can make it invalid. | `compiler/parser/expressionparser.cpp:443` |
-| Many errors are logged at line 0, column 0 | `compiler/parser/parser.cpp:320`, `compiler/parser/conditional_parser.cpp:24`, `compiler/parser/loopparser.cpp:57` |
-| `compiler_exception::what()` always returns an empty text, because the field `message` is never filled | `compiler/exceptions.hpp:29` |
 
 ## Tests
 

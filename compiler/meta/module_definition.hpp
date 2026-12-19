@@ -26,9 +26,18 @@ namespace shade {
             std::deque<type_definition> _child_types;
             std::deque<function_definition> _child_functions;
             module_definition *find_namespace(const cstring &path);
+
+            /**
+             * Looks up a path as it is written in the source: in this module first, and then in each enclosing module.
+             * A path that starts with `::` is only looked up in the global module.
+             * @param find_in_module Receives the module that the path points to and the last name of the path. Returns a pointer.
+             */
+            template<typename find_function>
+            auto find_by_relative_path(const cstring &path, find_function find_in_module);
         public:
             std::shared_ptr<std::vector<ast_node>> ast;
-            std::vector<variable_definition> variables;
+            /// A deque, because AST nodes keep pointers to the types of the variables.
+            std::deque<variable_definition> variables;
             std::vector<parsed_ranges> module_statements;
 
             cstring name;

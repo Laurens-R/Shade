@@ -9,78 +9,39 @@
 #include "body_parser.hpp"
 
 namespace shade {
+    /// Parses a branch. The condition key is null for an `else`, which has no condition.
+    static ast_node parse_branch(const ast_node_types type, const char *condition_key, const std::vector<language_token> &tokens, const parsed_ranges &branch_ranges, host_type host_environment_type, void *host_environment, compile_context &context) {
+        ast_node branch_node;
+        branch_node.type = type;
+
+        if (condition_key != nullptr) {
+            const auto condition_range = branch_ranges.get_captured_range(condition_key);
+
+            if (!condition_range) {
+                const auto &first_token = tokens[branch_ranges.range_from_index];
+                context.log_error(first_token.line, first_token.column, "Missing condition in if statement");
+                branch_node.node_state = ast_node_state::compiler_error;
+                return branch_node;
+            }
+
+            const auto condition_node = expression_parser::parse_sub_expression(tokens, condition_range->from_token_index + 1, condition_range->to_token_index - 1, host_environment_type, host_environment, context);
+            branch_node.node_state = condition_node.node_state;
+            branch_node.add_argument_node(condition_node);
+        }
+
+        branch_node.append_child_nodes(body_parser::parse_body(branch_ranges.child_results, tokens, context, host_environment_type, host_environment));
+        return branch_node;
+    }
+
     ast_node conditional_parser::parse_if(const std::vector<language_token> &tokens, const parsed_ranges &if_ranges, host_type host_environment_type, void *host_environment, compile_context &context) {
-        ast_node if_node;
-        if_node.type = ast_node_types::conditional;
-
-        ast_node condition_node;
-        condition_node.type = ast_node_types::binary_logic;
-
-        if (if_ranges.contains_key(range_keys::if_condition)) {
-            auto condition_range = if_ranges.get_captured_range(range_keys::if_condition).value();
-            condition_node = expression_parser::parse(tokens, condition_range.from_token_index, condition_range.to_token_index, host_environment_type, host_environment, context);
-            if_node.add_argument_node(condition_node);
-        } else {
-            context.log_error(0, 0, "Missing condition in if statement");
-            if_node.node_state = ast_node_state::compiler_error;
-            return if_node;
-        }
-
-        if (if_ranges.contains_key(range_keys::if_body)) {
-            auto body_ranges = if_ranges.child_results;
-            auto child_nodes = body_parser::parse_body(body_ranges, tokens, context, host_environment_type, &if_node);
-            if_node.append_child_nodes(child_nodes);
-        } else {
-            context.log_error(0, 0, "Missing body in if statement");
-            if_node.node_state = ast_node_state::compiler_error;
-        }
-
-        return if_node;
+        return parse_branch(ast_node_types::conditional, range_keys::if_condition, tokens, if_ranges, host_environment_type, host_environment, context);
     }
 
     ast_node conditional_parser::parse_if_else(const std::vector<language_token> &tokens, const parsed_ranges &if_else_ranges, host_type host_environment_type, void *host_environment, compile_context &context) {
-        ast_node if_else_node;
-        if_else_node.type = ast_node_types::conditional_else_if;
-
-        ast_node condition_node;
-        condition_node.type = ast_node_types::binary_logic;
-
-        if (if_else_ranges.contains_key(range_keys::if_else_condition)) {
-            auto condition_range = if_else_ranges.get_captured_range(range_keys::if_condition).value();
-            condition_node = expression_parser::parse(tokens, condition_range.from_token_index, condition_range.to_token_index, host_environment_type, host_environment, context);
-            if_else_node.add_argument_node(condition_node);
-        } else {
-            context.log_error(0, 0, "Missing condition in if-else statement");
-            if_else_node.node_state = ast_node_state::compiler_error;
-            return if_else_node;
-        }
-
-        if (if_else_ranges.contains_key(range_keys::if_else_body)) {
-            auto body_ranges = if_else_ranges.child_results;
-            auto child_nodes = body_parser::parse_body(body_ranges, tokens, context, host_environment_type, &if_else_node);
-            if_else_node.append_child_nodes(child_nodes);
-        } else {
-            context.log_error(0, 0, "Missing body in if-else statement");
-            if_else_node.node_state = ast_node_state::compiler_error;
-        }
-
-        return if_else_node;
+        return parse_branch(ast_node_types::conditional_else_if, range_keys::if_else_condition, tokens, if_else_ranges, host_environment_type, host_environment, context);
     }
 
     ast_node conditional_parser::parse_else(const std::vector<language_token> &tokens, const parsed_ranges &if_else_ranges, host_type host_environment_type, void *host_environment, compile_context &context) {
-        ast_node else_node;
-        else_node.type = ast_node_types::conditional_else;
-
-        if (if_else_ranges.contains_key(range_keys::else_body)) {
-            auto body_ranges = if_else_ranges.child_results;
-            auto child_nodes = body_parser::parse_body(body_ranges, tokens, context, host_environment_type, &else_node);
-            else_node.append_child_nodes(child_nodes);
-            return else_node;
-        } else {
-            context.log_error(0, 0, "Missing body in else statement");
-            else_node.node_state = ast_node_state::compiler_error;
-        }
-
-        return else_node;
+        return parse_branch(ast_node_types::conditional_else, nullptr, tokens, if_else_ranges, host_environment_type, host_environment, context);
     }
 } // shade

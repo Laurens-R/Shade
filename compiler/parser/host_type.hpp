@@ -9,8 +9,7 @@ namespace shade {
     enum class host_type {
         module,
         type,
-        function,
-        expression
+        function
     };
 }
 

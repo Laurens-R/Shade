@@ -19,6 +19,8 @@ Next steps:
 
 **Status on 2026-12-19:** `range_parser` and pass 1 (the code map) checked against the specification and fixed at the user's request. `/docs/compiler/parser.md` was extended with the new rules; the user still has to review that. Q96 (`import`) and Q97 (array parts and function types) are deferred by the user. Pass 2 does not use the new constructs yet, see [implementation-gaps.md](implementation-gaps.md).
 
+**Pass 2, 2026-12-19:** the parts that already existed were checked against the specification at the user's request, and fixed: registering definitions, name lookup, functions and methods, type expressions, conditionals, `for` and `while`, and expressions with their operators, calls, assignments and declarations. Constructs without a parser were out of scope; they give an error instead of being ignored. `/docs/compiler/parser.md` was changed in the same places; the user still has to review that. Declarations without an initial value and `null` were added on the same day, after Q98 to Q100 were answered.
+
 ## Compiler documentation
 
 **Status on 2026-12-19:** `/docs/compiler/parser.md` rewritten, based on the code and the language specification. The user decided that definitions are registered in pass 2 (Q90), and that `? :` has its own node type (Q91). No questions about the parser design are open. New differences in the code are listed under "Parser design" in [implementation-gaps.md](implementation-gaps.md).

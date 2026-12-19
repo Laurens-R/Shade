@@ -65,7 +65,63 @@ namespace shade {
         return true;
     }
 
-    bool function_parser::parse(const std::vector<language_token> &tokens, const parsed_ranges & ranges, compile_context &context, function_definition &func) {
+    bool function_parser::parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func) {
+        const auto log_error = [&](const size_t token_index, const char *message) {
+            context.log_error(tokens[token_index].line, tokens[token_index].column, message);
+            return false;
+        };
+
+        if (argument_part.is_empty()) return log_error(argument_part.end_token_index, "Expected an argument. Make sure it contains at least a valid type and a name.");
+
+        const auto type = type_expression_parser::parse(tokens, argument_part.from_token_index, argument_part.end_token_index - 1, context, func.related_module->full_path);
+        if (!type.has_value()) return log_error(argument_part.from_token_index, "Invalid argument type. Could not determine the type for the argument.");
+
+        const size_t name_index = type->token_index_to;
+        if (name_index >= argument_part.end_token_index) return log_error(argument_part.from_token_index, "Invalid argument. Make sure it contains at least a valid type and a name.");
+
+        const auto &name = tokens[name_index].text;
+        if (tokens[name_index].kind != token_kind::name || !symbol_utils::is_valid_identifier(name)) return log_error(name_index, "Invalid argument name.");
+        if (func.find_argument(name) != nullptr) return log_error(name_index, "An argument with this name already exists.");
+
+        const size_t next_index = name_index + 1;
+        if (next_index != argument_part.end_token_index) {
+            return log_error(next_index, tokens[next_index].has_spelling(spelling::variables::assignment)
+                                             ? "Default values of arguments are not supported yet."
+                                             : "Expected a `,` or `)` after the name of the argument.");
+        }
+
+        func.arguments.push_back({.name = name, .type = type.value()});
+        return true;
+    }
+
+    bool function_parser::parse_return_type(const std::vector<language_token> &tokens, const parsed_range &return_type_range, compile_context &context, function_definition &func) {
+        //the last token of the range is the `{` of the body
+        const size_t end_token_index = return_type_range.to_token_index;
+        const auto &first_token = tokens[return_type_range.from_token_index];
+
+        if (return_type_range.from_token_index == end_token_index) {
+            context.log_error(first_token.line, first_token.column, "Expected a return type after `->`.");
+            return false;
+        }
+
+        const auto type = type_expression_parser::parse(tokens, return_type_range.from_token_index, end_token_index - 1, context, func.related_module->full_path);
+        if (!type.has_value()) {
+            context.log_error(first_token.line, first_token.column, "Invalid return type. Could not determine the type.");
+            return false;
+        }
+
+        if (type->token_index_to != end_token_index) {
+            const auto &next_token = tokens[type->token_index_to];
+            context.log_error(next_token.line, next_token.column, "Unexpected token after the return type.");
+            return false;
+        }
+
+        func.return_type = type.value();
+        func.has_return_type = true;
+        return true;
+    }
+
+    bool function_parser::parse_signature(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func) {
         //first validate the name of the function
         if (!validate_function_name(tokens, ranges, context, func)) return false;
 
@@ -76,71 +132,36 @@ namespace shade {
         func.has_return_type = false;
         func.ast = nullptr;
 
-        //then parse all the arguments
-        if (ranges.contains_key(range_keys::function_arguments)) {
-            auto arguments_range = ranges.get_captured_range(range_keys::function_arguments).value();
+        if (const auto arguments_range = ranges.get_captured_range(range_keys::function_arguments)) {
+            const token_part arguments = {arguments_range->from_token_index + 1, arguments_range->to_token_index};
 
-            //first do a quick scan of the argument seperators, so we know how many arguments there are
-            std::vector<size_t> found_argument_seperators;
-            size_t argument_count = 0;
-            size_t previous_seperator_index = arguments_range.from_token_index;
-
-            if (arguments_range.to_token_index - arguments_range.from_token_index > 1) {
-                for (size_t argument_token_index = arguments_range.from_token_index; argument_token_index <= arguments_range.to_token_index; argument_token_index++) {
-                    if (tokens[argument_token_index].has_spelling(spelling::functions::func_argument_seperator)) {
-                        if (argument_token_index == previous_seperator_index + 1) {
-                            context.log_error(tokens[argument_token_index].line, tokens[argument_token_index].column, "Found two argument seperators in a row.");
-                            return false;
-                        }
-
-                        found_argument_seperators.push_back(argument_token_index);
-                    }
-                }
-
-                argument_count = found_argument_seperators.size() + 1;
-            }
-
-            for (size_t argument_index = 0; argument_index < argument_count; argument_index++) {
-                cstring current_token = cstring::empty();
-                cstring expected_end_token = argument_index == argument_count - 1 ? spelling::functions::end_arguments : spelling::functions::func_argument_seperator;
-                size_t argument_token_start_index = argument_index == 0 ? arguments_range.from_token_index + 1 : found_argument_seperators[argument_index - 1] + 1;
-                size_t argument_token_end_index = argument_index == argument_count - 1 ? arguments_range.to_token_index - 1 : (found_argument_seperators[argument_index] - 1); //-2 because if all is well, we would expect the symbol name of the argument at -1
-
-                if ((argument_token_end_index - argument_token_start_index) < 1) {
-                    //too few tokens for a valid argument
-                    context.log_error(tokens[argument_token_start_index].line, tokens[argument_token_start_index].column, "Invalid argument. Make sure it contains at least a valid type and a name.");
-                    return false;
-                }
-
-                auto argument_type_expression = type_expression_parser::parse(tokens, argument_token_start_index, argument_token_end_index, context, func.parent_path);
-                if (argument_type_expression.has_value()) {
-                    function_argument arg;
-                    arg.type = argument_type_expression.value();
-                    arg.name = tokens[argument_token_end_index].text;
-                    func.arguments.push_back(arg);
-                } else {
-                    context.log_error(tokens[argument_token_start_index].line, tokens[argument_token_start_index].column, "Invalid argument type. Could not determine the type for the argument.");
-                    return false;
+            if (!arguments.is_empty()) {
+                for (const auto &argument : token_utils::split_outside_brackets(tokens, arguments, spelling::functions::func_argument_seperator, bracket_kinds::including_generics)) {
+                    if (!parse_argument(tokens, argument, context, func)) return false;
                 }
             }
         }
 
-        //parse the return type
-        if (ranges.contains_key(range_keys::function_return_type)) {
-            auto return_type_range = ranges.get_captured_range(range_keys::function_return_type).value();
-            auto return_type = type_expression_parser::parse(tokens, return_type_range.from_token_index, return_type_range.to_token_index, context, func.parent_path);
-            func.return_type = return_type.value();
-            func.has_return_type = true;
+        if (const auto return_type_range = ranges.get_captured_range(range_keys::function_return_type)) {
+            return parse_return_type(tokens, *return_type_range, context, func);
         }
 
-        if (ranges.contains_key(range_keys::function_body)) {
-            auto body_range = ranges.get_captured_range(range_keys::function_body).value();
-            auto body_nodes = body_parser::parse_body(ranges.child_results, tokens, context, host_type::function, &func);
-            func.ast = std::make_shared<std::vector<ast_node>>(body_nodes);
-        } else {
-            context.log_error(0, 0, "Missing body in function definition");
+        return true;
+    }
+
+    void function_parser::parse_body(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func) {
+        if (!ranges.contains_key(range_keys::function_body)) {
+            const auto &first_token = tokens[ranges.range_from_index];
+            context.log_error(first_token.line, first_token.column, "Missing body in function definition");
+            return;
         }
 
+        func.ast = std::make_shared<std::vector<ast_node>>(body_parser::parse_body(ranges.child_results, tokens, context, host_type::function, &func));
+    }
+
+    bool function_parser::parse(const std::vector<language_token> &tokens, const parsed_ranges & ranges, compile_context &context, function_definition &func) {
+        if (!parse_signature(tokens, ranges, context, func)) return false;
+        parse_body(tokens, ranges, context, func);
         return true;
     }
 } // shade

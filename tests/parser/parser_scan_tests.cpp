@@ -8,6 +8,8 @@
 #include <compiler/parser/parser.hpp>
 #include <compiler/parser/parser_range_keys.hpp>
 
+#include "parsed_source.hpp"
+
 TEST(parser_analysis, top_level_first_pass) {
     shade::compile_context context;
 
@@ -171,4 +173,125 @@ TEST(parser_analysis, functions) {
     ASSERT_NE(f2, nullptr);
     ASSERT_NE(f3, nullptr);
     ASSERT_NE(f4, nullptr);
+}
+
+TEST(parser_analysis, valid_program_has_no_errors) {
+    parsed_source source("module m { struct a { func b() { } }; func c() { } module n { } } struct e { ; } func d() { } ;");
+    EXPECT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+}
+
+TEST(parser_analysis, module_can_be_opened_again) {
+    parsed_source source("module m { struct a { } } module m { struct b { } module n { } } module m { module n { func f(a x, b y) { } } }");
+    ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+
+    auto & program = source.context.get_program_structure();
+    EXPECT_EQ(program.get_modules().size(), 2);
+    EXPECT_NE(program.get_type_definition("m::a"), nullptr);
+    EXPECT_NE(program.get_type_definition("m::b"), nullptr);
+    EXPECT_NE(program.get_function_definition("m::n::f"), nullptr);
+}
+
+TEST(parser_analysis, struct_that_is_defined_twice) {
+    parsed_source source("struct a { } struct a { } struct b { } func f() { }");
+    EXPECT_EQ(source.context.get_errors().size(), 1);
+    EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+    EXPECT_NE(source.context.get_program_structure().get_type_definition("b"), nullptr);
+    EXPECT_NE(source.get_function("f"), nullptr);
+}
+
+TEST(parser_analysis, invalid_names) {
+    for (const auto * declaration : {
+        "struct 5 { }", "struct if { }", "struct i32 { }", "struct import { }", "struct true { }", "struct + { }", "struct 'b' { }",
+        "module 5 { }", "module while { }", "module new { }", "module u8 { }", "module m { struct in { } }"
+    }) {
+        SCOPED_TRACE(declaration);
+        parsed_source source(declaration);
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+    }
+}
+
+TEST(parser_analysis, module_statements) {
+    for (const auto * source_text : {"%", "module m { % }"}) {
+        SCOPED_TRACE(source_text);
+        const auto text = shade::cstring(source_text).replace("%", "if (1) { } else if (2) { } else { } while (1) { } i32 a = 1; foreach (i32 b in c) { } { }");
+        parsed_source source(text);
+        ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+
+        auto & program = source.context.get_program_structure();
+        const auto & statements = (program.get_module_definition("m") ? program.get_module_definition("m") : program.get_global_module())->module_statements;
+        ASSERT_EQ(statements.size(), 7);
+        EXPECT_EQ(statements[0].type_key, shade::range_keys::if_type_key);
+        EXPECT_EQ(statements[1].type_key, shade::range_keys::if_else_type_key);
+        EXPECT_EQ(statements[2].type_key, shade::range_keys::else_type_key);
+        EXPECT_EQ(statements[3].type_key, shade::range_keys::while_type_key);
+        EXPECT_EQ(statements[4].type_key, shade::range_keys::statement_type_key);
+        EXPECT_EQ(statements[5].type_key, shade::range_keys::foreach_type_key);
+        EXPECT_EQ(statements[6].type_key, shade::range_keys::raw_type_key);
+    }
+}
+
+TEST(parser_analysis, statements_in_struct) {
+    for (const auto * source_text : {"struct a { if (1) { } }", "struct a { while (1) { } }", "struct a { { } }", "struct a { g(); }"}) {
+        SCOPED_TRACE(source_text);
+        parsed_source source(source_text);
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+    }
+}
+
+TEST(parser_analysis, declarations_without_parser_are_reported) {
+    for (const auto * source_text : {"enum a { b }", "@a func f() { }", "func f();", "struct a { constructor() { } }", "struct a { destructor() { } }", "struct a { i32 b; }"}) {
+        SCOPED_TRACE(source_text);
+        parsed_source source(source_text);
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+    }
+}
+
+TEST(parser_analysis, damaged_source_does_not_crash) {
+    shade::compile_context lexer_context;
+    const auto tokens = shade::lexer(R"(
+        module m {
+            struct a { func b(i32 c, const ref a d) -> a { c = -c * (c + 1); } func e() { b(1, e()); } }
+            module n { func f(m::a x, i32[4] y) -> i32[] { g("s", 'c' << 2); } }
+        }
+        func g(string s, i64 t) {
+            i32 u = (1 + 2) * 3; string z; z = null;
+            if (u < 4 && !(t == 5)) { i32 v = u; } else if (t) { m::n::f(); } else { ; }
+            for (i32 i = 0; i < u; i = i + 1) { while (i >> 1) { g(s, t); } }
+        }
+        i32 w = 1;
+    )", lexer_context).tokenize();
+
+    const auto parse = [](const std::vector<shade::language_token> & damaged_tokens) {
+        shade::compile_context context;
+        auto parser = shade::parser(context, damaged_tokens);
+        parser.first_mapping_pass();
+        parser.second_parsing_pass();
+        return context.get_errors().size();
+    };
+
+    ASSERT_EQ(parse(tokens), 0);
+
+    for (size_t index = 0; index < tokens.size(); ++index) {
+        SCOPED_TRACE("token " + std::to_string(index) + ": " + tokens[index].text.to_c_string());
+        const auto position = static_cast<std::ptrdiff_t>(index);
+
+        auto without_token = tokens;
+        without_token.erase(without_token.begin() + position);
+        EXPECT_NO_THROW(parse(without_token));
+
+        auto with_double_token = tokens;
+        with_double_token.insert(with_double_token.begin() + position, tokens[index]);
+        EXPECT_NO_THROW(parse(with_double_token));
+
+        auto cut_off = tokens;
+        cut_off.erase(cut_off.begin() + position, cut_off.end());
+        EXPECT_NO_THROW(parse(cut_off));
+
+        for (const auto * replacement : {"(", ")", "{", "}", ";", ",", "=", "::", "<", "-", "[]"}) {
+            auto replaced = tokens;
+            replaced[index].text = replacement;
+            replaced[index].kind = shade::token_kind::symbol;
+            EXPECT_NO_THROW(parse(replaced)) << replacement;
+        }
+    }
 }

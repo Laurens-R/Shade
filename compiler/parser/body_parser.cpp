@@ -7,11 +7,15 @@
 #include "expressionparser.hpp"
 #include "conditional_parser.hpp"
 #include "loopparser.hpp"
+#include "../meta/function_definition.hpp"
 
 
 namespace shade {
     std::vector<ast_node> body_parser::parse_body(const std::vector<parsed_ranges> &body_ranges, const std::vector<language_token> &tokens, compile_context &context, host_type host_environment_type, void * host_environment) {
         std::vector<ast_node> results;
+
+        auto * const function = host_environment_type == host_type::function ? static_cast<function_definition *>(host_environment) : nullptr;
+        const size_t variable_count_before_body = function != nullptr ? function->variables.size() : 0;
 
         for (auto & range : body_ranges) {
             //regular statements
@@ -53,6 +57,9 @@ namespace shade {
                 context.log_error(token.line, token.column, "This statement is not supported yet.");
             }
         }
+
+        //variables only exist until the end of the block in which they are declared
+        if (function != nullptr) function->hide_variables_from(variable_count_before_body);
 
         return results;
     }
