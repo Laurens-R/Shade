@@ -1,0 +1,89 @@
+# Code layout of the parser
+
+## Source files
+
+Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use the rules and results in `scanning`, never the other way around.
+
+| File in `compiler/parser` | Responsibility |
+|---|---|
+| `parser` | Runs both passes, and owns the code map |
+
+| File in `compiler/parser/scanning` | Responsibility |
+|---|---|
+| `range_scanner` | Pass 1: builds the code map |
+| `range_parser` | Generic engine that matches a list of tokens against a rule and captures ranges |
+| `parse_methods` | All rules for Shade, as instances of `range_parser` |
+| `parser_range_keys.hpp` | The names (keys) of constructs and captured ranges |
+| `parsedranges` | The result of a rule: `parsed_ranges`, which contains `parsed_range` items |
+
+| File in `compiler/parser/parsing` | Responsibility |
+|---|---|
+| `definition_parser` | Pass 2: walks through the code map to register definitions, and has the functions parsed |
+| `functionparser` | Function name, parameters, return type and body |
+| `structparser` | The fields of a struct |
+| `typed_declaration_parser` | A type, a name and an optional default value, for a field or a parameter |
+| `typeexpressionparser` | Type expressions, such as `const ref i32` |
+| `generic_parameter_parser` | The generic parameters of a struct or function, such as `<T, U>` |
+| `instance_parser` | Creates the instances of [generic structs](struct-instances.md#instances-of-generic-structs) and [generic functions](function-instances.md#instances-of-generic-functions), and fills them in |
+| `constant_expression_parser` | Expressions that the compiler can calculate: array sizes and default values |
+| `body_parser` | A list of statements; passes each one to the correct parser |
+| `conditional_parser` | `if`, `else if` and `else` |
+| `loopparser` | `for` and `while` |
+| `expressionparser` | Expressions, assignments and variable declarations |
+| `token_utils` | Finds or divides at a symbol in a range of tokens, without looking between nested brackets |
+| `host_type.hpp` | The kind of definition that contains an expression |
+
+| Other files | Responsibility |
+|---|---|
+| `compiler/lang/spelling.hpp` | All keywords and symbols of the language |
+| `compiler/lang/symbol_utils` | Classifies a single token: identifier, literal or operator |
+| `compiler/ast/ast_node` | The AST node |
+| `compiler/meta` | The program structure and its definitions, and the [type checker](../type-checker.md) |
+
+## Adding a language construct
+
+1. **Specification**: describe the construct in `/docs/language`, including the [grammar](../../language/grammar.md). Do not start building before that is complete.
+2. **Spelling**: add each new keyword and symbol to `compiler/lang/spelling.hpp`.
+3. **Reserved words**: add each new keyword to `symbol_utils::is_valid_identifier`, so that it cannot be used as a name.
+4. **Keys**: add a type key and a key for each part to `range_keys`.
+5. **Rule**: add a `range_parser` to `parse_methods`, and define it in `init`. Do not write your own loops over tokens if a rule can do the work.
+6. **Pass 1**: in `range_scanner`, try the rule in the scopes where the construct is allowed, before the statement rule, and map its body.
+7. **Pass 2**: register the definition in `definition_parser`, or add a case to `body_parser` that calls the parser for the construct.
+8. **Build**: add new source files to `CMakeLists.txt`.
+9. **Tests**: test the code map and the result of pass 2 separately.
+
+For a new operator, steps 4 to 7 are replaced by `symbol_utils::is_operator` and `expression_parser::get_precedence`.
+
+## Tests
+
+Every subsystem has its own folder in `tests`. The tests of the parser are in `tests/parser`:
+
+| File | Tests |
+|---|---|
+| `range_capture_test.cpp` | The instructions of `range_parser` |
+| `parser_tests.cpp` | Pass 1: the code map for each construct |
+| `code_map_tests.cpp` | Pass 1: combinations of constructs, and errors |
+| `parser_scan_tests.cpp` | Both passes: registering modules, types and functions |
+| `function_parser_tests.cpp` | Parameters, return types, `return` and errors in functions |
+| `struct_parser_tests.cpp` | The fields of structs, and their layout |
+| `type_expression_parser_tests.cpp` | Modifiers, arrays, function types and generic arguments in type expressions |
+| `body_parser_tests.cpp` | Conditionals, loops and the scope of variables |
+| `expression_parser_tests.cpp` | The AST of an expression |
+| `member_access_tests.cpp` | Chains of `.`, `[ ]` and `( )`, `this` and `private` |
+| `overload_tests.cpp` | Choosing between functions with the same name |
+| `generic_arguments_tests.cpp` | Written generic arguments, and the difference with a comparison |
+| `function_instance_tests.cpp` | Instances of generic functions and methods |
+
+The parser depends on these subsystems, which have their own tests:
+
+| File | Tests |
+|---|---|
+| `lexer/lexer_tests.cpp` | The tokens that the parser receives |
+| `lang/namespace_tests.cpp` | Splitting and combining paths |
+| `meta/module_definition_tests.cpp` | Adding definitions to modules, and looking them up by path |
+| `meta/program_structure_tests.cpp` | Registering definitions, and errors |
+| `meta/type_checker_tests.cpp`, `meta/constant_evaluator_tests.cpp` | See [Type checker](../type-checker.md#tests) |
+| `parser/instance_parser_tests.cpp` | Instances of generic structs: identity, layout, used methods, errors and limits |
+| `meta/type_definition_tests.cpp` | The layout of types, methods and monomorphizing |
+| `meta/struct_layout_tests.cpp` | Offsets, size and alignment of structs, compared with structs in C |
+| `meta/function_definition_tests.cpp` | Arguments, and the offsets and visibility of variables |

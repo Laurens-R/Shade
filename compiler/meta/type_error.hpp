@@ -1,0 +1,60 @@
+//
+// Created by Laurens Ruijtenberg on 19/12/2026.
+//
+
+#ifndef SHADE_TYPE_ERROR_HPP
+#define SHADE_TYPE_ERROR_HPP
+
+#include <shared/utils/cstring.hpp>
+
+namespace shade {
+    struct ast_node;
+
+    enum class type_error_reason {
+        /// Not an error: the answer is only known after monomorphizing. Must not be logged.
+        depends_on_generic,
+        ambiguous_call,
+        array_has_no_members,
+        array_of_references,
+        calculation_overflow,
+        calculation_without_integer,
+        conflicting_generic_arguments,
+        conversion_not_possible,
+        division_by_zero,
+        function_has_no_members,
+        generic_argument_count,
+        generic_argument_unknown,
+        generic_arguments_missing,
+        index_out_of_bounds,
+        invalid_modifiers,
+        invalid_operand,
+        no_common_type,
+        no_elements,
+        no_generic_parameters,
+        no_matching_function,
+        no_members,
+        no_value,
+        not_a_function,
+        not_an_integer,
+        not_nullable,
+        null_without_type,
+        number_overflow,
+        overloaded_function_value,
+        result_has_no_members
+    };
+
+    /// Why the type checker or the constant evaluator cannot give an answer.
+    struct type_error {
+        type_error_reason reason;
+        /// The part of the expression that caused it. Empty if that is the value that the question was about.
+        const ast_node *node = nullptr;
+        /// The names of the types that the message is about.
+        cstring type_name = cstring::empty();
+        cstring other_type_name = cstring::empty();
+
+        /// The message for the user, without the position.
+        [[nodiscard]] cstring get_message() const;
+    };
+} // shade
+
+#endif //SHADE_TYPE_ERROR_HPP

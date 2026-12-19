@@ -1,0 +1,78 @@
+//
+// Created by Laurens Ruijtenberg on 19/12/2026.
+//
+
+#include "type_error.hpp"
+
+#include <format>
+#include <utility>
+
+namespace shade {
+    cstring type_error::get_message() const {
+        const auto *type = type_name.to_c_string();
+        const auto *other_type = other_type_name.to_c_string();
+
+        switch (reason) {
+            case type_error_reason::depends_on_generic:
+                return "The type is not known yet, because it depends on a generic parameter.";
+            case type_error_reason::ambiguous_call:
+                return "Several functions with this name match these arguments equally well.";
+            case type_error_reason::array_has_no_members:
+                return "An array has no members.";
+            case type_error_reason::array_of_references:
+                return "An array of references is not supported yet.";
+            case type_error_reason::calculation_overflow:
+                return cstring(std::format("The result of this calculation does not fit in the type `{}`.", type));
+            case type_error_reason::calculation_without_integer:
+                return "The result of this operator is not an integer.";
+            case type_error_reason::conflicting_generic_arguments:
+                return cstring(std::format("A generic argument cannot be both `{}` and `{}`.", type, other_type));
+            case type_error_reason::conversion_not_possible:
+                return cstring(std::format("A value of the type `{}` cannot be converted to `{}` automatically.", type, other_type));
+            case type_error_reason::division_by_zero:
+                return "Division by zero.";
+            case type_error_reason::function_has_no_members:
+                return "A function has no members. Call it first to use the members of its result.";
+            case type_error_reason::generic_argument_count:
+                return "The number of generic arguments is not equal to the number of generic parameters of this function.";
+            case type_error_reason::generic_argument_unknown:
+                return cstring(std::format("The generic argument `{}` cannot be derived from this call.", type));
+            case type_error_reason::generic_arguments_missing:
+                return "A generic function can only be used as a value if its generic arguments are written after the name.";
+            case type_error_reason::index_out_of_bounds:
+                return "This index is out of bounds.";
+            case type_error_reason::invalid_modifiers:
+                return "Invalid combination of type modifiers.";
+            case type_error_reason::invalid_operand:
+                return cstring(std::format("This operator cannot be used with the type `{}`.", type));
+            case type_error_reason::no_common_type:
+                return cstring(std::format("`{}` and `{}` cannot be converted to the same type.", type, other_type));
+            case type_error_reason::no_elements:
+                return "Only arrays and strings have elements.";
+            case type_error_reason::no_generic_parameters:
+                return "This function has no generic parameters, so it cannot have generic arguments.";
+            case type_error_reason::no_matching_function:
+                return "None of the functions with this name accepts these arguments.";
+            case type_error_reason::no_members:
+                return "This value has no members. Only structs have them.";
+            case type_error_reason::no_value:
+                return "This function does not return a value, so its result cannot be used.";
+            case type_error_reason::not_a_function:
+                return "This value is not a function, so it cannot be called.";
+            case type_error_reason::not_an_integer:
+                return "Expected an integer.";
+            case type_error_reason::not_nullable:
+                return cstring(std::format("A value of the type `{}` cannot be null.", type));
+            case type_error_reason::null_without_type:
+                return "`null` has no type here, because nothing around it determines one.";
+            case type_error_reason::number_overflow:
+                return cstring(std::format("This number does not fit in the type `{}`.", type));
+            case type_error_reason::overloaded_function_value:
+                return "Several functions have this name, so it cannot be used as a value. Use a lambda that calls the right one.";
+            case type_error_reason::result_has_no_members:
+                return "This function does not return a value, so there are no members.";
+        }
+
+        std::unreachable();
+    }
+} // shade

@@ -1,0 +1,149 @@
+# Literals and conversions
+
+## Types of literals
+
+A number literal takes the type that its context requires, if its value fits in that type. If it does not fit, it is a compile error.
+
+```shade
+u8  a = 10;     // 10 is a u8
+u8  b = 300;    // error: 300 does not fit in a u8
+f32 c = 1.5;    // 1.5 is an f32
+i32 d = 1.5;    // error: floating-point literal for an integer
+i32 e = 2.0;    // error, also without a fraction
+i32 f = i32(1.5);   // 2
+```
+
+A floating-point literal cannot be used where an integer is required. The automatic [rounding](#automatic-conversions) only applies to values that are not literals.
+
+In a calculation with only literals, every literal takes the required type before the calculation. If a floating-point type is required, a division therefore keeps its fraction:
+
+```shade
+f64 d = 3.0;
+d * (1 / 2);        // 1.5: 1 / 2 is 0.5
+
+i32 n = 3;
+n * (1 / 2);        // 0: 1 / 2 is 0
+```
+
+If the context does not require a type, as with `var`, the literal gets a default type:
+
+| Literal | Default type |
+|---|---|
+| Integer, in any notation | `i64` |
+| Floating point | `f64` |
+| `true`, `false` | `bool` |
+| String | `string` |
+
+A literal that does not fit in its default type is a compile error. Write the type instead:
+
+```shade
+var a = 0xFFFFFFFFFFFFFFFF;     // error: does not fit in an i64
+u64 b = 0xFFFFFFFFFFFFFFFF;     // ok
+```
+
+## Conversions
+
+### One set of rules
+
+Every expression results in a value with a type. If the place where that value goes requires another type, the rules in this section decide whether and how it is converted.
+
+These rules are a property of the type system. They are the same everywhere in the language: for an initial value, an assignment, an argument, a `return`, a field, an array element and an operand. No part of the language has conversion rules of its own. An operator only decides which type its operands need, see [Operands of different types](../expressions.md#operands-of-different-types).
+
+### Automatic conversions
+
+| From | To | Automatic? |
+|---|---|---|
+| integer | integer | if every value of the type fits in the target type |
+| integer | floating point | always; precision can be lost |
+| floating point | integer | always, except for a [literal](#types-of-literals); the value is rounded to the nearest integer |
+| `f32` | `f64` | always |
+| `f64` | `f32` | always; the value becomes the nearest `f32` |
+| number, `bool` | `string` | always; the value becomes text, see [Strings](primitive-types.md#strings) |
+| `string` | number | never, because the text may not contain a valid number |
+| number | `bool` | always; `true` if the number is not 0 |
+| `bool` | number | always; `false` is 0 and `true` is 1 |
+| `ptr`, `string`, `T[]` | `bool` | always; `true` if the value is not `null` |
+| `ref` | `bool` | always; follows the underlying value if that converts to `bool`, and is otherwise `true` if the reference is not `null` |
+
+Every other conversion must be written explicitly.
+
+Between integers, this means:
+
+| From | Converts automatically to |
+|---|---|
+| `u8` | `u16` `u32` `u64` `i16` `i32` `i64` |
+| `u16` | `u32` `u64` `i32` `i64` |
+| `u32` | `u64` `i64` |
+| `i8` | `i16` `i32` `i64` |
+| `i16` | `i32` `i64` |
+| `i32` | `i64` |
+| `u64` `i64` | none |
+
+```shade
+i32 count = 3;
+f64 price = 1.2;
+
+i32 total = count * price;      // 3.6 is rounded to 4
+
+func show(i32 x) { }
+show(price);                    // 1.2 is rounded to 1
+```
+
+A value exactly halfway between two integers is rounded to the even one, as is the default in IEEE 754: 1.5 and 2.5 both become 2, and 3.5 becomes 4.
+
+An explicit conversion rounds in the same way: `i32(1.6)` is 2.
+
+NaN ("not a number") becomes 0.
+
+### Examples between integers
+
+```shade
+i32 a = 10;
+i64 b = a;      // every i32 fits in an i64
+i16 c = a;      // error: the value may not fit
+u32 d = a;      // error: the value may be negative
+```
+
+### Explicit conversions
+
+An explicit conversion uses the name of the target type, followed by the value in parentheses:
+
+```shade
+i16 c = i16(a);
+f32 x = f32(a + b) / 2;
+```
+
+Besides every [automatic conversion](#automatic-conversions), these can be written explicitly:
+
+- between all number types
+- between numbers and [enums](enums.md#enums)
+- from a number to a `ptr`, as a [raw address](references.md#assigning-to-references)
+
+Every other explicit conversion is a compile error. Text cannot be converted to a number, because it may not contain a valid one. Use a library function, which can report that.
+
+```shade
+string s = string(5);   // "5"
+i32 n = i32("12");      // error
+```
+
+When the value does not fit:
+
+- An integer keeps its lowest bits: `u8(a)` gives 44 if `a` is 300.
+- A floating-point value outside the range of an integer type becomes the nearest limit of that type.
+
+## Errors
+
+| Error state | Raised when | Reported |
+|---|---|---|
+| Literal does not fit | The value of a number or character literal does not fit in the type that the context requires, as in `u8 b = 300;` | compile |
+| Literal does not fit in its default type | No type is required, and the literal does not fit in an `i64` or `f64` | compile |
+| Floating-point literal for an integer | The context requires an integer, also if the literal has no fraction, as in `i32 e = 2.0;` | compile |
+| Integer may not fit | An integer is used where another integer type is required that does not contain every value of its type, as in `i16 c = a;` if `a` is an `i32` | compile |
+| Text for a number | A `string` is used where a number is required | compile |
+| No conversion to `bool` | A struct, enum or `T[n]` is used where a `bool` is required | compile |
+| No automatic conversion | A value has another type than is required, and the [table](#automatic-conversions) has no row for the two types | compile |
+| No explicit conversion | A value is converted explicitly, and no conversion exists between the two types, as in `i32("12")` | compile |
+
+Not an error: an explicit conversion of a number that does not fit, the loss of precision, and the conversion of NaN to an integer. Each of them has a defined result.
+
+For the conversion of a number to an enum, see [Enums](enums.md#errors).

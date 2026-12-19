@@ -1,0 +1,250 @@
+//
+// Created by Laurens Ruijtenberg on 19/12/2026.
+//
+
+#include "constant_evaluator.hpp"
+
+#include <concepts>
+#include <cstddef>
+#include <limits>
+#include <optional>
+
+#include "../ast/ast_node.hpp"
+#include "../exceptions.hpp"
+#include "../lang/spelling.hpp"
+#include "../lang/symbol_utils.hpp"
+#include "type_definition.hpp"
+
+namespace shade {
+    namespace {
+        /// Calculates in one integer type, so that a step that does not fit in it is found.
+        template<std::integral integer>
+        struct calculator {
+            using limits = std::numeric_limits<integer>;
+
+            /// The result of each calculation is empty if it does not fit.
+            static std::optional<integer> add(const integer left, const integer right) {
+                if (right > 0 ? left > limits::max() - right : left < limits::min() - right) {
+                    return std::nullopt;
+                }
+                return static_cast<integer>(left + right);
+            }
+
+            static std::optional<integer> subtract(const integer left, const integer right) {
+                if (right > 0 ? left < limits::min() + right : left > limits::max() + right) {
+                    return std::nullopt;
+                }
+                return static_cast<integer>(left - right);
+            }
+
+            static std::optional<integer> multiply(const integer left, const integer right) {
+                if (left == 0 || right == 0) {
+                    return integer{0};
+                }
+
+                if constexpr (std::signed_integral<integer>) {
+                    //dividing the lowest value by -1 overflows as well
+                    if (left == -1) {
+                        return subtract(0, right);
+                    }
+                    if (right == -1) {
+                        return subtract(0, left);
+                    }
+                }
+
+                const bool is_result_positive = (left > 0) == (right > 0);
+                const integer limit = is_result_positive ? limits::max() : limits::min();
+                const bool is_too_large = left > 0
+                                              ? (right > 0 ? right > limit / left : right < limit / left)
+                                              : (right > 0 ? left < limit / right : left < limit / right);
+                if (is_too_large) {
+                    return std::nullopt;
+                }
+                return static_cast<integer>(left * right);
+            }
+
+            static bool is_minus_one(const integer value) {
+                return std::signed_integral<integer> && value == static_cast<integer>(-1);
+            }
+
+            static std::optional<integer> divide(const integer left, const integer right) {
+                if (is_minus_one(right)) {
+                    return subtract(0, left);
+                }
+                return static_cast<integer>(left / right);
+            }
+
+            static std::optional<integer> shift_left(const integer left, const int64_t position_count) {
+                const auto result = static_cast<integer>(left << position_count);
+                if (static_cast<integer>(result >> position_count) != left) {
+                    return std::nullopt;
+                }
+                return result;
+            }
+
+            static std::expected<integer, type_error> evaluate(const ast_node &node, const char *type_name);
+        };
+
+        bool is_number_literal(const ast_node &node) {
+            return node.type == ast_node_types::constant_value && (node.token->kind == token_kind::number || node.token->kind == token_kind::character);
+        }
+    }
+
+    bool constant_evaluator::is_constant(const ast_node &node) {
+        if (node.type != ast_node_types::operation) {
+            return node.type == ast_node_types::constant_value || node.type == ast_node_types::null_value;
+        }
+
+        const auto &left = node.get_child_node(0);
+        const auto &right = node.get_child_node(1);
+        return (node.is_unary_operation || is_constant(left)) && is_constant(right);
+    }
+
+    template<std::integral integer>
+    std::expected<integer, type_error> calculator<integer>::evaluate(const ast_node &node, const char *type_name) {
+        const auto fail = [&node, type_name](const type_error_reason reason) {
+            return std::unexpected(type_error{reason, &node, type_name});
+        };
+
+        if (is_number_literal(node)) {
+            if (!symbol_utils::is_integer_number(node.value)) {
+                return fail(type_error_reason::not_an_integer);
+            }
+
+            const auto value = symbol_utils::get_integer_value(node.value);
+            if (!value || *value > static_cast<uint64_t>(limits::max())) {
+                return fail(type_error_reason::number_overflow);
+            }
+            return static_cast<integer>(*value);
+        }
+
+        if (node.type != ast_node_types::operation) {
+            return fail(type_error_reason::not_an_integer);
+        }
+
+        constexpr size_t CONST_LEFT_OPERAND_INDEX = 0;
+        constexpr size_t CONST_RIGHT_OPERAND_INDEX = 1;
+
+        const auto &right_node = node.get_child_node(CONST_RIGHT_OPERAND_INDEX);
+
+        if (std::signed_integral<integer> && node.is_unary_operation && node.value == spelling::operators::operator_sub && is_number_literal(right_node)) {
+            //the lowest value has no positive counterpart in the same type
+            const auto value = symbol_utils::get_integer_value(right_node.value);
+            if (value && *value == static_cast<uint64_t>(limits::max()) + 1) {
+                return limits::min();
+            }
+        }
+
+        const bool is_shift = node.value == spelling::operators::operator_lshift || node.value == spelling::operators::operator_rshift;
+        if (is_shift) {
+            const auto left = evaluate(node.get_child_node(CONST_LEFT_OPERAND_INDEX), type_name);
+            if (!left) {
+                return left;
+            }
+
+            //the number of positions has a type of its own, and only its lowest bits are used
+            const auto position_count = constant_evaluator::evaluate_integer(right_node);
+            if (!position_count) {
+                return std::unexpected(position_count.error());
+            }
+
+            constexpr int64_t CONST_SHIFT_MASK = sizeof(integer) * 8 - 1;
+            if (node.value == spelling::operators::operator_rshift) {
+                return static_cast<integer>(*left >> (*position_count & CONST_SHIFT_MASK));
+            }
+
+            const auto shifted_value = shift_left(*left, *position_count & CONST_SHIFT_MASK);
+            if (!shifted_value) {
+                return fail(type_error_reason::calculation_overflow);
+            }
+            return *shifted_value;
+        }
+
+        const auto right = evaluate(right_node, type_name);
+        if (!right) {
+            return right;
+        }
+
+        std::optional<integer> result;
+        if (node.is_unary_operation) {
+            if (node.value == spelling::operators::operator_bitwise_not) {
+                return static_cast<integer>(~*right);
+            }
+            if (node.value != spelling::operators::operator_sub) {
+                return fail(type_error_reason::calculation_without_integer);
+            }
+
+            result = subtract(0, *right);
+            if (!result) {
+                return fail(type_error_reason::calculation_overflow);
+            }
+            return *result;
+        }
+
+        const auto left = evaluate(node.get_child_node(CONST_LEFT_OPERAND_INDEX), type_name);
+        if (!left) {
+            return left;
+        }
+
+        if (node.value == spelling::operators::operator_bitwise_and) {
+            return static_cast<integer>(*left & *right);
+        }
+        if (node.value == spelling::operators::operator_bitwise_or) {
+            return static_cast<integer>(*left | *right);
+        }
+        if (node.value == spelling::operators::operator_bitwise_xor) {
+            return static_cast<integer>(*left ^ *right);
+        }
+
+        const bool is_remainder = node.value == spelling::operators::operator_mod;
+        if (is_remainder || node.value == spelling::operators::operator_div) {
+            if (*right == 0) {
+                return fail(type_error_reason::division_by_zero);
+            }
+            //the remainder of a division by -1 is always 0, also if the division itself overflows
+            if (is_remainder) {
+                return static_cast<integer>(is_minus_one(*right) ? 0 : *left % *right);
+            }
+            result = divide(*left, *right);
+        } else if (node.value == spelling::operators::operator_add) {
+            result = add(*left, *right);
+        } else if (node.value == spelling::operators::operator_sub) {
+            result = subtract(*left, *right);
+        } else if (node.value == spelling::operators::operator_mul) {
+            result = multiply(*left, *right);
+        } else {
+            return fail(type_error_reason::calculation_without_integer);
+        }
+
+        if (!result) {
+            return fail(type_error_reason::calculation_overflow);
+        }
+        return *result;
+    }
+
+    std::expected<int64_t, type_error> constant_evaluator::evaluate_integer(const ast_node &node) {
+        return calculator<int64_t>::evaluate(node, spelling::types::signed_int_64);
+    }
+
+    std::expected<void, type_error> constant_evaluator::check_fits(const ast_node &node, const primitive_types integer_type) {
+        const auto check = [&node]<std::integral integer>(const char *type_name) -> std::expected<void, type_error> {
+            const auto value = calculator<integer>::evaluate(node, type_name);
+            if (!value) {
+                return std::unexpected(value.error());
+            }
+            return {};
+        };
+
+        switch (integer_type) {
+            case primitive_types::i8: return check.operator()<int8_t>(spelling::types::signed_int_8);
+            case primitive_types::i16: return check.operator()<int16_t>(spelling::types::signed_int_16);
+            case primitive_types::i32: return check.operator()<int32_t>(spelling::types::signed_int_32);
+            case primitive_types::i64: return check.operator()<int64_t>(spelling::types::signed_int_64);
+            case primitive_types::u8: return check.operator()<uint8_t>(spelling::types::unsigned_int_8);
+            case primitive_types::u16: return check.operator()<uint16_t>(spelling::types::unsigned_int_16);
+            case primitive_types::u32: return check.operator()<uint32_t>(spelling::types::unsigned_int_32);
+            case primitive_types::u64: return check.operator()<uint64_t>(spelling::types::unsigned_int_64);
+            default: throw compiler_exception("check_fits: the type is not an integer.");
+        }
+    }
+} // shade

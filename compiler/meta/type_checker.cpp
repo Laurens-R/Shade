@@ -1,0 +1,1124 @@
+//
+// Created by Laurens Ruijtenberg on 19/12/2026.
+//
+
+#include "type_checker.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <ranges>
+#include <utility>
+
+#include "../ast/ast_node.hpp"
+#include "../exceptions.hpp"
+#include "../lang/spelling.hpp"
+#include "constant_evaluator.hpp"
+#include "function_definition.hpp"
+#include "function_type.hpp"
+#include "program_structure.hpp"
+#include "type_definition.hpp"
+
+namespace shade {
+    namespace {
+        std::unexpected<type_error> fail(const type_error_reason reason, const ast_node *node = nullptr, const cstring &type_name = cstring::empty(), const cstring &other_type_name = cstring::empty()) {
+            return std::unexpected(type_error{reason, node, type_name, other_type_name});
+        }
+
+        /// The definition of a type without arrays, or nullptr if it is an array, a function or void.
+        const type_definition *get_single_type(const type_expression &type) {
+            return type.array_parts.empty() && !type.is_function() ? type.type : nullptr;
+        }
+
+        const type_definition *get_generic_struct(const type_expression &type) {
+            return type.type != nullptr && type.type->generic_type != nullptr ? type.type->generic_type : type.type;
+        }
+
+        bool is_string(const type_expression &type) {
+            const auto *definition = get_single_type(type);
+            return definition != nullptr && definition->primitive_type == primitive_types::string;
+        }
+
+        bool is_bool(const type_expression &type) {
+            const auto *definition = get_single_type(type);
+            return definition != nullptr && definition->primitive_type == primitive_types::boolean;
+        }
+
+        bool is_integer(const type_expression &type) {
+            const auto *definition = get_single_type(type);
+            return definition != nullptr && definition->is_integer();
+        }
+
+        bool is_floating_point(const type_expression &type) {
+            const auto *definition = get_single_type(type);
+            return definition != nullptr && definition->is_floating_point();
+        }
+
+        bool is_number(const type_expression &type) {
+            return is_integer(type) || is_floating_point(type);
+        }
+
+        bool is_enum(const type_expression &type) {
+            const auto *definition = get_single_type(type);
+            return definition != nullptr && definition->is_enum;
+        }
+
+        bool is_same_type(const type_expression &first, const type_expression &second) {
+            return first.get_name() == second.get_name();
+        }
+
+        /// Two different types can still become the same one if one of them has a generic parameter in it.
+        std::unexpected<type_error> fail_for_types(const type_error_reason reason, const ast_node *node, const type_expression &first, const type_expression &second) {
+            const bool depends_on_generic = first.has_generic_parameter() || second.has_generic_parameter();
+            return fail(depends_on_generic ? type_error_reason::depends_on_generic : reason, node, first.get_name(), second.get_name());
+        }
+
+        bool can_be_null(const type_expression &type) {
+            return type.is_ref || type.is_ptr || is_string(type) || (!type.array_parts.empty() && type.array_parts.front().is_dynamic);
+        }
+
+        /// Whether every value of an integer type is also a value of the other one.
+        bool always_fits(const type_expression &from, const type_expression &target) {
+            const bool is_from_signed = from.type->is_signed_integer();
+            const bool is_target_signed = target.type->is_signed_integer();
+            if (is_from_signed == is_target_signed) {
+                return from.type->get_size() <= target.type->get_size();
+            }
+
+            return is_target_signed && from.type->get_size() < target.type->get_size();
+        }
+
+        /// The type without references, or an error if there is no value.
+        std::expected<type_expression, type_error> get_value_type(const ast_node &value) {
+            if (value.type == ast_node_types::null_value) {
+                return fail(type_error_reason::null_without_type, &value);
+            }
+            if (value.related_type_expression == nullptr) {
+                return fail(type_error_reason::depends_on_generic, &value);
+            }
+            if (value.related_type_expression->is_void()) {
+                return fail(type_error_reason::no_value, &value);
+            }
+
+            return value.related_type_expression->get_underlying_type();
+        }
+
+        /// Whether the value is a constant, or a part of one.
+        bool is_constant_variable(const ast_node &value) {
+            const auto *type = value.related_type_expression;
+            if (type != nullptr && type->is_const) {
+                return true;
+            }
+
+            //what a reference refers to is not a part of the constant that contains the reference
+            const bool is_reference = type != nullptr && (type->is_ref || type->is_ptr);
+            const bool is_part = value.type == ast_node_types::member_access || value.type == ast_node_types::subscript;
+            return is_part && !is_reference && is_constant_variable(value.get_child_node(0));
+        }
+
+        /// Whether a `ref` or `ptr` can refer to a value of the same type. See /docs/language/functions.md#passing-arguments.
+        bool can_be_referred_to(const ast_node &value, const type_expression &target) {
+            if (!target.is_const && is_constant_variable(value)) {
+                return false;
+            }
+            if (target.is_owned || target.is_function()) {
+                return true;
+            }
+
+            const auto *definition = get_single_type(*value.related_type_expression);
+            const bool is_new_struct = value.type == ast_node_types::function_call && definition != nullptr && definition->is_struct;
+            return is_new_struct || value.related_type_expression->is_ref || type_checker::can_assign_to(value);
+        }
+
+        bool is_number_calculation(const ast_node &value) {
+            return value.related_type_expression != nullptr && is_number(*value.related_type_expression) && constant_evaluator::is_constant(value);
+        }
+
+        /// Whether the calculation has the same meaning for floating-point numbers.
+        bool has_only_arithmetic(const ast_node &value) {
+            if (value.type != ast_node_types::operation) {
+                return true;
+            }
+
+            const bool is_arithmetic = value.value == spelling::operators::operator_add || value.value == spelling::operators::operator_sub
+                                       || value.value == spelling::operators::operator_mul || value.value == spelling::operators::operator_div
+                                       || value.value == spelling::operators::operator_mod;
+            return is_arithmetic && (value.is_unary_operation || has_only_arithmetic(value.get_child_node(0))) && has_only_arithmetic(value.get_child_node(1));
+        }
+
+        /// Whether the value is an integer literal that a `ptr` takes as a raw address.
+        bool is_raw_address(const ast_node &value, const type_expression &target) {
+            return target.is_ptr && value.type == ast_node_types::constant_value && is_number_calculation(value) && is_integer(*value.related_type_expression)
+                   && constant_evaluator::check_fits(value, primitive_types::u64).has_value();
+        }
+
+        /// Finds the types that take the place of generic parameters, by comparing the types of parameters and values.
+        struct generic_matcher {
+            const std::vector<std::shared_ptr<type_definition>> &generic_parameters;
+            std::vector<std::optional<type_expression>> found_types;
+
+            [[nodiscard]] std::optional<size_t> find_parameter(const type_expression &type) const {
+                const auto parameter = std::ranges::find(generic_parameters, type.type, &std::shared_ptr<type_definition>::get);
+                return type.type == nullptr || parameter == generic_parameters.end() ? std::nullopt : std::optional(static_cast<size_t>(parameter - generic_parameters.begin()));
+            }
+
+            [[nodiscard]] bool has_parameter(const type_expression &type) const {
+                const auto has_parameter_in = [this](const type_expression &part) {
+                    return has_parameter(part);
+                };
+
+                return find_parameter(type) || std::ranges::any_of(type.generic_arguments, has_parameter_in)
+                       || (type.is_function() && (std::ranges::any_of(type.function->parameter_types, has_parameter_in) || has_parameter(type.function->return_type)));
+            }
+
+            [[nodiscard]] std::expected<void, type_error> match_lists(const std::vector<type_expression> &parameters, const std::vector<type_expression> &values, const ast_node &node) {
+                for (const auto &[parameter, value] : std::views::zip(parameters, values)) {
+                    if (const auto result = match(parameter, value, node); !result) {
+                        return result;
+                    }
+                }
+                return {};
+            }
+
+            /// A generic parameter of the surrounding code can still become any type, also the one that is needed here.
+            [[nodiscard]] bool has_outside_parameter(const type_expression &type) const {
+                const auto has_outside_parameter_in = [this](const type_expression &part) {
+                    return has_outside_parameter(part);
+                };
+
+                if (type.is_function()) {
+                    return has_outside_parameter(type.function->return_type) || std::ranges::any_of(type.function->parameter_types, has_outside_parameter_in);
+                }
+                return (type.type != nullptr && type.type->is_generic_parameter() && !find_parameter(type)) || std::ranges::any_of(type.generic_arguments, has_outside_parameter_in);
+            }
+
+            [[nodiscard]] std::unexpected<type_error> create_mismatch(const type_expression &parameter, const type_expression &value, const ast_node &node) const {
+                const bool depends_on_generic = has_outside_parameter(parameter) || has_outside_parameter(value);
+                return fail(depends_on_generic ? type_error_reason::depends_on_generic : type_error_reason::conversion_not_possible, &node, value.get_name(), parameter.get_name());
+            }
+
+            /// Both types must be exactly the same, except for the generic parameters in the first one.
+            std::expected<void, type_error> match(const type_expression &parameter, const type_expression &value, const ast_node &node) {
+                const auto mismatch = create_mismatch(parameter, value, node);
+
+                if (const auto parameter_index = find_parameter(parameter)) {
+                    return bind(*parameter_index, parameter, value, node);
+                }
+                if (!has_parameter(parameter)) {
+                    return is_same_type(parameter, value) ? std::expected<void, type_error>{} : mismatch;
+                }
+
+                const bool has_same_modifiers = parameter.is_owned == value.is_owned && parameter.is_const == value.is_const
+                                                && parameter.is_ref == value.is_ref && parameter.is_ptr == value.is_ptr;
+                if (!has_same_modifiers || parameter.is_function() != value.is_function() || !std::ranges::equal(parameter.array_parts, value.array_parts)) {
+                    return mismatch;
+                }
+
+                if (parameter.is_function()) {
+                    if (parameter.function->parameter_types.size() != value.function->parameter_types.size() || parameter.function->return_type.is_void() != value.function->return_type.is_void()) {
+                        return mismatch;
+                    }
+                    if (const auto result = match_lists(parameter.function->parameter_types, value.function->parameter_types, node); !result) {
+                        return result;
+                    }
+                    return match(parameter.function->return_type, value.function->return_type, node);
+                }
+
+                //a type with complete arguments refers to an instance, and every other one to the generic struct itself
+                const auto &parameter_arguments = parameter.get_generic_arguments();
+                const auto &value_arguments = value.get_generic_arguments();
+                if (get_generic_struct(parameter) != get_generic_struct(value) || parameter_arguments.size() != value_arguments.size()) {
+                    return mismatch;
+                }
+                return match_lists(parameter_arguments, value_arguments, node);
+            }
+
+            /// Everything that is written around the generic parameter is taken from the value. What is left is the argument.
+            std::expected<void, type_error> bind(const size_t parameter_index, const type_expression &parameter, const type_expression &value, const ast_node &node) {
+                const bool has_address = parameter.is_ref || parameter.is_ptr;
+                const bool is_address_same = !has_address || (parameter.is_owned == value.is_owned && parameter.is_ref == value.is_ref && parameter.is_ptr == value.is_ptr);
+                const size_t part_count = parameter.array_parts.size();
+                const bool are_parts_same = part_count <= value.array_parts.size() && std::ranges::equal(parameter.array_parts, value.array_parts | std::views::take(part_count));
+
+                if (!is_address_same || !are_parts_same || (parameter.is_const && !value.is_const)) {
+                    return create_mismatch(parameter, value, node);
+                }
+
+                type_expression argument = value;
+                argument.array_parts.erase(argument.array_parts.begin(), argument.array_parts.begin() + static_cast<std::ptrdiff_t>(part_count));
+                argument.is_const = value.is_const && !parameter.is_const;
+                if (has_address) {
+                    argument.is_owned = false;
+                    argument.is_ref = value.is_function();
+                    argument.is_ptr = false;
+                }
+
+                auto &found_type = found_types.at(parameter_index);
+                if (found_type && !is_same_type(*found_type, argument)) {
+                    return fail_for_types(type_error_reason::conflicting_generic_arguments, &node, *found_type, argument);
+                }
+
+                found_type = argument;
+                return {};
+            }
+        };
+
+        /// How good the conversion of an argument is. See /docs/language/functions.md#overloading.
+        enum class conversion_level {
+            same_type,
+            always_fits,
+            number_or_bool,
+            text,
+            raw_address
+        };
+
+        /// Whether every integer of this type can be stored in the floating-point type without losing precision.
+        bool is_always_exact(const type_expression &integer, const type_expression &floating_point) {
+            const size_t exact_size = floating_point.type->primitive_type == primitive_types::f64 ? 4 : 2;
+            return integer.type->get_size() <= exact_size;
+        }
+
+        /// Must only be used if the value can be converted to the type.
+        conversion_level get_conversion_level(const ast_node &value, const type_expression &target) {
+            if (is_raw_address(value, target)) {
+                return conversion_level::raw_address;
+            }
+
+            const auto value_type = get_value_type(value);
+            const auto target_type = target.get_underlying_type();
+
+            //`null` takes every type that can be null itself
+            if (!value_type || is_same_type(*value_type, target_type)) {
+                return conversion_level::same_type;
+            }
+            if (is_string(target_type)) {
+                return conversion_level::text;
+            }
+            if (!is_number(*value_type) || !is_number(target_type)) {
+                return conversion_level::number_or_bool;
+            }
+            if (is_number_calculation(value)) {
+                return type_checker::takes_type(value, target_type) ? conversion_level::always_fits : conversion_level::number_or_bool;
+            }
+            if (is_integer(*value_type)) {
+                const bool is_exact = is_integer(target_type) ? always_fits(*value_type, target_type) : is_always_exact(*value_type, target_type);
+                return is_exact ? conversion_level::always_fits : conversion_level::number_or_bool;
+            }
+
+            const bool is_larger = is_floating_point(target_type) && value_type->type->get_size() <= target_type.type->get_size();
+            return is_larger ? conversion_level::always_fits : conversion_level::number_or_bool;
+        }
+
+        /// The function as it is written in the source: for a method of an instance, that of the generic struct.
+        const function_definition &get_template(const function_definition &function) {
+            return function.generic_function != nullptr ? *function.generic_function : function;
+        }
+
+        bool has_generic_parameters_in_signature(const function_definition &function) {
+            return std::ranges::any_of(function.arguments, [](const function_argument &argument) {
+                return argument.type.has_generic_parameter();
+            });
+        }
+
+        /// Whether the generic arguments of the second function can be derived from the types of the parameters of the first one.
+        bool accepts_parameters_of(const function_definition &second, const function_definition &first, const size_t value_count) {
+            generic_matcher matcher = {.generic_parameters = second.generic_parameters, .found_types = std::vector<std::optional<type_expression>>(second.generic_parameters.size())};
+            const ast_node no_node;
+
+            return std::ranges::all_of(std::views::iota(size_t{0}, value_count), [&](const size_t index) {
+                const auto parameter = second.arguments.at(index).type.get_underlying_type();
+                return matcher.match(parameter, first.arguments.at(index).type.get_underlying_type(), no_node).has_value();
+            });
+        }
+
+        bool is_more_specific(const function_definition &first, const function_definition &second, const size_t value_count) {
+            return accepts_parameters_of(second, first, value_count) && !accepts_parameters_of(first, second, value_count);
+        }
+
+        /// A function that can be called with the given arguments.
+        struct matching_function {
+            chosen_function choice;
+            std::vector<conversion_level> levels;
+            bool has_missing_arguments = false;
+            /// Whether it is only known after monomorphizing that the function really matches.
+            bool depends_on_generic = false;
+
+            [[nodiscard]] const function_definition &get_function() const {
+                return *choice.function;
+            }
+
+            [[nodiscard]] bool is_better_than(const matching_function &other) const {
+                return levels != other.levels && std::ranges::equal(levels, other.levels, std::ranges::less_equal{});
+            }
+        };
+
+        /// Keeps only the functions for which the condition is true, unless there are none.
+        void prefer(std::vector<matching_function> &matches, const auto &condition) {
+            if (std::ranges::any_of(matches, condition)) {
+                std::erase_if(matches, [&condition](const matching_function &match) {
+                    return !condition(match);
+                });
+            }
+        }
+
+        /// Chooses between functions that are equally good.
+        void prefer_most_specific(std::vector<matching_function> &matches, const size_t value_count) {
+            prefer(matches, [](const matching_function &match) {
+                return match.get_function().generic_parameters.empty();
+            });
+
+            const auto all_matches = matches;
+            prefer(matches, [&all_matches, value_count](const matching_function &match) {
+                return std::ranges::all_of(all_matches, [&match, value_count](const matching_function &other) {
+                    return match.choice.function == other.choice.function || is_more_specific(match.get_function(), other.get_function(), value_count);
+                });
+            });
+
+            //two methods of an instance can be the same after filling in the arguments of its struct
+            if (std::ranges::all_of(matches, [](const matching_function &match) { return match.get_function().generic_function != nullptr; })) {
+                prefer(matches, [](const matching_function &match) {
+                    return !has_generic_parameters_in_signature(get_template(match.get_function()));
+                });
+            }
+        }
+    }
+
+    type_checker::type_checker(program_structure &structure) : p_program_structure(structure) {}
+
+    type_expression type_checker::get_primitive_type(const char *name) const {
+        return {.type = p_program_structure.get_type_definition(name)};
+    }
+
+    bool type_checker::takes_type(const ast_node &value, const type_expression &target) {
+        //a character literal next to a string is the character itself, and not its number
+        if (is_string(target) && value.type == ast_node_types::constant_value && value.token->kind == token_kind::character) {
+            return true;
+        }
+
+        if (!is_number_calculation(value) || !is_number(target)) {
+            return false;
+        }
+
+        const bool is_value_integer = is_integer(*value.related_type_expression);
+        if (is_floating_point(target)) {
+            return !is_value_integer || has_only_arithmetic(value);
+        }
+        return is_value_integer && constant_evaluator::check_fits(value, target.type->primitive_type).has_value();
+    }
+
+    bool type_checker::can_convert(const ast_node &value, const type_expression &target) {
+        const auto value_type = get_value_type(value);
+        if (!value_type) {
+            return false;
+        }
+
+        const auto target_type = target.get_underlying_type();
+        const bool is_same = is_same_type(*value_type, target_type);
+
+        //only a `const ref` can refer to the temporary value that a conversion gives: a change to it would be lost
+        if (target.is_ptr || (target.is_ref && !target.is_const)) {
+            return is_raw_address(value, target) || (is_same && can_be_referred_to(value, target));
+        }
+        if (is_same) {
+            return true;
+        }
+
+        if (is_bool(target_type)) {
+            return is_number(*value_type) || can_be_null(*value.related_type_expression);
+        }
+        if (is_string(target_type)) {
+            return is_number(*value_type) || is_bool(*value_type);
+        }
+        if (!is_number(target_type)) {
+            return false;
+        }
+        if (is_bool(*value_type)) {
+            return true;
+        }
+        if (is_integer(*value_type) && is_integer(target_type)) {
+            return is_number_calculation(value) ? takes_type(value, target_type) : always_fits(*value_type, target_type);
+        }
+
+        //a literal with a fraction is never rounded
+        return is_number(*value_type) && !(is_floating_point(*value_type) && is_integer(target_type) && is_number_calculation(value));
+    }
+
+    std::expected<type_expression, type_error> type_checker::get_common_type(const std::vector<const ast_node *> &values) const {
+        std::vector<type_expression> types;
+        std::vector<const ast_node *> literals;
+
+        for (const auto *value : values) {
+            const auto type = get_value_type(*value);
+            if (!type) {
+                return std::unexpected(type.error());
+            }
+
+            //a literal takes the type of the others
+            if (is_number_calculation(*value)) {
+                literals.push_back(value);
+            } else {
+                types.push_back(*type);
+            }
+        }
+
+        if (!types.empty()) {
+            const auto &first_type = types.front();
+            const auto other_type = std::ranges::find_if(types, [&first_type](const type_expression &type) {
+                return !is_same_type(first_type, type);
+            });
+
+            if (other_type == types.end() && literals.empty()) {
+                return first_type;
+            }
+
+            const auto is_calculable = [](const type_expression &type) {
+                return is_number(type) || is_bool(type);
+            };
+            if (!std::ranges::all_of(types, is_calculable)) {
+                const auto &second_type = other_type != types.end() ? *other_type : *literals.front()->related_type_expression;
+                return fail_for_types(type_error_reason::no_common_type, nullptr, first_type, second_type);
+            }
+
+            //a `bool` takes the type of any number
+            if (other_type != types.end() || !literals.empty()) {
+                std::erase_if(types, is_bool);
+            }
+        }
+
+        const auto floating_point_type = std::ranges::find_if(types, is_floating_point);
+        if (floating_point_type != types.end()) {
+            const bool is_only_one = std::ranges::all_of(types, [&floating_point_type](const type_expression &type) {
+                return is_integer(type) || is_same_type(type, *floating_point_type);
+            });
+            return is_only_one ? *floating_point_type : get_primitive_type(spelling::types::float_64);
+        }
+
+        const bool has_floating_point_literal = std::ranges::any_of(literals, [](const ast_node *literal) {
+            return is_floating_point(*literal->related_type_expression);
+        });
+        if (has_floating_point_literal) {
+            return get_primitive_type(spelling::types::float_64);
+        }
+        if (types.empty()) {
+            return get_primitive_type(spelling::types::signed_int_64);
+        }
+
+        const auto common_type = std::ranges::find_if(types, [&types](const type_expression &candidate) {
+            return std::ranges::all_of(types, [&candidate](const type_expression &type) {
+                return always_fits(type, candidate);
+            });
+        });
+        if (common_type == types.end()) {
+            const auto other_type = std::ranges::find_if(types, [&types](const type_expression &type) {
+                return !always_fits(type, types.front()) && !always_fits(types.front(), type);
+            });
+            const auto &second_type = other_type != types.end() ? *other_type : types.back();
+            return fail(type_error_reason::no_common_type, nullptr, types.front().get_name(), second_type.get_name());
+        }
+
+        for (const auto *literal : literals) {
+            if (const auto result = constant_evaluator::check_fits(*literal, common_type->type->primitive_type); !result) {
+                return std::unexpected(result.error());
+            }
+        }
+        return *common_type;
+    }
+
+    std::expected<operation_types, type_error> type_checker::get_arithmetic_types(const ops_and_actions operation, const ast_node &left, const ast_node &right) const {
+        const bool is_shift_operation = operation == ops_and_actions::bitwise_left_shift || operation == ops_and_actions::bitwise_right_shift;
+        const bool is_bitwise = is_shift_operation || operation == ops_and_actions::bitwise_and || operation == ops_and_actions::bitwise_or || operation == ops_and_actions::bitwise_xor;
+        bool has_string = false;
+        bool has_unknown_type = false;
+
+        //an operand that is never valid is reported, also if the type of the other one is not known
+        for (const auto *operand : {&left, &right}) {
+            if (is_type_unknown(*operand)) {
+                has_unknown_type = true;
+                continue;
+            }
+
+            const auto type = get_value_type(*operand);
+            if (!type) {
+                return std::unexpected(type.error());
+            }
+
+            const bool is_text = is_string(*type) && operation == ops_and_actions::add;
+            const bool is_valid = is_bitwise
+                                      ? is_integer(*type) || is_bool(*type)
+                                      : is_number(*type) || is_bool(*type) || is_text;
+            if (!is_valid) {
+                return fail(type_error_reason::invalid_operand, operand, type->get_name());
+            }
+            has_string = has_string || is_text;
+        }
+
+        if (has_unknown_type) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+        if (has_string) {
+            const auto string_type = get_primitive_type(spelling::types::keyword_string);
+            return operation_types{.left = string_type, .right = string_type, .result = string_type};
+        }
+        if (is_shift_operation) {
+            const auto left_type = left.related_type_expression->get_underlying_type();
+            const auto right_type = right.related_type_expression->get_underlying_type();
+            if (is_bool(left_type) && is_bool(right_type)) {
+                return fail(type_error_reason::invalid_operand, nullptr, left_type.get_name());
+            }
+            if (is_bool(left_type)) {
+                return operation_types{.left = right_type, .right = {}, .result = right_type};
+            }
+            return operation_types{.left = {}, .right = is_bool(right_type) ? left_type : type_expression{}, .result = left_type};
+        }
+
+        const auto common_type = get_common_type({&left, &right});
+        if (!common_type) {
+            return std::unexpected(common_type.error());
+        }
+        if (is_bool(*common_type) || (is_bitwise && !is_integer(*common_type))) {
+            return fail(type_error_reason::invalid_operand, nullptr, common_type->get_name());
+        }
+        return operation_types{.left = *common_type, .right = *common_type, .result = *common_type};
+    }
+
+    std::expected<operation_types, type_error> type_checker::get_comparison_types(const ops_and_actions operation, const ast_node &left, const ast_node &right) const {
+        const auto bool_type = get_primitive_type(spelling::types::boolean);
+        const operation_types without_conversion = {.left = {}, .right = {}, .result = bool_type};
+
+        const bool is_reference_comparison = operation == ops_and_actions::compare_reference_equal || operation == ops_and_actions::compare_reference_not_equal;
+        const bool is_equality = operation == ops_and_actions::compare_equal || operation == ops_and_actions::compare_not_equal;
+        const bool is_left_null = left.type == ast_node_types::null_value;
+        const bool is_right_null = right.type == ast_node_types::null_value;
+
+        if (is_equality && is_left_null != is_right_null) {
+            const auto &value = is_left_null ? right : left;
+            if (is_type_unknown(value)) {
+                return without_conversion;
+            }
+            if (const auto type = get_value_type(value); !type) {
+                return std::unexpected(type.error());
+            }
+            if (!can_be_null(*value.related_type_expression)) {
+                return fail(type_error_reason::not_nullable, &value, value.related_type_expression->get_name());
+            }
+            return without_conversion;
+        }
+
+        bool has_unknown_type = false;
+        for (const auto *operand : {&left, &right}) {
+            if (is_type_unknown(*operand)) {
+                has_unknown_type = true;
+                continue;
+            }
+
+            const auto type = get_value_type(*operand);
+            if (!type) {
+                return std::unexpected(type.error());
+            }
+
+            const auto &complete_type = *operand->related_type_expression;
+            const bool is_valid = is_reference_comparison
+                                      ? complete_type.is_ref || complete_type.is_ptr
+                                      : is_number(*type) || is_bool(*type) || is_string(*type) || is_enum(*type);
+            if (!is_valid) {
+                return fail(type_error_reason::invalid_operand, operand, complete_type.get_name());
+            }
+        }
+
+        if (has_unknown_type) {
+            return without_conversion;
+        }
+        if (is_reference_comparison) {
+            const auto left_type = left.related_type_expression->get_underlying_type();
+            const auto right_type = right.related_type_expression->get_underlying_type();
+            return is_same_type(left_type, right_type)
+                       ? std::expected<operation_types, type_error>(without_conversion)
+                       : fail_for_types(type_error_reason::no_common_type, nullptr, left_type, right_type);
+        }
+
+        const auto common_type = get_common_type({&left, &right});
+        if (!common_type) {
+            return std::unexpected(common_type.error());
+        }
+        return operation_types{.left = *common_type, .right = *common_type, .result = bool_type};
+    }
+
+    std::expected<operation_types, type_error> type_checker::get_unary_types(const ops_and_actions operation, const ast_node &operand) const {
+        if (is_type_unknown(operand)) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        const auto type = get_value_type(operand);
+        if (!type) {
+            return std::unexpected(type.error());
+        }
+
+        const bool is_valid = operation == ops_and_actions::negate
+                                  ? is_floating_point(*type) || (is_integer(*type) && type->type->is_signed_integer())
+                                  : is_integer(*type);
+        if (!is_valid) {
+            return fail(type_error_reason::invalid_operand, &operand, type->get_name());
+        }
+        return operation_types{.left = {}, .right = {}, .result = *type};
+    }
+
+    std::expected<operation_types, type_error> type_checker::get_operation_type(const ops_and_actions operation, const ast_node *left, const ast_node &right) const {
+        switch (operation) {
+            case ops_and_actions::logical_and:
+            case ops_and_actions::logical_or:
+            case ops_and_actions::logical_not: {
+                const auto bool_type = get_primitive_type(spelling::types::boolean);
+                operation_types types = {.left = {}, .right = {}, .result = bool_type};
+
+                for (const auto &[operand, target] : {std::pair{left, &types.left}, std::pair{&right, &types.right}}) {
+                    if (operand == nullptr || is_type_unknown(*operand)) {
+                        continue;
+                    }
+                    if (const auto type = get_value_type(*operand); !type) {
+                        return std::unexpected(type.error());
+                    }
+                    if (!can_convert(*operand, bool_type)) {
+                        return fail(type_error_reason::conversion_not_possible, operand, operand->related_type_expression->get_name(), bool_type.get_name());
+                    }
+                    *target = bool_type;
+                }
+                return types;
+            }
+            case ops_and_actions::negate:
+            case ops_and_actions::bitwise_not:
+                return get_unary_types(operation, right);
+            case ops_and_actions::compare_equal:
+            case ops_and_actions::compare_not_equal:
+            case ops_and_actions::compare_less:
+            case ops_and_actions::compare_less_equal:
+            case ops_and_actions::compare_greater:
+            case ops_and_actions::compare_greater_equal:
+            case ops_and_actions::compare_reference_equal:
+            case ops_and_actions::compare_reference_not_equal:
+                return get_comparison_types(operation, *left, right);
+            case ops_and_actions::add:
+            case ops_and_actions::substract:
+            case ops_and_actions::multiply:
+            case ops_and_actions::divide:
+            case ops_and_actions::modulo:
+            case ops_and_actions::bitwise_and:
+            case ops_and_actions::bitwise_or:
+            case ops_and_actions::bitwise_xor:
+            case ops_and_actions::bitwise_left_shift:
+            case ops_and_actions::bitwise_right_shift:
+                return get_arithmetic_types(operation, *left, right);
+            default:
+                throw compiler_exception("get_operation_type: this is not an operator that gives a value.");
+        }
+    }
+
+    std::expected<std::vector<type_expression>, type_error> type_checker::derive_generic_arguments(
+        const std::vector<std::shared_ptr<type_definition>> &generic_parameters, const std::vector<type_expression> &parameter_types, const std::vector<const ast_node *> &values) const {
+        generic_matcher matcher = {.generic_parameters = generic_parameters, .found_types = std::vector<std::optional<type_expression>>(generic_parameters.size())};
+        //the values of which the complete type belongs to a generic parameter
+        std::vector<std::vector<const ast_node *>> plain_values(generic_parameters.size());
+
+        for (const auto &[parameter_type, value] : std::views::zip(parameter_types, values)) {
+            if (value->type == ast_node_types::null_value || !matcher.has_parameter(parameter_type)) {
+                continue;
+            }
+            if (is_type_unknown(*value)) {
+                return fail(type_error_reason::depends_on_generic);
+            }
+
+            const auto value_type = get_value_type(*value);
+            if (!value_type) {
+                return std::unexpected(value_type.error());
+            }
+
+            const bool has_address = !parameter_type.is_function() && (parameter_type.is_ref || parameter_type.is_ptr);
+            const auto parameter_index = matcher.find_parameter(parameter_type);
+            if (parameter_index && !has_address && parameter_type.array_parts.empty()) {
+                plain_values.at(*parameter_index).push_back(value);
+                continue;
+            }
+
+            //the value itself can be a reference or not, but a reference keeps it `const`
+            const auto parameter = parameter_type.get_underlying_type();
+            auto argument = *value_type;
+            argument.is_const = has_address && is_constant_variable(*value) && !parameter_type.is_const;
+            if (const auto result = matcher.match(parameter, argument, *value); !result) {
+                return std::unexpected(result.error());
+            }
+        }
+
+        std::vector<type_expression> arguments;
+        for (const auto &[parameter, found_type, parameter_values] : std::views::zip(generic_parameters, matcher.found_types, plain_values)) {
+            if (found_type) {
+                for (const auto *value : parameter_values) {
+                    if (!can_convert(*value, *found_type)) {
+                        return fail(type_error_reason::conversion_not_possible, value, value->related_type_expression->get_name(), found_type->get_name());
+                    }
+                }
+                arguments.push_back(*found_type);
+                continue;
+            }
+
+            if (parameter_values.empty()) {
+                return fail(type_error_reason::generic_argument_unknown, nullptr, parameter->name);
+            }
+
+            const auto common_type = get_common_type(parameter_values);
+            if (!common_type) {
+                return std::unexpected(common_type.error());
+            }
+            arguments.push_back(*common_type);
+        }
+
+        return arguments;
+    }
+
+    std::expected<std::vector<type_expression>, type_error> type_checker::get_parameter_types(const function_definition &function, const type_expression *owner_type) {
+        std::vector<type_expression> parameter_types;
+        for (const auto &argument : function.arguments) {
+            const bool has_generic_owner = owner_type != nullptr && owner_type->type->is_generic_type;
+            const auto parameter_type = has_generic_owner ? owner_type->type->fill_in_generics(argument.type, owner_type->generic_arguments) : argument.type;
+            if (!parameter_type) {
+                //the error belongs to the type of the value, and not to this call
+                return fail(type_error_reason::depends_on_generic);
+            }
+            parameter_types.push_back(*parameter_type);
+        }
+        return parameter_types;
+    }
+
+    std::expected<void, type_error> type_checker::check_written_arguments(const function_definition &function, const std::vector<type_expression> &written_arguments) {
+        if (function.generic_parameters.empty()) {
+            return fail(type_error_reason::no_generic_parameters);
+        }
+        if (function.generic_parameters.size() != written_arguments.size()) {
+            return fail(type_error_reason::generic_argument_count);
+        }
+        return {};
+    }
+
+    std::expected<chosen_function, type_error> type_checker::apply_generic_arguments(
+        function_definition &function, const std::optional<std::vector<type_expression>> &written_arguments, const std::vector<const ast_node *> &values, const type_expression *owner_type) const {
+        if (written_arguments) {
+            if (const auto result = check_written_arguments(function, *written_arguments); !result) {
+                return std::unexpected(result.error());
+            }
+            return chosen_function{.function = &function, .generic_arguments = written_arguments};
+        }
+
+        if (function.generic_parameters.empty()) {
+            return chosen_function{.function = &function, .generic_arguments = std::vector<type_expression>{}};
+        }
+
+        const auto parameter_types = get_parameter_types(function, owner_type);
+        const auto generic_arguments = parameter_types ? derive_generic_arguments(function.generic_parameters, *parameter_types, values) : std::unexpected(parameter_types.error());
+        if (generic_arguments) {
+            return chosen_function{.function = &function, .generic_arguments = *generic_arguments};
+        }
+        if (generic_arguments.error().reason == type_error_reason::depends_on_generic) {
+            return chosen_function{.function = &function, .generic_arguments = std::nullopt};
+        }
+        return std::unexpected(generic_arguments.error());
+    }
+
+    std::expected<chosen_function, type_error> type_checker::choose_function(
+        const std::vector<function_definition *> &functions, const std::optional<std::vector<type_expression>> &written_arguments, const std::vector<const ast_node *> &values, const type_expression *owner_type) const {
+        if (functions.empty()) {
+            throw compiler_exception("choose_function: there are no functions to choose from.");
+        }
+        if (functions.size() == 1) {
+            return apply_generic_arguments(*functions.front(), written_arguments, values, owner_type);
+        }
+
+        std::vector<matching_function> matches;
+        for (auto *function : functions) {
+            const size_t parameter_count = function->arguments.size();
+            const bool has_enough_values = values.size() >= parameter_count || function->arguments.at(values.size()).default_value != nullptr;
+            if (!function->is_signature_valid || values.size() > parameter_count || !has_enough_values) {
+                continue;
+            }
+
+            const auto choice = apply_generic_arguments(*function, written_arguments, values, owner_type);
+            if (!choice) {
+                continue;
+            }
+
+            matching_function match = {.choice = *choice, .has_missing_arguments = values.size() < parameter_count, .depends_on_generic = !choice->generic_arguments};
+            const auto parameter_types = get_parameter_types(*function, owner_type);
+            if (!parameter_types) {
+                match.depends_on_generic = true;
+                matches.push_back(match);
+                continue;
+            }
+
+            const bool is_match = std::ranges::all_of(std::views::zip(values, *parameter_types), [&match](const auto &argument) {
+                const auto &[value, declared_type] = argument;
+                const auto &function_of_match = match.get_function();
+                const auto type = match.choice.generic_arguments ? function_of_match.fill_in_generics(declared_type, *match.choice.generic_arguments) : declared_type;
+                if (!type) {
+                    //the language allows an array of references, but a type expression cannot represent it yet
+                    match.depends_on_generic = match.depends_on_generic || type.error().reason == type_error_reason::array_of_references;
+                    return type.error().reason == type_error_reason::array_of_references;
+                }
+
+                const bool is_null = value->type == ast_node_types::null_value;
+                const bool can_use_value = is_null ? can_be_null(*type) : !is_type_unknown(*value) && can_convert(*value, *type);
+                if (can_use_value) {
+                    match.levels.push_back(get_conversion_level(*value, *type));
+                    return true;
+                }
+
+                const bool depends_on_generic = type->has_generic_parameter() || !type->is_valid || (!is_null && (is_type_unknown(*value) || value->related_type_expression->has_generic_parameter()));
+                match.depends_on_generic = match.depends_on_generic || depends_on_generic;
+                return depends_on_generic;
+            });
+
+            if (is_match) {
+                matches.push_back(match);
+            }
+        }
+
+        if (matches.empty()) {
+            const bool are_all_valid = std::ranges::all_of(functions, &function_definition::is_signature_valid);
+            return fail(are_all_valid ? type_error_reason::no_matching_function : type_error_reason::depends_on_generic);
+        }
+        if (matches.size() > 1 && std::ranges::any_of(matches, &matching_function::depends_on_generic)) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        prefer(matches, [](const matching_function &match) {
+            return !match.has_missing_arguments;
+        });
+
+        const auto all_matches = matches;
+        std::erase_if(matches, [&all_matches](const matching_function &match) {
+            return std::ranges::any_of(all_matches, [&match](const matching_function &other) { return other.is_better_than(match); });
+        });
+
+        const bool are_equally_good = std::ranges::all_of(matches, [&matches](const matching_function &match) { return match.levels == matches.front().levels; });
+        if (are_equally_good) {
+            prefer_most_specific(matches, values.size());
+        }
+
+        //functions with the same parameters have already been reported, so any of them will do
+        const bool are_the_same = std::ranges::all_of(matches, [&matches](const matching_function &match) {
+            return has_same_parameters(get_template(match.get_function()), get_template(matches.front().get_function()));
+        });
+        if (!are_the_same) {
+            return fail(type_error_reason::ambiguous_call);
+        }
+        return matches.front().choice;
+    }
+
+    std::expected<chosen_function, type_error> type_checker::choose_function_value(const std::vector<function_definition *> &functions, const std::optional<std::vector<type_expression>> &written_arguments) {
+        if (functions.empty()) {
+            throw compiler_exception("choose_function_value: there are no functions to choose from.");
+        }
+
+        auto candidates = functions;
+        if (written_arguments && functions.size() > 1) {
+            std::erase_if(candidates, [&written_arguments](const function_definition *function) {
+                return !check_written_arguments(*function, *written_arguments);
+            });
+        }
+
+        if (candidates.empty()) {
+            return fail(type_error_reason::generic_argument_count);
+        }
+        if (candidates.size() > 1) {
+            return fail(type_error_reason::overloaded_function_value);
+        }
+
+        auto &function = *candidates.front();
+        if (!written_arguments) {
+            if (!function.generic_parameters.empty()) {
+                return fail(type_error_reason::generic_arguments_missing);
+            }
+            return chosen_function{.function = &function, .generic_arguments = std::vector<type_expression>{}};
+        }
+
+        if (const auto result = check_written_arguments(function, *written_arguments); !result) {
+            return std::unexpected(result.error());
+        }
+        return chosen_function{.function = &function, .generic_arguments = written_arguments};
+    }
+
+    bool type_checker::has_same_parameters(const function_definition &first, const function_definition &second) {
+        if (first.arguments.size() != second.arguments.size()) {
+            return false;
+        }
+
+        //the same placeholders for both, so that the names of the generic parameters make no difference
+        std::vector<type_definition> placeholders;
+        for (size_t index = 0; index < std::max(first.generic_parameters.size(), second.generic_parameters.size()); ++index) {
+            placeholders.push_back(type_definition::create_generic_parameter(cstring::from_u64(index)));
+        }
+
+        const auto get_names = [&placeholders](const function_definition &function) {
+            std::vector<type_expression> arguments;
+            for (size_t index = 0; index < function.generic_parameters.size(); ++index) {
+                arguments.push_back({.type = &placeholders.at(index)});
+            }
+
+            std::vector<cstring> names;
+            for (const auto &argument : function.arguments) {
+                //a placeholder has no modifiers, so there is nothing that cannot be combined
+                names.push_back(function.fill_in_generics(argument.type, arguments).value().get_name());
+            }
+            return names;
+        };
+        return get_names(first) == get_names(second);
+    }
+
+    bool type_checker::is_type_unknown(const ast_node &value) {
+        if (const auto *type = value.related_type_expression) {
+            return !type->is_valid || (type->type != nullptr && type->type->is_generic_parameter() && type->array_parts.empty());
+        }
+
+        return value.type != ast_node_types::null_value;
+    }
+
+    std::expected<type_expression, type_error> type_checker::get_element_type(const ast_node &value) const {
+        const auto *type = value.related_type_expression;
+        if (type != nullptr && !type->array_parts.empty()) {
+            return type->get_element_type();
+        }
+
+        if (type != nullptr && type->type != nullptr && type->type->primitive_type == primitive_types::string) {
+            return type_expression{
+                .type = p_program_structure.get_type_definition(spelling::types::unsigned_int_8),
+                .is_const = type->is_const
+            };
+        }
+
+        return std::unexpected(type_error{is_type_unknown(value) ? type_error_reason::depends_on_generic : type_error_reason::no_elements});
+    }
+
+    std::expected<void, type_error> type_checker::check_index(const ast_node &value, const ast_node &index) {
+        if (!constant_evaluator::is_constant(index)) {
+            return {};
+        }
+
+        const auto index_value = constant_evaluator::evaluate_integer(index);
+        if (!index_value) {
+            return std::unexpected(index_value.error());
+        }
+
+        //a `ptr` has no size, so nothing is known about its bounds
+        const auto *type = value.related_type_expression;
+        if (type != nullptr && type->is_ptr) {
+            return {};
+        }
+
+        const bool has_fixed_size = type != nullptr && !type->array_parts.empty() && !type->array_parts.front().is_dynamic;
+        if (*index_value < 0 || (has_fixed_size && static_cast<uint64_t>(*index_value) >= type->array_parts.front().size)) {
+            return std::unexpected(type_error{type_error_reason::index_out_of_bounds});
+        }
+
+        return {};
+    }
+
+    std::expected<type_definition *, type_error> type_checker::get_member_owner(const ast_node &value) {
+        const auto fail = [](const type_error_reason reason) {
+            return std::unexpected(type_error{reason});
+        };
+
+        if (is_type_unknown(value)) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        const auto *type = value.related_type_expression;
+        if (type == nullptr) {
+            return fail(type_error_reason::no_members);
+        }
+        if (type->is_void()) {
+            return fail(type_error_reason::result_has_no_members);
+        }
+        if (type->is_function()) {
+            return fail(type_error_reason::function_has_no_members);
+        }
+        if (!type->array_parts.empty()) {
+            return fail(type_error_reason::array_has_no_members);
+        }
+        if (!type->type->is_struct) {
+            return fail(type_error_reason::no_members);
+        }
+
+        return type->type;
+    }
+
+    std::expected<type_expression, type_error> type_checker::get_call_type(const ast_node &value) {
+        const auto *type = value.related_type_expression;
+        if (type != nullptr && type->is_function()) {
+            return type->function->return_type;
+        }
+
+        return std::unexpected(type_error{is_type_unknown(value) ? type_error_reason::depends_on_generic : type_error_reason::not_a_function});
+    }
+
+    bool type_checker::can_access_private(const type_definition &owner, const function_definition *function) {
+        if (function == nullptr || function->related_type == nullptr) {
+            return false;
+        }
+
+        //inside a generic struct, its own type can still become any of its instances
+        const auto *surrounding_type = function->related_type;
+        return surrounding_type == &owner || (surrounding_type->is_generic_type && owner.generic_type == surrounding_type);
+    }
+
+    bool type_checker::can_assign_to(const ast_node &target) {
+        const auto *type = target.related_type_expression;
+
+        //a function cannot be changed through a reference to it
+        if (type != nullptr && !type->is_function() && !type->is_owned && (type->is_ref || type->is_ptr)) {
+            return true;
+        }
+
+        switch (target.type) {
+            case ast_node_types::variable_reference:
+            case ast_node_types::this_reference:
+                return true;
+            case ast_node_types::member_access:
+            case ast_node_types::subscript:
+                return can_assign_to(target.get_child_node(0));
+            default:
+                return is_type_unknown(target);
+        }
+    }
+
+    bool type_checker::has_valid_modifiers(const type_expression &type) {
+        if (type.is_owned) {
+            return type.is_ref && !type.is_const && !type.is_ptr;
+        }
+
+        return !(type.is_ref && type.is_ptr);
+    }
+
+    std::expected<type_expression, type_error> type_checker::combine_modifiers(const type_expression &parameter, const type_expression &argument) {
+        const bool is_argument_address = argument.is_ref || argument.is_ptr;
+        const bool is_invalid = (is_argument_address && (parameter.is_ptr || parameter.is_owned))
+                                || (argument.is_ptr && parameter.is_ref)
+                                || (argument.is_owned && parameter.is_const && !parameter.is_ref);
+
+        if (is_invalid) {
+            return std::unexpected(type_error{type_error_reason::invalid_modifiers});
+        }
+
+        //a type expression cannot represent this
+        if (is_argument_address && !parameter.array_parts.empty()) {
+            return std::unexpected(type_error{type_error_reason::array_of_references});
+        }
+
+        type_expression result = argument;
+        result.token_index_from = parameter.token_index_from;
+        result.token_index_to = parameter.token_index_to;
+        result.is_owned = parameter.is_owned || (argument.is_owned && !parameter.is_ref);
+        result.is_const = parameter.is_const || argument.is_const;
+        result.is_ref = parameter.is_ref || argument.is_ref;
+        result.is_ptr = parameter.is_ptr || argument.is_ptr;
+        result.array_parts = parameter.array_parts;
+        result.array_parts.append_range(argument.array_parts);
+        return result;
+    }
+} // shade

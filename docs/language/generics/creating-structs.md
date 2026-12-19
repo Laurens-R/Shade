@@ -1,0 +1,66 @@
+# Creating a generic struct
+
+A constructor call and an initializer list follow the same rules as a function call: the generic arguments are derived from the values that are passed in, or all of them are written.
+
+```shade
+struct cell<T> {                // without a constructor
+    T value;
+}
+
+struct box<T> {                 // with a constructor
+    T value;
+    constructor(T v) { value <- v; }
+}
+
+var a = cell { value = 5 };     // cell<i64>, the default type of the literal
+var b = box(5);                 // box<i64>
+var c = box<i32>(5);            // box<i32>
+owned ref box<i64> d <- new box(5);
+```
+
+The type of a variable, parameter or field is always complete:
+
+```shade
+cell<i32> e = { value = 5 };    // ok
+box<i32> f = box(5);            // error: the value is a box<i64>
+box g = box(5);                 // error: the argument is missing
+```
+
+## Structs with the same name
+
+Structs can share a name if they have a different number of generic parameters. The number of arguments shows which struct is meant. If the arguments are derived, all structs with that name are considered, with the rules for [overloading](calls.md#overloading).
+
+```shade
+struct result { }
+struct result<T> { }
+struct result<T, E> { }
+
+result<i32> a;              // the second
+result<i32, string> b;      // the third
+```
+
+A type always includes its arguments, also inside the struct itself. The name without arguments is the struct without generic parameters.
+
+```shade
+struct node { }
+
+struct node<T> {
+    T value;
+    owned ref node<T> next;     // this struct
+    ref node other;             // the struct without parameters
+}
+```
+
+A separate version for one specific type is not possible: `struct list<bool> { }` next to `struct list<T> { }` is an error.
+
+## Errors
+
+| Error state | Raised when | Reported |
+|---|---|---|
+| Arguments cannot be derived | A generic argument does not follow from the values in the constructor call or initializer list, and the arguments are not written | compile |
+| Not all arguments are written | Only some of the generic arguments are written | compile |
+| Incomplete type | The type of a variable, parameter or field has no generic arguments, and there is no struct with that name without generic parameters, as in `box g = box(5);` | compile |
+| Value has other arguments | The derived type differs from the declared type, as in `box<i32> f = box(5);` | compile |
+| Struct already exists | Two structs have the same path and the same number of generic parameters | compile |
+| Version for one type | A struct is declared for a specific type, as in `struct list<bool> { }` next to `struct list<T> { }` | compile |
+| No struct chosen | The arguments are derived, and no struct with that name fits, or none is better than all others. See [Overloading](calls.md#overloading). | compile |

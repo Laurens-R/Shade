@@ -1,0 +1,346 @@
+//
+// Created by Laurens Ruijtenberg on 19/12/2026.
+//
+
+#include "instance_parser.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <deque>
+#include <expected>
+#include <format>
+#include <memory>
+#include <optional>
+#include <ranges>
+#include <utility>
+#include <vector>
+
+#include "../../exceptions.hpp"
+#include "../../meta/function_type.hpp"
+#include "../../meta/instance_queue.hpp"
+#include "../../meta/program_structure.hpp"
+#include "../../meta/type_error.hpp"
+#include "functionparser.hpp"
+#include "structparser.hpp"
+
+namespace shade {
+    namespace {
+        /// The limit in /docs/language/generics/declarations.md#limits.
+        constexpr size_t CONST_MAXIMUM_LEVEL_COUNT = 64;
+
+        /// A name that doubles at each level, as in `pair<T, T>`, would use all memory long before the maximum level.
+        constexpr size_t CONST_MAXIMUM_NAME_LENGTH = 65'536;
+
+        /// Reports all errors at the place of use, for as long as this object exists.
+        class generic_use_scope {
+            private:
+                compile_context &p_context;
+                std::optional<generic_use> p_previous_use;
+
+            public:
+                generic_use_scope(compile_context &context, const std::optional<generic_use> &use)
+                    : p_context(context), p_previous_use(context.get_generic_use()) {
+                    p_context.set_generic_use(use);
+                }
+
+                ~generic_use_scope() {
+                    p_context.set_generic_use(p_previous_use);
+                }
+
+                generic_use_scope(const generic_use_scope &) = delete;
+                generic_use_scope &operator=(const generic_use_scope &) = delete;
+        };
+
+        generic_use create_use(const type_definition &instance) {
+            return {.position = instance.origin.first_use, .name = instance.full_path, .instance = &instance.origin};
+        }
+
+        const std::vector<language_token> &get_tokens(compile_context &context) {
+            const auto *tokens = context.get_program_structure().get_instance_queue().tokens;
+            if (tokens == nullptr) {
+                throw compiler_exception("instance_parser: the tokens of the generic structs are not known.");
+            }
+            return *tokens;
+        }
+
+        type_definition *take_last(std::vector<type_definition *> &instances) {
+            if (instances.empty()) {
+                return nullptr;
+            }
+
+            auto * const instance = instances.back();
+            instances.pop_back();
+            return instance;
+        }
+    }
+
+    void instance_parser::report_too_many_levels(const instance_origin &instance, compile_context &context) {
+        //the first names are the shortest, and show best how they keep growing
+        const instance_origin *first = instance.needed_by;
+        const instance_origin *second = &instance;
+        while (first->needed_by != nullptr) {
+            second = first;
+            first = first->needed_by;
+        }
+
+        const generic_use_scope use_scope(context, std::nullopt);
+        const auto *kind = second->is_function ? "functions" : "types";
+        context.log_error(instance.first_use.line, instance.first_use.column, cstring(std::format("`{}` keeps needing new {}, such as `{}`. Generic {} can need each other up to {} levels deep.",
+                                                                                                 first->name.to_c_string(), kind, second->name.to_c_string(), kind, CONST_MAXIMUM_LEVEL_COUNT)));
+    }
+
+    bool instance_parser::set_origin(instance_origin &origin, const language_token &token, compile_context &context) {
+        origin.first_use = context.get_position_of_use(token);
+
+        const auto &use = context.get_generic_use();
+        if (!use) {
+            return true;
+        }
+
+        auto &queue = context.get_program_structure().get_instance_queue();
+        if (queue.is_limit_reached) {
+            return false;
+        }
+
+        origin.needed_by = use->instance;
+        origin.level = use->instance->level + 1;
+        if (origin.level > CONST_MAXIMUM_LEVEL_COUNT || origin.name.length() > CONST_MAXIMUM_NAME_LENGTH) {
+            queue.is_limit_reached = true;
+            report_too_many_levels(origin, context);
+            return false;
+        }
+        return true;
+    }
+
+    type_definition *instance_parser::find_or_create(const type_expression &type, const language_token &token, compile_context &context) {
+        auto &program_structure = context.get_program_structure();
+
+        auto instance = type.type->create_instance(type.generic_arguments);
+        if (auto * const existing_instance = program_structure.get_type_definition(instance.full_path)) {
+            return existing_instance;
+        }
+
+        return set_origin(instance.origin, token, context) ? program_structure.add_instance(instance) : nullptr;
+    }
+
+    function_definition *instance_parser::find_or_create_function(function_definition &function, const std::vector<type_expression> &generic_arguments, const language_token &token, compile_context &context) {
+        auto &program_structure = context.get_program_structure();
+
+        auto instance = function.monomorphize(generic_arguments);
+        //instances of different functions can have the same path
+        const auto same_path = program_structure.get_function_definitions(instance.full_path);
+        const auto existing_instance = std::ranges::find(same_path, &function, &function_definition::generic_function);
+        if (existing_instance != same_path.end()) {
+            return *existing_instance;
+        }
+
+        if (!set_origin(instance.origin, token, context)) {
+            return nullptr;
+        }
+        return function.is_method ? program_structure.add_function_to_type(function.parent_path, instance) : program_structure.add_function_to_module(function.parent_path, instance);
+    }
+
+    void instance_parser::use_instances(type_expression &type, const language_token &token, compile_context &context) {
+        const auto use_in_part = [&type, &token, &context](type_expression &part) {
+            use_instances(part, token, context);
+            type.is_valid = type.is_valid && part.is_valid;
+        };
+
+        if (type.is_function()) {
+            function_type function = *type.function;
+            std::ranges::for_each(function.parameter_types, use_in_part);
+            use_in_part(function.return_type);
+            type.function = std::make_shared<const function_type>(std::move(function));
+            return;
+        }
+
+        std::ranges::for_each(type.generic_arguments, use_in_part);
+
+        const bool is_complete = type.is_valid && !type.generic_arguments.empty() && type.type->is_generic_type
+                                 && type.generic_arguments.size() == type.type->generics.size()
+                                 && std::ranges::none_of(type.generic_arguments, &type_expression::has_generic_parameter);
+        if (!is_complete) {
+            return;
+        }
+
+        auto * const instance = find_or_create(type, token, context);
+        if (instance == nullptr) {
+            type.is_valid = false;
+            return;
+        }
+
+        type.type = instance;
+        type.generic_arguments.clear();
+        fill_instances(context);
+    }
+
+    bool instance_parser::validate_type(const type_expression &type, const type_expression &generic_type, const auto &fill_in, compile_context &context) {
+        if (type.is_valid || !generic_type.is_valid) {
+            return true;
+        }
+
+        const std::expected<type_expression, type_error> filled_in_type = fill_in(generic_type);
+        //the language allows an array of references, but a type expression cannot represent it yet. Its type stays unknown.
+        if (filled_in_type || filled_in_type.error().reason == type_error_reason::array_of_references) {
+            return true;
+        }
+
+        const auto &token = get_tokens(context)[generic_type.token_index_from];
+        context.log_error(token.line, token.column, filled_in_type.error().get_message());
+        return false;
+    }
+
+    void instance_parser::fill_fields(type_definition &instance, compile_context &context) {
+        const generic_use_scope use_scope(context, create_use(instance));
+        const auto &tokens = get_tokens(context);
+
+        auto contents = instance.generic_type->monomorphize(instance.generic_arguments);
+        if (!contents) {
+            throw compiler_exception("fill_fields: the generic arguments were not validated.");
+        }
+
+        const auto fill_in = [&instance](const type_expression &type) {
+            return instance.generic_type->fill_in_generics(type, instance.generic_arguments);
+        };
+        for (auto &&[field, generic_field] : std::views::zip(contents->fields, instance.generic_type->fields)) {
+            auto &type = field.type_declaration;
+            const auto &token = tokens[type.token_index_from];
+            validate_type(type, generic_field.type_declaration, fill_in, context);
+            use_instances(type, token, context);
+
+            if (!type.is_stored_by_address() && type.type->contains_by_value(instance)) {
+                context.log_error(token.line, token.column, struct_parser::CONST_CONTAINS_ITSELF);
+                continue;
+            }
+
+            instance.fields.push_back(field);
+        }
+    }
+
+    void instance_parser::finish_layout(type_definition &instance, compile_context &context) {
+        const generic_use_scope use_scope(context, create_use(instance));
+        struct_parser::finish_layout(get_tokens(context), *instance.related_token_capture, context, instance);
+    }
+
+    void instance_parser::fill_methods(type_definition &instance, compile_context &context) {
+        const auto contents = instance.generic_type->monomorphize(instance.generic_arguments);
+        if (!contents) {
+            throw compiler_exception("fill_methods: the generic arguments were not validated.");
+        }
+
+        for (const auto &method : contents->methods) {
+            context.get_program_structure().add_function_to_type(instance.full_path, method);
+        }
+    }
+
+    void instance_parser::fill_instances(compile_context &context) {
+        auto &queue = context.get_program_structure().get_instance_queue();
+        if (queue.is_running || !queue.are_fields_known) {
+            return;
+        }
+
+        //an instance that is created in the meantime is handled by this loop as well
+        queue.is_running = true;
+        while (true) {
+            if (auto * const instance = take_last(queue.without_fields)) {
+                queue.without_layout.push_back(instance);
+                fill_fields(*instance, context);
+            } else if (auto * const instance_without_layout = take_last(queue.without_layout)) {
+                //the size depends on the fields of other instances, so these must all be known
+                finish_layout(*instance_without_layout, context);
+            } else if (auto * const instance_without_methods = queue.are_signatures_known ? take_last(queue.without_methods) : nullptr) {
+                fill_methods(*instance_without_methods, context);
+            } else {
+                break;
+            }
+        }
+        queue.is_running = false;
+    }
+
+    function_definition *instance_parser::use_function(const chosen_function &choice, const language_token &token, const function_definition *calling_function, compile_context &context) {
+        auto *function = choice.function;
+        const bool is_used_by_generic_code = calling_function != nullptr && calling_function->is_generic();
+
+        if (!function->generic_parameters.empty()) {
+            const bool is_complete = choice.generic_arguments && std::ranges::none_of(*choice.generic_arguments, &type_expression::has_generic_parameter);
+            if (is_used_by_generic_code || !is_complete) {
+                return function;
+            }
+
+            function = find_or_create_function(*function, *choice.generic_arguments, token, context);
+            if (function == nullptr) {
+                return nullptr;
+            }
+        }
+
+        if (function->generic_function == nullptr) {
+            return function;
+        }
+
+        if (!function->is_signature_complete) {
+            function->is_signature_complete = true;
+            use_instances(function->return_type, token, context);
+            use_instances(function->this_type, token, context);
+            for (auto &argument : function->arguments) {
+                use_instances(argument.type, token, context);
+            }
+        }
+
+        if (!function->is_used && !is_used_by_generic_code) {
+            function->is_used = true;
+            context.get_program_structure().get_instance_queue().used_functions.push_back({.function = function, .first_use = context.get_position_of_use(token)});
+        }
+        return function;
+    }
+
+    bool instance_parser::validate_signature(const function_definition &function, compile_context &context) {
+        const auto &generic_function = *function.generic_function;
+        //the arguments of its struct were filled in first, and only the use of this instance shows that the result is needed
+        if (generic_function.generic_function != nullptr && !validate_signature(generic_function, context)) {
+            return false;
+        }
+
+        const auto fill_in = [&function, &generic_function](const type_expression &type) {
+            return function.generic_arguments.empty() ? function.related_type->generic_type->fill_in_generics(type, function.related_type->generic_arguments)
+                                                      : generic_function.fill_in_generics(type, function.generic_arguments);
+        };
+
+        bool is_valid = validate_type(function.return_type, generic_function.return_type, fill_in, context);
+        for (const auto &[argument, generic_argument] : std::views::zip(function.arguments, generic_function.arguments)) {
+            is_valid = validate_type(argument.type, generic_argument.type, fill_in, context) && is_valid;
+        }
+        return is_valid;
+    }
+
+    void instance_parser::parse_used_functions(compile_context &context) {
+        auto &used_functions = context.get_program_structure().get_instance_queue().used_functions;
+        std::deque<used_function> remaining_functions;
+
+        while (true) {
+            //the functions that the last body needs come first. Their number could otherwise double at each level, long before the limit is reached
+            remaining_functions.insert(remaining_functions.begin(), used_functions.begin(), used_functions.end());
+            used_functions.clear();
+            if (remaining_functions.empty()) {
+                return;
+            }
+
+            const auto [function, first_use] = remaining_functions.front();
+            remaining_functions.pop_front();
+
+            //the same error would otherwise be reported for each instance
+            bool has_errors = false;
+            for (const auto *generic_function = function->generic_function; generic_function != nullptr; generic_function = generic_function->generic_function) {
+                has_errors = has_errors || generic_function->has_errors;
+            }
+            if (has_errors) {
+                continue;
+            }
+
+            const auto &origin = function->generic_arguments.empty() ? function->related_type->origin : function->origin;
+            const generic_use_scope use_scope(context, generic_use{.position = first_use, .name = function->full_path, .instance = &origin});
+            if (validate_signature(*function, context)) {
+                function_parser::parse_body(get_tokens(context), *function->related_token_capture, context, *function);
+            }
+        }
+    }
+} // shade

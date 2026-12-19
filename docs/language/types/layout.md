@@ -1,0 +1,28 @@
+# Layout
+
+The memory layout of a struct is the same as in C, so a struct can be exchanged with C directly.
+
+- Fields are placed in declaration order.
+- Each field is aligned to the alignment of its own type. For a primitive number this is its size.
+- The size of the struct is rounded up to its largest alignment.
+- An empty struct takes 0 bytes, also as a field. Standard C has no empty struct; GCC and Clang do the same in C.
+
+```shade
+struct sample {
+    u8  a;      // offset 0
+    i32 b;      // offset 4
+    u8  c;      // offset 8
+}               // 12 bytes
+```
+
+A `string` and a dynamic array each take 16 bytes: an address and a length, as in a `ref`. The text or the elements are stored separately.
+
+A type must fit in a 64-bit address space. A struct or fixed array that is larger is a compile error.
+
+## Errors
+
+| Error state | Raised when | Reported |
+|---|---|---|
+| Type is too large | A struct or fixed array does not fit in a 64-bit address space | compile |
+
+For a struct with an infinite size, see [Structs](../structs.md#errors). For a struct that does not match its counterpart in C, see [Functions](../functions.md#errors).

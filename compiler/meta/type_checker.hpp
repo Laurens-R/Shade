@@ -1,0 +1,103 @@
+//
+// Created by Laurens Ruijtenberg on 19/12/2026.
+//
+
+#ifndef SHADE_TYPE_CHECKER_HPP
+#define SHADE_TYPE_CHECKER_HPP
+
+#include <expected>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "../lang/ops_and_actions.hpp"
+#include "chosen_function.hpp"
+#include "operation_types.hpp"
+#include "type_error.hpp"
+#include "type_expression.hpp"
+
+namespace shade {
+    struct ast_node;
+    struct function_definition;
+    class program_structure;
+    struct type_definition;
+
+    /**
+     * The only place with type rules. See /docs/compiler/type-checker.md.
+     * It never logs and never changes anything: it answers questions, and the caller decides what to do with the answer.
+     */
+    class type_checker {
+        private:
+            program_structure &p_program_structure;
+
+            /// Whether the type of a value is a generic parameter, or follows from one. Also true after an error in the type that has been logged.
+            static bool is_type_unknown(const ast_node &value);
+
+            [[nodiscard]] type_expression get_primitive_type(const char *name) const;
+            [[nodiscard]] std::expected<operation_types, type_error> get_arithmetic_types(ops_and_actions operation, const ast_node &left, const ast_node &right) const;
+            [[nodiscard]] std::expected<operation_types, type_error> get_comparison_types(ops_and_actions operation, const ast_node &left, const ast_node &right) const;
+            [[nodiscard]] std::expected<operation_types, type_error> get_unary_types(ops_and_actions operation, const ast_node &operand) const;
+
+            /// The types of the parameters, with the arguments of the struct that has the method filled in.
+            static std::expected<std::vector<type_expression>, type_error> get_parameter_types(const function_definition &function, const type_expression *owner_type);
+            static std::expected<void, type_error> check_written_arguments(const function_definition &function, const std::vector<type_expression> &written_arguments);
+            /// Determines the generic arguments of one function. An error if the written ones do not belong to it, or if they cannot be derived from the values.
+            [[nodiscard]] std::expected<chosen_function, type_error> apply_generic_arguments(
+                function_definition &function, const std::optional<std::vector<type_expression>> &written_arguments, const std::vector<const ast_node *> &values, const type_expression *owner_type) const;
+
+        public:
+            explicit type_checker(program_structure &structure);
+
+            /// The types of an operator with two operands, or with one if the left operand is nullptr.
+            [[nodiscard]] std::expected<operation_types, type_error> get_operation_type(ops_and_actions operation, const ast_node *left, const ast_node &right) const;
+
+            /// The type to which all values can be converted if they must have the same one. There must be at least one value.
+            [[nodiscard]] std::expected<type_expression, type_error> get_common_type(const std::vector<const ast_node *> &values) const;
+
+            /// Whether a value can be converted to a type automatically. Also true if nothing has to be converted.
+            static bool can_convert(const ast_node &value, const type_expression &target);
+
+            /// Whether a literal, or a calculation with literals, gets this type itself, so that it does not have to be converted.
+            static bool takes_type(const ast_node &value, const type_expression &target);
+
+            /// The arguments for the generic parameters of a function, in the same order. The parameter types belong to the values at the same index.
+            [[nodiscard]] std::expected<std::vector<type_expression>, type_error> derive_generic_arguments(
+                const std::vector<std::shared_ptr<type_definition>> &generic_parameters, const std::vector<type_expression> &parameter_types, const std::vector<const ast_node *> &values) const;
+
+            /// The function that is called, out of all functions with the same name. With only one function, the number and types of the values are not checked.
+            /// The written arguments are the generic ones after the name, if there are any. The owner is the type of the value that has the methods, or nullptr.
+            [[nodiscard]] std::expected<chosen_function, type_error> choose_function(
+                const std::vector<function_definition *> &functions, const std::optional<std::vector<type_expression>> &written_arguments, const std::vector<const ast_node *> &values, const type_expression *owner_type) const;
+
+            /// The function that is used as a value, out of all functions with the same name.
+            static std::expected<chosen_function, type_error> choose_function_value(const std::vector<function_definition *> &functions, const std::optional<std::vector<type_expression>> &written_arguments);
+
+            /// Whether two functions have the same parameter types. Generic parameters are the same if they have the same position.
+            static bool has_same_parameters(const function_definition &first, const function_definition &second);
+
+            /// The type of `value[i]`.
+            [[nodiscard]] std::expected<type_expression, type_error> get_element_type(const ast_node &value) const;
+
+            /// Checks an index of which the value is known during compilation. Every other index is valid.
+            static std::expected<void, type_error> check_index(const ast_node &value, const ast_node &index);
+
+            /// The struct that has the members of a value.
+            static std::expected<type_definition *, type_error> get_member_owner(const ast_node &value);
+
+            /// The type of `value()`, which is void if the function does not return a value.
+            static std::expected<type_expression, type_error> get_call_type(const ast_node &value);
+
+            /// Whether a private member of a struct can be used in a function. The function is nullptr outside a function.
+            static bool can_access_private(const type_definition &owner, const function_definition *function);
+
+            /// Whether the value still exists after the statement, so that it can be the target of an assignment.
+            static bool can_assign_to(const ast_node &target);
+
+            static bool has_valid_modifiers(const type_expression &type);
+
+            /// Combines the modifiers and arrays around a generic parameter with the type that takes its place.
+            static std::expected<type_expression, type_error> combine_modifiers(const type_expression &parameter, const type_expression &argument);
+    };
+} // shade
+
+#endif //SHADE_TYPE_CHECKER_HPP

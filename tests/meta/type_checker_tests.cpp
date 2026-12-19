@@ -1,0 +1,299 @@
+//
+// Created by Laurens Ruijtenberg on 19/12/2026.
+//
+
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <compiler/ast/ast_node.hpp>
+#include <compiler/lexer/language_token.hpp>
+#include <compiler/lexer/token_kind.hpp>
+#include <compiler/meta/function_definition.hpp>
+#include <compiler/meta/function_type.hpp>
+#include <compiler/meta/program_structure.hpp>
+#include <compiler/meta/type_checker.hpp>
+#include <compiler/meta/type_definition.hpp>
+#include <compiler/meta/type_error.hpp>
+#include <compiler/meta/type_expression.hpp>
+
+using shade::ast_node;
+using shade::ast_node_types;
+using shade::type_checker;
+using shade::type_definition;
+using shade::type_error_reason;
+using shade::type_expression;
+
+struct type_checker_tests : testing::Test {
+    shade::program_structure program;
+    type_definition * i32_type = program.get_type_definition("i32");
+    type_definition * string_type = program.get_type_definition("string");
+    type_definition point_type = type_definition::create("point");
+    type_definition parameter_type = type_definition::create_generic_parameter("T");
+
+    type_expression i32_value = {.type = i32_type};
+    type_expression point_value = {.type = &point_type};
+    type_expression array_value = {.type = i32_type, .array_parts = {{.size = 3}, {.is_dynamic = true}}};
+    type_expression generic_value = {.type = &parameter_type};
+    type_expression no_value;
+    type_expression function_value = {.function = std::make_shared<const shade::function_type>(std::vector<type_expression>{}, type_expression{.type = &point_type}), .is_ref = true};
+
+    static ast_node create_node(type_expression & type, const ast_node_types node_type = ast_node_types::variable_reference) {
+        ast_node node;
+        node.type = node_type;
+        node.related_type_expression = &type;
+        node.related_type = type.type;
+        return node;
+    }
+
+    static ast_node create_member(const ast_node & value, type_expression & type) {
+        auto node = create_node(type, ast_node_types::member_access);
+        node.add_child_node(value);
+        return node;
+    }
+};
+
+//see /docs/language/structs.md#accessing-members
+TEST_F(type_checker_tests, member_owner) {
+    type_expression pointer = {.type = &point_type, .is_ptr = true};
+    EXPECT_EQ(type_checker::get_member_owner(create_node(point_value)), &point_type);
+    EXPECT_EQ(type_checker::get_member_owner(create_node(pointer)), &point_type);
+
+    for (const auto & [type, reason] : std::vector<std::pair<type_expression *, type_error_reason>>{
+        {&i32_value, type_error_reason::no_members}, {&array_value, type_error_reason::array_has_no_members}, {&function_value, type_error_reason::function_has_no_members},
+        {&no_value, type_error_reason::result_has_no_members}, {&generic_value, type_error_reason::depends_on_generic}
+    }) {
+        const auto owner = type_checker::get_member_owner(create_node(*type, ast_node_types::function_call));
+        ASSERT_FALSE(owner.has_value());
+        EXPECT_EQ(owner.error().reason, reason);
+    }
+
+    //without a type, only a part of a chain depends on a generic parameter
+    ast_node node;
+    node.type = ast_node_types::null_value;
+    EXPECT_EQ(type_checker::get_member_owner(node).error().reason, type_error_reason::no_members);
+    node.type = ast_node_types::subscript;
+    EXPECT_EQ(type_checker::get_member_owner(node).error().reason, type_error_reason::depends_on_generic);
+}
+
+//see /docs/language/types/arrays.md#arrays and /docs/language/types/primitive-types.md#strings
+TEST_F(type_checker_tests, element_type) {
+    const type_checker checker(program);
+
+    type_expression reference = array_value;
+    reference.is_ref = true;
+    for (auto * type : {&array_value, &reference}) {
+        const auto element_type = checker.get_element_type(create_node(*type));
+        ASSERT_TRUE(element_type.has_value());
+        EXPECT_EQ(element_type->type, i32_type);
+        EXPECT_FALSE(element_type->is_ref);
+        ASSERT_EQ(element_type->array_parts.size(), 1);
+        EXPECT_TRUE(element_type->array_parts[0].is_dynamic);
+    }
+
+    type_expression constant_text = {.type = string_type, .is_const = true};
+    const auto byte_type = checker.get_element_type(create_node(constant_text));
+    ASSERT_TRUE(byte_type.has_value());
+    EXPECT_EQ(byte_type->type, program.get_type_definition("u8"));
+    EXPECT_TRUE(byte_type->is_const);
+
+    EXPECT_EQ(checker.get_element_type(create_node(i32_value)).error().reason, type_error_reason::no_elements);
+    EXPECT_EQ(checker.get_element_type(create_node(function_value)).error().reason, type_error_reason::no_elements);
+    EXPECT_EQ(checker.get_element_type(create_node(generic_value)).error().reason, type_error_reason::depends_on_generic);
+}
+
+TEST_F(type_checker_tests, index) {
+    shade::language_token token("3", shade::token_kind::number, 1, 1);
+    ast_node three;
+    three.type = ast_node_types::constant_value;
+    three.value = "3";
+    three.token = &token;
+
+    ast_node negative;
+    negative.type = ast_node_types::operation;
+    negative.value = "-";
+    negative.is_unary_operation = true;
+    negative.set_right_node(three);
+
+    type_expression dynamic_array = {.type = i32_type, .array_parts = {{.is_dynamic = true}}};
+    type_expression pointer = array_value;
+    pointer.is_ptr = true;
+
+    EXPECT_EQ(type_checker::check_index(create_node(array_value), three).error().reason, type_error_reason::index_out_of_bounds);
+    EXPECT_EQ(type_checker::check_index(create_node(dynamic_array), negative).error().reason, type_error_reason::index_out_of_bounds);
+    EXPECT_TRUE(type_checker::check_index(create_node(dynamic_array), three).has_value());
+    EXPECT_TRUE(type_checker::check_index(create_node(pointer), negative).has_value());
+    EXPECT_TRUE(type_checker::check_index(create_node(array_value), create_node(i32_value)).has_value());
+}
+
+TEST_F(type_checker_tests, call_type) {
+    const auto call_type = type_checker::get_call_type(create_node(function_value));
+    ASSERT_TRUE(call_type.has_value());
+    EXPECT_EQ(call_type->type, &point_type);
+
+    EXPECT_EQ(type_checker::get_call_type(create_node(point_value)).error().reason, type_error_reason::not_a_function);
+    EXPECT_EQ(type_checker::get_call_type(create_node(generic_value)).error().reason, type_error_reason::depends_on_generic);
+}
+
+//see /docs/language/modules.md#visibility
+TEST_F(type_checker_tests, private_members) {
+    shade::function_definition method;
+    method.related_type = &point_type;
+    const shade::function_definition function;
+
+    EXPECT_TRUE(type_checker::can_access_private(point_type, &method));
+    EXPECT_FALSE(type_checker::can_access_private(*i32_type, &method));
+    EXPECT_FALSE(type_checker::can_access_private(point_type, &function));
+    EXPECT_FALSE(type_checker::can_access_private(point_type, nullptr));
+}
+
+//see /docs/language/variables.md#assignment
+TEST_F(type_checker_tests, assignment_target) {
+    type_expression reference = {.type = &point_type, .is_ref = true};
+    type_expression owner = {.type = &point_type, .is_owned = true, .is_ref = true};
+    const auto create_call = [](type_expression & type) { return create_node(type, ast_node_types::function_call); };
+
+    EXPECT_TRUE(type_checker::can_assign_to(create_node(i32_value)));
+    EXPECT_TRUE(type_checker::can_assign_to(create_member(create_node(point_value), i32_value)));
+    EXPECT_TRUE(type_checker::can_assign_to(create_call(reference)));
+    EXPECT_TRUE(type_checker::can_assign_to(create_member(create_call(reference), i32_value)));
+    EXPECT_TRUE(type_checker::can_assign_to(create_member(create_call(point_value), reference)));
+    EXPECT_TRUE(type_checker::can_assign_to(create_call(generic_value)));
+
+    EXPECT_FALSE(type_checker::can_assign_to(create_call(point_value)));
+    EXPECT_FALSE(type_checker::can_assign_to(create_call(owner)));
+    EXPECT_FALSE(type_checker::can_assign_to(create_call(function_value)));
+    EXPECT_FALSE(type_checker::can_assign_to(create_member(create_call(point_value), i32_value)));
+}
+
+//see /docs/language/types/type-expressions.md#modifiers
+TEST_F(type_checker_tests, valid_modifiers) {
+    //owned, const, ref, ptr
+    for (const auto & [is_owned, is_const, is_ref, is_ptr] : std::vector<std::tuple<bool, bool, bool, bool>>{
+        {false, false, false, false}, {false, true, false, false}, {false, false, true, false}, {false, false, false, true}, {false, true, true, false}, {false, true, false, true}, {true, false, true, false}
+    }) {
+        EXPECT_TRUE(type_checker::has_valid_modifiers({.type = i32_type, .is_owned = is_owned, .is_const = is_const, .is_ptr = is_ptr, .is_ref = is_ref}));
+    }
+
+    for (const auto & [is_owned, is_const, is_ref, is_ptr] : std::vector<std::tuple<bool, bool, bool, bool>>{
+        {true, false, false, false}, {true, false, false, true}, {true, true, true, false}, {false, false, true, true}, {true, true, false, false}, {false, true, true, true}, {true, false, true, true}
+    }) {
+        EXPECT_FALSE(type_checker::has_valid_modifiers({.type = i32_type, .is_owned = is_owned, .is_const = is_const, .is_ptr = is_ptr, .is_ref = is_ref}));
+    }
+}
+
+//see /docs/language/generics/arguments.md#combining-modifiers
+TEST_F(type_checker_tests, combine_modifiers) {
+    const type_expression reference = {.type = &parameter_type, .is_ref = true};
+    const type_expression constant = {.type = &parameter_type, .is_const = true};
+    const type_expression array = {.type = &parameter_type, .array_parts = {{.size = 2}}};
+
+    const type_expression point_reference = {.type = &point_type, .is_ref = true};
+    const type_expression point_owner = {.type = &point_type, .is_owned = true, .is_ref = true};
+    const type_expression point_constant = {.type = &point_type, .is_const = true};
+    const type_expression point_pointer = {.type = &point_type, .is_ptr = true};
+
+    for (const auto & argument : std::vector<type_expression>{point_value, point_reference, point_owner}) {
+        const auto result = type_checker::combine_modifiers(reference, argument);
+        ASSERT_TRUE(result.has_value());
+        EXPECT_EQ(result->type, &point_type);
+        EXPECT_TRUE(result->is_ref);
+        EXPECT_FALSE(result->is_owned || result->is_const || result->is_ptr);
+    }
+
+    for (const auto & [parameter, argument] : std::vector<std::pair<type_expression, type_expression>>{{reference, point_constant}, {constant, point_reference}}) {
+        const auto result = type_checker::combine_modifiers(parameter, argument);
+        ASSERT_TRUE(result.has_value());
+        EXPECT_TRUE(result->is_ref && result->is_const);
+    }
+
+    const auto nested_array = type_checker::combine_modifiers(array, array_value);
+    ASSERT_TRUE(nested_array.has_value());
+    ASSERT_EQ(nested_array->array_parts.size(), 3);
+    EXPECT_EQ(nested_array->array_parts[0].size, 2);
+    EXPECT_EQ(nested_array->array_parts[1].size, 3);
+
+    const type_expression pointer = {.type = &parameter_type, .is_ptr = true};
+    EXPECT_EQ(type_checker::combine_modifiers(reference, point_pointer).error().reason, type_error_reason::invalid_modifiers);
+    EXPECT_EQ(type_checker::combine_modifiers(pointer, point_reference).error().reason, type_error_reason::invalid_modifiers);
+    EXPECT_EQ(type_checker::combine_modifiers(constant, point_owner).error().reason, type_error_reason::invalid_modifiers);
+    EXPECT_EQ(type_checker::combine_modifiers(array, point_reference).error().reason, type_error_reason::array_of_references);
+}
+
+//see /docs/language/types/conversions.md#automatic-conversions
+TEST_F(type_checker_tests, automatic_conversions) {
+    const std::vector<const char *> type_names = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "bool", "string"};
+    const std::vector<std::pair<const char *, std::vector<const char *>>> integer_targets = {
+        {"u8", {"u16", "u32", "u64", "i16", "i32", "i64"}}, {"u16", {"u32", "u64", "i32", "i64"}}, {"u32", {"u64", "i64"}}, {"u64", {}},
+        {"i8", {"i16", "i32", "i64"}}, {"i16", {"i32", "i64"}}, {"i32", {"i64"}}, {"i64", {}}
+    };
+    const auto is_integer = [](const std::string & name) { return name[0] == 'u' || name[0] == 'i'; };
+
+    for (const auto * from : type_names) {
+        for (const auto * target : type_names) {
+            SCOPED_TRACE(std::string(from) + " to " + target);
+            type_expression from_type = {.type = program.get_type_definition(from)};
+
+            bool expected = std::string(from) != "string" || std::string(target) == "string" || std::string(target) == "bool";
+            if (is_integer(from) && is_integer(target) && std::string(from) != target) {
+                const auto & targets = std::ranges::find(integer_targets, std::string(from), [](const auto & item) { return std::string(item.first); })->second;
+                expected = std::ranges::contains(targets, std::string(target));
+            }
+            EXPECT_EQ(type_checker::can_convert(create_node(from_type), {.type = program.get_type_definition(target)}), expected);
+        }
+    }
+}
+
+TEST_F(type_checker_tests, conversions_to_bool) {
+    const type_expression bool_type = {.type = program.get_type_definition("bool")};
+    type_expression reference = {.type = &point_type, .is_ref = true};
+    type_expression pointer = {.type = &point_type, .is_ptr = true};
+    type_expression dynamic_array = {.type = i32_type, .array_parts = {{.is_dynamic = true}}};
+
+    for (auto * type : {&reference, &pointer, &dynamic_array}) {
+        EXPECT_TRUE(type_checker::can_convert(create_node(*type), bool_type));
+    }
+    for (auto * type : {&point_value, &array_value}) {
+        EXPECT_FALSE(type_checker::can_convert(create_node(*type), bool_type));
+    }
+}
+
+//see /docs/language/generics/calls.md#calling-a-generic-function
+TEST_F(type_checker_tests, common_type_does_not_depend_on_the_order) {
+    const type_checker checker(program);
+    std::vector<std::pair<std::vector<const char *>, std::string>> cases = {
+        {{"i8", "u8", "i16"}, "i16"}, {{"u8", "u16", "u32", "i64"}, "i64"}, {{"i32", "u32", "f32"}, "f32"}, {{"bool", "i32", "i64"}, "i64"}, {{"f32", "f64", "i64"}, "f64"}, {{"i32", "u32", "u8"}, "<error>"}, {{"bool", "bool", "bool"}, "bool"}
+    };
+
+    for (auto & [names, expected] : cases) {
+        std::ranges::sort(names, {}, [](const char * name) { return std::string(name); });
+        do {
+            std::vector<type_expression> types;
+            for (const auto * name : names) types.push_back({.type = program.get_type_definition(name)});
+            std::vector<ast_node> nodes;
+            for (auto & type : types) nodes.push_back(create_node(type));
+            std::vector<const ast_node *> values;
+            for (const auto & node : nodes) values.push_back(&node);
+
+            const auto common_type = checker.get_common_type(values);
+            EXPECT_EQ(common_type ? common_type->get_name().to_c_string() : std::string("<error>"), expected);
+        } while (std::ranges::next_permutation(names, {}, [](const char * name) { return std::string(name); }).found);
+    }
+}
+
+TEST_F(type_checker_tests, type_names) {
+    type_expression reference = array_value;
+    reference.is_const = true;
+    reference.is_ref = true;
+    type_expression generic_struct = point_value;
+    generic_struct.generic_arguments = {reference, i32_value};
+
+    EXPECT_EQ(std::string(reference.get_name().to_c_string()), "const ref i32[3][]");
+    EXPECT_EQ(std::string(generic_struct.get_name().to_c_string()), "point<const ref i32[3][], i32>");
+    EXPECT_EQ(std::string(function_value.get_name().to_c_string()), "ref func() -> point");
+}
