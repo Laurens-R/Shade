@@ -13,6 +13,7 @@
 #include "../../shared/utils/cstring.hpp"
 
 #include "attribute.hpp"
+#include "function_kind.hpp"
 #include "instance_origin.hpp"
 #include "type_error.hpp"
 #include "type_expression.hpp"
@@ -55,7 +56,9 @@ namespace shade
         /// The type of `this`. Void outside a method.
         type_expression this_type{};
 
+        function_kind kind = function_kind::function;
         bool has_return_type = false;
+        /// Also true for a constructor or destructor.
         bool is_method = false;
         /// Whether the function can only be used inside its struct or module.
         bool is_private = false;
@@ -119,6 +122,9 @@ namespace shade
         /// Finds a variable that is visible at this point in the function.
         variable_definition *find_variable(const cstring &name);
         function_argument *find_argument(const cstring &name);
+
+        /// Whether every parameter has a default value. Also true if the parameters are not all known.
+        [[nodiscard]] bool can_be_called_without_values() const;
 
         /// Ends a block: the variables from the given index on are no longer visible.
         void hide_variables_from(size_t variable_index);

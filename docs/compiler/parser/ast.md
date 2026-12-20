@@ -15,7 +15,7 @@ An `ast_node` has two lists of nodes: *children* and *arguments*. Their meaning 
 | `variable_reference` | | |
 | `this_reference` | | |
 | `member_access` | | 0: the value that has the field |
-| `function_call` | the arguments of the call | 0: the value that has the method, or if `value` is empty, the value that is called. There is no child for a function or method that is called by its name only. |
+| `function_call` | the arguments of the call | 0: the value that has the method, or if `value` is empty, the value that is called. There is no child for a function or method that is called by its name only, or for a constructor. |
 | `subscript` | 0: the index | 0: the array or string |
 | `conditional`, `conditional_else_if` | 0: condition | the body |
 | `conditional_else` | | the body |
@@ -35,10 +35,10 @@ The other fields:
 
 | Field | Contents |
 |---|---|
-| `value` | The text of the literal or operator, or the name of the variable, field or function |
+| `value` | The text of the literal or operator, or the name of the variable, field or function. For a constructor, the name of the struct. |
 | `token` | The token from which the node was made, for the position in an error message |
 | `related_type`, `related_type_expression` | The type of a constant, a variable, a field, an element, or the result of a call. `owned_type_expression` keeps the type alive if it is not stored in a definition, such as that of an element. Also that of an operator or conversion. For `ptr(...)`, it has no `type`, see [Explicit conversions](expressions.md#explicit-conversions). Empty for `null_value`, because its type follows from the context. |
-| `related_function_definition` | The function that is called or used as a value. For a generic function, this is the [instance](function-instances.md#instances-of-generic-functions). Empty for a call to a value with a function type. |
+| `related_function_definition` | The function or constructor that is called, or the function that is used as a value. For a generic function, this is the [instance](function-instances.md#instances-of-generic-functions). Empty for a call to a value with a function type. |
 | `is_unary_operation`, `is_binary_node` | Whether the operator has one operand, and whether children 0 and 1 are a left and a right operand |
 | `is_function_value` | For a `function_call`: whether the function itself is used as a value, so that it is not called |
 | `node_state` | `compiler_error` if the node could not be parsed completely |

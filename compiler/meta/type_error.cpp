@@ -51,6 +51,8 @@ namespace shade {
                 return cstring(std::format("This operator cannot be used with the type `{}`.", type));
             case type_error_reason::no_common_type:
                 return cstring(std::format("`{}` and `{}` cannot be converted to the same type.", type, other_type));
+            case type_error_reason::no_constructor:
+                return cstring(std::format("The type `{}` has no constructor, so it cannot be created from values between parentheses.", type));
             case type_error_reason::no_elements:
                 return "Only arrays and strings have elements.";
             case type_error_reason::no_generic_parameters:
@@ -61,6 +63,8 @@ namespace shade {
                 return "This value has no members. Only structs have them.";
             case type_error_reason::no_value:
                 return "This function does not return a value, so its result cannot be used.";
+            case type_error_reason::no_zero_value:
+                return cstring(std::format("The type `{}` has no constructor that can be called without values, so a value is required here.", type));
             case type_error_reason::not_a_function:
                 return "This value is not a function, so it cannot be called.";
             case type_error_reason::not_an_integer:
@@ -73,6 +77,8 @@ namespace shade {
                 return cstring(std::format("This number does not fit in the type `{}`.", type));
             case type_error_reason::overloaded_function_value:
                 return "Several functions have this name, so it cannot be used as a value. Use a lambda that calls the right one.";
+            case type_error_reason::private_constructor:
+                return cstring(std::format("This constructor of `{}` is private, so it can only be used inside that struct.", type));
             case type_error_reason::result_has_no_members:
                 return "This function does not return a value, so there are no members.";
         }

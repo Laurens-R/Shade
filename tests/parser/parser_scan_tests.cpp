@@ -282,7 +282,7 @@ TEST(parser_analysis, statements_in_struct) {
 }
 
 TEST(parser_analysis, declarations_without_parser_are_reported) {
-    for (const auto * source_text : {"enum a { b }", "@a func f() { }", "func f();", "struct a { constructor() { } }", "struct a { destructor() { } }"}) {
+    for (const auto * source_text : {"enum a { b }", "@a func f() { }", "func f();"}) {
         SCOPED_TRACE(source_text);
         parsed_source source(source_text);
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();

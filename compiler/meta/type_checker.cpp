@@ -5,6 +5,7 @@
 #include "type_checker.hpp"
 
 #include <algorithm>
+#include <deque>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -953,6 +954,81 @@ namespace shade {
             return fail(type_error_reason::ambiguous_call);
         }
         return matches.front().choice;
+    }
+
+    std::expected<chosen_function, type_error> type_checker::choose_constructor(const type_expression &type, const std::vector<const ast_node *> &values) const {
+        const bool is_struct_value = !type.is_ref && !type.is_ptr && !type.is_function() && type.array_parts.empty();
+        auto constructors = is_struct_value ? type.type->find_constructors() : std::vector<function_definition *>{};
+        if (constructors.empty()) {
+            return fail(type_error_reason::no_constructor, nullptr, type.get_name());
+        }
+
+        if (values.empty()) {
+            std::erase_if(constructors, [](const function_definition *constructor) { return !constructor->can_be_called_without_values(); });
+            if (constructors.empty()) {
+                return fail(type_error_reason::no_zero_value, nullptr, type.get_name());
+            }
+        }
+
+        if (!type.type->is_generic_type || !type.generic_arguments.empty()) {
+            auto choice = choose_function(constructors, std::nullopt, values, &type);
+            if (choice) {
+                choice->generic_arguments = type.generic_arguments;
+            }
+            return choice;
+        }
+
+        //the values determine the arguments of the struct in the same way as those of a generic function
+        std::deque<function_definition> generic_functions;
+        std::vector<function_definition *> candidates;
+        for (const auto *constructor : constructors) {
+            generic_functions.push_back(*constructor);
+            generic_functions.back().generic_parameters = type.type->generic_parameters;
+            candidates.push_back(&generic_functions.back());
+        }
+
+        auto choice = choose_function(candidates, std::nullopt, values, nullptr);
+        if (choice) {
+            choice->function = constructors.at(std::ranges::distance(candidates.begin(), std::ranges::find(candidates, choice->function)));
+        }
+        return choice;
+    }
+
+    std::expected<void, type_error> type_checker::add_zero_value_constructors(const type_expression &type, std::vector<const type_definition *> &handled_types, std::vector<function_definition *> &constructors) const {
+        //the zero value is then null
+        if (!type.is_valid || type.is_void() || type.is_stored_by_address() || std::ranges::contains(handled_types, type.type)) {
+            return {};
+        }
+        handled_types.push_back(type.type);
+
+        if (!type.type->find_constructors().empty()) {
+            const auto choice = choose_constructor({.type = type.type, .generic_arguments = type.generic_arguments}, {});
+            if (!choice) {
+                return std::unexpected(choice.error());
+            }
+            constructors.push_back(choice->function);
+            return {};
+        }
+
+        for (const auto &field : type.type->fields) {
+            //the type of such a field is only known in an instance
+            if (field.variable_expression != nullptr || field.type_declaration.has_generic_parameter()) {
+                continue;
+            }
+            if (const auto result = add_zero_value_constructors(field.type_declaration, handled_types, constructors); !result) {
+                return result;
+            }
+        }
+        return {};
+    }
+
+    std::expected<std::vector<function_definition *>, type_error> type_checker::get_zero_value_constructors(const type_expression &type) const {
+        std::vector<const type_definition *> handled_types;
+        std::vector<function_definition *> constructors;
+        if (const auto result = add_zero_value_constructors(type, handled_types, constructors); !result) {
+            return std::unexpected(result.error());
+        }
+        return constructors;
     }
 
     std::expected<chosen_function, type_error> type_checker::choose_function_value(const std::vector<function_definition *> &functions, const std::optional<std::vector<type_expression>> &written_arguments) {

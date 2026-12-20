@@ -111,6 +111,28 @@ file f = file("a.txt");
 - A struct can have several constructors if their parameter types differ. See [Overloading](functions.md#overloading).
 - A struct with a destructor can be moved, but not [copied](#copying-and-moving).
 
+### Fields in a constructor
+
+When the body of a constructor starts, every field has its default value, or otherwise the [zero value](variables.md#zero-value) of its type. A field without a zero value must be assigned in the constructor before it is used.
+
+```shade
+struct logger {
+    i32 count;
+    i32 level = 2;
+    file target;                // file has no zero value
+
+    constructor(string path) {
+        //count is 0 and level is 2
+        target = file(path);    // required
+    }
+}
+```
+
+### Order of release
+
+- At the end of a block, its variables are released in the reverse order of their declaration.
+- When a struct value is released, the body of its destructor runs first. Then its fields are released, the last one first. The destructor can therefore still use every field.
+
 ## Objects with their own memory
 
 `new` before a struct value creates the value in its own memory and gives an `owned ref`. It works with a constructor and with an initializer list.
@@ -217,6 +239,7 @@ Struct values cannot be compared with `==` or `!=`. This is a compile error; use
 | Destructor already exists | A struct has more than one destructor | compile |
 | Invalid constructor or destructor | It is written with `func`, a name or a return type, or a destructor has parameters | compile |
 | Destructor called by name | A destructor is called in the source | compile |
+| Field without a value | A constructor uses a field that has no zero value before it has been assigned, or ends without assigning it | compile |
 | New object without an owner | The result of `new` does not go to an `owned ref`, but for example to a regular `ref` or a `ptr` | compile |
 | `new` without a struct value | `new` is not followed by a constructor call or an initializer list | compile |
 | Use of a released object | A `ref` is used after the object that it refers to has been released. A compile error only if the compiler can see it for certain. See [Using a released object](#using-a-released-object). | compile, debug |

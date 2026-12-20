@@ -31,7 +31,7 @@ A variable without an initial value gets the zero value of its type.
 | types that can be [null](types/references.md#null), including `string` and `T[]` | `null` |
 | `T[n]` | every element has its zero value |
 | struct without a constructor | every field has its default value, or otherwise its zero value |
-| struct with a constructor | the result of the constructor without parameters; if there is none, an initial value is required |
+| struct with a constructor | the result of the constructor that can be called without values; if there is none, an initial value is required |
 
 ```shade
 i32 count;      // 0
@@ -41,7 +41,9 @@ point p;        // x is 0, y is 5 if that is its default value
 
 The name of a type followed by `()` gives its zero value as an expression: `i32()` is 0, `string()` is null and `point()` is a `point` with its default values. The result always has that type, so `i32()` is not a literal that can take another type.
 
-The elements of a new array get the zero value too: `counter[10]` calls the constructor without parameters for every element, and is a compile error if `counter` has constructors, but none without parameters.
+A constructor can be called without values if it has no parameters, or if all of them have a default value. If several can, one is chosen with the rules for [overloading](functions.md#overloading). The compiler calls it at the same places as if `()` was written, so a private constructor can only give a zero value inside its struct.
+
+The elements of a new array get the zero value too: `counter[10]` calls that constructor for every element, and is a compile error if `counter` has constructors, but none that can be called without values.
 
 ## Assignment
 
@@ -94,7 +96,7 @@ A parameter or local variable can have the same name as a field or a module vari
 | Several variables in one declaration | A declaration contains more than one name, as in `i32 a, b;` | compile |
 | Name is already in use | A parameter or local variable is declared with the name of a parameter or local variable that is still visible, also in an inner block | compile |
 | Variable is not visible | A local variable is used before its declaration, or after the end of its block or `for` statement | compile |
-| Missing initial value | A variable has no initial value, and its type has no zero value, because it is or contains a struct with constructors, but none without parameters | compile |
+| Missing initial value | A variable has no initial value, and its type has no zero value, because it is or contains a struct with constructors, but none that can be called without values | compile |
 | No zero value | `T()` or an array value `T[n]` is used, and `T` has no zero value for the same reason | compile |
 | Unknown target | The target of an assignment does not exist | compile |
 | Invalid target | The target of an assignment is not a variable, field or element, or it is the result of a call that returns the value itself or an `owned ref` | compile |

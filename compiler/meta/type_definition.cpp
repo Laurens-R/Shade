@@ -182,12 +182,28 @@ namespace shade {
     std::vector<function_definition *> type_definition::find_methods(const cstring &name) {
         std::vector<function_definition *> found_methods;
         for (auto &method: methods) {
-            if (method.name == name) {
+            if (method.kind == function_kind::function && method.name == name) {
                 found_methods.push_back(&method);
             }
         }
 
         return found_methods;
+    }
+
+    std::vector<function_definition *> type_definition::find_constructors() {
+        std::vector<function_definition *> constructors;
+        for (auto &method: methods) {
+            if (method.kind == function_kind::constructor) {
+                constructors.push_back(&method);
+            }
+        }
+
+        return constructors;
+    }
+
+    function_definition *type_definition::find_destructor() {
+        const auto found_method = std::ranges::find(methods, function_kind::destructor, &function_definition::kind);
+        return found_method == methods.end() ? nullptr : &*found_method;
     }
 
     bool type_definition::are_fields_valid() const {

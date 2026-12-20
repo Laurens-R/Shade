@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <ranges>
 #include <vector>
 
@@ -67,6 +68,14 @@ namespace shade {
         return false;
     }
 
+    /// Empty if the construct is not a function, constructor or destructor.
+    static std::optional<function_kind> get_function_kind(const parsed_ranges &construct) {
+        if (construct.type_key == range_keys::function_type_key) return function_kind::function;
+        if (construct.type_key == range_keys::constructor_type_key) return function_kind::constructor;
+        if (construct.type_key == range_keys::destructor_type_key) return function_kind::destructor;
+        return std::nullopt;
+    }
+
     /// Logs an error for a construct that is in the code map, but that cannot be registered.
     static void report_unregistered_construct(const parsed_ranges &construct, const std::vector<language_token> &tokens, compile_context &context) {
         const auto &first_token = tokens[construct.range_from_index];
@@ -123,15 +132,16 @@ namespace shade {
                 }
 
                 register_definitions(construct.child_results, tokens, context, *module, nullptr, definitions);
-            } else if (construct.type_key == range_keys::function_type_key) {
-                const auto name_range = construct.get_captured_range(range_keys::function_name);
+            } else if (const auto kind = get_function_kind(construct)) {
+                const auto name_range = construct.get_captured_range(function_parser::get_name_key(*kind));
                 if (!name_range) continue;
 
                 //the name is validated together with the rest of the signature
                 const auto &parent_path = parent_type != nullptr ? parent_type->full_path : parent_module.full_path;
                 const auto &name_token = tokens[name_range->from_token_index];
                 const auto full_path = get_full_path(parent_path, name_token.text);
-                const auto definition = function_definition::create(full_path, parent_type != nullptr);
+                auto definition = function_definition::create(full_path, parent_type != nullptr);
+                definition.kind = *kind;
 
                 if (parent_type == nullptr && symbol_utils::is_valid_identifier(name_token.text)) {
                     report_name_of_other_kind(construct, name_token, full_path, context);
@@ -162,6 +172,18 @@ namespace shade {
         type.definition->set_generic_parameters(parameters);
     }
 
+    static const char *get_message_for_same_function(const function_kind kind) {
+        switch (kind) {
+            case function_kind::constructor:
+                return "A constructor with the same parameter types already exists in this struct.";
+            case function_kind::destructor:
+                return "This struct already has a destructor.";
+            case function_kind::function:
+                break;
+        }
+        return "A function with this name and the same parameter types already exists.";
+    }
+
     /// Reports functions that cannot be told apart from an earlier one. Must be called when the signatures of all functions are known.
     static void report_same_functions(const std::vector<registered_function> &functions, const std::vector<language_token> &tokens, compile_context &context) {
         for (const auto &[ranges, definition] : functions) {
@@ -172,8 +194,8 @@ namespace shade {
             });
 
             if (is_same) {
-                const auto &name_token = tokens[ranges->get_captured_range(range_keys::function_name)->from_token_index];
-                context.log_error(name_token.line, name_token.column, "A function with this name and the same parameter types already exists.");
+                const auto &name_token = tokens[ranges->get_captured_range(function_parser::get_name_key(definition->kind))->from_token_index];
+                context.log_error(name_token.line, name_token.column, get_message_for_same_function(definition->kind));
             }
         }
     }

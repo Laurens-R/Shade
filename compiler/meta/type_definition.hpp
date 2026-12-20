@@ -249,9 +249,19 @@ namespace shade {
         function_definition *find_method(const cstring & name);
 
         /**
-         * Finds all methods with the given name. There can be several if their parameter types differ.
+         * Finds all methods with the given name. There can be several if their parameter types differ. Constructors and the destructor do not count.
          */
         std::vector<function_definition *> find_methods(const cstring & name);
+
+        /**
+         * Finds all constructors, in the order of the source.
+         */
+        std::vector<function_definition *> find_constructors();
+
+        /**
+         * Finds the destructor. Returns nullptr if there is none.
+         */
+        function_definition *find_destructor();
 
         /**
          * Makes the type, including its methods, part of a module. Its path follows from the module and its name.

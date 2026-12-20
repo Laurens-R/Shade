@@ -88,8 +88,15 @@ namespace shade {
             static std::optional<size_t> parse_conversion(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Lets the node represent the zero value of a type.
             static void set_zero_value(ast_node &node, const type_expression &type);
-            /// Parses the zero value of a struct or generic parameter, such as `T()` or `box<i32>()`. The given `(` follows its name. Returns the first token after it, or nothing after logging an error.
-            static std::optional<size_t> parse_zero_value(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, size_t begin_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// Lets the node represent the explicit conversion of a value. Returns false after logging an error.
+            static bool apply_conversion(ast_node &node, const ast_node &value, const type_expression &type, compile_context &context);
+            /// Parses the new value of a struct or generic parameter, such as `file("a")`, `box<i32>()` or `T()`. The `(` follows the generic arguments. Returns the first token after it, or nothing after logging an error.
+            static std::optional<size_t> parse_new_value(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// Lets a node with parsed arguments create a value of the type. Returns false after logging an error.
+            static bool apply_new_value(ast_node &node, const type_expression &type, const name_scope &scope, compile_context &context);
+            /// Lets a node with parsed arguments call a constructor. Returns false after logging an error.
+            static bool apply_constructor(ast_node &call_node, const type_expression &type, const std::vector<const ast_node *> &values, const name_scope &scope, compile_context &context);
+            static std::vector<const ast_node *> get_arguments(const ast_node &call_node);
             static generic_scope get_generic_scope(const name_scope &scope);
             /// Parses the generic arguments that can start at the given token. Returns nothing after logging an error.
             static std::optional<written_generic_arguments> parse_generic_arguments(const std::vector<language_token> &tokens, size_t from_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);

@@ -19,6 +19,7 @@
 #include "../../meta/function_type.hpp"
 #include "../../meta/instance_queue.hpp"
 #include "../../meta/program_structure.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_error.hpp"
 #include "functionparser.hpp"
 #include "structparser.hpp"
@@ -231,6 +232,12 @@ namespace shade {
         for (const auto &method : contents->methods) {
             context.get_program_structure().add_function_to_type(instance.full_path, method);
         }
+
+        //nothing in the source calls a destructor, so it is checked for every instance
+        if (auto * const destructor = instance.find_destructor()) {
+            const generic_use_scope use_scope(context, create_use(instance));
+            use_function({.function = destructor, .generic_arguments = std::nullopt}, get_tokens(context)[destructor->related_token_capture->range_from_index], nullptr, context);
+        }
     }
 
     void instance_parser::fill_instances(compile_context &context) {
@@ -291,6 +298,21 @@ namespace shade {
             context.get_program_structure().get_instance_queue().used_functions.push_back({.function = function, .first_use = context.get_position_of_use(token)});
         }
         return function;
+    }
+
+    std::expected<void, type_error> instance_parser::use_zero_value(const type_expression &type, const language_token &token, const function_definition *calling_function, compile_context &context) {
+        const auto constructors = type_checker(context.get_program_structure()).get_zero_value_constructors(type);
+        if (!constructors) {
+            return std::unexpected(constructors.error());
+        }
+
+        for (auto *constructor : *constructors) {
+            if (constructor->is_private && !type_checker::can_access_private(*constructor->related_type, calling_function)) {
+                return std::unexpected(type_error{.reason = type_error_reason::private_constructor, .type_name = constructor->related_type->full_path});
+            }
+            use_function({.function = constructor, .generic_arguments = std::nullopt}, token, calling_function, context);
+        }
+        return {};
     }
 
     bool instance_parser::validate_signature(const function_definition &function, compile_context &context) {

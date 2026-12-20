@@ -22,6 +22,7 @@
 
 namespace shade {
     namespace {
+        constexpr const char *CONST_CONVERSION_VALUE_COUNT = "A conversion needs exactly one value between the parentheses.";
         constexpr const char *CONST_METHOD_WITHOUT_CALL = "A method can only be called. Add parentheses with its arguments.";
         constexpr const char *CONST_NO_FUNCTION = "Only a function or method can have generic arguments. Put a comparison that looks like them between parentheses.";
         constexpr const char *CONST_PRIVATE_MEMBER = "This member is private, so it can only be used in the methods of its struct.";
@@ -536,33 +537,37 @@ namespace shade {
             return value_range->to_token_index + 1;
         }
         if (split_call_arguments(tokens, value_part).size() != 1) {
-            return log_error("A conversion needs exactly one value between the parentheses.");
+            return log_error(CONST_CONVERSION_VALUE_COUNT);
         }
 
-        auto value = parse_value(tokens, value_part, scope, context);
+        const auto value = parse_value(tokens, value_part, scope, context);
         if (value.node_state != ast_node_state::ok) {
             return std::nullopt;
         }
 
-        auto &program_structure = context.get_program_structure();
-        const type_expression type = is_address ? type_expression{.is_ptr = true} : type_expression{.type = program_structure.get_type_definition(type_token.text)};
+        const type_expression type = is_address ? type_expression{.is_ptr = true} : type_expression{.type = context.get_program_structure().get_type_definition(type_token.text)};
+        return apply_conversion(node, value, type, context) ? std::optional(value_range->to_token_index + 1) : std::nullopt;
+    }
+
+    bool expression_parser::apply_conversion(ast_node &node, const ast_node &value, const type_expression &type, compile_context &context) {
         const auto result = type_checker::check_explicit_conversion(value, type);
         if (!result && result.error().reason != type_error_reason::depends_on_generic) {
-            log_type_error(result.error(), type_token, context);
-            return std::nullopt;
+            log_type_error(result.error(), *node.token, context);
+            return false;
         }
 
         //an address is a number of 64 bits
-        const auto literal_type = is_address ? type_expression{.type = program_structure.get_type_definition(spelling::types::unsigned_int_64)} : type;
-        if (type_checker::takes_type(value, literal_type)) {
-            set_literal_type(value, literal_type);
+        const auto literal_type = type.is_raw_address() ? type_expression{.type = context.get_program_structure().get_type_definition(spelling::types::unsigned_int_64)} : type;
+        auto converted_value = value;
+        if (type_checker::takes_type(converted_value, literal_type)) {
+            set_literal_type(converted_value, literal_type);
         }
 
         node.type = ast_node_types::conversion;
         node.value = cstring::empty();
-        node.add_child_node(value);
+        node.add_child_node(converted_value);
         set_type(node, type);
-        return value_range->to_token_index + 1;
+        return true;
     }
 
     generic_scope expression_parser::get_generic_scope(const name_scope &scope) {
@@ -575,11 +580,18 @@ namespace shade {
         set_type(node, type);
     }
 
-    std::optional<size_t> expression_parser::parse_zero_value(ast_node &node, const std::vector<language_token> &tokens, const size_t type_token_index, const size_t begin_token_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
-        const auto &type_token = tokens[type_token_index];
-        const auto type = type_expression_parser::parse(tokens, type_token_index, begin_token_index - 1, context, get_module(scope, context)->full_path, get_generic_scope(scope));
+    std::optional<size_t> expression_parser::parse_new_value(ast_node &node, const std::vector<language_token> &tokens, const size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, const size_t last_token_index, const name_scope &scope, compile_context &context) {
+        const auto &module_path = get_module(scope, context)->full_path;
+        const auto generics = get_generic_scope(scope);
+
+        //without written arguments, the values between the parentheses determine them
+        const bool can_derive_arguments = !generic_arguments.types && generics.find_parameter(type_path) == nullptr;
+        auto * const generic_type = can_derive_arguments ? context.get_program_structure().find_type_definition(type_path, module_path) : nullptr;
+        const bool has_derived_arguments = generic_type != nullptr && generic_type->is_generic_type && !generic_type->find_constructors().empty();
+
+        const auto type = has_derived_arguments ? type_expression{.type = generic_type} : type_expression_parser::parse(tokens, type_token_index, generic_arguments.next_token_index - 1, context, module_path, generics);
         if (!type) {
-            context.log_error(type_token.line, type_token.column, CONST_UNKNOWN_TOKEN);
+            context.log_error(node.token->line, node.token->column, CONST_UNKNOWN_TOKEN);
             return std::nullopt;
         }
         //the error has already been logged
@@ -587,23 +599,104 @@ namespace shade {
             return std::nullopt;
         }
 
-        const size_t end_token_index = begin_token_index + 1;
-        if (end_token_index > last_token_index || !tokens[end_token_index].has_spelling(spelling::functions::end_arguments)) {
-            context.log_error(type_token.line, type_token.column, "Creating a value with a constructor or the name of a generic parameter is not supported yet.");
-            return std::nullopt;
+        const auto end_token_index = parse_call(node, tokens, generic_arguments.next_token_index, last_token_index, scope, context);
+        return end_token_index && apply_new_value(node, *type, scope, context) ? end_token_index : std::nullopt;
+    }
+
+    bool expression_parser::apply_new_value(ast_node &node, const type_expression &type, const name_scope &scope, compile_context &context) {
+        const auto values = get_arguments(node);
+        const bool is_stored_directly = !type.is_stored_by_address() && type.array_parts.empty();
+
+        if (values.empty() && (!is_stored_directly || type.type->find_constructors().empty())) {
+            if (const auto result = instance_parser::use_zero_value(type, *node.token, scope.function, context); !result) {
+                log_type_error(result.error(), *node.token, context);
+                return false;
+            }
+
+            set_zero_value(node, type);
+            return true;
         }
 
-        set_zero_value(node, *type);
-        return end_token_index + 1;
+        //what the values mean is only known when the actual type is
+        if (is_stored_directly && type.type->is_generic_parameter()) {
+            node.type = ast_node_types::function_call;
+            node.value = type.type->name;
+            set_type(node, type);
+            return true;
+        }
+
+        if (!is_stored_directly || !type.type->is_primitive) {
+            return apply_constructor(node, type, values, scope, context);
+        }
+
+        if (values.size() != 1) {
+            context.log_error(node.token->line, node.token->column, CONST_CONVERSION_VALUE_COUNT);
+            return false;
+        }
+
+        ast_node conversion_node;
+        conversion_node.token = node.token;
+        if (!apply_conversion(conversion_node, *values.front(), type, context)) {
+            return false;
+        }
+        node = conversion_node;
+        return true;
+    }
+
+    bool expression_parser::apply_constructor(ast_node &call_node, const type_expression &type, const std::vector<const ast_node *> &values, const name_scope &scope, compile_context &context) {
+        const auto choice = type_checker(context.get_program_structure()).choose_constructor(type, values);
+        if (!choice && choice.error().reason != type_error_reason::depends_on_generic) {
+            log_type_error(choice.error(), *call_node.token, context);
+            return false;
+        }
+
+        call_node.type = ast_node_types::function_call;
+        call_node.value = type.type->name;
+
+        //which constructor it is, or which struct, can then only be known after monomorphizing
+        const bool has_derived_arguments = type.type->is_generic_type && type.generic_arguments.empty();
+        if (!choice || !choice->generic_arguments) {
+            set_type(call_node, has_derived_arguments ? std::nullopt : std::optional(type));
+            return true;
+        }
+
+        auto created_type = type;
+        auto *constructor = choice->function;
+        if (has_derived_arguments) {
+            created_type.generic_arguments = *choice->generic_arguments;
+            instance_parser::use_instances(created_type, *call_node.token, context);
+            if (!created_type.is_valid) {
+                return false;
+            }
+
+            //an instance has the methods of its template, in the same order
+            if (created_type.type != type.type) {
+                const auto position = std::ranges::find(type.type->methods, constructor, [](const function_definition &method) { return &method; });
+                constructor = &created_type.type->methods.at(std::ranges::distance(type.type->methods.begin(), position));
+            }
+        }
+
+        if (constructor->is_private && !type_checker::can_access_private(*constructor->related_type, scope.function)) {
+            log_type_error({.reason = type_error_reason::private_constructor, .type_name = constructor->related_type->full_path}, *call_node.token, context);
+            return false;
+        }
+
+        call_node.value = created_type.type->name;
+        call_node.related_function_definition = instance_parser::use_function({.function = constructor, .generic_arguments = std::nullopt}, *call_node.token, scope.function, context);
+        set_type(call_node, created_type);
+        return true;
+    }
+
+    std::vector<const ast_node *> expression_parser::get_arguments(const ast_node &call_node) {
+        std::vector<const ast_node *> arguments;
+        for (size_t index = 0; index < call_node.get_argument_node_count(); ++index) {
+            arguments.push_back(&call_node.get_argument_node(index));
+        }
+        return arguments;
     }
 
     bool expression_parser::apply_function(ast_node &call_node, const std::vector<function_definition *> &functions, const written_generic_arguments &generic_arguments, const type_expression *owner_type, const name_scope &scope, compile_context &context) {
-        std::vector<const ast_node *> values;
-        for (size_t index = 0; index < call_node.get_argument_node_count(); ++index) {
-            values.push_back(&call_node.get_argument_node(index));
-        }
-
-        const auto choice = type_checker(context.get_program_structure()).choose_function(functions, generic_arguments.types, values, owner_type);
+        const auto choice = type_checker(context.get_program_structure()).choose_function(functions, generic_arguments.types, get_arguments(call_node), owner_type);
         if (!choice) {
             //which function it is can then only be known after monomorphizing
             if (choice.error().reason == type_error_reason::depends_on_generic) {
@@ -1016,7 +1109,7 @@ namespace shade {
             const bool is_generic_parameter = get_generic_scope(scope).find_parameter(symbol_path) != nullptr;
             const auto functions = is_generic_parameter ? std::vector<function_definition *>{} : find_functions(symbol_path, scope, context);
             if (functions.empty() && is_followed_by_call) {
-                const auto end_token_index = parse_zero_value(node, tokens, current_token_index, generic_arguments->next_token_index, last_token_index, scope, context);
+                const auto end_token_index = parse_new_value(node, tokens, current_token_index, symbol_path, *generic_arguments, last_token_index, scope, context);
                 if (!end_token_index) {
                     return false;
                 }
@@ -1176,7 +1269,13 @@ namespace shade {
         definition_node.type = ast_node_types::variable_definition;
         //the variable still exists, so that using it does not give more errors
         if (declared_type && !declared_type->is_valid) definition_node.node_state = ast_node_state::compiler_error;
-        if (!has_assignment) return definition_node;
+        if (!has_assignment) {
+            if (const auto result = instance_parser::use_zero_value(*declared_type, *definition_node.token, scope.function, context); !result) {
+                log_type_error(result.error(), *definition_node.token, context);
+                definition_node.node_state = ast_node_state::compiler_error;
+            }
+            return definition_node;
+        }
 
         ast_node assignment_node;
         assignment_node.type = ast_node_types::assignment;

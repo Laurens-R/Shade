@@ -31,17 +31,20 @@ namespace shade {
         invalid_modifiers,
         invalid_operand,
         no_common_type,
+        no_constructor,
         no_elements,
         no_generic_parameters,
         no_matching_function,
         no_members,
         no_value,
+        no_zero_value,
         not_a_function,
         not_an_integer,
         not_nullable,
         null_without_type,
         number_overflow,
         overloaded_function_value,
+        private_constructor,
         result_has_no_members
     };
 

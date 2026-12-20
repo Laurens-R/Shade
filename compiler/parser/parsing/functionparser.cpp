@@ -6,6 +6,7 @@
 
 #include "body_parser.hpp"
 #include "generic_parameter_parser.hpp"
+#include "instance_parser.hpp"
 #include "typed_declaration_parser.hpp"
 #include "typeexpressionparser.hpp"
 #include "../scanning/range_parser.hpp"
@@ -16,8 +17,31 @@
 #include "../../meta/generic_scope.hpp"
 
 namespace shade {
+    const char *function_parser::get_name_key(const function_kind kind) {
+        if (kind == function_kind::constructor) {
+            return range_keys::constructor_keyword;
+        }
+        return kind == function_kind::destructor ? range_keys::destructor_keyword : range_keys::function_name;
+    }
+
+    const char *function_parser::get_arguments_key(const function_kind kind) {
+        if (kind == function_kind::constructor) {
+            return range_keys::constructor_arguments;
+        }
+        return kind == function_kind::destructor ? range_keys::destructor_arguments : range_keys::function_arguments;
+    }
+
+    const char *function_parser::get_body_key(const function_kind kind) {
+        if (kind == function_kind::constructor) {
+            return range_keys::constructor_body;
+        }
+        return kind == function_kind::destructor ? range_keys::destructor_body : range_keys::function_body;
+    }
 
     bool function_parser::validate_function_name(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func) {
+        //the name of a constructor or destructor is a keyword, which cannot conflict with another name
+        if (func.kind != function_kind::function) return true;
+
         size_t line = 0;
         size_t column = 0;
 
@@ -163,8 +187,14 @@ namespace shade {
 
         if (!parse_generic_parameters(tokens, ranges, context, func)) return false;
 
-        if (const auto arguments_range = ranges.get_captured_range(range_keys::function_arguments)) {
+        if (const auto arguments_range = ranges.get_captured_range(get_arguments_key(func.kind))) {
             const token_part arguments = {arguments_range->from_token_index + 1, arguments_range->to_token_index};
+
+            if (func.kind == function_kind::destructor && !arguments.is_empty()) {
+                const auto &first_token = tokens[ranges.range_from_index];
+                context.log_error(first_token.line, first_token.column, "A destructor cannot have parameters.");
+                return false;
+            }
 
             if (!arguments.is_empty()) {
                 for (const auto &argument : split_arguments(tokens, arguments)) {
@@ -181,10 +211,19 @@ namespace shade {
     }
 
     void function_parser::parse_body(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func) {
-        if (!ranges.contains_key(range_keys::function_body)) {
+        if (!ranges.contains_key(get_body_key(func.kind))) {
             const auto &first_token = tokens[ranges.range_from_index];
             context.log_error(first_token.line, first_token.column, "Missing body in function definition");
             return;
+        }
+
+        if (func.kind == function_kind::constructor && func.related_type != nullptr) {
+            for (const auto &field : func.related_type->fields) {
+                //a field without a zero value must be assigned in the body, which is not checked here
+                if (field.variable_expression == nullptr) {
+                    (void) instance_parser::use_zero_value(field.type_declaration, tokens[ranges.range_from_index], &func, context);
+                }
+            }
         }
 
         func.ast = std::make_shared<std::vector<ast_node>>(body_parser::parse_body(ranges.child_results, tokens, context, host_type::function, &func));

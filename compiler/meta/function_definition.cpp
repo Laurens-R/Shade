@@ -4,6 +4,8 @@
 
 #include "function_definition.hpp"
 
+#include <algorithm>
+
 #include <compiler/lang/path_utils.hpp>
 #include "compiler/exceptions.hpp"
 #include "function_type.hpp"
@@ -91,6 +93,10 @@ namespace shade
         }
 
         return nullptr;
+    }
+
+    bool function_definition::can_be_called_without_values() const {
+        return !is_signature_valid || std::ranges::all_of(arguments, [](const function_argument &argument) { return argument.default_value != nullptr; });
     }
 
     void function_definition::hide_variables_from(const size_t variable_index) {

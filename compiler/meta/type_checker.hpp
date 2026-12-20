@@ -44,6 +44,8 @@ namespace shade {
             /// Determines the generic arguments of one function. An error if the written ones do not belong to it, or if they cannot be derived from the values.
             [[nodiscard]] std::expected<chosen_function, type_error> apply_generic_arguments(
                 function_definition &function, const std::optional<std::vector<type_expression>> &written_arguments, const std::vector<const ast_node *> &values, const type_expression *owner_type) const;
+            /// Adds the constructors for the zero value of a type. The structs of which the fields have been handled are kept, because a struct can be used many times.
+            [[nodiscard]] std::expected<void, type_error> add_zero_value_constructors(const type_expression &type, std::vector<const type_definition *> &handled_types, std::vector<function_definition *> &constructors) const;
 
         public:
             explicit type_checker(program_structure &structure);
@@ -71,6 +73,12 @@ namespace shade {
             /// The written arguments are the generic ones after the name, if there are any. The owner is the type of the value that has the methods, or nullptr.
             [[nodiscard]] std::expected<chosen_function, type_error> choose_function(
                 const std::vector<function_definition *> &functions, const std::optional<std::vector<type_expression>> &written_arguments, const std::vector<const ast_node *> &values, const type_expression *owner_type) const;
+
+            /// The constructor that creates a value of the type from these values. The generic arguments are those of the struct: the written ones, or derived from the values if a generic struct has none.
+            [[nodiscard]] std::expected<chosen_function, type_error> choose_constructor(const type_expression &type, const std::vector<const ast_node *> &values) const;
+
+            /// All constructors that are called to create the zero value of a type. An error if it has no zero value.
+            [[nodiscard]] std::expected<std::vector<function_definition *>, type_error> get_zero_value_constructors(const type_expression &type) const;
 
             /// The function that is used as a value, out of all functions with the same name.
             static std::expected<chosen_function, type_error> choose_function_value(const std::vector<function_definition *> &functions, const std::optional<std::vector<type_expression>> &written_arguments);

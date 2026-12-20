@@ -102,7 +102,7 @@ b <- new node(6);
 b.value;                // ok: b has a new value
 ```
 
-A field or an array element can also be moved. It then gets the [zero value](../variables.md#zero-value) of its type and can still be used. If the type has no zero value, because its constructors all need parameters, the move is a compile error.
+A field or an array element can also be moved. It then gets the [zero value](../variables.md#zero-value) of its type and can still be used. If the type has no zero value, because its constructors all need values, the move is a compile error.
 
 ```shade
 owned ref node a <- items[i];   // items[i] is now null

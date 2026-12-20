@@ -17,6 +17,7 @@ The first three steps only change the program structure. Only step 4 creates AST
 | Struct | `add_type_definition` | path of the module, `::`, name |
 | Function in a module | `add_function_to_module` | path of the module, `::`, name |
 | Method | `add_function_to_type` | path of the struct, `::`, name |
+| Constructor, destructor | `add_function_to_type` | path of the struct, `::constructor` or `::destructor` |
 
 - A module that is opened again is not registered twice: its contents are added to the existing module.
 - A module, struct or function with the path of a definition of another kind is reported at the later one. It is still registered, so that code that uses it gives no further errors. See [Name conflicts](../../language/modules.md#name-conflicts).
@@ -59,6 +60,16 @@ A struct can be used as the type of a field before its own fields are known. `st
 `parse_signature` and `parse` return `false` if the name, a parameter or the return type is invalid. The error has then already been logged, and the body is not parsed.
 
 A default value is a [constant expression](type-expressions.md#constant-expressions). Its AST node is stored in `default_value` of the parameter, which is empty if there is none. The parser does not check whether the value fits the type of the parameter; that belongs to the checks of complete code, see [Type checker](../type-checker.md#scope).
+
+## Constructors and destructors
+
+A constructor or destructor is a method with another `function_kind` in `kind`. It is stored in `methods` of its struct, and goes through the same steps as every other function: `parse_signature`, `parse_body`, the check for equal parameters, and the [instances](struct-instances.md) of a generic struct. The differences are:
+
+- Its name is the keyword `constructor` or `destructor`. That is not a valid identifier, so it cannot conflict with another name. `find_methods` only gives ordinary methods, so that it cannot be called by that name. `find_constructors` and `find_destructor` give the others.
+- It has no generic parameters and no return type. A destructor has no parameters either.
+- The [zero values](expressions.md#zero-values) of the fields are needed before the body of a constructor runs. `parse_body` therefore marks the constructors that give them as used. A field without a zero value must be assigned in the body. That is not checked here; it belongs to the checks of complete code, see [Type checker](../type-checker.md#scope).
+
+A constructor does not store that its result is a value of the struct: `has_return_type` is `false`, so that `return` cannot have a value in its body. The type of the result is in the node of the call.
 
 ## Generic parameters
 

@@ -71,7 +71,9 @@ Next steps:
 
 **Explicit conversions, 2026-12-20:** `i32(a)`, `string(a)`, `ptr(a + 8)` and the other primitive types, built at the user's request after Q152 to Q155 were answered: `expression_parser::parse_conversion` and `type_checker::check_explicit_conversion`. The type of `ptr(...)` is a `type_expression` with only `is_ptr`, see `is_raw_address`. Converting text to a number is an error: the user wants library functions for that. Tests are in `expression_types_tests.cpp`, `overload_tests.cpp` and `type_checker_tests.cpp`.
 
-**Zero values, 2026-12-20:** `i32()`, `T()`, `m::point()` and `box<i32>()`, built at the user's request after Q156 and Q157 were answered: the node type `zero_value`, and `expression_parser::parse_zero_value`. A struct in a nearer module now hides a function with the same name further out, confirmed with a test first (`nearest_struct_or_function`). Tests are in `expression_types_tests.cpp` and `overload_tests.cpp`.
+**Zero values, 2026-12-20:** `i32()`, `T()`, `m::point()` and `box<i32>()`, built at the user's request after Q156 and Q157 were answered: the node type `zero_value`, and `expression_parser::parse_zero_value`. A struct in a nearer module now hides a function with the same name further out, confirmed with a test first (`nearest_struct_or_function`, and `nearest_struct_or_function_as_value` for a function that is not called). Tests are in `expression_types_tests.cpp` and `overload_tests.cpp`.
+
+**Constructors and destructors, 2026-12-20:** definition, overloads, `private`, calls such as `file("a")`, `box(5)` and `T(5)`, and zero values that need a constructor. Built at the user's request after Q158 to Q161 were answered. A constructor is a method with a `function_kind`; see `type_checker::choose_constructor` and `get_zero_value_constructors`, `expression_parser::parse_new_value` and `instance_parser::use_zero_value`. Not included: `new`, initializer lists, and checks that need the control flow. Tests are in `constructor_tests.cpp`.
 
 ## Working notes
 

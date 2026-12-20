@@ -131,6 +131,7 @@ SET( LIB_SHADE_COMPILER
         compiler/lang/symbol_utils.cpp
         compiler/lang/symbol_utils.hpp
         compiler/meta/chosen_function.hpp
+        compiler/meta/function_kind.hpp
         compiler/meta/constant_evaluator.cpp
         compiler/meta/constant_evaluator.hpp
         compiler/meta/instance_origin.hpp
@@ -199,6 +200,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/type_expression_parser_tests.cpp
         tests/parser/function_parser_tests.cpp
         tests/parser/struct_parser_tests.cpp
+        tests/parser/constructor_tests.cpp
         tests/parser/member_access_tests.cpp
         tests/parser/instance_parser_tests.cpp
         tests/parser/expression_types_tests.cpp

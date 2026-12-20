@@ -25,6 +25,8 @@ The type checker answers the questions that the parser needs to give every expre
 | `combine_modifiers` | Which type is `ref T` if `T` is a `const point`? | [Combining modifiers](../language/generics/arguments.md#combining-modifiers) |
 | `derive_generic_arguments` | What are the generic arguments for this call? | [Calling a generic function](../language/generics/calls.md#calling-a-generic-function) |
 | `choose_function` | Which of the functions with this name is called, and with which generic arguments? | [Overloading](../language/functions.md#overloading), [Overloading of generic functions](../language/generics/calls.md#overloading) |
+| `choose_constructor` | Which constructor creates this value, and what are the generic arguments of the struct? | [Constructors](../language/structs.md#constructors-and-destructors), [Creating a generic struct](../language/generics/creating-structs.md#creating-a-generic-struct) |
+| `get_zero_value_constructors` | Does this type have a zero value, and which constructors give it? | [Zero value](../language/variables.md#zero-value) |
 | `choose_function_value` | Which function is meant if its name is used without a call, and with which generic arguments? | [Functions as values](../language/functions.md#functions-as-values), [Generic functions as values](../language/generics/calls.md#generic-functions-as-values) |
 | `has_same_parameters` | Do two functions with the same name have the same parameter types, so that they cannot exist together? | [Name conflicts](../language/modules.md#name-conflicts) |
 
@@ -121,6 +123,8 @@ Function A is more specific than B if the generic arguments of B can be derived 
 A function with an error in its signature does not take part. If no other function matches, there is no second error, because that function may be the one that was meant. If two functions are left with the same parameters, the first one is used: the other one has already been reported.
 
 If the type of an argument depends on a generic parameter, steps 2 and 4 only leave out a function if it is certain that it cannot match. If none remains, that is an error in the template itself. If several remain, the `reason` is `depends_on_generic`.
+
+`choose_constructor` uses the same steps for the constructors of a struct. If the arguments of a generic struct are not written, the generic parameters of the struct take the place of those of the function. Without values, only constructors that can be called without them take part, also if there is just one: otherwise the struct has no zero value.
 
 `choose_function_value` has no arguments to choose with. Written generic arguments leave out the functions with another number of generic parameters. It is an error if more than one function is left, or if a generic function has no written arguments.
 

@@ -49,7 +49,7 @@ The parser goes through the tokens from left to right. For each token, the first
 7. **Name of a primitive type, or `ptr`, with a `(` after it**: becomes an explicit conversion, see [Explicit conversions](#explicit-conversions).
 8. **Variable**: becomes a reference to the variable that is found.
 9. **Function**: becomes a call. Each argument is parsed as a sub-expression. If there are [several functions](definitions.md#functions-with-the-same-name) with the name, the type checker then chooses one. Without a `(` after it, the function itself is the value. The node then has `is_function_value`, and the type of the function instead of its return type. It is an error if there is more than one function, or if the function is generic and has no [written arguments](#written-generic-arguments).
-10. **Name of another type, with `()` after it**: becomes a `zero_value`, see [Zero values](#zero-values).
+10. **Name of another type, with a `(` after it**: creates a value, see [Creating a value](#creating-a-value).
 11. **`(`**: the range up to the matching `)` is parsed as a sub-expression, which gives one node.
 12. **`;`**: ends the expression.
 13. Anything else is an error.
@@ -64,11 +64,25 @@ The result is a `conversion` node, the same as for an automatic conversion, but 
 
 `ptr(...)` gives a type with only the modifier `is_ptr`, for which `type_expression::is_raw_address` is `true`.
 
+### Creating a value
+
+The name of a type with `(…)` after it creates a value. `parse_conversion` handles the primitive types, and `parse_new_value` every other type, such as `file("a.txt")`, `m::point()`, `box<i32>(5)` and `T(5)`. The result depends on the type:
+
+| Type | Without values | With values |
+|---|---|---|
+| struct with constructors | `function_call` to a constructor | `function_call` to a constructor |
+| struct without constructors | `zero_value` | an error |
+| generic parameter, in a template | `zero_value` | `function_call` without a function |
+| primitive type, as the argument of an instance | `zero_value` | `conversion` |
+| every other type, as the argument of an instance | `zero_value` | an error |
+
+The `function_call` has the name of the struct as its `value`, the constructor in `related_function_definition`, and the struct as its type. The type checker chooses the constructor with `choose_constructor`. If the arguments of a generic struct are not written, it derives them as well, after which the parser creates the [instance](struct-instances.md).
+
 ### Zero values
 
-The name of a type with `()` after it, such as `i32()`, `T()`, `m::point()` and `box<i32>()`, becomes a `zero_value` node. It has no children: its type says everything. A conversion to a primitive type and its zero value start in the same way, so `parse_conversion` handles both. `parse_zero_value` handles every other type, with `type_expression_parser`.
+A `zero_value` node has no children: its type says everything. In an instance, `T()` gets the type of the argument, including its modifiers. The zero value of a `ref point` is therefore null.
 
-In an instance, `T()` gets the type of the argument, including its modifiers. The zero value of a `ref point` is therefore null.
+A zero value can need constructors: for the fields of a struct, or for the elements of an array. This also holds for a `variable_definition` without a child. These calls are not in the AST: a later step finds the constructors with `get_zero_value_constructors` of the type checker. The parser asks the same question, to report a type without a zero value, and to mark the constructors of an instance as used.
 
 ### Written generic arguments
 

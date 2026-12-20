@@ -51,6 +51,7 @@ This is only done for methods that are used:
 - A method is used if a call to it is parsed in an ordinary function, in a method of an ordinary struct, or in a method of an instance. It does not matter whether that code is ever executed. A call in the body of a template does not count.
 - The first use puts the method in a queue. The queue is processed after the bodies of all ordinary functions. A body from the queue can add new methods to it. Those are handled first, in the order of the source, so that code that keeps needing new instances reaches the [limit](#limits) quickly. This continues until the queue is empty.
 - A destructor is put in the queue when its instance is created, because it is always checked.
+- A constructor is used if it is called, or if a [zero value](expressions.md#zero-values) needs it.
 - A method with generic parameters of its own is not parsed again for an instance alone: it also needs the arguments of a call, see [Instances of generic functions](function-instances.md#instances-of-generic-functions).
 - The signature is known before the body is parsed, so methods can call each other and themselves.
 - If the template has an error in its signature or body, the body is not parsed again for instances. The same error would otherwise be reported for each type.

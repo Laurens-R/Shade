@@ -387,7 +387,8 @@ TEST(expression_types, zero_values) {
     //it is not a literal, so it does not take another type
     expect_errors(no_common_type("i32", "u32"), {"i32() + c"});
     expect_errors(cannot_be_null("i32"), {"i32() == null"});
-    expect_errors("Creating a value with a constructor or the name of a generic parameter is not supported yet.", {"point(1)", "list<i32>(a)", "point(a, b)"});
+    expect_errors("The type `point` has no constructor, so it cannot be created from values between parentheses.", {"point(1)", "point(a, b)"});
+    expect_errors("The type `list<i32>` has no constructor, so it cannot be created from values between parentheses.", {"list<i32>(a)"});
     expect_errors("Could not parse expression. Unknown token found.", {"missing()", "missing<i32>()"});
     expect_errors("This value is not a function, so it cannot be called.", {"point()(1)"});
     EXPECT_EQ(describe("func f()", "list()").substr(0, 7), "<error>");
@@ -427,11 +428,38 @@ TEST(expression_types, nearest_struct_or_function) {
     EXPECT_EQ(describe_function(source.get_function("c::f")), "point[]");
 }
 
+//a function that is used as a value is found in the same way as one that is called
+TEST(expression_types, nearest_struct_or_function_as_value) {
+    const std::string apply = "func apply(ref func() f) { } ";
+    for (const auto & [source_text, expected] : std::vector<std::pair<const char *, const char *>>{
+        {"struct point { } module m { func point() { } func f() { apply(point); } }", "apply[point]"},
+        {"func point() { } module m { struct point { } func f() { apply(::point); } }", "apply[point]"},
+        {"func point() { } module m { struct other { } func f() { apply(point); } }", "apply[point]"}
+    }) {
+        SCOPED_TRACE(source_text);
+        parsed_source source(shade::cstring((apply + source_text).c_str()));
+        EXPECT_EQ(source.describe_errors(), "");
+        EXPECT_EQ(describe_function(source.get_function("m::f")), expected);
+    }
+
+    //the nearest one is a struct, which is not a value
+    for (const std::string source_text : {
+        "func point() { } module m { struct point { } func f() { apply(point); } }",
+        "func point() { } module m { struct point { } module n { func f() { apply(point); } } }",
+        "module n { func point() { } } module m { module n { struct point { } } func f() { apply(n::point); } }"
+    }) {
+        SCOPED_TRACE(source_text);
+        const std::string complete_source = apply + source_text;
+        const auto column = complete_source.rfind("apply(") + std::string("apply(").size() + 1;
+        EXPECT_EQ(parsed_source(shade::cstring(complete_source.c_str())).describe_errors(), "1:" + std::to_string(column) + " Could not parse expression. Unknown token found.\n");
+    }
+}
+
 //see /docs/language/generics/using-parameters.md#what-a-generic-parameter-supports
 TEST(expression_types, zero_values_in_generic_code) {
     for (const auto & [expression, expected] : std::vector<std::pair<const char *, const char *>>{
         {"T()", "T() : T"}, {"T() == g", "(== T() g) : bool"}, {"T().x", "T().x : <unknown>"}, {"list<T>()", "list<T>() : list<T>"}, {"max(T(), g)", "max[T() g] : <unknown>"},
-        {"T(5)", "<error> Creating a value with a constructor or the name of a generic parameter is not supported yet."}
+        {"T(5)", "T[5] : T"}, {"T(5) == g", "(== T[5] g) : bool"}
     }) {
         SCOPED_TRACE(expression);
         EXPECT_EQ(describe("func f<T>(T g)", expression), expected);

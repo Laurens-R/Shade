@@ -5,7 +5,7 @@ Handover for a new session, last changed on 2026-12-20. Start here, and only ope
 ## Where things stand
 
 - All work since commit `9d93c04` is **uncommitted** on `master`, including new files. Do not discard or overwrite it. The user has not asked for a commit.
-- The full build has no errors or warnings, and all 408 tests pass.
+- The full build has no errors or warnings, and all 422 tests pass.
 - Built in that work: chains such as `a.items[0].next().x`, the type checker, overloads, and instances of generic structs and functions such as `box<i32>` and `max<u8>`.
 
 | Subject | Design | Code |
@@ -22,23 +22,22 @@ Built on 2026-12-19 and 2026-12-20: choosing between overloads, written generic 
 
 ## Step 2: questions for the user
 
-There are no open ones. Q137 to Q157, about missing error states, explicit conversions and zero values, were closed on 2026-12-20. Q96 (`import`), Q104 (arrays of references) and Q106 (arrays of functions) were deferred by the user. Do not raise them again until the user does.
+There are no open ones. Q137 to Q161, about missing error states, explicit conversions, zero values, constructors and destructors, were closed on 2026-12-20. Q96 (`import`), Q104 (arrays of references) and Q106 (arrays of functions) were deferred by the user. Do not raise them again until the user does.
 
 ## Step 3: what is still missing for generics
 
-Generic code can be declared, used, resolved and type-checked, up to the AST. A generic struct with values cannot be created yet. There is no code generation for any code: `compiler/emit` is empty.
+Generic code can be declared, used, resolved and type-checked, up to the AST. A generic struct can be created with a constructor, but not with an initializer list yet. There is no code generation for any code: `compiler/emit` is empty.
 
 The agent proposed this order on 2026-12-20. **The user has not chosen it yet, so ask first.** For each part, check whether `/docs/compiler` has a design. If not, discuss one before building.
 
-1. **Constructors and initializer lists**: `box(5)`, `box<i32>(5)`, `cell { value = 5 }` and `new`. The arguments of a generic struct are derived from these values, with the rules for a function call, see [Creating a generic struct](../docs/language/generics/creating-structs.md#creating-a-generic-struct). `type_checker::choose_function` can be extended for this. Only the constructors that are used are checked for an instance.
+1. **Initializer lists and `new`**: `cell { value = 5 }` and `new box(5)`. Constructors and destructors are done. The arguments of a generic struct are derived from the fields, see [Creating a generic struct](../docs/language/generics/creating-structs.md#creating-a-generic-struct) and `type_checker::choose_constructor`. `new` gives an `owned ref`, which needs `<-`.
 2. **`<-`, `:=` and `var`** in declarations. Generic code stores a `T` of any type with `<-` (Q82). Deriving `T` from a moved argument, as in `show(<- n)`, depends on it as well.
 
 Also missing, without a proposed order:
 
-- **`T(5)` and `sizeof(T)`** are not parsed. Zero values such as `T()`, and explicit conversions with the name of a primitive type or `ptr`, are.
+- **`sizeof(T)`** is not parsed.
 - **`? :`** is not parsed, so the example `max<T>` in [generics/using-parameters.md](../docs/language/generics/using-parameters.md#what-a-generic-parameter-supports) does not compile as written.
 - **Lambdas** are not parsed, so `map(items, (i32 x) -> string { ... })` does not work. A named function does.
-- **Destructors** are not parsed. A destructor must be checked for every instance, also if nothing calls it.
 - **Structs with the same name** and a different number of generic parameters, such as `result<T>` and `result<T, E>`, give an error, although the language allows them.
 - **Arrays of references** wait for Q104. Until then, the `T[]` field in `list<ref point>` has no known type, and the size of that struct is wrong, without an error.
 - If only one function has a name, the number and types of its arguments are not checked. This belongs to the code-checking subsystem below.
