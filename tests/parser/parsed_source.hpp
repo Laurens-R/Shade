@@ -61,6 +61,7 @@ struct parsed_source {
 inline std::string describe_type(const shade::type_expression & type) {
     if (!type.is_valid) return "<invalid type>";
     if (type.is_void()) return "<void>";
+    if (type.is_raw_address()) return "ptr";
 
     const auto describe_list = [](const std::vector<shade::type_expression> & types) {
         std::string list;
@@ -102,6 +103,7 @@ std::string describe_nodes(const size_t node_count, const auto & get_node) {
 /// - `if (a) { g(); }` becomes `(if a {g[]})`, and loops are written in the same way
 /// - `p.x` and `p.g(1)` become `p.x` and `p.g[1]`, also if `p` is a larger expression
 /// - `a[0]` becomes `(at a 0)`, and `p.action(1)` becomes `(call p.action 1)` if `action` is a field
+/// - a zero value becomes `i32()`
 /// - a function that is used as a value becomes its name, without `[]`
 /// - a conversion becomes `i64(a)`, also if it is not written in the source
 /// - a node that could not be parsed becomes `<error>`
@@ -128,6 +130,7 @@ inline std::string describe_node(const shade::ast_node & node) {
         case ast_node_types::empty: return "<empty>";
         case ast_node_types::unknown: return "<unknown>";
         case ast_node_types::conversion: return describe_type(*node.related_type_expression) + "(" + children() + ")";
+        case ast_node_types::zero_value: return describe_type(*node.related_type_expression) + "()";
         case ast_node_types::subscript: return "(at " + children() + " " + arguments() + ")";
         case ast_node_types::function_call:
             if (node.is_function_value) return value;

@@ -157,6 +157,32 @@ TEST(overloads, level_of_an_address) {
     expect_choices("func g(ptr i32 x) { } func g(ptr i64 x) { }", "()", {{"g(5)", ambiguous}});
 }
 
+//an explicit conversion gives the argument its type, see /docs/language/functions.md#overloading
+TEST(overloads, explicit_conversions) {
+    expect_choices("func show(i32 value) { } func show(i64 value) { }", "(i16 b)", {{"show(i32(b))", "(i32 value)"}, {"show(i32(5))", "(i32 value)"}, {"show(u8(5))", ambiguous}});
+    expect_choices("func g(ref i64 x) { } func g(const ref i64 y) { }", "(i32 a)", {{"g(i64(a))", "(const ref i64 y)"}, {"g(i64(5))", "(const ref i64 y)"}});
+}
+
+//see /docs/language/variables.md#zero-value
+TEST(overloads, zero_values) {
+    const std::string point = "struct point { } ";
+    expect_choices("func g(i32 x) { } func g(i64 x) { } func g(string x) { }", "()", {{"g(i32())", "(i32 x)"}, {"g(string())", "(string x)"}, {"g(u8())", ambiguous}});
+    //only a new struct value can be changed through a reference
+    expect_choices(point + "func g(ref point x) { } func g(ref i64 x) { } func g(const ref i64 y) { }", "()", {{"g(point())", "(ref point x)"}, {"g(i64())", "(const ref i64 y)"}});
+}
+
+//see /docs/language/types/references.md#raw-addresses
+TEST(overloads, raw_addresses) {
+    const std::string parameters = "(i64 a, ptr i64 p)";
+    for (const std::string type : {"ptr i64", "ptr point", "ptr string", "const ptr i32"}) {
+        expect_choices("struct point { } func g(" + type + " x) { } func g(i64 x) { } func g(bool x) { } func g(string x) { }", parameters, {{"g(ptr(a + 1))", ("(" + type + " x)").c_str()}, {"g(ptr(5))", ("(" + type + " x)").c_str()}});
+    }
+    expect_choices("func g(ptr i32 x) { } func g(ptr i64 x) { }", parameters, {{"g(ptr(a))", ambiguous}, {"g(p)", "(ptr i64 x)"}});
+    expect_choices("func g(i64 x) { } func g(ref i64 x) { }", parameters, {{"g(ptr(a))", no_match}});
+    expect_choices("func g(i64 x) { } func g(bool x) { }", parameters, {{"g(ptr(a))", "(bool x)"}});
+    expect_choices("func g<T>(T x, ptr T y) { } func g(string x) { }", parameters, {{"g(a, ptr(a))", "<T>(T x, ptr T y)"}});
+}
+
 //a calculated address needs `ptr(...)`, see /docs/language/functions.md#passing-arguments
 TEST(overloads, temporary_value_for_a_pointer) {
     const std::string functions = "struct point { i64 x; } func number() -> i64 { } func make() -> point { } func find() -> ref i64 { } ";

@@ -5,7 +5,7 @@ Handover for a new session, last changed on 2026-12-20. Start here, and only ope
 ## Where things stand
 
 - All work since commit `9d93c04` is **uncommitted** on `master`, including new files. Do not discard or overwrite it. The user has not asked for a commit.
-- The full build has no errors or warnings, and all 395 tests pass.
+- The full build has no errors or warnings, and all 408 tests pass.
 - Built in that work: chains such as `a.items[0].next().x`, the type checker, overloads, and instances of generic structs and functions such as `box<i32>` and `max<u8>`.
 
 | Subject | Design | Code |
@@ -22,7 +22,7 @@ Built on 2026-12-19 and 2026-12-20: choosing between overloads, written generic 
 
 ## Step 2: questions for the user
 
-There are no open ones. Q137 to Q151, about missing error states, were closed on 2026-12-20. Q96 (`import`), Q104 (arrays of references) and Q106 (arrays of functions) were deferred by the user. Do not raise them again until the user does.
+There are no open ones. Q137 to Q157, about missing error states, explicit conversions and zero values, were closed on 2026-12-20. Q96 (`import`), Q104 (arrays of references) and Q106 (arrays of functions) were deferred by the user. Do not raise them again until the user does.
 
 ## Step 3: what is still missing for generics
 
@@ -35,7 +35,7 @@ The agent proposed this order on 2026-12-20. **The user has not chosen it yet, s
 
 Also missing, without a proposed order:
 
-- **`T()`, `T(5)` and `sizeof(T)`** are not parsed, and neither are explicit conversions in ordinary code, such as `i32(a)`.
+- **`T(5)` and `sizeof(T)`** are not parsed. Zero values such as `T()`, and explicit conversions with the name of a primitive type or `ptr`, are.
 - **`? :`** is not parsed, so the example `max<T>` in [generics/using-parameters.md](../docs/language/generics/using-parameters.md#what-a-generic-parameter-supports) does not compile as written.
 - **Lambdas** are not parsed, so `map(items, (i32 x) -> string { ... })` does not work. A named function does.
 - **Destructors** are not parsed. A destructor must be checked for every instance, also if nothing calls it.

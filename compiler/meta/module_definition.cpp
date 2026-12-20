@@ -3,6 +3,9 @@
 //
 
 #include "module_definition.hpp"
+
+#include <algorithm>
+
 #include "../lang/spelling.hpp"
 #include "../lang/path_utils.hpp"
 #include "compiler/exceptions.hpp"
@@ -167,7 +170,10 @@ namespace shade {
                     functions.push_back(&child_function);
                 }
             }
-            return functions.empty() ? nullptr : &module;
+
+            //a struct in a nearer module hides the functions with its name in the modules around it
+            const bool has_struct = std::ranges::contains(module._child_types, function_name, &type_definition::name);
+            return functions.empty() && !has_struct ? nullptr : &module;
         });
         return functions;
     }

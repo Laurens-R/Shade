@@ -23,6 +23,7 @@ An `ast_node` has two lists of nodes: *children* and *arguments*. Their meaning 
 | `loop_for` | 0: initializer, 1: condition, 2: update | the body |
 | `loop_while` | 0: condition | the body |
 | `return_statement` | | 1: the value, if there is one |
+| `zero_value` | | |
 | `empty` | | |
 
 - An operator with a single operand, such as a unary operator or `return`, stores it as the right operand. Child 0 is then a node of type `unknown`.
@@ -36,7 +37,7 @@ The other fields:
 |---|---|
 | `value` | The text of the literal or operator, or the name of the variable, field or function |
 | `token` | The token from which the node was made, for the position in an error message |
-| `related_type`, `related_type_expression` | The type of a constant, a variable, a field, an element, or the result of a call. `owned_type_expression` keeps the type alive if it is not stored in a definition, such as that of an element. Also that of an operator or conversion. Empty for `null_value`, because its type follows from the context. |
+| `related_type`, `related_type_expression` | The type of a constant, a variable, a field, an element, or the result of a call. `owned_type_expression` keeps the type alive if it is not stored in a definition, such as that of an element. Also that of an operator or conversion. For `ptr(...)`, it has no `type`, see [Explicit conversions](expressions.md#explicit-conversions). Empty for `null_value`, because its type follows from the context. |
 | `related_function_definition` | The function that is called or used as a value. For a generic function, this is the [instance](function-instances.md#instances-of-generic-functions). Empty for a call to a value with a function type. |
 | `is_unary_operation`, `is_binary_node` | Whether the operator has one operand, and whether children 0 and 1 are a left and a right operand |
 | `is_function_value` | For a `function_call`: whether the function itself is used as a value, so that it is not called |

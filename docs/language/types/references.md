@@ -156,6 +156,18 @@ p := ptr(a);            // the raw address in a
 p := ptr(a + 8);        // a calculated raw address
 ```
 
+### Raw addresses
+
+`ptr(...)` gives an address without the type of what is stored there. The place where it goes determines that type, so it can be used for every `ptr`. It can also be compared with `:==`, `!==` and `null`, and converted to `bool`. Everything else needs the value at that address, and is a compile error.
+
+```shade
+ptr point q := ptr(a);  // the same address, for another type
+if (q :== ptr(a)) { }   // true
+
+ptr(a) + 1;             // error: the type of the value is not known
+ptr(a).x;               // error
+```
+
 Fields in an [initializer list](../structs.md#creating-a-struct-value) and fields with a default value use the same operators as a declaration.
 
 ## Comparing references
@@ -193,6 +205,7 @@ x :== y;        // error: x and y are not references
 | Reference to a `const` without `const` | A `ref` or `ptr` that is not `const` is made to refer to a `const` variable, or to a part of one | compile |
 | Move of a `const` | The source of `<-` is a `const` variable, or a part of one | compile |
 | Calculated address without `ptr( )` | The right side of `:=` is a calculation with addresses, such as `p := a + 8;` | compile |
+| Address without a type | The value at the address in `ptr(...)` is used directly, as in `ptr(a) + 1` | compile |
 | Ownership of something that is not owned | An `owned ref` is assigned with `<-` from a value that is not an `owned ref` | compile |
 | Use of a moved variable | A variable is used after it was moved, or may have been moved on any path, and has not been given a new value since | compile |
 | Move without a zero value | A field or array element is moved, and its type has no [zero value](../variables.md#zero-value) | compile |

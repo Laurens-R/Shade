@@ -13,6 +13,7 @@ namespace shade {
     enum class type_error_reason {
         /// Not an error: the answer is only known after monomorphizing. Must not be logged.
         depends_on_generic,
+        address_without_type,
         ambiguous_call,
         array_has_no_members,
         array_of_references,
@@ -21,6 +22,7 @@ namespace shade {
         conflicting_generic_arguments,
         conversion_not_possible,
         division_by_zero,
+        explicit_conversion_not_possible,
         function_has_no_members,
         generic_argument_count,
         generic_argument_unknown,

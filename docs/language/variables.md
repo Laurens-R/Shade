@@ -39,7 +39,7 @@ string name;    // null
 point p;        // x is 0, y is 5 if that is its default value
 ```
 
-The name of a type followed by `()` gives its zero value as an expression: `i32()` is 0, `string()` is null and `point()` is a `point` with its default values.
+The name of a type followed by `()` gives its zero value as an expression: `i32()` is 0, `string()` is null and `point()` is a `point` with its default values. The result always has that type, so `i32()` is not a literal that can take another type.
 
 The elements of a new array get the zero value too: `counter[10]` calls the constructor without parameters for every element, and is a compile error if `counter` has constructors, but none without parameters.
 

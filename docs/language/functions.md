@@ -142,7 +142,7 @@ The overload for a call is chosen as follows:
 
 1. Only overloads to which every argument can be [converted automatically](types/conversions.md#automatic-conversions) are considered.
 2. The overload with the best conversions is used, in this order:
-   1. exactly the same type; a number literal counts as its [default type](types/conversions.md#types-of-literals)
+   1. exactly the same type; a number literal counts as its [default type](types/conversions.md#types-of-literals), and [`ptr(...)`](types/references.md#raw-addresses) as every type of `ptr`
    2. a number to a number type in which it always fits; for a literal, a type in which its value fits
    3. any other conversion between numbers and `bool`, and conversions to `bool`
    4. a conversion to `string`

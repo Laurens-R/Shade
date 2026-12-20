@@ -117,7 +117,7 @@ Besides every [automatic conversion](#automatic-conversions), these can be writt
 
 - between all number types
 - between numbers and [enums](enums.md#enums)
-- from a number to a `ptr`, as a [raw address](references.md#assigning-to-references)
+- from an integer to a `ptr`, as a [raw address](references.md#raw-addresses). A floating-point number or a `bool` must be converted to an integer first: `ptr(u64(f))`.
 
 Every other explicit conversion is a compile error. Text cannot be converted to a number, because it may not contain a valid one. Use a library function, which can report that.
 
@@ -125,6 +125,21 @@ Every other explicit conversion is a compile error. Text cannot be converted to 
 string s = string(5);   // "5"
 i32 n = i32("12");      // error
 ```
+
+A literal, or a calculation with only literals, takes the target type if it fits in that type. Otherwise it gets its default type first, and is then converted. A character literal becomes the character itself in a `string`.
+
+```shade
+f64(1 / 2);                 // 0.5
+u64(0xFFFFFFFFFFFFFFFF);    // ok: fits in a u64
+u8(300);                    // 44: an i64 that keeps its lowest bits
+i32(1.5);                   // 2
+string('b');                // "b"
+
+u8 c = 'b';
+string(c);                  // "98"
+```
+
+The result always has the target type, so it is no longer a literal: `i32(5) + u` is an error if `u` is a `u32`.
 
 When the value does not fit:
 
@@ -143,6 +158,7 @@ When the value does not fit:
 | No conversion to `bool` | A struct, enum or `T[n]` is used where a `bool` is required | compile |
 | No automatic conversion | A value has another type than is required, and the [table](#automatic-conversions) has no row for the two types | compile |
 | No explicit conversion | A value is converted explicitly, and no conversion exists between the two types, as in `i32("12")` | compile |
+| Wrong number of values | There is more than one value between the parentheses, as in `i32(1, 2)` | compile |
 
 Not an error: an explicit conversion of a number that does not fit, the loss of precision, and the conversion of NaN to an integer. Each of them has a defined result.
 

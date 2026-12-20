@@ -14,6 +14,7 @@ The type checker answers the questions that the parser needs to give every expre
 | `get_common_type` | To which type are two values converted if they must have the same one? | [Operands of different types](../language/expressions.md#operands-of-different-types) |
 | `takes_type` | Does a literal get this type itself, so that it is not converted? | [Types of literals](../language/types/conversions.md#types-of-literals) |
 | `can_convert` | Can a value be converted to a type automatically? | [Automatic conversions](../language/types/conversions.md#automatic-conversions), [Passing arguments](../language/functions.md#passing-arguments) |
+| `check_explicit_conversion` | Can a value be converted to a type explicitly? | [Explicit conversions](../language/types/conversions.md#explicit-conversions) |
 | `get_member_owner` | Which struct has the members of this value? | [Accessing members](../language/structs.md#accessing-members) |
 | `get_element_type` | Which type does `a[i]` have? | [Arrays](../language/types/arrays.md#arrays), [Strings](../language/types/primitive-types.md#strings) |
 | `check_index` | Is an index of which the value is known valid? | [Arrays](../language/types/arrays.md#arrays) |
@@ -80,6 +81,8 @@ a + b         operation "+"                    i64
 The type of the node is the type after the conversion, and child 0 is the value. `i64(a)` in the source gives the same node. A later step therefore converts where there is a node, and nowhere else.
 
 A `ref` is used like the value itself, so reading through it gives no `conversion` node.
+
+An explicit conversion gives a node in every case, see [Explicit conversions](parser/expressions.md#explicit-conversions). An address from `ptr(...)` has no type of its own. Like `null`, it is skipped when generic arguments are derived, and it fits every `ptr`. A question that needs the type of the value at the address gives `address_without_type`.
 
 ## Literals and constants
 

@@ -57,6 +57,9 @@ namespace shade {
             /// Whether a value can be converted to a type automatically. Also true if nothing has to be converted.
             static bool can_convert(const ast_node &value, const type_expression &target);
 
+            /// Whether a value can be converted to a type with its name, as in `i32(a)` and `ptr(a)`.
+            static std::expected<void, type_error> check_explicit_conversion(const ast_node &value, const type_expression &target);
+
             /// Whether a literal, or a calculation with literals, gets this type itself, so that it does not have to be converted.
             static bool takes_type(const ast_node &value, const type_expression &target);
 

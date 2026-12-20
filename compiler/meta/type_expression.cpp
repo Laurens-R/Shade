@@ -33,6 +33,9 @@ namespace shade {
         if (is_void()) {
             return cstring::empty();
         }
+        if (is_raw_address()) {
+            return spelling::types::keyword_pointer;
+        }
 
         std::string name;
         const auto add_modifier = [&name](const bool is_present, const char *modifier) {

@@ -249,6 +249,30 @@ TEST_F(type_checker_tests, automatic_conversions) {
     }
 }
 
+//see /docs/language/types/conversions.md#explicit-conversions
+TEST_F(type_checker_tests, explicit_conversions) {
+    const std::vector<const char *> type_names = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "bool", "string"};
+    for (const auto * from : type_names) {
+        for (const auto * target : type_names) {
+            SCOPED_TRACE(std::string(from) + " to " + target);
+            type_expression from_type = {.type = program.get_type_definition(from)};
+            const bool expected = std::string(from) != "string" || std::string(target) == "string" || std::string(target) == "bool";
+            EXPECT_EQ(type_checker::check_explicit_conversion(create_node(from_type), {.type = program.get_type_definition(target)}).has_value(), expected);
+        }
+
+        type_expression from_type = {.type = program.get_type_definition(from)};
+        const bool is_integer = std::string(from)[0] == 'u' || std::string(from)[0] == 'i';
+        EXPECT_EQ(type_checker::check_explicit_conversion(create_node(from_type), {.is_ptr = true}).has_value(), is_integer);
+    }
+
+    type_definition enum_type = type_definition::create("color");
+    enum_type.is_struct = false;
+    enum_type.is_enum = true;
+    type_expression enum_value = {.type = &enum_type};
+    EXPECT_TRUE(type_checker::check_explicit_conversion(create_node(enum_value), i32_value).has_value());
+    EXPECT_EQ(type_checker::check_explicit_conversion(create_node(enum_value), {.type = string_type}).error().reason, type_error_reason::explicit_conversion_not_possible);
+}
+
 TEST_F(type_checker_tests, conversions_to_bool) {
     const type_expression bool_type = {.type = program.get_type_definition("bool")};
     type_expression reference = {.type = &point_type, .is_ref = true};

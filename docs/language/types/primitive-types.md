@@ -55,7 +55,7 @@ A number or `bool` is [converted](conversions.md#automatic-conversions) to text 
 "a" + 1 + 2;        // "a12"
 ```
 
-A character literal directly next to a string is joined as the character itself. A variable is always joined as a number:
+A character literal directly next to a string is joined as the character itself, and `string('b')` gives that character too. A variable is always joined as a number:
 
 ```shade
 "a" + 'b';          // "ab"

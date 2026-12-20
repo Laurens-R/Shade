@@ -59,6 +59,7 @@ namespace shade {
         unknown,
         variable_definition,
         variable_reference,
+        zero_value,
     };
 
     enum class ast_node_state {

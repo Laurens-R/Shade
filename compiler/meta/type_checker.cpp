@@ -89,6 +89,11 @@ namespace shade {
             return is_target_signed && from.type->get_size() < target.type->get_size();
         }
 
+        /// Whether the value is an address from `ptr(...)`, which has no type of its own.
+        bool has_raw_address(const ast_node &value) {
+            return value.related_type_expression != nullptr && value.related_type_expression->is_raw_address();
+        }
+
         /// The type without references, or an error if there is no value.
         std::expected<type_expression, type_error> get_value_type(const ast_node &value) {
             if (value.type == ast_node_types::null_value) {
@@ -99,6 +104,9 @@ namespace shade {
             }
             if (value.related_type_expression->is_void()) {
                 return fail(type_error_reason::no_value, &value);
+            }
+            if (has_raw_address(value)) {
+                return fail(type_error_reason::address_without_type, &value);
             }
 
             return value.related_type_expression->get_underlying_type();
@@ -127,7 +135,8 @@ namespace shade {
             }
 
             const auto *definition = get_single_type(*value.related_type_expression);
-            const bool is_new_struct = value.type == ast_node_types::function_call && definition != nullptr && definition->is_struct;
+            const bool is_new_value = value.type == ast_node_types::function_call || value.type == ast_node_types::zero_value;
+            const bool is_new_struct = is_new_value && definition != nullptr && definition->is_struct;
             return is_new_struct || value.related_type_expression->is_ref || type_checker::can_assign_to(value);
         }
 
@@ -288,7 +297,11 @@ namespace shade {
             const auto value_type = get_value_type(value);
             const auto target_type = target.get_underlying_type();
 
-            //`null` takes every type that can be null itself
+            if (has_raw_address(value) && !target.is_ptr) {
+                return conversion_level::number_or_bool;
+            }
+
+            //`null` takes every type that can be null itself, and an address every `ptr`
             if (!value_type || is_same_type(*value_type, target_type)) {
                 return conversion_level::same_type;
             }
@@ -407,7 +420,37 @@ namespace shade {
         return is_value_integer && constant_evaluator::check_fits(value, target.type->primitive_type).has_value();
     }
 
+    std::expected<void, type_error> type_checker::check_explicit_conversion(const ast_node &value, const type_expression &target) {
+        if (is_type_unknown(value)) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+        if (has_raw_address(value) && is_bool(target)) {
+            return {};
+        }
+
+        const auto value_type = get_value_type(value);
+        if (!value_type) {
+            return std::unexpected(value_type.error());
+        }
+
+        const bool is_between_numbers = (is_number(*value_type) || is_enum(*value_type)) && is_number(target);
+        const bool is_possible = target.is_raw_address() ? is_integer(*value_type) : is_between_numbers || can_convert(value, target);
+        if (!is_possible) {
+            //an array or struct never converts to a primitive type, whatever the generic parameters in it are
+            return fail(type_error_reason::explicit_conversion_not_possible, &value, value_type->get_name(), target.get_name());
+        }
+
+        //a literal that does not take the target type gets its default type, and must fit in that
+        const bool is_integer_literal = is_integer(*value_type) && is_number_calculation(value);
+        const bool takes_target = is_integer_literal && (target.is_raw_address() ? constant_evaluator::check_fits(value, primitive_types::u64).has_value() : takes_type(value, target));
+        return is_integer_literal && !takes_target ? constant_evaluator::check_fits(value, primitive_types::i64) : std::expected<void, type_error>{};
+    }
+
     bool type_checker::can_convert(const ast_node &value, const type_expression &target) {
+        if (has_raw_address(value)) {
+            return target.is_ptr || (is_bool(target.get_underlying_type()) && (!target.is_ref || target.is_const));
+        }
+
         const auto value_type = get_value_type(value);
         if (!value_type) {
             return false;
@@ -596,7 +639,7 @@ namespace shade {
             if (is_type_unknown(value)) {
                 return without_conversion;
             }
-            if (const auto type = get_value_type(value); !type) {
+            if (const auto type = get_value_type(value); !type && !has_raw_address(value)) {
                 return std::unexpected(type.error());
             }
             if (!can_be_null(*value.related_type_expression)) {
@@ -607,7 +650,8 @@ namespace shade {
 
         bool has_unknown_type = false;
         for (const auto *operand : {&left, &right}) {
-            if (is_type_unknown(*operand)) {
+            //only the addresses are compared, so it makes no difference what is stored there
+            if (is_type_unknown(*operand) || (is_reference_comparison && has_raw_address(*operand))) {
                 has_unknown_type = true;
                 continue;
             }
@@ -675,7 +719,7 @@ namespace shade {
                     if (operand == nullptr || is_type_unknown(*operand)) {
                         continue;
                     }
-                    if (const auto type = get_value_type(*operand); !type) {
+                    if (const auto type = get_value_type(*operand); !type && !has_raw_address(*operand)) {
                         return std::unexpected(type.error());
                     }
                     if (!can_convert(*operand, bool_type)) {
@@ -720,7 +764,7 @@ namespace shade {
         std::vector<std::vector<const ast_node *>> plain_values(generic_parameters.size());
 
         for (const auto &[parameter_type, value] : std::views::zip(parameter_types, values)) {
-            if (value->type == ast_node_types::null_value || !matcher.has_parameter(parameter_type)) {
+            if (value->type == ast_node_types::null_value || has_raw_address(*value) || !matcher.has_parameter(parameter_type)) {
                 continue;
             }
             if (is_type_unknown(*value)) {
@@ -992,7 +1036,10 @@ namespace shade {
             };
         }
 
-        return std::unexpected(type_error{is_type_unknown(value) ? type_error_reason::depends_on_generic : type_error_reason::no_elements});
+        if (has_raw_address(value)) {
+            return fail(type_error_reason::address_without_type);
+        }
+        return fail(is_type_unknown(value) ? type_error_reason::depends_on_generic : type_error_reason::no_elements);
     }
 
     std::expected<void, type_error> type_checker::check_index(const ast_node &value, const ast_node &index) {
@@ -1035,6 +1082,9 @@ namespace shade {
         if (type->is_void()) {
             return fail(type_error_reason::result_has_no_members);
         }
+        if (type->is_raw_address()) {
+            return fail(type_error_reason::address_without_type);
+        }
         if (type->is_function()) {
             return fail(type_error_reason::function_has_no_members);
         }
@@ -1069,6 +1119,9 @@ namespace shade {
 
     bool type_checker::can_assign_to(const ast_node &target) {
         const auto *type = target.related_type_expression;
+        if (has_raw_address(target)) {
+            return false;
+        }
 
         //a function cannot be changed through a reference to it
         if (type != nullptr && !type->is_function() && !type->is_owned && (type->is_ref || type->is_ptr)) {

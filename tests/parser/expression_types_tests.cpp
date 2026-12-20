@@ -78,6 +78,8 @@ static std::string does_not_fit(const std::string & type) { return "This number 
 static std::string result_does_not_fit(const std::string & type) { return "The result of this calculation does not fit in the type `" + type + "`."; }
 static std::string cannot_be_null(const std::string & type) { return "A value of the type `" + type + "` cannot be null."; }
 static std::string cannot_derive(const std::string & parameter) { return "The generic argument `" + parameter + "` cannot be derived from this call."; }
+static std::string cannot_convert_explicitly(const std::string & from, const std::string & to) { return "A value of the type `" + from + "` cannot be converted to `" + to + "`."; }
+static constexpr const char * address_without_type = "The type of the value at this address is not known. Assign the address to a `ptr` first.";
 static constexpr const char * null_without_type = "`null` has no type here, because nothing around it determines one.";
 static constexpr const char * no_value = "This function does not return a value, so its result cannot be used.";
 
@@ -274,4 +276,178 @@ TEST(expression_types, generic_code) {
         SCOPED_TRACE(expression);
         EXPECT_EQ(describe("func f<T>(T g, T[] h, i32 a, f64 d, string s, point p, pair<string, T> m, pair<T, i32> w)", expression), expected);
     }
+}
+
+//see /docs/language/types/conversions.md#explicit-conversions
+TEST(expression_types, explicit_conversions) {
+    expect_types({
+        {"i64(a)", "i64(a) : i64"}, {"i16(a)", "i16(a) : i16"}, {"u8(b)", "u8(b) : u8"}, {"u64(a)", "u64(a) : u64"}, {"i32(d)", "i32(d) : i32"}, {"f32(d)", "f32(d) : f32"}, {"f64(a)", "f64(a) : f64"},
+        {"i32(t)", "i32(t) : i32"}, {"bool(a)", "bool(a) : bool"}, {"bool(s)", "bool(s) : bool"}, {"bool(r)", "bool(r) : bool"}, {"bool(n)", "bool(n) : bool"}, {"bool(k)", "bool(k) : bool"},
+        {"string(a)", "string(a) : string"}, {"string(d)", "string(d) : string"}, {"string(t)", "string(t) : string"},
+        //the value of a reference is converted, and a conversion to the same type remains visible
+        {"u8(q)", "u8(q) : u8"}, {"u8(k)", "u8(k) : u8"}, {"i32(a)", "i32(a) : i32"}, {"string(s)", "string(s) : string"},
+        {"f32(a + b) / 2", "(/ f32((+ i64(a) b)) 2) : f32"}, {"a + i32(b) * 2", "(+ a (* i32(b) 2)) : i32"}, {"-i64(c)", "(- i64(c)) : i64"}, {"i64(a) + c", "(+ i64(a) i64(c)) : i64"},
+        {"i64(u8(a))", "i64(u8(a)) : i64"}, {"i32((b))", "i32(b) : i32"}, {"string(a)[0]", "(at string(a) 0) : u8"}, {"text(i32(b))", "text[i32(b)] : string"}, {"n[i32(b)]", "(at n i32(b)) : i32"}, {"max(i64(a), b)", "max[i64(a) b] : i64"}
+    });
+    for (const auto * type : {"i32", "u8", "f64"}) {
+        expect_errors(cannot_convert_explicitly("string", type), {(std::string(type) + "(s)").c_str(), (std::string(type) + "(\"12\")").c_str()});
+        expect_errors(cannot_convert_explicitly("point", type), {(std::string(type) + "(p)").c_str(), (std::string(type) + "(r)").c_str()});
+    }
+    expect_errors(cannot_convert_explicitly("point", "bool"), {"bool(p)"});
+    expect_errors(cannot_convert_explicitly("i32[3]", "bool"), {"bool(v)"});
+    expect_errors(cannot_convert_explicitly("i32[]", "string"), {"string(n)"});
+    expect_errors(null_without_type, {"i32(null)", "bool(null)", "string(null)", "ptr(null)"});
+    expect_errors(no_value, {"i32(nothing())"});
+    expect_errors("A conversion needs exactly one value between the parentheses.", {"i32(a, b)", "ptr(a, b)", "string(1, 2, 3)"});
+    expect_errors("Expected an address between the parentheses.", {"ptr()"});
+    expect_errors("This value is not a function, so it cannot be called.", {"i32(a)(1)"});
+}
+
+/// The type of the value inside the conversion.
+static std::string describe_converted_type(const std::string & expression) {
+    parsed_source source(shade::cstring((std::string("func f(u8 u) { ") + expression + "; }").c_str()));
+    if (!source.context.get_errors().empty()) return source.describe_errors();
+    return describe_type(*source.get_function("f")->ast->at(0).get_child_node(0).related_type_expression);
+}
+
+//a literal takes the target type if it fits, and otherwise its default type
+TEST(expression_types, explicit_conversions_of_literals) {
+    for (const auto & [expression, expected] : std::vector<std::pair<const char *, const char *>>{
+        {"u8(5)", "u8"}, {"u8(300)", "i64"}, {"u8(200 + 100)", "i64"}, {"u8(200 + 50)", "u8"}, {"u8(-1)", "i64"}, {"i32(1.5)", "f64"}, {"i32(-1.5)", "f64"}, {"f64(1 / 2)", "f64"}, {"f32(1.5)", "f32"}, {"f32(1 << 2)", "i64"},
+        {"u64(0xFFFFFFFFFFFFFFFF)", "u64"}, {"ptr(0xFFFFFFFFFFFFFFFF)", "u64"}, {"ptr(5)", "u64"}, {"ptr(-1)", "i64"}, {"string('b')", "string"}, {"string(98)", "i64"}, {"string(u)", "u8"}, {"u8('b')", "u8"}, {"i32(true)", "bool"}
+    }) {
+        SCOPED_TRACE(expression);
+        EXPECT_EQ(describe_converted_type(expression), expected);
+    }
+    expect_errors(does_not_fit("i64"), {"i32(0xFFFFFFFFFFFFFFFF)", "string(0xFFFFFFFFFFFFFFFF)", "bool(0xFFFFFFFFFFFFFFFF)"});
+    expect_errors("Division by zero.", {"i32(1 / 0)"});
+
+    //the result is not a literal, so it does not take another type
+    expect_errors(no_common_type("i32", "u32"), {"i32(5) + c"});
+    expect_types({{"u8(5) + a", "(+ i32(u8(5)) a) : i32"}});
+}
+
+//see /docs/language/types/references.md#raw-addresses
+TEST(expression_types, raw_addresses) {
+    expect_types({
+        {"ptr(a)", "ptr(a) : ptr"}, {"ptr(b + 8)", "ptr((+ b 8)) : ptr"}, {"ptr(k)", "ptr(k) : ptr"}, {"ptr(u64(d))", "ptr(u64(d)) : ptr"},
+        {"k :== ptr(a)", "(:== k ptr(a)) : bool"}, {"ptr(a) !== r", "(!== ptr(a) r) : bool"}, {"ptr(a) :== ptr(b)", "(:== ptr(a) ptr(b)) : bool"},
+        {"ptr(a) == null", "(== ptr(a) null) : bool"}, {"null != ptr(a)", "(!= null ptr(a)) : bool"},
+        {"!ptr(a)", "(! bool(ptr(a))) : bool"}, {"t && ptr(a)", "(&& t bool(ptr(a))) : bool"}, {"bool(ptr(a))", "bool(ptr(a)) : bool"}
+    });
+    expect_errors(address_without_type, {"ptr(a) + 1", "1 + ptr(a)", "-ptr(a)", "~ptr(a)", "ptr(a) == a", "ptr(a) < ptr(b)", "ptr(a) == ptr(b)", "ptr(a).x", "ptr(a)[0]", "i32(ptr(a))", "string(ptr(a))", "ptr(ptr(a))", "s + ptr(a)"});
+    expect_errors(cannot_convert_explicitly("f32", "ptr"), {"ptr(f)"});
+    expect_errors(cannot_convert_explicitly("f64", "ptr"), {"ptr(1.5)"});
+    expect_errors(cannot_convert_explicitly("bool", "ptr"), {"ptr(t)", "ptr(true)"});
+    expect_errors(cannot_convert_explicitly("string", "ptr"), {"ptr(s)"});
+    expect_errors(cannot_convert_explicitly("point", "ptr"), {"ptr(p)", "ptr(r)"});
+    expect_errors(cannot_derive("T"), {"show(ptr(a))"});
+    expect_errors(cannot_use("i32"), {"a :== ptr(a)"});
+}
+
+TEST(expression_types, explicit_conversions_in_statements) {
+    for (const auto & [statement, expected] : std::vector<std::pair<const char *, const char *>>{
+        {"a = i32(b);", "(= a i32(b))"}, {"i32 x = i32(b) + 1;", "(define x (= x (+ i32(b) 1)))"}, {"if (bool(a)) { i32(b); }", "(if bool(a) {i32(b)})"}, {"n[u8(a)] = i32(b);", "(= (at n u8(a)) i32(b))"}
+    }) {
+        SCOPED_TRACE(statement);
+        parsed_source source(shade::cstring((std::string("func f(i32 a, i64 b, i32[] n) { ") + statement + " }").c_str()));
+        EXPECT_EQ(source.describe_errors(), "");
+        EXPECT_EQ(describe_function(source.get_function("f")), expected);
+    }
+
+    const std::string invalid_target = "1:17 Only a variable, field or element can be assigned to, or the type of the declaration is unknown.\n";
+    for (const auto * statement : {"i32(a) = 5;", "ptr(a) = 5;", "i32() = 5;"}) {
+        SCOPED_TRACE(statement);
+        EXPECT_EQ(parsed_source(shade::cstring((std::string("func f(i32 a) { ") + statement + " }").c_str())).describe_errors(), invalid_target);
+    }
+}
+
+//see /docs/compiler/type-checker.md#generic-code
+TEST(expression_types, explicit_conversions_in_generic_code) {
+    for (const auto & [expression, expected] : std::vector<std::pair<const char *, const char *>>{
+        {"i32(g)", "i32(g) : i32"}, {"ptr(g)", "ptr(g) : ptr"}, {"string(g) + s", "(+ string(g) s) : string"}, {"i32(h)", "<error> A value of the type `T[]` cannot be converted to `i32`."}
+    }) {
+        SCOPED_TRACE(expression);
+        EXPECT_EQ(describe("func f<T>(T g, T[] h, string s)", expression), expected);
+    }
+
+    parsed_source source("struct point { }\nfunc f<T>(T x) { i32(x); }\nfunc g(point p, f64 d) { f(d); f(p); }");
+    EXPECT_EQ(source.describe_errors(), "3:32 `f<point>` cannot be used: A value of the type `point` cannot be converted to `i32` (2:22).\n");
+    EXPECT_EQ(describe_function(source.get_function("f<f64>")), "i32(x)");
+}
+
+//see /docs/language/variables.md#zero-value
+TEST(expression_types, zero_values) {
+    expect_types({
+        {"i32()", "i32() : i32"}, {"u8()", "u8() : u8"}, {"f64()", "f64() : f64"}, {"bool()", "bool() : bool"}, {"string()", "string() : string"}, {"point()", "point() : point"},
+        {"list<i32>()", "list<i32>() : list<i32>"}, {"pair<string, i32[]>().second", "pair<string, i32[]>().second : i32[]"}, {"point().x + a", "(+ point().x a) : i32"},
+        {"i32() + b", "(+ i64(i32()) b) : i64"}, {"-i32()", "(- i32()) : i32"}, {"string() == null", "(== string() null) : bool"}, {"a == i32()", "(== a i32()) : bool"}, {"u8(i32())", "u8(i32()) : u8"},
+        {"max(i32(), a)", "max[i32() a] : i32"}, {"show(point())", "show[point()] : point"}, {"n[i32()]", "(at n i32()) : i32"}, {"list<i32>().map(text)", "list<i32>().map[text] : string[]"}
+    });
+    //it is not a literal, so it does not take another type
+    expect_errors(no_common_type("i32", "u32"), {"i32() + c"});
+    expect_errors(cannot_be_null("i32"), {"i32() == null"});
+    expect_errors("Creating a value with a constructor or the name of a generic parameter is not supported yet.", {"point(1)", "list<i32>(a)", "point(a, b)"});
+    expect_errors("Could not parse expression. Unknown token found.", {"missing()", "missing<i32>()"});
+    expect_errors("This value is not a function, so it cannot be called.", {"point()(1)"});
+    EXPECT_EQ(describe("func f()", "list()").substr(0, 7), "<error>");
+    EXPECT_EQ(describe("func f()", "list<i32, i32>()").substr(0, 7), "<error>");
+}
+
+TEST(expression_types, zero_values_in_modules) {
+    parsed_source source("module m { struct point { } module n { func f() { point(); m::point(); ::m::point(); } } } func g(i32 a) { m::point(); a = i32(); m::point p = m::point(); }");
+    EXPECT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_function(source.get_function("m::n::f")), "m::point() m::point() m::point()");
+    EXPECT_EQ(describe_function(source.get_function("g")), "m::point() (= a i32()) (define p (= p m::point()))");
+}
+
+//the nearest struct or function is used, see /docs/language/modules.md#name-lookup
+TEST(expression_types, nearest_struct_or_function) {
+    for (const auto & [source_text, expected] : std::vector<std::pair<const char *, const char *>>{
+        {"func point() { } module m { struct point { } func f() { point(); } }", "m::point()"},
+        {"func point() { } module m { struct point { } module n { func f() { point(); } } }", "m::point()"},
+        {"module n { func point() { } } module m { module n { struct point { } } func f() { n::point(); } }", "m::n::point()"},
+        {"func box<T>() { } module m { struct box<T> { } func f() { box<i32>(); } }", "m::box<i32>()"},
+        {"struct point { } module m { func point() { } func f() { point(); } }", "point[]"},
+        {"struct point { } module m { func point() { } module n { func f() { point(); } } }", "point[]"},
+        {"func point() { } module m { struct point { } func f() { ::point(); } }", "point[]"},
+        {"func point() { } module m { struct other { } func f() { point(); } }", "point[]"}
+    }) {
+        SCOPED_TRACE(source_text);
+        parsed_source source(source_text);
+        EXPECT_EQ(source.describe_errors(), "");
+        const auto * function = source.get_function("m::f") != nullptr ? source.get_function("m::f") : source.get_function("m::n::f");
+        ASSERT_NE(function, nullptr);
+        EXPECT_EQ(describe_function(function), expected);
+    }
+
+    //a method is nearer than everything in a module
+    parsed_source source("struct point { } struct c { func point() { } func f() { point(); } }");
+    EXPECT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_function(source.get_function("c::f")), "point[]");
+}
+
+//see /docs/language/generics/using-parameters.md#what-a-generic-parameter-supports
+TEST(expression_types, zero_values_in_generic_code) {
+    for (const auto & [expression, expected] : std::vector<std::pair<const char *, const char *>>{
+        {"T()", "T() : T"}, {"T() == g", "(== T() g) : bool"}, {"T().x", "T().x : <unknown>"}, {"list<T>()", "list<T>() : list<T>"}, {"max(T(), g)", "max[T() g] : <unknown>"},
+        {"T(5)", "<error> Creating a value with a constructor or the name of a generic parameter is not supported yet."}
+    }) {
+        SCOPED_TRACE(expression);
+        EXPECT_EQ(describe("func f<T>(T g)", expression), expected);
+    }
+
+    parsed_source source(R"(
+        struct point { i32 x; }
+        struct box<T> { T value; func reset() { value = T(); } }
+        func T() { }
+        func make<T>() -> T { return T(); }
+        func g(box<string> b) { make<i32>(); make<point>(); make<ref point>(); make<i32[]>(); make<i32[3]>(); make<box<i32>>(); b.reset(); }
+    )");
+    EXPECT_EQ(source.describe_errors(), "");
+    for (const std::string type : {"i32", "point", "ref point", "i32[]", "i32[3]", "box<i32>"}) {
+        SCOPED_TRACE(type);
+        EXPECT_EQ(describe_function(source.get_function(("make<" + type + ">").c_str())), "(return " + type + "())");
+    }
+    EXPECT_EQ(describe_function(source.get_function("box<string>::reset")), "(= value string())");
 }

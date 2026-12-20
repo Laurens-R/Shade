@@ -15,6 +15,8 @@ namespace shade {
         switch (reason) {
             case type_error_reason::depends_on_generic:
                 return "The type is not known yet, because it depends on a generic parameter.";
+            case type_error_reason::address_without_type:
+                return "The type of the value at this address is not known. Assign the address to a `ptr` first.";
             case type_error_reason::ambiguous_call:
                 return "Several functions with this name match these arguments equally well.";
             case type_error_reason::array_has_no_members:
@@ -31,6 +33,8 @@ namespace shade {
                 return cstring(std::format("A value of the type `{}` cannot be converted to `{}` automatically.", type, other_type));
             case type_error_reason::division_by_zero:
                 return "Division by zero.";
+            case type_error_reason::explicit_conversion_not_possible:
+                return cstring(std::format("A value of the type `{}` cannot be converted to `{}`.", type, other_type));
             case type_error_reason::function_has_no_members:
                 return "A function has no members. Call it first to use the members of its result.";
             case type_error_reason::generic_argument_count:

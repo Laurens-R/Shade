@@ -46,13 +46,29 @@ The parser goes through the tokens from left to right. For each token, the first
 4. **Operator**: becomes an operation.
 5. **`.`, `[` or `(` directly after an operand**: takes that operand from the list, and replaces it by the whole chain that starts there, see [Chains](chains.md#chains).
 6. **`this`**: becomes a `this_reference`. It is an error outside a method.
-7. **Variable**: becomes a reference to the variable that is found.
-8. **Function**: becomes a call. Each argument is parsed as a sub-expression. If there are [several functions](definitions.md#functions-with-the-same-name) with the name, the type checker then chooses one. Without a `(` after it, the function itself is the value. The node then has `is_function_value`, and the type of the function instead of its return type. It is an error if there is more than one function, or if the function is generic and has no [written arguments](#written-generic-arguments).
-9. **`(`**: the range up to the matching `)` is parsed as a sub-expression, which gives one node.
-10. **`;`**: ends the expression.
-11. Anything else is an error.
+7. **Name of a primitive type, or `ptr`, with a `(` after it**: becomes an explicit conversion, see [Explicit conversions](#explicit-conversions).
+8. **Variable**: becomes a reference to the variable that is found.
+9. **Function**: becomes a call. Each argument is parsed as a sub-expression. If there are [several functions](definitions.md#functions-with-the-same-name) with the name, the type checker then chooses one. Without a `(` after it, the function itself is the value. The node then has `is_function_value`, and the type of the function instead of its return type. It is an error if there is more than one function, or if the function is generic and has no [written arguments](#written-generic-arguments).
+10. **Name of another type, with `()` after it**: becomes a `zero_value`, see [Zero values](#zero-values).
+11. **`(`**: the range up to the matching `)` is parsed as a sub-expression, which gives one node.
+12. **`;`**: ends the expression.
+13. Anything else is an error.
 
-A name is looked up as a variable first, and then as a function.
+A name is looked up as a variable first, then as a generic parameter, and then as a function or struct. Of those two, the nearest one is used: `find_functions_by_relative_path` stops at a module that has a struct with the name.
+
+### Explicit conversions
+
+`parse_conversion` handles `i16(a)` and `ptr(a + 8)`. There must be exactly one value between the parentheses, which is parsed as a sub-expression. The type checker decides with `check_explicit_conversion` whether the conversion exists.
+
+The result is a `conversion` node, the same as for an automatic conversion, but its `token` is the name of the type. An explicit conversion always gives a node, also if the type stays the same: the value inside it is then no longer a literal that can take another type. A literal inside it gets the target type itself if it fits, so that `f64(1 / 2)` is 0.5.
+
+`ptr(...)` gives a type with only the modifier `is_ptr`, for which `type_expression::is_raw_address` is `true`.
+
+### Zero values
+
+The name of a type with `()` after it, such as `i32()`, `T()`, `m::point()` and `box<i32>()`, becomes a `zero_value` node. It has no children: its type says everything. A conversion to a primitive type and its zero value start in the same way, so `parse_conversion` handles both. `parse_zero_value` handles every other type, with `type_expression_parser`.
+
+In an instance, `T()` gets the type of the argument, including its modifiers. The zero value of a `ref point` is therefore null.
 
 ### Written generic arguments
 

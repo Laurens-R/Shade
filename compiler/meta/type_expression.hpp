@@ -66,7 +66,12 @@ namespace shade {
         bool is_valid = true;
 
         [[nodiscard]] bool is_void() const {
-            return type == nullptr && !is_function();
+            return type == nullptr && !is_function() && !is_ptr;
+        }
+
+        /// Whether this is the type of `ptr(...)`: an address without the type of the value that is stored there.
+        [[nodiscard]] bool is_raw_address() const {
+            return type == nullptr && !is_function() && is_ptr;
         }
 
         [[nodiscard]] bool is_function() const {

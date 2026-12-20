@@ -12,6 +12,7 @@
 
 #include "../../ast/ast_node.hpp"
 #include "../../compilecontext.hpp"
+#include "../../meta/generic_scope.hpp"
 #include "../../meta/type_error.hpp"
 #include "../scanning/parsedranges.hpp"
 #include "../scanning/range_parser.hpp"
@@ -81,6 +82,15 @@ namespace shade {
             static bool parse_call_arguments(ast_node &call_node, const std::vector<language_token> &tokens, const parsed_range &argument_range, const name_scope &scope, compile_context &context);
             /// Parses the arguments of a call, which start at the given `(`, and adds them to the node. Returns the first token after the call, or nothing after logging an error.
             static std::optional<size_t> parse_call(ast_node &call_node, const std::vector<language_token> &tokens, size_t from_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// Whether an explicit conversion, such as `i32(a)` or `ptr(a)`, starts at the given token.
+            static bool is_conversion(const std::vector<language_token> &tokens, size_t token_index, size_t last_token_index, compile_context &context);
+            /// Parses the explicit conversion or zero value that starts at the given name of a primitive type or `ptr`. Returns the first token after it, or nothing after logging an error.
+            static std::optional<size_t> parse_conversion(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// Lets the node represent the zero value of a type.
+            static void set_zero_value(ast_node &node, const type_expression &type);
+            /// Parses the zero value of a struct or generic parameter, such as `T()` or `box<i32>()`. The given `(` follows its name. Returns the first token after it, or nothing after logging an error.
+            static std::optional<size_t> parse_zero_value(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, size_t begin_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+            static generic_scope get_generic_scope(const name_scope &scope);
             /// Parses the generic arguments that can start at the given token. Returns nothing after logging an error.
             static std::optional<written_generic_arguments> parse_generic_arguments(const std::vector<language_token> &tokens, size_t from_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Divides the arguments of a call at each `,` that is not part of generic arguments.

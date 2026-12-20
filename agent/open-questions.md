@@ -23,12 +23,12 @@ The answers are divided by subject. Only open the file that you need, or search 
 | File | Subject | Questions |
 |---|---|---|
 | [closed-questions/lexical.md](closed-questions/lexical.md) | Lexical structure | Q39, Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q8, Q9, Q10, Q64b, Q64c, Q64j, Q92, Q93, Q94, Q95 |
-| [closed-questions/types.md](closed-questions/types.md) | Types, strings and conversions | Q11, Q14, Q16, Q17, Q18, Q55, Q56, Q57, Q64h, Q12, Q101, Q105, Q126, Q138, Q146, Q147 |
-| [closed-questions/references-and-arrays.md](closed-questions/references-and-arrays.md) | Arrays, null, references and moving | Q13, Q15, Q58, Q60, Q87, Q88, Q89, Q100, Q123, Q124, Q128, Q140, Q141, Q142, Q150 |
+| [closed-questions/types.md](closed-questions/types.md) | Types, strings and conversions | Q11, Q14, Q16, Q17, Q18, Q55, Q56, Q57, Q64h, Q12, Q101, Q105, Q126, Q138, Q146, Q147, Q153, Q154 |
+| [closed-questions/references-and-arrays.md](closed-questions/references-and-arrays.md) | Arrays, null, references and moving | Q13, Q15, Q58, Q60, Q87, Q88, Q89, Q100, Q123, Q124, Q128, Q140, Q141, Q142, Q150, Q152, Q155 |
 | [closed-questions/modules.md](closed-questions/modules.md) | Modules, imports and program start | Q23, Q19, Q20, Q21, Q22, Q137, Q148, Q149 |
 | [closed-questions/structs.md](closed-questions/structs.md) | Structs and members | Q24, Q25, Q26, Q27, Q66, Q102, Q110, Q113, Q118, Q145 |
 | [closed-questions/functions.md](closed-questions/functions.md) | Functions, overloading, lambdas, external functions and attributes | Q29, Q28, Q30, Q31, Q32, Q33, Q53, Q62, Q64g, Q65, Q109, Q134, Q136, Q144, Q151 |
 | [closed-questions/variables-and-statements.md](closed-questions/variables-and-statements.md) | Variables and statements | Q36, Q34, Q35, Q45, Q46, Q47, Q48, Q61, Q49, Q50, Q54, Q64d, Q64e, Q64f, Q64i, Q115, Q143 |
 | [closed-questions/expressions.md](closed-questions/expressions.md) | Expressions and operators | Q38, Q37, Q40, Q41, Q42, Q43, Q44, Q63, Q64a, Q64, Q114, Q125, Q127, Q129, Q139 |
 | [closed-questions/generics.md](closed-questions/generics.md) | Generics | Q51, Q52, Q67, Q68, Q69, Q82, Q70, Q71, Q72, Q73, Q83, Q74, Q75, Q76, Q77, Q78, Q79, Q80, Q81, Q84, Q85, Q86, Q117, Q135 |
-| [closed-questions/compiler.md](closed-questions/compiler.md) | Compiler design | Q90, Q91, Q98, Q99, Q97, Q107, Q108, Q111, Q112, Q103, Q116, Q119, Q120, Q121, Q122, Q130, Q131, Q132, Q133 |
+| [closed-questions/compiler.md](closed-questions/compiler.md) | Compiler design | Q90, Q91, Q98, Q99, Q97, Q107, Q108, Q111, Q112, Q103, Q116, Q119, Q120, Q121, Q122, Q130, Q131, Q132, Q133, Q156, Q157 |

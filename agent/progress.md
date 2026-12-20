@@ -69,6 +69,10 @@ Next steps:
 
 **Bitwise operators, references and names, 2026-12-20:** the three gaps that followed from Q137 and Q139 to Q141 were fixed at the user's request: a `bool` next to an integer in a shift, constants and temporary values for a `ref` or `ptr` parameter when choosing between overloads, and a module, struct or function with the path of another kind. A part of a constant is now also `const` when `T` is derived for `ref T`. Tests are in `expression_types_tests.cpp`, `overload_tests.cpp` and `parser_scan_tests.cpp`. After Q150 and Q151, an integer literal is accepted as a raw address for every `ptr` parameter, as the last choice, and other temporary values are not.
 
+**Explicit conversions, 2026-12-20:** `i32(a)`, `string(a)`, `ptr(a + 8)` and the other primitive types, built at the user's request after Q152 to Q155 were answered: `expression_parser::parse_conversion` and `type_checker::check_explicit_conversion`. The type of `ptr(...)` is a `type_expression` with only `is_ptr`, see `is_raw_address`. Converting text to a number is an error: the user wants library functions for that. Tests are in `expression_types_tests.cpp`, `overload_tests.cpp` and `type_checker_tests.cpp`.
+
+**Zero values, 2026-12-20:** `i32()`, `T()`, `m::point()` and `box<i32>()`, built at the user's request after Q156 and Q157 were answered: the node type `zero_value`, and `expression_parser::parse_zero_value`. A struct in a nearer module now hides a function with the same name further out, confirmed with a test first (`nearest_struct_or_function`). Tests are in `expression_types_tests.cpp` and `overload_tests.cpp`.
+
 ## Working notes
 
 - Put each test in the subfolder of `tests` for the subsystem that it tests: `lang`, `lexer`, `meta`, `parser` or `shared`. Add a folder for a new subsystem. (Instruction from the user, 2026-12-19.)

@@ -88,7 +88,7 @@ max(a, u);              // error: neither type fits in the other
 max<i64>(a, u);         // ok
 ```
 
-`null` and a list in braces without a name have no type of their own, so they are skipped when deriving. If another argument gives `T`, they are converted to that type.
+`null`, an address from `ptr(...)` and a list in braces without a name have no type of their own, so they are skipped when deriving. If another argument gives `T`, they are converted to that type.
 
 ```shade
 func show<T>(T x) { }
