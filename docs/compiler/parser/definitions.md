@@ -3,11 +3,11 @@
 `second_parsing_pass` walks through the code map and fills the program structure. The order matters, because each step uses the results of the previous one:
 
 1. **Register** all modules, types and functions under their full path, throughout the whole code map.
-2. **Parse the types**: first the generic parameters of all structs, and then the fields of structs and their types, and the generic parameters, parameters and return types of functions. Every generic struct that is used with complete arguments gets an [instance](struct-instances.md#instances-of-generic-structs).
-3. **Parse the variable declarations** of modules, so that code can refer to them.
-4. **Parse the executable parts**: function bodies and module-level statements.
+2. **Parse the structs**: first the generic parameters of all structs, and then their fields. Every generic struct that is used with complete arguments gets an [instance](struct-instances.md#instances-of-generic-structs).
+3. **Parse the declarations**: first the [variable declarations of modules](#variables-of-a-module), so that code can refer to them, and then the generic parameters, parameters and return types of functions. The variables come first, because a function cannot have the name of a variable of its module.
+4. **Parse the executable parts**: the bodies of functions, and then the [module-level statements](#module-level-statements) of each module.
 
-The first three steps only change the program structure. Only step 4 creates AST nodes. Every name that is used in an expression can then be resolved and checked, wherever it is defined.
+The first three steps only change the program structure. Only step 4 creates AST nodes for code that is executed. Every name that is used in an expression can then be resolved and checked, wherever it is defined.
 
 ## Registering definitions
 
@@ -20,11 +20,12 @@ The first three steps only change the program structure. Only step 4 creates AST
 | Constructor, destructor | `add_function_to_type` | path of the struct, `::constructor` or `::destructor` |
 
 - A module that is opened again is not registered twice: its contents are added to the existing module.
-- A module, struct or function with the path of a definition of another kind is reported at the later one. It is still registered, so that code that uses it gives no further errors. See [Name conflicts](../../language/modules.md#name-conflicts).
+- A module, struct or function with the path of a definition of another kind is reported at the later one. It is still registered, so that code that uses it gives no further errors. See [Name conflicts](../../language/modules.md#name-conflicts). For variables, see [Variables of a module](#variables-of-a-module).
 - The path of the global module is empty. Names in the global module have no prefix: `d`, not `::d`.
 - The primitive types and `string` are registered in the global module when the program structure is created.
 - Each definition keeps a pointer to its part of the code map in `related_token_capture`.
-- Module-level statements, including conditionals and loops, are collected in source order in `module_statements` of the module.
+- `private` before a module, struct, function or variable is stored in `is_private` of its definition. For a module that is opened again, every part is compared with the first one, and a part that differs is an error. The module is then not private, so that using it gives no further errors. An instance of a generic struct or function has the same `is_private` as its template.
+- Module-level statements, including conditionals and loops, are collected in source order in `module_statements` of the module. They are parsed in steps 3 and 4.
 - A statement in a struct is a field, which is parsed in step 2. Every other construct that is not a method is an error.
 
 `program_structure` is the only place that stores definitions and looks them up. Methods that start with `get_` expect a full path. Methods that start with `find_` expect a path as it is written in the source, and the path of the module in which it is used. The order of the search is defined in [Name lookup](../../language/modules.md#name-lookup).
@@ -37,13 +38,53 @@ Functions can have the same path if their parameter types differ. All of them ar
 - The expression parser passes this list to `choose_function` of the [type checker](../type-checker.md#choosing-a-function), after the arguments of the call have been parsed. Whether a private method can be used is checked for the method that is chosen.
 - Whether the parameter types differ is checked with `has_same_parameters`, when the signatures of all functions are known. If they do not, the later function gives the error, and calls use the first one.
 
+### Private declarations
+
+`is_private` plays no part in a lookup: the first match is used, also if it is private. The parser then asks the type checker with [`check_declaration_access`](../type-checker.md#private-declarations) whether the name can be used, and logs the error at the start of the path:
+
+| Name | Checked by |
+|---|---|
+| A struct in a type, also as a generic argument or in a function type | `type_expression_parser`. The type is then invalid. |
+| A struct in `m::box(5)`, of which the generic arguments are derived from the values | `expression_parser`, because there is no complete type to parse |
+| A function that is called or used as a value | `expression_parser`, for the function that is chosen |
+| A variable of a module that is read or assigned to | `expression_parser` |
+
+The module of the code decides. For generic code, that is the module of the template, also in an instance: `related_module` is the same. The generic arguments of an instance are types, not names, so they are not checked again.
+
 ## Fields
 
 `struct_parser::parse_fields` adds the fields of a struct to its `type_definition`. This is done for all structs after their generic parameters, and before the first signature. Each statement in the struct must be a type, a name and an optional default value. The default value is a [constant expression](type-expressions.md#constant-expressions), and its AST node is stored in `variable_expression`. `is_private` tells whether the field is private. A `function_definition` has the same flag.
 
+`check_default_value` asks the type checker whether the field can be declared with `=` and its default value, just as for a [variable](expressions.md#1-declaration-or-assignment). If not, the error is logged at the `=`. The field remains, with an invalid node as its default value. For a field such as `T x = 5`, this is done again in every [instance](struct-instances.md#fields-and-signatures), unless the template already has the error. A parameter only allows `=`, so it is not checked.
+
 A field that cannot be used is reported and left out. This includes a field that would make the struct contain itself, which is found with `contains_by_value`: the last field of the circle gives the error.
 
 A struct can be used as the type of a field before its own fields are known. `struct_parser::finish_layout` therefore calculates the offsets again when the fields of all structs are known. It also reports fields and structs that are too large. Sizes never overflow: they stop at `largest_size`.
+
+## Variables of a module
+
+Step 3 adds each variable that is declared directly in a module to `variables` of its `module_definition`, with its name, type, `is_private` and `related_module`. The initial value is only parsed in step 4, because it can use everything in the program. `declaration_end_token_index` stores where the declaration ends.
+
+Only the variables of the module itself are added here. A variable that is declared inside a module-level statement, such as a loop variable, is added in step 4 with `is_in_block`, see [Bodies](bodies.md#variables-in-a-block).
+
+Each error is logged once:
+
+- Step 3 reports an invalid type, a name that another variable of the module has, and a name that a module or struct has. Step 4 finds the variable by the position of its name, and does not parse the type again.
+- A function with the name of a variable is always reported at the function, by `function_parser`. Every other conflict is reported at the variable, also if the variable comes first in the source.
+- A variable with one of these errors is still added, but its type is invalid. Code that uses it gets a value of an unknown type, and gives no further errors.
+- If the type itself is unknown, it is not certain that the statement is a declaration: `a b;` can also be an expression without an operator. The variable is then added without a type, after all other ones, and only if nothing else has its name. Step 4 reports the statement.
+- Everything else that can be wrong with a declaration is reported in step 4, in the same way as in a function.
+
+## Module-level statements
+
+Step 4 converts `module_statements` with `body_parser` into a list of AST nodes, stored in `ast` of the module. The [host](bodies.md#host) is the module. The nodes are in source order.
+
+- `private` can only be used for a declaration of the module itself. It is an error before any other statement, also before a declaration in a block.
+- A statement that directly uses a variable of a module before the end of its declaration is an error, because the variable has no value yet. This also holds for a variable of another module, and for the initial value of the variable itself. For a local variable, only the last one applies, see [Expressions](expressions.md#1-declaration-or-assignment). All modules are in the same list of tokens, so the position of a token tells which of two statements runs first.
+- A function that uses such a variable is not checked here. That belongs to the checks of complete code, see [Type checker](../type-checker.md#scope).
+- `import` gives the error that it is not supported yet.
+
+Each module has its own list, although the statements of all modules [run in the order of the source](../../language/modules.md#program-start). That order follows from the position of `token`, which every node of a statement has, except an `empty` one. A later step that needs the order of the whole program, such as generating code, combines the lists and sorts the statements by that position. The order is not stored separately.
 
 ## Functions
 

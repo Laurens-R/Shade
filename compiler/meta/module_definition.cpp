@@ -28,6 +28,14 @@ namespace shade {
         return p_child_modules->size();
     }
 
+    const module_definition *module_definition::get_parent_module() const {
+        return p_parent_module;
+    }
+
+    bool module_definition::is_inside(const module_definition &other) const {
+        return this == &other || (p_parent_module != nullptr && p_parent_module->is_inside(other));
+    }
+
     module_definition *module_definition::find_namespace_by_absolute_path(const cstring &path) {
         if (p_parent_module != nullptr) {
             return p_parent_module->module_definition::find_namespace_by_absolute_path(path);
@@ -191,9 +199,18 @@ namespace shade {
     }
 
     variable_definition *module_definition::find_variable_by_relative_path(const cstring &path) {
-        return find_by_relative_path(path, [](module_definition &module, const cstring &variable_name) {
-            return module.find_variable(variable_name);
+        variable_definition *found_variable = nullptr;
+        find_by_relative_path(path, [&found_variable](module_definition &module, const cstring &variable_name) -> module_definition * {
+            found_variable = module.find_variable(variable_name);
+
+            //a function or struct in a nearer module hides the variables with its name in the modules around it
+            const bool has_other_definition = std::ranges::contains(module.p_child_functions, variable_name, &function_definition::name)
+                                              || std::ranges::contains(module.p_child_types, variable_name, &type_definition::name);
+
+            return found_variable == nullptr && !has_other_definition ? nullptr : &module;
         });
+
+        return found_variable;
     }
 
     module_definition *module_definition::add_child_module(const cstring &full_module_path) {
@@ -248,14 +265,37 @@ namespace shade {
 
     void module_definition::add_variable(const variable_definition &variable) {
         variable_definition::append_to(variables, variable);
+        variables.back().related_module = this;
     }
 
     variable_definition *module_definition::find_variable(const cstring &name) {
         for (auto &variable : variables) {
-            if (variable.name == name) {
+            if (!variable.is_in_block && variable.name == name) {
                 return &variable;
             }
         }
         return nullptr;
+    }
+
+    variable_definition *module_definition::find_variable_in_block(const cstring &name) {
+        for (auto &variable : variables) {
+            if (variable.is_in_block && variable.is_visible && variable.name == name) {
+                return &variable;
+            }
+        }
+        return nullptr;
+    }
+
+    variable_definition *module_definition::find_variable_at(const size_t name_token_index) {
+        for (auto &variable : variables) {
+            if (variable.type_declaration.token_index_to == name_token_index) {
+                return &variable;
+            }
+        }
+        return nullptr;
+    }
+
+    void module_definition::hide_variables_from(const size_t variable_index) {
+        variable_definition::hide_from(variables, variable_index);
     }
 } // shade

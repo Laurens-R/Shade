@@ -6,6 +6,10 @@
 
 namespace shade {
     size_t variable_definition::get_offset_for_next(const type_expression &next_type) const {
-        return get_aligned_offset(add_sizes(offset, type_declaration.get_size()), next_type.get_alignment());
+        //an unknown type, of which the error has been logged, takes no space
+        const size_t size = type_declaration.is_void() ? 0 : type_declaration.get_size();
+        const size_t alignment = next_type.is_void() ? 1 : next_type.get_alignment();
+
+        return get_aligned_offset(add_sizes(offset, size), alignment);
     }
 } // shade

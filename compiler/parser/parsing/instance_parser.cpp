@@ -234,6 +234,7 @@ namespace shade {
                 continue;
             }
 
+            struct_parser::check_default_value(tokens, context, field);
             instance.fields.push_back(field);
         }
     }

@@ -98,7 +98,15 @@ open("a.txt", true);
 
 - After a parameter with a default value, every following parameter needs one too.
 - A default value is a constant expression, the same as an argument of an [attribute](attributes.md): anything that the compiler can calculate. It cannot use other parameters, fields or function calls.
+- A default value follows the same rules as an argument that is [passed](#passing-arguments) to that parameter, also for a `ref` or `ptr`. The `=` is therefore not the one of a [declaration](types/references.md#assigning-to-references), where a `ref` only accepts `null`.
 - If a call matches an overload without missing arguments and also one with default values, the overload without missing arguments is chosen.
+
+```shade
+func show(const ref string text = "x") { }  // ok: refers to a temporary value
+func change(ref point p = null) { }         // ok
+func increase(ref i64 x = 5) { }            // error: a literal is a temporary value
+func write(ptr i64 target = 0xFFFF0000) { } // ok: a raw address
+```
 
 ## Return type
 
@@ -291,6 +299,7 @@ Shade does not release the memory of a string that C returns. That remains the r
 | Comma after the last item | A list of parameters or arguments ends with a `,` | compile |
 | Parameter without a default value | A parameter follows one that has a default value, but has none itself | compile |
 | Default value is not constant | A default value uses another parameter, a field, a function call or anything else that the compiler cannot calculate | compile |
+| Default value does not fit | A default value could not be passed as an argument to its parameter, as in `ref i64 x = 5` | compile |
 | Missing return type | There is no type after `->` | compile |
 | Missing `return` | A path of a function with a return type does not end with `return` or `exit` | compile |
 | Function already exists | Two functions with the same path have the same parameter types | compile |

@@ -21,6 +21,7 @@
 namespace shade {
     struct ast_node;
     struct function_definition;
+    struct module_definition;
     class program_structure;
     struct type_definition;
 
@@ -100,6 +101,12 @@ namespace shade {
 
             /// Whether a private member of a struct can be used in a function. The function is nullptr outside a function.
             static bool can_access_private(const type_definition &owner, const function_definition *function);
+
+            /// Whether the name of a declaration in the owner can be used in the code of a module. The private modules around the declaration count as well.
+            static std::expected<void, type_error> check_declaration_access(const cstring &name, bool is_private, const module_definition &owner, const module_definition &module);
+
+            /// Whether a variable or field of the type can be declared with `=` and this value. Does not check whether the value fits the type.
+            static std::expected<void, type_error> check_initial_value(const ast_node &value, const type_expression &type);
 
             /// Whether the value still exists after the statement, so that it can be the target of an assignment.
             static bool can_assign_to(const ast_node &target);

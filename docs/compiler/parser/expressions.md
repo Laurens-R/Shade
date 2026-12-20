@@ -19,6 +19,8 @@ For every other statement, the parser searches the statement for an assignment o
 
 If there is an assignment operator, a node for the variable and a node for the operator are placed at the start of the list of step 2. Parsing continues after the operator.
 
+The name in a declaration, and the token after it, are checked by `typed_declaration_parser::check_name`. Fields and parameters use the same check, so a wrong declaration gives the same error everywhere. Only the value is parsed separately: it can be any expression for a variable, but only a [constant expression](type-expressions.md#constant-expressions) for a field or parameter.
+
 Every declaration gives a `variable_definition` node. Its initial value, if there is one, is the complete assignment as a child. The operator is therefore kept as well:
 
 ```text
@@ -35,6 +37,10 @@ a = 1;        assignment "="
 ```
 
 A `variable_definition` without a child gives the variable its [zero value](../../language/variables.md#zero-value), every time the statement is executed.
+
+The variable already exists while its initial value is parsed, because it hides other variables with the same name there. It has no value yet, so using it there is an error. `declaration_end_token_index` of the variable tells where its declaration ends. A variable with an invalid type gives no second error.
+
+The type checker decides with `check_initial_value` whether the type can be declared with `=` and this value, after the value has been parsed. If not, as in `ref i32 r = x;`, the error is logged at the `=`, and the node is marked as invalid. The variable still exists, so using it gives no further errors.
 
 ## 2. From tokens to a flat list of nodes
 
@@ -55,6 +61,13 @@ The parser goes through the tokens from left to right. For each token, the first
 13. Anything else is an error.
 
 A name is looked up as a variable first, then as a generic parameter, and then as a function or struct. Of those two, the nearest one is used: `find_functions_by_relative_path` stops at a module that has a struct with the name.
+
+A variable, function or struct of a module that is found can be private. Using its name outside that module is an error, see [Private declarations](definitions.md#private-declarations).
+
+A variable of a module can be further away than another definition with the same name, which then hides it:
+
+- `find_variable_by_relative_path` stops at a module that has a function or struct with the name.
+- With a `(` after the name, a generic parameter and a method of the same struct come before the variables of modules.
 
 ### Explicit conversions
 

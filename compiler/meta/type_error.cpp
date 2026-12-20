@@ -49,6 +49,10 @@ namespace shade {
                 return "Invalid combination of type modifiers.";
             case type_error_reason::invalid_operand:
                 return cstring(std::format("This operator cannot be used with the type `{}`.", type));
+            case type_error_reason::needs_move_operator:
+                return cstring(std::format("A declaration with the type `{}` only allows `=` with `null`. Use `<-` instead.", type));
+            case type_error_reason::needs_reference_operator:
+                return cstring(std::format("A declaration with the type `{}` only allows `=` with `null`. Use `:=` instead.", type));
             case type_error_reason::no_common_type:
                 return cstring(std::format("`{}` and `{}` cannot be converted to the same type.", type, other_type));
             case type_error_reason::no_constructor:
@@ -79,6 +83,8 @@ namespace shade {
                 return "Several functions have this name, so it cannot be used as a value. Use a lambda that calls the right one.";
             case type_error_reason::private_constructor:
                 return cstring(std::format("This constructor of `{}` is private, so it can only be used inside that struct.", type));
+            case type_error_reason::private_declaration:
+                return cstring(std::format("`{}` is private, so it can only be used inside the module `{}`.", type, other_type));
             case type_error_reason::result_has_no_members:
                 return "This function does not return a value, so there are no members.";
         }

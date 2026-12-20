@@ -6,12 +6,14 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <ranges>
 #include <string_view>
 
 #include <shared/utils/cstring.hpp>
 
+#include "../../ast/ast_node.hpp"
 #include "../../lang/path_utils.hpp"
 #include "../../lang/spelling.hpp"
 #include "../../lang/symbol_utils.hpp"
@@ -21,13 +23,18 @@
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_definition.hpp"
+#include "../../meta/variable_definition.hpp"
 #include "../scanning/range_keys.hpp"
 
+#include "body_parser.hpp"
+#include "expression_parser.hpp"
 #include "function_parser.hpp"
 #include "generic_parameter_parser.hpp"
+#include "host_type.hpp"
 #include "instance_parser.hpp"
 #include "struct_parser.hpp"
 #include "token_utils.hpp"
+#include "type_expression_parser.hpp"
 
 namespace shade {
     /// A function that has been registered, but of which the signature and the body still have to be parsed.
@@ -112,7 +119,8 @@ namespace shade {
             context.log_error(name_token.line, name_token.column, "This name is already used for a module.");
         } else if (construct.type_key != range_keys::struct_type_key && program_structure.contains_type_definition(full_path)) {
             context.log_error(name_token.line, name_token.column, "This name is already used for a struct.");
-        } else if (construct.type_key != range_keys::function_type_key && program_structure.contains_function_definition(full_path)) {
+        } else if (construct.type_key != range_keys::function_type_key && construct.type_key != range_keys::statement_type_key && program_structure.contains_function_definition(full_path)) {
+            //a function with the name of a variable is reported together with the rest of its signature
             context.log_error(name_token.line, name_token.column, "This name is already used for a function.");
         }
     }
@@ -139,6 +147,7 @@ namespace shade {
                 report_name_of_other_kind(construct, *name_token, full_path, context);
                 auto *const added_type = program_structure.add_type_definition(type_definition::create(full_path, nullptr));
                 added_type->related_token_capture = &construct;
+                added_type->is_private = construct.contains_key(range_keys::private_keyword);
                 definitions.types.push_back({&construct, added_type, &parent_module});
                 register_definitions(construct.child_results, tokens, context, parent_module, added_type, definitions);
             } else if (construct.type_key == range_keys::module_type_key) {
@@ -151,11 +160,19 @@ namespace shade {
                 //a module can be opened again: all parts together form one module
                 const auto full_path = get_full_path(parent_module.full_path, name_token->text);
                 auto *module = program_structure.get_module_definition(full_path);
+                const bool is_private = construct.contains_key(range_keys::private_keyword);
 
                 if (module == nullptr) {
                     report_name_of_other_kind(construct, *name_token, full_path, context);
                     module = program_structure.add_module_definition(full_path);
                     module->related_token_capture = &construct;
+                    module->is_private = is_private;
+                } else if (const bool is_first_part_private = module->related_token_capture->contains_key(range_keys::private_keyword); is_private != is_first_part_private) {
+                    context.log_error(name_token->line, name_token->column, is_first_part_private
+                        ? "Every part of a module must have the same visibility, and the first part of this one is marked with `private`."
+                        : "Every part of a module must have the same visibility, and the first part of this one is not marked with `private`.");
+                    //it is not certain which visibility is meant, so using the module must not give more errors
+                    module->is_private = false;
                 }
 
                 register_definitions(construct.child_results, tokens, context, *module, nullptr, definitions);
@@ -203,6 +220,72 @@ namespace shade {
         generic_parameter_parser::placeholders parameters;
         generic_parameter_parser::parse(tokens, *generic_range, context, type.module->full_path, nullptr, parameters);
         type.definition->set_generic_parameters(parameters);
+    }
+
+    static bool has_other_kind_of_definition(const cstring &full_path, const program_structure &program_structure) {
+        return program_structure.contains_module_definition(full_path) || program_structure.contains_type_definition(full_path) || program_structure.contains_function_definition(full_path);
+    }
+
+    /// Adds the variables that are declared directly in a module, without their initial values. A declaration that has another error than its type or a name that is in use is reported when the statement is parsed.
+    static void register_variables(module_definition &module, const std::vector<language_token> &tokens, compile_context &context) {
+        const auto &program_structure = context.get_program_structure();
+        std::vector<variable_definition> variables_of_unknown_type;
+
+        for (const auto &statement : module.module_statements) {
+            const auto statement_range = statement.get_captured_range(range_keys::statement_expression);
+
+            if (!statement_range) {
+                continue;
+            }
+
+            //the last token of the range is the `;`
+            const token_part declaration = {statement_range->from_token_index, statement_range->to_token_index};
+            const auto name_index = expression_parser::find_declared_name(tokens, declaration);
+
+            if (!name_index || !token_utils::is_identifier(tokens[*name_index])) {
+                continue;
+            }
+
+            const auto &name_token = tokens[*name_index];
+            const auto type = type_expression_parser::parse(tokens, declaration.from_token_index, *name_index - 1, context, module.full_path);
+
+            variable_definition variable;
+            variable.name = name_token.text;
+            variable.is_private = statement.contains_key(range_keys::private_keyword);
+            variable.declaration_end_token_index = declaration.end_token_index;
+
+            if (!type) {
+                variable.type_declaration.token_index_to = *name_index;
+                variable.type_declaration.is_valid = false;
+                variables_of_unknown_type.push_back(variable);
+                continue;
+            }
+
+            const auto full_path = get_full_path(module.full_path, variable.name);
+            const bool is_name_of_variable = module.find_variable(variable.name) != nullptr;
+            variable.type_declaration = *type;
+            variable.type_declaration.token_index_to = *name_index;
+
+            if (is_name_of_variable) {
+                context.log_error(name_token.line, name_token.column, "A variable with this name already exists in this module.");
+            } else {
+                report_name_of_other_kind(statement, name_token, full_path, context);
+            }
+
+            //it is not certain which definition the rest of the code means, so using the name must not give more errors
+            if (is_name_of_variable || has_other_kind_of_definition(full_path, program_structure)) {
+                variable.type_declaration.is_valid = false;
+            }
+
+            module.add_variable(variable);
+        }
+
+        //these statements can also be something else, such as an expression without an operator
+        for (const auto &variable : variables_of_unknown_type) {
+            if (module.find_variable(variable.name) == nullptr && !has_other_kind_of_definition(get_full_path(module.full_path, variable.name), program_structure)) {
+                module.add_variable(variable);
+            }
+        }
     }
 
     static std::string_view get_message_for_same_function(const function_kind kind) {
@@ -255,6 +338,13 @@ namespace shade {
             struct_parser::finish_layout(tokens, *type.ranges, context, *type.definition);
         }
 
+        std::vector<module_definition *> modules = {context.get_program_structure().get_global_module()};
+        modules.append_range(context.get_program_structure().get_modules());
+
+        for (auto *const module : modules) {
+            register_variables(*module, tokens, context);
+        }
+
         auto &functions = definitions.functions;
 
         std::erase_if(functions, [&tokens, &context](const registered_function &function) {
@@ -274,7 +364,11 @@ namespace shade {
             function.definition->has_errors = context.get_errors().size() > error_count;
         }
 
-        //every ordinary function has been parsed, so all instances that are used first by one of them are known
+        for (auto *const module : modules) {
+            module->ast = std::make_shared<std::vector<ast_node>>(body_parser::parse_body(module->module_statements, tokens, context, host_type::module, module));
+        }
+
+        //all other code has been parsed, so all instances that it uses first are known
         instance_parser::parse_used_functions(context);
     }
 } // shade

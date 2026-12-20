@@ -150,6 +150,9 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/conditional_parser.hpp
         compiler/parser/parsing/body_parser.cpp
         compiler/parser/parsing/body_parser.hpp
+        compiler/parser/parsing/block_scope.cpp
+        compiler/parser/parsing/block_scope.hpp
+        compiler/parser/parsing/host_type.hpp
         compiler/parser/parsing/loop_parser.cpp
         compiler/parser/parsing/loop_parser.hpp
         compiler/parser/scanning/parsed_ranges.cpp
@@ -208,6 +211,8 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/generic_arguments_tests.cpp
         tests/parser/function_instance_tests.cpp
         tests/parser/body_parser_tests.cpp
+        tests/parser/module_statement_tests.cpp
+        tests/parser/private_declaration_tests.cpp
         tests/parser/expression_parser_tests.cpp)
 target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(tests PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_shared)

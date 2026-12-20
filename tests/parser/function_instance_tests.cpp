@@ -39,7 +39,7 @@ static std::string cannot_use(const std::string_view use_position, const std::st
 
 //see /docs/compiler/parser/function-instances.md#instances-of-generic-functions
 TEST(function_instances, are_ordinary_functions) {
-    parsed_source source("module m { private func max<T>(T a, T b = 1) -> T[] { T c; return null; } } func f() { m::max<u8>(1, 2); m::max<u8>(3); m::max(1, 2); }");
+    parsed_source source("module m { private func max<T>(T a, T b = 1) -> T[] { T c; return null; } func f() { m::max<u8>(1, 2); m::max<u8>(3); m::max(1, 2); } }");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
     const auto *const generic_function = source.get_function("m::max");
@@ -57,9 +57,9 @@ TEST(function_instances, are_ordinary_functions) {
     EXPECT_EQ(describe_type(instance->variables[0].type_declaration), "u8");
 
     //there is one instance for each combination of arguments
-    EXPECT_EQ(get_called_function(source, "f", 0), instance);
-    EXPECT_EQ(get_called_function(source, "f", 1), instance);
-    EXPECT_EQ(get_called_function(source, "f", 2), source.get_function("m::max<i64>"));
+    EXPECT_EQ(get_called_function(source, "m::f", 0), instance);
+    EXPECT_EQ(get_called_function(source, "m::f", 1), instance);
+    EXPECT_EQ(get_called_function(source, "m::f", 2), source.get_function("m::max<i64>"));
     EXPECT_EQ(source.context.get_program_structure().get_functions().size(), 4);
 
     //the generic function itself does not change
@@ -214,6 +214,39 @@ TEST(function_instances, errors_are_reported_at_the_first_use_for_each_type) {
     //a member of the argument
     code = "struct point { i32 y; } func f<T>(T x) -> i32 { return x.y; } func g(point p, i32 a) { f(p); f(a); }";
     expect_errors(code, cannot_use(position_of(code, "f(a)"), "f<i32>", "This value has no members. Only structs have them", position_of(code, ".y")));
+}
+
+//see /docs/language/types/references.md#assigning-to-references
+TEST(function_instances, reference_declared_with_a_value) {
+    const auto wrong_operator = [](const std::string &type, const std::string &needed_operator) {
+        return "A declaration with the type `" + type + "` only allows `=` with `null`. Use `" + needed_operator + "` instead";
+    };
+
+    const std::string code = "struct p { } func copy<T>(T v) { T x = v; x; } func f(p a, ref p b, owned ref p c, i32 d) { copy<p>(a); copy<i32>(d); copy<ref p>(b); copy<ref p>(a); copy<owned ref p>(c); copy<ptr p>(null); }";
+    const std::string position = position_of(code, "T x = v", 4);
+    parsed_source source(code.c_str());
+    EXPECT_EQ(source.describe_errors(), cannot_use(position_of(code, "copy<ref p>(b)"), "copy<ref p>", wrong_operator("ref p", ":="), position)
+                                        + cannot_use(position_of(code, "copy<owned ref p>"), "copy<owned ref p>", wrong_operator("owned ref p", "<-"), position)
+                                        + cannot_use(position_of(code, "copy<ptr p>"), "copy<ptr p>", wrong_operator("ptr p", ":="), position));
+    EXPECT_EQ(describe_function(source.get_function("copy")), "(define x (= x v)) x");
+    EXPECT_EQ(describe_function(source.get_function("copy<i32>")), "(define x (= x v)) x");
+    EXPECT_EQ(describe_function(source.get_function("copy<ref p>")), "<error> x");
+
+    //the generic code itself gives no error if it is not used
+    expect_errors("func copy<T>(T v) { T x = v; const T y = v; }", "");
+
+    //the zero value of a reference is null
+    parsed_source zero_value("struct p { } func zero<T>() { T x = T(); T y = null; } func f() { zero<ref p>(); zero<const ref p>(); zero<owned ref p>(); zero<ptr p>(); }");
+    EXPECT_EQ(zero_value.describe_errors(), "");
+    EXPECT_EQ(describe_function(zero_value.get_function("zero<owned ref p>")), "(define x (= x owned ref p())) (define y (= y null))");
+
+    //the type of the variable is always a reference, but only the argument determines whether the value is null
+    const std::string reference = "struct p { } func g<T>() { ref T x = T(); } func f() { g<ref p>(); g<p>(); }";
+    expect_errors(reference, cannot_use(position_of(reference, "g<p>"), "g<p>", wrong_operator("ref p", ":="), position_of(reference, "= T()")));
+
+    //this does not depend on the argument, so it is only reported in the generic code
+    const std::string always = "func g<T>(T v) { ref T x = v; } func f() { g(1); g(true); }";
+    expect_errors(always, position_of(always, "= v") + " " + wrong_operator("ref T", ":=") + ".\n");
 }
 
 TEST(function_instances, errors_in_generic_code_are_reported_once) {

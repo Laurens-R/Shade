@@ -36,6 +36,13 @@ module geometry {       // adds to the same module
 }
 ```
 
+All parts of a module must have the same [visibility](#visibility): if one of them is marked with `private`, every other part must be as well.
+
+```shade
+private module helpers { }
+module helpers { }      // error: the first part is private
+```
+
 The name of a module is a single identifier. `module a::b { }` is an error; nest the modules instead.
 
 ## Visibility
@@ -151,7 +158,7 @@ print(limit);
 func main() { }     // optional, runs last
 ```
 
-Within a file, module-level statements run in source order, from top to bottom. The statements of a module run at the place where the module is written. Using a variable of a module further down, before it has its value, is a compile error.
+Within a file, module-level statements run in source order, from top to bottom. The statements of a module run at the place where the module is written. Using a variable of a module further down, before it has its value, is a compile error. This also holds for assigning to it, and for using the variable in its own initial value.
 
 ```shade
 i32 a = 1;          // first
@@ -161,6 +168,9 @@ module m {
 }
 
 i32 c = m::b;       // third
+
+d = 1;              // error: d is declared further down
+i32 d = d;          // error: d has no value yet
 ```
 
 A function can use such a variable too, and can be called before the variable has its value. This is a compile error if the compiler can see it for certain. Otherwise the function reads the [zero value](variables.md#zero-value) of the type. If the type has no zero value, it is a runtime error.
@@ -182,6 +192,7 @@ For a program of several files, the order in the [big source](#importing-files) 
 | Error state | Raised when | Reported |
 |---|---|---|
 | Path as the name of a module | A module is defined with a path, as in `module a::b { }` | compile |
+| Parts with a different visibility | A module is opened again, and only one of the two parts is marked with `private`. Reported at the part that differs from the first one. | compile |
 | Import in the wrong place | An `import` is inside a module, struct or function | compile |
 | File not found | An imported file does not exist relative to the importing file, the project folder or any search folder | compile |
 | Unknown name | A relative path has no match in the current module, any enclosing module or the global module, or a path that starts with `::` does not exist | compile |
@@ -192,7 +203,7 @@ For a program of several files, the order in the [big source](#importing-files) 
 | Name of another kind of declaration | A module, struct, enum, function or variable has the same path as a declaration of another kind | compile |
 | Method with the name of a field | A method and a field of the same struct have the same name | compile |
 | Function already exists | Two functions have the same path and the same parameter types | compile |
-| Variable has no value yet | A module-level statement uses a variable of a module whose declaration runs later | compile |
+| Variable has no value yet | A module-level statement uses or assigns to a variable of a module whose declaration runs later, or that variable is used in its own initial value | compile |
 | Function uses a variable without a value | A function is called that uses a module variable before its declaration has run. A compile error if the compiler can see it for certain, and otherwise a runtime error if the type has no zero value. A variable of any other type then has its zero value. | compile, runtime |
 | Invalid `main` | The function `main` in the global module has parameters or a return type | compile |
 

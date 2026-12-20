@@ -8,9 +8,9 @@
 #include <string_view>
 
 #include "../../lang/spelling.hpp"
-#include "../../meta/function_definition.hpp"
 #include "../scanning/range_keys.hpp"
 
+#include "block_scope.hpp"
 #include "body_parser.hpp"
 #include "conditional_parser.hpp"
 #include "expression_parser.hpp"
@@ -78,6 +78,7 @@ namespace shade {
     ast_node loop_parser::parse_for(const std::vector<language_token> &tokens, const parsed_ranges &for_ranges, const host_type host_environment_type, void *host_environment, compile_context &context) {
         ast_node for_node;
         for_node.type = ast_node_types::loop_for;
+        for_node.token = &tokens[for_ranges.range_from_index];
 
         const auto header_range = for_ranges.get_captured_range(range_keys::for_loop_instructions);
 
@@ -89,18 +90,14 @@ namespace shade {
         }
 
         //the loop variable is visible in the whole statement, so also in the body, but not after it
-        auto *const function = host_environment_type == host_type::function ? static_cast<function_definition *>(host_environment) : nullptr;
-        const size_t variable_count_before_loop = function != nullptr ? function->variables.size() : 0;
+        const auto block_host = get_block_host(host_environment_type);
+        const block_scope scope(block_host, host_environment);
 
-        if (!parse_for_header(for_node, tokens, *header_range, host_environment_type, host_environment, context)) {
+        if (!parse_for_header(for_node, tokens, *header_range, block_host, host_environment, context)) {
             for_node.node_state = ast_node_state::compiler_error;
         }
 
-        for_node.append_child_nodes(body_parser::parse_body(for_ranges.child_results, tokens, context, host_environment_type, host_environment));
-
-        if (function != nullptr) {
-            function->hide_variables_from(variable_count_before_loop);
-        }
+        for_node.append_child_nodes(body_parser::parse_body(for_ranges.child_results, tokens, context, block_host, host_environment));
 
         return for_node;
     }

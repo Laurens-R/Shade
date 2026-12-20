@@ -15,6 +15,7 @@
 
 namespace shade {
     struct ast_node;
+    struct module_definition;
 
     struct variable_definition {
         cstring name = cstring::empty();
@@ -22,17 +23,30 @@ namespace shade {
         size_t offset = 0;
         /// Whether the block in which the variable is declared has not ended yet. Only used while parsing.
         bool is_visible = true;
-        /// Whether the field can only be used inside its struct.
+        /// Whether the field can only be used inside its struct, or the variable of a module inside that module.
         bool is_private = false;
+        /// For a variable in `variables` of a module: whether it was declared in a block of a module-level statement, so that it only exists there.
+        bool is_in_block = false;
+        /// For a local variable or a variable of a module: the first token after its declaration. The variable has no value yet before it, so its own initial value cannot use it, and for a variable of a module, neither can an earlier module-level statement.
+        size_t declaration_end_token_index = 0;
+        /// The module that the variable belongs to. Empty for a local variable or a field.
+        module_definition *related_module = nullptr;
         /// The default value of a field. Empty if there is none.
         std::shared_ptr<ast_node> variable_expression;
 
         /// The first offset after this variable at which a variable of the given type can be placed.
         [[nodiscard]] size_t get_offset_for_next(const type_expression &next_type) const;
 
-        /// Adds a copy of a variable to a list of variables or fields, at the first offset after the last one that it can be placed at. Throws if it has no type.
+        /// Ends a block: the variables in the list from the given index on are no longer visible.
+        static void hide_from(auto &variables, const size_t variable_index) {
+            for (size_t index = variable_index; index < variables.size(); ++index) {
+                variables[index].is_visible = false;
+            }
+        }
+
+        /// Adds a copy of a variable to a list of variables or fields, at the first offset after the last one that it can be placed at. Throws if it has no type, unless that is because the type is invalid.
         static void append_to(auto &variables, const variable_definition &variable) {
-            if (variable.type_declaration.is_void()) {
+            if (variable.type_declaration.is_void() && variable.type_declaration.is_valid) {
                 throw compiler_exception("Internal compiler error: type is null while adding variable");
             }
 

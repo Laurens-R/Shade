@@ -20,6 +20,7 @@
 #include "../../meta/module_definition.hpp"
 #include "../../meta/type_error.hpp"
 #include "../../meta/type_expression.hpp"
+#include "../../meta/variable_definition.hpp"
 #include "../scanning/parsed_ranges.hpp"
 
 #include "host_type.hpp"
@@ -28,16 +29,23 @@
 namespace shade {
     class expression_parser {
         private:
-            /// Where names are looked up: exactly one of the two is set.
+            /// Where names are looked up: exactly one of the two definitions is set.
             struct name_scope {
                 function_definition *function;
                 module_definition *module;
+                /// Whether the code is in a block of a module-level statement, so that a new variable only exists there.
+                bool is_in_module_block = false;
             };
 
             /// A local variable, parameter, field or variable of a module.
             struct found_variable {
                 cstring name;
+                /// Empty if the type is unknown.
                 type_expression *type;
+                /// Only set for a variable of a module without an error in its declaration.
+                const variable_definition *module_variable = nullptr;
+                /// The variable certainly has no value before this token. Zero if that is not known, or does not matter.
+                size_t declaration_end_token_index = 0;
             };
 
             /// The generic arguments after the name of a function, such as `<i32, u8>`.
@@ -69,16 +77,23 @@ namespace shade {
             /// Gives a calculation with literals another type as a whole.
             static void set_literal_type(ast_node &value, const type_expression &type);
             static ast_node build_expression_tree(const std::vector<ast_node> &nodes, compile_context &context);
-            static std::optional<found_variable> find_variable(const cstring &path, const name_scope &scope, compile_context &context);
+            /// In a call, a generic parameter or a method of the same struct is nearer than a variable of a module.
+            static std::optional<found_variable> find_variable(const cstring &path, bool is_call, const name_scope &scope, compile_context &context);
             /// All functions with the name, from the first struct or module that has one.
             static std::vector<function_definition *> find_functions(const cstring &path, const name_scope &scope, compile_context &context);
             static void set_variable(ast_node &node, const found_variable &variable, const language_token &token);
+            /// The position of the name that follows a type at the start of the target. Does not look up names, so it is not certain that it is a declaration.
+            static std::optional<size_t> find_name_after_type(const std::vector<language_token> &tokens, const token_part &target, bool has_assignment);
             /// The type at the start of a declaration. Empty if the statement is not a declaration.
             static std::optional<type_expression> find_declared_type(const std::vector<language_token> &tokens, const token_part &target, bool has_assignment, const name_scope &scope, compile_context &context);
-            /// Adds the variable whose name follows the type. The name must be the last token before the given end.
-            static bool declare_variable(const std::vector<language_token> &tokens, const type_expression &type, size_t end_token_index, const name_scope &scope, compile_context &context, ast_node &variable_node);
+            /// Whether a new variable cannot get the name, because another local variable, parameter or variable of the module has it that is still visible.
+            static bool is_name_in_use(const cstring &name, size_t name_token_index, const name_scope &scope);
+            /// Adds the variable whose name follows the type, or uses the one that was registered before. Returns false after logging an error.
+            static bool declare_variable(const std::vector<language_token> &tokens, const type_expression &type, const token_part &statement, const name_scope &scope, compile_context &context, ast_node &variable_node);
             /// Logs the error at the node that caused it, or at the given token if that is the value itself.
             static void log_type_error(const type_error &error, const language_token &value_token, compile_context &context);
+            /// Whether the name of a struct, function or variable of a module can be used here. Returns false after logging an error.
+            static bool check_declaration_access(const auto &declaration, const language_token &name_token, const name_scope &scope, compile_context &context);
             /// For a type that is not stored in a definition. Without a type, the type of the node stays unknown.
             static void set_type(ast_node &node, const std::optional<type_expression> &type);
             /// Parses the existing variable, field or element to the left of an assignment.
@@ -128,6 +143,9 @@ namespace shade {
         public:
             /// The result for an expression that is invalid. The error must be logged separately.
             static ast_node create_error_node();
+
+            /// The position of the name in a statement that looks like a declaration, such as `i32 a = 1`. The end of the statement is the `;`. Does not look up names or log errors.
+            static std::optional<size_t> find_declared_name(const std::vector<language_token> &tokens, const token_part &statement);
 
             /// Parses a statement: an expression, an assignment or a declaration.
             static ast_node parse(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type host_environment_type, void *host_environment, compile_context &context);

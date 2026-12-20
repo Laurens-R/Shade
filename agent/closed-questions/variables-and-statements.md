@@ -27,3 +27,4 @@
 | Q64i | Can a field and a method, or a variable and a function, share a name? | No. | 2026-12-19 |
 | Q115 | Can something be assigned through a call, as in `list.get(0).x = 1;`? | Yes, if the call returns a `ref` or `ptr`. See [variables.md](../../docs/language/variables.md#assignment). | 2026-12-19 |
 | Q143 | Which type does the code after `exit` have? | An `i32`, with the normal conversion rules. What the operating system keeps of it is not defined by Shade. See [Ending the program](../../docs/language/statements.md#ending-the-program). | 2026-12-20 |
+| Q163 | Can a variable in a block of a module-level statement have the name of a variable of the same module that is declared before it? | No, that is an error, as for an inner block in a function. A variable of a module around it can be hidden. See [Scope](../../docs/language/variables.md#scope). | 2026-12-20 |

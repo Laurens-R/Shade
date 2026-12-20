@@ -98,6 +98,26 @@ TEST(struct_parser, invalid_fields) {
     }
 }
 
+//see /docs/language/types/references.md#assigning-to-references
+TEST(struct_parser, reference_with_a_default_value) {
+    for (const auto &[type, needed_operator] : std::vector<std::pair<std::string, std::string>>{
+        {"ref i32", ":="}, {"const ref i32", ":="}, {"ptr i32", ":="}, {"const ptr i32", ":="}, {"owned ref i32", "<-"}, {"ref i32[3]", ":="}, {"ref func() -> i32", ":="}
+    }) {
+        SCOPED_TRACE(type);
+        const std::string error = " A declaration with the type `" + type + "` only allows `=` with `null`. Use `" + needed_operator + "` instead.\n";
+
+        //the field still exists, so using it gives no more errors
+        parsed_source source(("struct s {\n" + type + " x = 5; i32 y = 5; } func f(s a) { a.x; a.x = null; s b; }").c_str());
+        EXPECT_EQ(source.describe_errors(), "2:" + std::to_string(type.length() + 4) + error);
+        EXPECT_EQ(describe_fields(source, "s"), type + " x = <error>; i32 y = 5;");
+        EXPECT_EQ(describe_function(source.get_function("f")), "a.x (= a.x null) (define b)");
+
+        parsed_source source_with_null(("struct s { " + type + " x = null; }").c_str());
+        EXPECT_EQ(source_with_null.describe_errors(), "");
+        EXPECT_EQ(describe_fields(source_with_null, "s"), type + " x = null;");
+    }
+}
+
 TEST(struct_parser, struct_cannot_contain_itself) {
     for (const std::string_view code : {
         "struct a { a x; }", "struct a { i32 y; a[2][3] x; }", "struct a { b x; } struct b { a y; }", "struct a { b[2] x; } struct b { c y; } struct c { a z; }", "struct a<T> { a<T> x; }"

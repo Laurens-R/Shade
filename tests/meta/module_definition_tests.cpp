@@ -1,6 +1,8 @@
 //
 // Created by Laurens Ruijtenberg on 14/09/2026.
 //
+#include <utility>
+
 #include <gtest/gtest.h>
 
 #include <compiler/meta/function_definition.hpp>
@@ -152,6 +154,36 @@ TEST(module_definition, module_is_added_under_its_complete_path) {
 TEST(module_definition, module_that_is_opened_again_is_the_same_module) {
     shade::module_definition global_module;
     EXPECT_EQ(global_module.add_child_module("m"), global_module.add_child_module("m"));
+}
+
+TEST(module_definition, nested_modules) {
+    shade::module_definition global_module;
+    const auto *outer = global_module.add_child_module("a");
+    const auto *inner = global_module.add_child_module("a::b");
+    const auto *other = global_module.add_child_module("b");
+
+    EXPECT_EQ(global_module.get_parent_module(), nullptr);
+    EXPECT_EQ(outer->get_parent_module(), &global_module);
+    EXPECT_EQ(inner->get_parent_module(), outer);
+
+    for (const auto *module : {&std::as_const(global_module), outer, inner, other}) {
+        EXPECT_TRUE(module->is_inside(*module));
+        EXPECT_TRUE(module->is_inside(global_module));
+    }
+
+    EXPECT_TRUE(inner->is_inside(*outer));
+    EXPECT_FALSE(outer->is_inside(*inner));
+    EXPECT_FALSE(other->is_inside(*outer));
+    EXPECT_FALSE(other->is_inside(*inner));
+}
+
+TEST(module_definition, added_variable_refers_to_its_module) {
+    shade::module_definition global_module;
+    auto type = shade::type_definition::create("point");
+    auto *module = global_module.add_child_module("m");
+    module->add_variable({.name = "x", .type_declaration = {.type = &type}});
+
+    EXPECT_EQ(module->find_variable("x")->related_module, module);
 }
 
 TEST(module_definition, added_method_refers_to_its_type) {

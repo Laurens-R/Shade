@@ -16,6 +16,7 @@
 #include "../../shared/utils/cstring.hpp"
 #include "../ast/ast_node.hpp"
 #include "../compiler_exception.hpp"
+#include "../lang/path_utils.hpp"
 #include "../lang/spelling.hpp"
 #include "../lexer/language_token.hpp"
 #include "../lexer/token_kind.hpp"
@@ -23,6 +24,7 @@
 #include "constant_evaluator.hpp"
 #include "function_definition.hpp"
 #include "function_type.hpp"
+#include "module_definition.hpp"
 #include "program_structure.hpp"
 #include "type_definition.hpp"
 
@@ -39,6 +41,16 @@ namespace shade {
 
         const type_definition *get_generic_struct(const type_expression &type) {
             return type.type != nullptr && type.type->generic_type != nullptr ? type.type->generic_type : type.type;
+        }
+
+        bool is_reference(const type_expression &type) {
+            return type.is_ref || type.is_ptr;
+        }
+
+        /// Whether the type itself is a generic parameter, so that it can still become any type.
+        bool is_generic_parameter(const type_expression &type) {
+            const auto *definition = get_single_type(type);
+            return definition != nullptr && definition->is_generic_parameter();
         }
 
         bool is_string(const type_expression &type) {
@@ -1327,6 +1339,44 @@ namespace shade {
         const auto *surrounding_type = function->related_type;
 
         return surrounding_type == &owner || (surrounding_type->is_generic_type && owner.generic_type == surrounding_type);
+    }
+
+    std::expected<void, type_error> type_checker::check_declaration_access(const cstring &name, const bool is_private, const module_definition &owner, const module_definition &module) {
+        //nothing inside a module can be used if the module itself cannot, so that is the error to show
+        if (const auto *const parent_module = owner.get_parent_module()) {
+            if (const auto access = check_declaration_access(owner.name, owner.is_private, *parent_module, module); !access) {
+                return access;
+            }
+        }
+
+        if (!is_private || module.is_inside(owner)) {
+            return {};
+        }
+
+        return fail(type_error_reason::private_declaration, nullptr, path_utils::remove_global_prefix(owner.full_path + spelling::modules::module_separator + name), owner.full_path);
+    }
+
+    std::expected<void, type_error> type_checker::check_initial_value(const ast_node &value, const type_expression &type) {
+        if (!type.is_valid || value.type == ast_node_types::null_value) {
+            return {};
+        }
+
+        if (!is_reference(type)) {
+            return is_generic_parameter(type) ? fail(type_error_reason::depends_on_generic) : std::expected<void, type_error>{};
+        }
+
+        const auto *const zero_value_type = value.type == ast_node_types::zero_value ? value.related_type_expression : nullptr;
+
+        //the zero value of a reference is null
+        if (zero_value_type != nullptr && is_reference(*zero_value_type)) {
+            return {};
+        }
+
+        if (zero_value_type != nullptr && is_generic_parameter(*zero_value_type)) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        return fail(type.is_owned ? type_error_reason::needs_move_operator : type_error_reason::needs_reference_operator, nullptr, type.get_name());
     }
 
     bool type_checker::can_assign_to(const ast_node &target) {

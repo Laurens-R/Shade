@@ -109,6 +109,9 @@ namespace shade {
             /// Whether the type is an enum type. The entries that belong to it are then in `enum_entries`.
             bool is_enum = false;
 
+            /// Whether the type can only be used inside the module that contains it.
+            bool is_private = false;
+
             /// Whether the type contains generic arguments and thus needs to be monomorphized.
             bool is_generic_type = false;
 

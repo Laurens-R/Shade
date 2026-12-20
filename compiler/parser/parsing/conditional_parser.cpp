@@ -15,6 +15,7 @@ namespace shade {
     ast_node conditional_parser::parse_conditional_block(const ast_node_types type, const std::string_view condition_key, const std::string_view missing_condition_message, const std::vector<language_token> &tokens, const parsed_ranges &block_ranges, const host_type host_environment_type, void *host_environment, compile_context &context) {
         ast_node block_node;
         block_node.type = type;
+        block_node.token = &tokens[block_ranges.range_from_index];
 
         if (!condition_key.empty()) {
             const auto condition_range = block_ranges.get_captured_range(condition_key);
@@ -31,7 +32,7 @@ namespace shade {
             block_node.add_argument_node(condition_node);
         }
 
-        block_node.append_child_nodes(body_parser::parse_body(block_ranges.child_results, tokens, context, host_environment_type, host_environment));
+        block_node.append_child_nodes(body_parser::parse_body(block_ranges.child_results, tokens, context, get_block_host(host_environment_type), host_environment));
 
         return block_node;
     }

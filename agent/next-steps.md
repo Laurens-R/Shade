@@ -4,9 +4,10 @@ Handover for a new session, last changed on 2026-12-20. Start here, and only ope
 
 ## Where things stand
 
-- All work since commit `9d93c04` is **uncommitted** on `master`, including new files. Do not discard or overwrite it. The user has not asked for a commit.
-- The full build has no errors or warnings, and all 422 tests pass.
-- Built in that work: chains such as `a.items[0].next().x`, the type checker, overloads, and instances of generic structs and functions such as `box<i32>` and `max<u8>`.
+- All work since commit `6499791` is **uncommitted** on `master`, including new files. Do not discard or overwrite it. The user has not asked for a commit.
+- The full build has no errors or warnings, and all 469 tests pass.
+- Built in the uncommitted work: module-level statements, the rule for `=` in the declaration of a `ref` or `ptr`, and `private` for modules, structs, functions and variables. See the last entries under "Parser" in [progress.md](progress.md).
+- Built before that: chains such as `a.items[0].next().x`, the type checker, overloads, and instances of generic structs and functions such as `box<i32>` and `max<u8>`.
 
 | Subject | Design | Code |
 |---|---|---|
@@ -22,7 +23,7 @@ Built on 2026-12-19 and 2026-12-20: choosing between overloads, written generic 
 
 ## Step 2: questions for the user
 
-There are no open ones. Q137 to Q161, about missing error states, explicit conversions, zero values, constructors and destructors, were closed on 2026-12-20. Q96 (`import`), Q104 (arrays of references) and Q106 (arrays of functions) were deferred by the user. Do not raise them again until the user does.
+There are no open questions, except the three that the user deferred. Q137 to Q161, about missing error states, explicit conversions, zero values, constructors and destructors, and Q162 to Q166, about module-level statements, default values of parameters and private modules, were closed on 2026-12-20. Q96 (`import`), Q104 (arrays of references) and Q106 (arrays of functions) were deferred by the user. Do not raise them again until the user does.
 
 ## Step 3: what is still missing for generics
 

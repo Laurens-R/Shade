@@ -2,7 +2,9 @@
 // Created by Laurens Ruijtenberg on 19/12/2026.
 //
 
+#include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -173,4 +175,32 @@ TEST(body_parser, variable_scope) {
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
         EXPECT_EQ(describe_function(source.get_function("f")), expected);
     }
+}
+
+//see /docs/language/variables.md#scope
+TEST(body_parser, variable_in_its_own_initial_value) {
+    const std::string message = " This variable has no value yet, because its declaration has not run at this point.\n";
+
+    for (const auto &[body, expected, position] : std::vector<std::tuple<std::string, std::string_view, std::string_view>>{
+        {"i32 c = c;", "<error>", "2:9"},
+        {"i32 c = 1 + g(2 * (c)); c = c + 1;", "<error> (= c (+ c 1))", "2:20"},
+        {"if (1) { i32 c = c; }", "(if 1 {<error>})", "2:18"},
+        {"for (i32 i = i; i; i = i + 1) { }", "<error>", "2:14"},
+        //the variable of the module is hidden
+        {"i32 v = v;", "<error>", "2:9"},
+        {"i32 c = 1; if (c) { i32 d = c; c = d; } c = c;", "(define c (= c 1)) (if c {(define d (= d c)) (= c d)}) (= c c)", ""},
+        {"i32 v = ::v; v;", "(define v (= v v)) v", ""},
+        {"i32 w = later; w;", "(define w (= w later)) w", ""}
+    }) {
+        SCOPED_TRACE(body);
+        parsed_source source(("i32 v = 1; func g(i32 x) -> i32 { return x; } func f() {\n" + body + " } i32 later = 1;").c_str());
+        EXPECT_EQ(source.describe_errors(), position.empty() ? "" : std::string(position) + message);
+        EXPECT_EQ(describe_function(source.get_function("f")), expected);
+    }
+
+    //the error in the declaration is the only one
+    expect_errors("func f() {\nowned i32 a = a; }", "2:1 Invalid combination of type modifiers.\n");
+
+    //this does not depend on the argument, so it is only reported in the generic code
+    expect_errors("func f<T>() {\nT a = a; } func g() { f<i32>(); f<u8>(); }", "2:7" + message);
 }

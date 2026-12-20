@@ -20,6 +20,8 @@ The type checker answers the questions that the parser needs to give every expre
 | `check_index` | Is an index of which the value is known valid? | [Arrays](../language/types/arrays.md#arrays) |
 | `get_call_type` | Can this value be called, and which type does that give? | [Chains](../language/expressions.md#chains) |
 | `can_access_private` | Can a private member be used in this function? | [Visibility](../language/modules.md#visibility) |
+| `check_declaration_access` | Can the name of a struct, function or variable of a module be used in the code of this module? | [Visibility](../language/modules.md#visibility) |
+| `check_initial_value` | Can a variable or field of this type be declared with `=` and this value? | [Assigning to references](../language/types/references.md#assigning-to-references) |
 | `can_assign_to` | Can this expression be the target of an assignment? | [Assignment](../language/variables.md#assignment) |
 | `has_valid_modifiers` | Is this combination of modifiers allowed? | [Modifiers](../language/types/type-expressions.md#modifiers) |
 | `combine_modifiers` | Which type is `ref T` if `T` is a `const point`? | [Combining modifiers](../language/generics/arguments.md#combining-modifiers) |
@@ -48,6 +50,20 @@ Every question that can fail gives a `std::expected` with the answer or a `type_
 | `node` | The part of the expression that caused it. Empty if that is the value that the question was about. |
 
 The type checker never logs. The caller logs the error at the position of `node`, or of the value itself, with the text that `type_error::get_message` gives.
+
+## Private declarations
+
+`check_declaration_access` receives the name of a declaration, whether it is private, the module that contains it, and the module of the code that uses it. A private declaration can be used if the second module is the first one, or is nested in it at any depth.
+
+The same holds for every module around the declaration. `a::b::f` can therefore only be used inside `a` if `b` is a private module of `a`, also if `f` is public. The error names the outermost one that cannot be used, because nothing inside it can be used either.
+
+The question is about a name, not about a value. A value with a private type, such as the result of a public function, can be used everywhere. For members of a struct, see `can_access_private`.
+
+## Initial values
+
+`check_initial_value` only checks the operator, not whether the value fits the type. For a `ref` or `ptr`, the value must be `null`. A `zero_value` node with the type of a `ref` or `ptr`, such as `T()` in an instance, is null as well. Otherwise the `reason` tells which operator is needed: `needs_move_operator` for an `owned ref`, and `needs_reference_operator` for every other `ref` or `ptr`.
+
+In a template, `T x = v` gives `depends_on_generic`, and so does `ref T x = T()`. The answer follows in the instance.
 
 ## Operators
 

@@ -225,6 +225,7 @@ namespace shade {
         instance.generic_type = this;
         instance.generic_arguments = arguments;
         instance.is_struct = is_struct;
+        instance.is_private = is_private;
         instance.related_node = related_node;
         instance.related_module = related_module;
         instance.related_token_capture = related_token_capture;

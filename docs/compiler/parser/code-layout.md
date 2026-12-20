@@ -21,12 +21,13 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `definition_parser` | Pass 2: walks through the code map to register definitions, and has the functions parsed |
 | `functionparser` | Function name, parameters, return type and body |
 | `structparser` | The fields of a struct |
-| `typed_declaration_parser` | A type, a name and an optional default value, for a field or a parameter |
+| `typed_declaration_parser` | A type, a name and an optional default value, for a field or a parameter. Its `check_name` checks the name in every declaration, also of a variable |
 | `typeexpressionparser` | Type expressions, such as `const ref i32` |
 | `generic_parameter_parser` | The generic parameters of a struct or function, such as `<T, U>` |
 | `instance_parser` | Creates the instances of [generic structs](struct-instances.md#instances-of-generic-structs) and [generic functions](function-instances.md#instances-of-generic-functions), and fills them in |
 | `constant_expression_parser` | Expressions that the compiler can calculate: array sizes and default values |
 | `body_parser` | A list of statements; passes each one to the correct parser |
+| `block_scope` | Ends the visibility of the variables that were declared in a block |
 | `conditional_parser` | `if`, `else if` and `else` |
 | `loopparser` | `for` and `while` |
 | `expressionparser` | Expressions, assignments and variable declarations |
@@ -68,6 +69,8 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `struct_parser_tests.cpp` | The fields of structs, and their layout |
 | `type_expression_parser_tests.cpp` | Modifiers, arrays, function types and generic arguments in type expressions |
 | `body_parser_tests.cpp` | Conditionals, loops and the scope of variables |
+| `module_statement_tests.cpp` | Variables of modules, and module-level statements |
+| `private_declaration_tests.cpp` | Private modules, structs, functions and variables of modules |
 | `expression_parser_tests.cpp` | The AST of an expression |
 | `member_access_tests.cpp` | Chains of `.`, `[ ]` and `( )`, `this` and `private` |
 | `overload_tests.cpp` | Choosing between functions with the same name |

@@ -5,6 +5,7 @@
 #ifndef SHADE_MODULE_H
 #define SHADE_MODULE_H
 
+#include <cstddef>
 #include <deque>
 #include <memory>
 #include <vector>
@@ -47,6 +48,8 @@ namespace shade {
             cstring name;
             cstring full_path;
             parsed_ranges *related_token_capture = nullptr;
+            /// Whether the module can only be used inside the module that contains it.
+            bool is_private = false;
 
             module_definition();
             module_definition(const cstring &module_name, const cstring &module_path, module_definition *parent = nullptr);
@@ -58,6 +61,12 @@ namespace shade {
             [[nodiscard]] auto begin();
             [[nodiscard]] auto end();
             [[nodiscard]] auto size();
+
+            /// The module that contains this one. Returns nullptr for the global module.
+            [[nodiscard]] const module_definition *get_parent_module() const;
+
+            /// Whether this is the other module, or is nested in it at any depth.
+            [[nodiscard]] bool is_inside(const module_definition &other) const;
 
             module_definition *find_namespace_by_absolute_path(const cstring &path);
 
@@ -76,6 +85,7 @@ namespace shade {
 
             variable_definition *find_variable_by_absolute_path(const cstring &path);
 
+            /// Returns nullptr if a function or struct with the name is nearer.
             variable_definition *find_variable_by_relative_path(const cstring &path);
 
             /// Adds a module under its full path, or returns the existing one. Returns nullptr if its parent module does not exist.
@@ -90,7 +100,17 @@ namespace shade {
             /// Adds a copy of the variable behind the existing ones. Throws if it has no type.
             void add_variable(const variable_definition &variable);
 
+            /// Finds a variable of the module itself, so not one in a block of a module-level statement.
             variable_definition *find_variable(const cstring &name);
+
+            /// Finds a variable in a block of a module-level statement that has not ended yet.
+            variable_definition *find_variable_in_block(const cstring &name);
+
+            /// Finds a variable by the position of its name in the declaration. Returns nullptr if that is not the declaration of a known variable.
+            variable_definition *find_variable_at(size_t name_token_index);
+
+            /// Ends a block of a module-level statement: the variables from the given index on are no longer visible.
+            void hide_variables_from(size_t variable_index);
     };
 } // shade
 

@@ -127,6 +127,8 @@ ref i32 s = null;   // s refers to nothing
 ref i32 t = x;      // error: use :=
 ```
 
+This concerns variables and fields. The default value of a parameter follows the rules for [passing arguments](../functions.md#default-values) instead.
+
 A `ref` cannot refer to a literal or another temporary value, such as the result of a calculation, because a change to it would be lost. A `const ref` can: the value then exists until the end of the block. A [new struct value](../structs.md#objects-with-their-own-memory) is allowed for both.
 
 ```shade
@@ -197,7 +199,7 @@ x :== y;        // error: x and y are not references
 | `null` for a type that cannot be null | `null` is assigned or passed to a number, `bool`, enum, struct or `T[n]` | compile |
 | Comparison with `null` that is always the same | One side of `==` or `!=` is `null`, and the other cannot be null | compile |
 | Use of a null value | A `ref` is used while it is null, or the content of a `string` or dynamic array that is null is accessed, see the [table](#null) | runtime |
-| `=` in the declaration of a reference | A `ref` or `ptr` is declared with `=` and a value other than `null` | compile |
+| `=` in the declaration of a reference | A variable or field with the type `ref` or `ptr` is declared with `=` and a value other than `null` | compile |
 | `=` with an `owned ref` | An `owned ref` is assigned with `=`, and the value is not `null` | compile |
 | `:=` with a target that cannot refer | The target is not a `ref` or `ptr`, or is an `owned ref` | compile |
 | Reference to another type | The underlying types differ, as in `ref i64 r := a;` if `a` is an `i32`. See [Passing arguments](../functions.md#passing-arguments). | compile |

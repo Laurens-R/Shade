@@ -4,11 +4,9 @@
 
 #include "body_parser.hpp"
 
-#include <cstddef>
-
-#include "../../meta/function_definition.hpp"
 #include "../scanning/range_keys.hpp"
 
+#include "block_scope.hpp"
 #include "conditional_parser.hpp"
 #include "expression_parser.hpp"
 #include "loop_parser.hpp"
@@ -17,8 +15,8 @@ namespace shade {
     std::vector<ast_node> body_parser::parse_body(const std::vector<parsed_ranges> &body_ranges, const std::vector<language_token> &tokens, compile_context &context, const host_type host_environment_type, void *host_environment) {
         std::vector<ast_node> results;
 
-        auto *const function = host_environment_type == host_type::function ? static_cast<function_definition *>(host_environment) : nullptr;
-        const size_t variable_count_before_body = function != nullptr ? function->variables.size() : 0;
+        //variables only exist until the end of the block in which they are declared
+        const block_scope scope(host_environment_type, host_environment);
 
         for (const auto &range : body_ranges) {
             if (range.type_key == range_keys::statement_type_key) {
@@ -57,11 +55,6 @@ namespace shade {
                 const auto &token = tokens[range.range_from_index];
                 context.log_error(token.line, token.column, "This statement is not supported yet.");
             }
-        }
-
-        //variables only exist until the end of the block in which they are declared
-        if (function != nullptr) {
-            function->hide_variables_from(variable_count_before_body);
         }
 
         return results;

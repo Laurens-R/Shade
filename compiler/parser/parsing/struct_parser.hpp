@@ -11,6 +11,7 @@
 #include "../../compile_context.hpp"
 #include "../../lexer/language_token.hpp"
 #include "../../meta/type_definition.hpp"
+#include "../../meta/variable_definition.hpp"
 #include "../scanning/parsed_ranges.hpp"
 
 namespace shade {
@@ -23,6 +24,9 @@ namespace shade {
             /// Adds the fields to the type. All types and their generic parameters must be known before this.
             /// An invalid field is left out, after an error has been logged.
             static void parse_fields(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type);
+
+            /// Checks whether the field can be declared with `=` and its default value. After an error, the default value is an invalid node.
+            static void check_default_value(const std::vector<language_token> &tokens, compile_context &context, variable_definition &field);
 
             /// Calculates the final offsets, and checks the size. The fields of all structs must be parsed before this.
             static void finish_layout(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type);

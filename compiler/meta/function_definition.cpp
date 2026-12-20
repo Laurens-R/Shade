@@ -96,8 +96,6 @@ namespace shade {
     }
 
     void function_definition::hide_variables_from(const size_t variable_index) {
-        for (size_t index = variable_index; index < variables.size(); ++index) {
-            variables[index].is_visible = false;
-        }
+        variable_definition::hide_from(variables, variable_index);
     }
 } // shade

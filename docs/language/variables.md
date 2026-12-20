@@ -87,6 +87,22 @@ func f() {
 }
 ```
 
+This also holds for a block of a module-level statement: a variable of the same module that is declared before it cannot be declared again there. A variable of a module around it can.
+
+```shade
+i32 a = 1;
+
+if (a) {
+    i32 a = 2;          // error: a is still visible
+}
+```
+
+A variable has no value yet in its own initial value, so using it there is an error. This also holds if a variable with the same name is hidden by it.
+
+```shade
+i32 a = a;              // error: a has no value yet
+```
+
 A parameter or local variable can have the same name as a field or a module variable, and then hides it. Use [`this`](structs.md#methods) or a [path](modules.md#paths) to reach the hidden one.
 
 ## Errors
@@ -94,8 +110,9 @@ A parameter or local variable can have the same name as a field or a module vari
 | Error state | Raised when | Reported |
 |---|---|---|
 | Several variables in one declaration | A declaration contains more than one name, as in `i32 a, b;` | compile |
-| Name is already in use | A parameter or local variable is declared with the name of a parameter or local variable that is still visible, also in an inner block | compile |
+| Name is already in use | A parameter or local variable is declared with the name of a parameter or local variable that is still visible, also in an inner block. In a block of a module-level statement, this includes the variables of the same module that are declared before it. | compile |
 | Variable is not visible | A local variable is used before its declaration, or after the end of its block or `for` statement | compile |
+| Variable has no value yet | A variable is used in its own initial value, as in `i32 a = a;` | compile |
 | Missing initial value | A variable has no initial value, and its type has no zero value, because it is or contains a struct with constructors, but none that can be called without values | compile |
 | No zero value | `T()` or an array value `T[n]` is used, and `T` has no zero value for the same reason | compile |
 | Unknown target | The target of an assignment does not exist | compile |

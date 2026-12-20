@@ -30,6 +30,8 @@ namespace shade {
         index_out_of_bounds,
         invalid_modifiers,
         invalid_operand,
+        needs_move_operator,
+        needs_reference_operator,
         no_common_type,
         no_constructor,
         no_elements,
@@ -45,6 +47,7 @@ namespace shade {
         number_overflow,
         overloaded_function_value,
         private_constructor,
+        private_declaration,
         result_has_no_members
     };
 

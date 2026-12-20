@@ -4,9 +4,15 @@
 
 #include "struct_parser.hpp"
 
+#include <memory>
+
+#include "../../ast/ast_node.hpp"
+#include "../../meta/type_checker.hpp"
+#include "../../meta/type_error.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../scanning/range_keys.hpp"
 
+#include "expression_parser.hpp"
 #include "token_utils.hpp"
 #include "type_expression_parser.hpp"
 #include "typed_declaration_parser.hpp"
@@ -49,6 +55,25 @@ namespace shade {
         type.add_field(field->name, field->type);
         type.fields.back().variable_expression = field->default_value;
         type.fields.back().is_private = is_private;
+        check_default_value(tokens, context, type.fields.back());
+    }
+
+    void struct_parser::check_default_value(const std::vector<language_token> &tokens, compile_context &context, variable_definition &field) {
+        //an error in the template has already been logged, and must not be repeated for each instance
+        if (field.variable_expression == nullptr || field.variable_expression->node_state != ast_node_state::ok) {
+            return;
+        }
+
+        const auto result = type_checker::check_initial_value(*field.variable_expression, field.type_declaration);
+
+        if (result || result.error().reason == type_error_reason::depends_on_generic) {
+            return;
+        }
+
+        //the name follows the type, and the `=` follows the name
+        const auto &assignment_token = tokens[field.type_declaration.token_index_to + 1];
+        context.log_error(assignment_token.line, assignment_token.column, result.error().get_message());
+        field.variable_expression = std::make_shared<ast_node>(expression_parser::create_error_node());
     }
 
     void struct_parser::parse_fields(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type) {

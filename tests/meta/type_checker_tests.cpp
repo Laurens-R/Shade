@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -17,6 +18,7 @@
 #include <compiler/lexer/token_kind.hpp>
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/meta/function_type.hpp>
+#include <compiler/meta/module_definition.hpp>
 #include <compiler/meta/program_structure.hpp>
 #include <compiler/meta/type_checker.hpp>
 #include <compiler/meta/type_definition.hpp>
@@ -154,6 +156,43 @@ TEST_F(type_checker_tests, private_members) {
     EXPECT_FALSE(type_checker::can_access_private(*i32_type, &method));
     EXPECT_FALSE(type_checker::can_access_private(point_type, &function));
     EXPECT_FALSE(type_checker::can_access_private(point_type, nullptr));
+}
+
+//see /docs/language/modules.md#visibility
+TEST_F(type_checker_tests, private_declarations) {
+    auto &global_module = *program.get_global_module();
+    auto &outer = *program.add_module_definition("a");
+    auto &inner = *program.add_module_definition("a::b");
+    auto &deepest = *program.add_module_definition("a::b::c");
+    auto &other = *program.add_module_definition("d");
+
+    for (const auto *const module : {&global_module, &outer, &inner, &deepest, &other}) {
+        EXPECT_TRUE(type_checker::check_declaration_access("x", false, deepest, *module).has_value());
+        EXPECT_TRUE(type_checker::check_declaration_access("x", true, global_module, *module).has_value());
+    }
+
+    EXPECT_TRUE(type_checker::check_declaration_access("x", true, inner, inner).has_value());
+    EXPECT_TRUE(type_checker::check_declaration_access("x", true, inner, deepest).has_value());
+
+    const auto get_message = [](const std::string_view name, const bool is_private, const shade::module_definition &owner, const shade::module_definition &module) {
+        const auto access = type_checker::check_declaration_access(name, is_private, owner, module);
+        return access ? std::string() : std::string(access.error().get_message().to_c_string());
+    };
+
+    for (const auto *const module : {&global_module, &outer, &other}) {
+        EXPECT_EQ(get_message("x", true, inner, *module), "`a::b::x` is private, so it can only be used inside the module `a::b`.");
+    }
+
+    //a private module hides everything in it outside the module around it
+    inner.is_private = true;
+
+    for (const bool is_private : {false, true}) {
+        EXPECT_EQ(get_message("x", is_private, deepest, global_module), "`a::b` is private, so it can only be used inside the module `a`.");
+        EXPECT_EQ(get_message("x", is_private, inner, other), "`a::b` is private, so it can only be used inside the module `a`.");
+    }
+
+    EXPECT_EQ(get_message("x", false, deepest, outer), "");
+    EXPECT_EQ(get_message("x", true, deepest, outer), "`a::b::c::x` is private, so it can only be used inside the module `a::b::c`.");
 }
 
 //see /docs/language/variables.md#assignment
@@ -328,6 +367,52 @@ TEST_F(type_checker_tests, common_type_does_not_depend_on_the_order) {
             EXPECT_EQ(common_type ? common_type->get_name().to_c_string() : std::string("<error>"), expected);
         } while (std::ranges::next_permutation(names, {}, [](const std::string_view name) { return std::string(name); }).found);
     }
+}
+
+//see /docs/language/types/references.md#assigning-to-references
+TEST_F(type_checker_tests, initial_value) {
+    type_expression reference = {.type = &point_type, .is_ref = true};
+    type_expression constant_reference = {.type = &point_type, .is_const = true, .is_ref = true};
+    type_expression owned_reference = {.type = &point_type, .is_owned = true, .is_ref = true};
+    type_expression pointer = {.type = &point_type, .is_ptr = true};
+    type_expression array_reference = {.type = i32_type, .array_parts = {{.size = 3}}, .is_ref = true};
+    type_expression generic_reference = {.type = &parameter_type, .is_ref = true};
+    type_expression generic_array = {.type = &parameter_type, .array_parts = {{.size = 3}}};
+
+    ast_node null_value;
+    null_value.type = ast_node_types::null_value;
+
+    const auto get_reason = [](const ast_node &value, const type_expression &type) {
+        const auto result = type_checker::check_initial_value(value, type);
+        return result ? std::nullopt : std::optional(result.error().reason);
+    };
+
+    for (const auto &[type, reason] : std::vector<std::pair<type_expression *, type_error_reason>>{
+        {&reference, type_error_reason::needs_reference_operator}, {&constant_reference, type_error_reason::needs_reference_operator}, {&pointer, type_error_reason::needs_reference_operator},
+        {&array_reference, type_error_reason::needs_reference_operator}, {&function_value, type_error_reason::needs_reference_operator}, {&generic_reference, type_error_reason::needs_reference_operator},
+        {&owned_reference, type_error_reason::needs_move_operator}
+    }) {
+        SCOPED_TRACE(type->get_name().to_c_string());
+        EXPECT_EQ(get_reason(create_node(point_value), *type), reason);
+        EXPECT_EQ(get_reason(create_node(*type), *type), reason);
+        EXPECT_EQ(get_reason(create_node(point_value, ast_node_types::zero_value), *type), reason);
+        EXPECT_EQ(get_reason(ast_node{}, *type), reason);
+        EXPECT_EQ(get_reason(null_value, *type), std::nullopt);
+        EXPECT_EQ(get_reason(create_node(*type, ast_node_types::zero_value), *type), std::nullopt);
+        //the argument determines whether the zero value is null
+        EXPECT_EQ(get_reason(create_node(generic_value, ast_node_types::zero_value), *type), type_error_reason::depends_on_generic);
+    }
+
+    for (const auto *type : {&i32_value, &point_value, &array_value, &generic_array}) {
+        EXPECT_EQ(get_reason(create_node(reference), *type), std::nullopt);
+    }
+
+    EXPECT_EQ(get_reason(create_node(generic_value), generic_value), type_error_reason::depends_on_generic);
+    EXPECT_EQ(get_reason(null_value, generic_value), std::nullopt);
+
+    //what is wrong with the type has already been reported
+    reference.is_valid = false;
+    EXPECT_EQ(get_reason(create_node(point_value), reference), std::nullopt);
 }
 
 TEST_F(type_checker_tests, type_names) {

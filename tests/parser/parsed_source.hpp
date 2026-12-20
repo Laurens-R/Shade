@@ -19,6 +19,7 @@
 #include <compiler/lexer/token_kind.hpp>
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/meta/function_type.hpp>
+#include <compiler/meta/module_definition.hpp>
 #include <compiler/meta/program_structure.hpp>
 #include <compiler/meta/type_definition.hpp>
 #include <compiler/meta/type_expression.hpp>
@@ -42,6 +43,11 @@ struct parsed_source {
 
     shade::function_definition *get_function(const std::string_view path) {
         return context.get_program_structure().get_function_definition(path);
+    }
+
+    /// The path of the global module is empty.
+    shade::module_definition *get_module(const std::string_view path) {
+        return context.get_program_structure().get_module_definition(path);
     }
 
     /// All error messages with their position, to show when a test fails.
@@ -233,6 +239,36 @@ inline std::string describe_function(const shade::function_definition *function)
     }
 
     return describe_nodes(function->ast->size(), [function](const size_t index) -> const shade::ast_node & { return function->ast->at(index); });
+}
+
+/// Writes all module-level statements of a module, see `describe_node`.
+inline std::string describe_module(const shade::module_definition *module) {
+    if (module == nullptr) {
+        return "<no module>";
+    }
+
+    if (module->ast == nullptr) {
+        return "<no statements>";
+    }
+
+    return describe_nodes(module->ast->size(), [module](const size_t index) -> const shade::ast_node & { return module->ast->at(index); });
+}
+
+/// Writes the variables that belong to a module itself, such as `i32 x; private string y;`.
+inline std::string describe_variables(const shade::module_definition *module) {
+    if (module == nullptr) {
+        return "<no module>";
+    }
+
+    std::string result;
+
+    for (const auto &variable : module->variables) {
+        if (!variable.is_in_block) {
+            result += (result.empty() ? "" : " ") + std::string(variable.is_private ? "private " : "") + describe_type(variable.type_declaration) + " " + variable.name.to_c_string() + ";";
+        }
+    }
+
+    return result;
 }
 
 /// Writes the generic parameters, arguments and return type of a function, such as `<T>(T a, i32 b = 5) -> T[]`.

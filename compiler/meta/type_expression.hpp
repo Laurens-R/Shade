@@ -61,7 +61,8 @@ namespace shade {
         bool is_const = false;
         bool is_ptr = false;
         bool is_ref = false;
-        /// False if the type was found, but something else in the expression is wrong, such as its modifiers or an array size. The error has then already been logged.
+        /// False if something in the expression is wrong, such as its modifiers or an array size. The error has then already been logged.
+        /// Only for a variable of a module, the type itself can be unknown as well. `type` is then nullptr.
         bool is_valid = true;
 
         [[nodiscard]] bool is_void() const {

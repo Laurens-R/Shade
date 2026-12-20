@@ -18,10 +18,11 @@ The result is a `type_expression`:
 
 - The range can be longer than the type itself. The parser stops at the end of the type, and `token_index_to` is the first token after it. In a declaration, that is the name of the variable.
 - An unknown type gives a `type_expression_errors` value instead of a result. The parser does not log this, because it is not always an error: the expression parser uses it to tell a declaration from an assignment.
-- `find_end` gives the first token after a type, without looking up names or logging errors. The expression parser uses it to see whether a statement can be a declaration.
+- `find_end` gives the first token after a type, without looking up names or logging errors. The expression parser uses it to see whether a statement can be a declaration. `parse` and `find_end` both use `capture_named_type` to decide what the name of a type can be, so that a type is recognised in the same way everywhere.
 - An array size is a [constant expression](#constant-expressions) that gives an integer of at least 1. An array that does not fit in a 64-bit address space is an error.
 - The number of generic arguments must be equal to the number of generic parameters of the type. If the arguments are complete, the result refers to the instance for them.
 - The return type of a function type is a complete type expression. The array parts after it therefore belong to the return type: `ref func() -> i32[]` is a function that returns an array.
+- The name of a struct that is [private](definitions.md#private-declarations) in another module is an error, and the type is invalid.
 
 Which combinations of modifiers are valid is defined in [Types](../../language/types.md).
 

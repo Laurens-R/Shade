@@ -52,6 +52,26 @@ namespace shade {
         return parts;
     }
 
+    /// The parts of a type that starts with a name. Empty if there is no name of a type here. This only looks at the tokens, so the type does not have to exist.
+    static std::optional<parsed_ranges> capture_named_type(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index) {
+        auto result = parse_methods::get_instance().type_expressions.try_capture(tokens, from_token_index, to_token_index);
+        const auto name_range = result.get_captured_range(range_keys::type_expression_typename);
+
+        if (!result.matched || !name_range) {
+            return std::nullopt;
+        }
+
+        //a path can start with `::`, so only its last token is certain to be a name
+        const auto &name_token = tokens[name_range->to_token_index];
+
+        //a literal such as `5` or `true` is never the name of a type
+        if (name_token.kind != token_kind::name || symbol_utils::is_primitive_literal(name_token.text) || name_token.has_spelling(spelling::variables::literal_null)) {
+            return std::nullopt;
+        }
+
+        return result;
+    }
+
     static type_expression create_with_modifiers(const parsed_ranges &ranges) {
         type_expression type;
         type.token_index_from = ranges.range_from_index;
@@ -164,18 +184,20 @@ namespace shade {
     }
 
     std::expected<type_expression, type_expression_errors> type_expression_parser::parse_named_type(const size_t from_token_index, const size_t to_token_index, const source_scope &scope) {
-        const auto parse_result = parse_methods::get_instance().type_expressions.try_capture(scope.tokens, from_token_index, to_token_index);
-        const auto type_name_range = parse_result.get_captured_range(range_keys::type_expression_typename);
+        const auto parse_result = capture_named_type(scope.tokens, from_token_index, to_token_index);
 
-        if (!parse_result.matched || !type_name_range) {
+        if (!parse_result) {
             return std::unexpected(type_expression_errors::core_type_not_in_expression);
         }
 
+        const auto type_name_range = parse_result->get_captured_range(range_keys::type_expression_typename);
         const auto type_path = path_utils::get_path_from_tokens(scope.tokens, type_name_range->from_token_index, type_name_range->to_token_index);
+        auto &program_structure = scope.context.get_program_structure();
         auto *core_type = scope.generics.find_parameter(type_path);
+        const bool is_generic_parameter = core_type != nullptr;
 
-        if (core_type == nullptr) {
-            core_type = scope.context.get_program_structure().find_type_definition(type_path, scope.module_path);
+        if (!is_generic_parameter) {
+            core_type = program_structure.find_type_definition(type_path, scope.module_path);
         }
 
         //from here on it is certain that this is a type, so anything that is wrong with it is an error in the source
@@ -183,14 +205,23 @@ namespace shade {
             return std::unexpected(type_expression_errors::core_type_not_found_in_namespace);
         }
 
-        auto result = create_with_modifiers(parse_result);
+        auto result = create_with_modifiers(*parse_result);
         result.type = core_type;
+
+        //the name of a generic parameter is never private, whatever its argument is
+        if (!is_generic_parameter) {
+            const auto access = type_checker::check_declaration_access(core_type->name, core_type->is_private, *core_type->related_module, *program_structure.get_module_definition(scope.module_path));
+
+            if (!access) {
+                reject(result, type_name_range->from_token_index, access.error().get_message().to_c_string(), scope);
+            }
+        }
 
         if (!type_checker::has_valid_modifiers(result)) {
             reject(result, from_token_index, type_error{type_error_reason::invalid_modifiers}.get_message().to_c_string(), scope);
         }
 
-        parse_generic_arguments(result, parse_result.get_captured_range(range_keys::type_expression_generic_range), scope);
+        parse_generic_arguments(result, parse_result->get_captured_range(range_keys::type_expression_generic_range), scope);
         parse_array_parts(result, to_token_index, scope);
 
         if (const auto *argument = scope.generics.find_argument(type_path); argument != nullptr && result.is_valid) {
@@ -307,21 +338,9 @@ namespace shade {
             return capture_array_parts(tokens, end_token_index, to_token_index).end_token_index;
         }
 
-        const auto type_result = parse_methods::get_instance().type_expressions.try_capture(tokens, from_token_index, to_token_index);
-        const auto name_range = type_result.get_captured_range(range_keys::type_expression_typename);
+        const auto type_result = capture_named_type(tokens, from_token_index, to_token_index);
 
-        if (!type_result.matched || !name_range) {
-            return std::nullopt;
-        }
-
-        //a literal such as `5` or `true` is never the name of a type
-        const auto &name_token = tokens[name_range->from_token_index];
-
-        if (name_token.kind != token_kind::name || symbol_utils::is_primitive_literal(name_token.text) || name_token.has_spelling(spelling::variables::literal_null)) {
-            return std::nullopt;
-        }
-
-        return capture_array_parts(tokens, type_result.range_to_index, to_token_index).end_token_index;
+        return type_result ? std::optional(capture_array_parts(tokens, type_result->range_to_index, to_token_index).end_token_index) : std::nullopt;
     }
 
     std::optional<size_t> type_expression_parser::find_generic_arguments_end(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index) {

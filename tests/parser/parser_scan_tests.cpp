@@ -269,9 +269,10 @@ TEST(parser_analysis, invalid_names) {
 TEST(parser_analysis, module_statements) {
     for (const std::string_view source_text : {"%", "module m { % }"}) {
         SCOPED_TRACE(source_text);
-        const auto text = shade::cstring(source_text).replace("%", "if (1) { } else if (2) { } else { } while (1) { } i32 a = 1; foreach (i32 b in c) { } { }");
+        const auto text = shade::cstring(source_text).replace("%", "if (1) { } else if (2) { } else { } while (1) { } i32 a = 1;\nforeach (i32 b in c) { }\n{ }");
         parsed_source source(text);
-        ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
+        //the last two have no parser yet, all other statements must give no errors
+        EXPECT_EQ(source.describe_errors(), "2:1 This statement is not supported yet.\n3:1 This statement is not supported yet.\n");
 
         auto &program = source.context.get_program_structure();
         const auto &statements = (program.get_module_definition("m") ? program.get_module_definition("m") : program.get_global_module())->module_statements;
