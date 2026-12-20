@@ -2,8 +2,11 @@
 // Created by Laurens Ruijtenberg on 20/12/2026.
 //
 
+#include <algorithm>
+#include <cstddef>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -12,6 +15,9 @@
 #include <compiler/ast/ast_node.hpp>
 #include <compiler/compile_context.hpp>
 #include <compiler/meta/function_definition.hpp>
+#include <compiler/meta/program_structure.hpp>
+#include <compiler/meta/type_definition.hpp>
+#include <compiler/meta/variable_definition.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "parsed_source.hpp"
@@ -19,7 +25,8 @@
 namespace {
     constexpr std::string_view without_type = "The struct of this list is not known here. Write its name before the `{`.";
     constexpr std::string_view invalid_field = "Expected the name of a field, followed by `=`, `:=` or `<-` and a value.";
-    constexpr std::string_view array_list = "A list with the elements of an array is not supported yet.";
+    constexpr std::string_view invalid_allocation = "`new` must be followed by a constructor call, an initializer list or the zero value of a struct.";
+    constexpr std::string_view unknown_array = "The type of this array is not known here. Store it in a variable with a type first.";
     constexpr std::string_view declarations = "struct point { i32 x; i32 y = 5; } struct empty { } struct line { point from; point to; } struct file { i32 handle; constructor(i32 h) { } }";
 
     /// The statements of `f`, or all errors. The body is on line 2.
@@ -169,9 +176,7 @@ TEST(initializer_lists, invalid_fields) {
         {"point { x = };", error("3:13", "Expected an expression.")},
         {"point { x = y = 1 };", error("3:15", "An assignment has no value, so it cannot be used inside an expression.")},
         //the rest of the list is still checked
-        {"line { from = { z = 1 }, to = { x = 1, x = 2 } };", error("3:17", "The struct `point` has no field `z`.") + error("3:40", "The field `x` is in this list more than once.")},
-        {"i32[] a = { 1, 2, 3 };", error("3:11", array_list)},
-        {"i32[] a = { };", error("3:11", array_list)}
+        {"line { from = { z = 1 }, to = { x = 1, x = 2 } };", error("3:17", "The struct `point` has no field `z`.") + error("3:40", "The field `x` is in this list more than once.")}
     }) {
         SCOPED_TRACE(body);
         EXPECT_EQ(describe(declarations, body), expected);
@@ -313,4 +318,327 @@ TEST(initializer_lists, in_generic_code) {
     expect_errors("struct cell<T> { T value; }\nfunc make<T>(T v) { cell<T> a = { other = v }; }", "2:35 The struct `cell<T>` has no field `other`.\n");
     expect_errors("func make<T>() { T a = T { x = 1 }; }\nfunc f() { make<i32>(); }", "2:12 `make<i32>` cannot be used: Only a struct can be created with an initializer list, and `i32` is not one (1:24).\n");
     expect_errors("func make<T>() { T a = { x = 1 }; }\nfunc f() { make<i32>(); }", "2:12 `make<i32>` cannot be used: Only a struct can be created with an initializer list, and `i32` is not one (1:24).\n");
+}
+
+//see /docs/language/types/arrays.md#arrays
+TEST(array_lists, type_from_context) {
+    const std::string code = std::string(declarations) + " struct grid { i32[] cells; constructor(i32[2] c) { } func fill(i32[] values) { } } struct row { i32[2] cells; point[] points; } func show(i32[] a) { } func read(const ref i32[2] a) { }";
+
+    for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
+        {"i32[3] a = { 1, 2, 3 };", "(define a (= a i32[3]{1 2 3}))"},
+        {"i32[] a = { 1, 2, 3 };", "(define a (= a i32[]{1 2 3}))"},
+        {"i32[] a = { 1 };", "(define a (= a i32[]{1}))"},
+        {"i32[] a = { };", "(define a (= a i32[]{}))"},
+        {"const i32[] a = { 1 };", "(define a (= a i32[]{1}))"},
+        {"i32[] a <- { 1, 2 };", "(define a (<- a i32[]{1 2}))"},
+        {"i32[] a = ({ 1, 2 });", "(define a (= a i32[]{1 2}))"},
+        {"i32[] a; a = { 1, 2 };", "(define a) (= a i32[]{1 2})"},
+        {"i32 x; i32[] a = { x + 1, i32(x), (x) };", "(define x) (define a (= a i32[]{(+ x 1) i32(x) x}))"},
+        {"string[] a = { \"a\", null };", "(define a (= a string[]{\"a\" null}))"},
+        {"i32[2][] a = { { 1, 2 }, { } };", "(define a (= a i32[2][]{i32[]{1 2} i32[]{}}))"},
+        {"i32[][2] a; a[0] = { 1, 2 };", "(define a) (= (at a 0) i32[2]{1 2})"},
+        {"point[] a = { { x = 1 }, point { x = 2 } };", "(define a (= a point[]{point{(= x 1)} point{(= x 2)}}))"},
+        {"file[] a = { file(1) };", "(define a (= a file[]{file[1]}))"},
+        {"empty[] a = { { } };", "(define a (= a empty[]{empty{}}))"},
+        {"row r = { cells = { 1, 2 }, points = { { x = 1 } } };", "(define r (= r row{(= cells i32[2]{1 2}) (= points point[]{point{(= x 1)}})}))"},
+        {"show({ 1, 2 });", "show[i32[]{1 2}]"},
+        {"show({ });", "show[i32[]{}]"},
+        {"show(<- { 1 });", "show[(<- i32[]{1})]"},
+        {"read({ 1, 2 });", "read[i32[2]{1 2}]"},
+        {"grid({ 1, 2 }).fill({ 3 });", "grid[i32[2]{1 2}].fill[i32[]{3}]"},
+        {"ref func(i32[]) action := show; action({ 1 });", "(define action (:= action show)) (call action i32[]{1})"}
+    }) {
+        SCOPED_TRACE(body);
+        EXPECT_EQ(describe(code, body), expected);
+    }
+
+    EXPECT_EQ(describe("", "return { 1, 2 };", "() -> i32[]"), "(return i32[]{1 2})");
+}
+
+TEST(array_lists, type_from_context_in_module) {
+    parsed_source source("i32[] a = { 1, 2 }; a = { 3 };");
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_module(source.get_module("")), "(define a (= a i32[]{1 2})) (= a i32[]{3})");
+}
+
+TEST(array_lists, nodes) {
+    parsed_source source("func f(i32 x) { i32[] a = { 1, x }; i32[] b = { }; }");
+    ASSERT_EQ(source.describe_errors(), "");
+
+    for (const auto &[index, element_count] : std::vector<std::pair<size_t, size_t>>{{0, 2}, {1, 0}}) {
+        const auto &list = source.get_function("f")->ast->at(index).get_child_node(0).get_child_node(1);
+        EXPECT_EQ(list.type, shade::ast_node_types::array_list);
+        EXPECT_EQ(describe_type_of(list), "i32[]");
+        EXPECT_TRUE(list.value.is_empty());
+        EXPECT_EQ(list.get_argument_node_count(), element_count);
+        EXPECT_EQ(list.get_child_node_count(), 0);
+    }
+}
+
+TEST(array_lists, type_is_not_known) {
+    for (const auto &[body, position] : std::vector<std::pair<std::string_view, std::string_view>>{
+        {"var a = { 1, 2 };", "3:9"},
+        {"var a := { 1, 2 };", "3:10"},
+        {"({ 1, 2 });", "3:2"},
+        {"({ 1, 2 })[0];", "3:2"},
+        {"if ({ 1 }) { }", "3:5"},
+        {"i32 a = { 1 } + 1;", "3:9"},
+        {"bool a = { 1 } == null;", "3:10"},
+        {"i32 a = i32({ 1 });", "3:13"},
+        {"i32[2] a; a[{ 1 }];", "3:13"}
+    }) {
+        SCOPED_TRACE(body);
+        EXPECT_EQ(describe(declarations, body), error(position, unknown_array));
+    }
+}
+
+TEST(array_lists, invalid_lists) {
+    for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string>>{
+        {"i32[3] a = { 1, 2 };", error("3:12", "The number of elements in this list is 2, which is not the size of `i32[3]`.")},
+        {"i32[1] a = { 1, 2 };", error("3:12", "The number of elements in this list is 2, which is not the size of `i32[1]`.")},
+        {"i32[3] a = { };", error("3:12", "The number of elements in this list is 0, which is not the size of `i32[3]`.")},
+        {"i32[2][2] a = { { 1, 2 }, { 3 } };", error("3:27", "The number of elements in this list is 1, which is not the size of `i32[2]`.")},
+        {"i32 a = { 1 };", error("3:9", "Only an array can be created from a list of elements, and `i32` is not one.")},
+        {"point a = { 1, 2 };", error("3:11", "Only an array can be created from a list of elements, and `point` is not one.")},
+        {"i32[] a = { { 1 } };", error("3:13", "Only an array can be created from a list of elements, and `i32` is not one.")},
+        {"i32[] a = { 1, 2, };", error("3:19", "Expected an expression.")},
+        {"i32[] a = { 1,, 2 };", error("3:15", "Expected an expression.")},
+        {"i32[] a = { 1, x = 2 };", error("3:18", "An assignment has no value, so it cannot be used inside an expression.")},
+        {"i32[] a = { x = 2, 1 };", error("3:20", invalid_field)},
+        {"i32[] a = { 1, missing };", error("3:16", "Could not parse expression. Unknown token found.")},
+        {"empty[] a = { new empty() };", error("3:15", "An object that is created with `new` needs an owner, so it can only go to an `owned ref`, with `:=` or `<-`.")},
+        {"owned ref i32[] a := new { 1, 2 };", error("3:22", invalid_allocation)},
+        {"owned ref i32[] a := new { };", error("3:26", "Only a struct can be created with an initializer list, and `i32[]` is not one.")}
+    }) {
+        SCOPED_TRACE(body);
+        EXPECT_EQ(describe(declarations, body), expected);
+    }
+}
+
+//see /docs/language/functions.md#overloading
+TEST(array_lists, overloads) {
+    const auto get_chosen = [](const std::string_view functions, const std::string_view body) {
+        parsed_source source(shade::cstring((std::string(declarations) + std::string(functions) + "\nfunc f() {\n" + std::string(body) + " }").c_str()));
+
+        if (!source.context.get_errors().empty()) {
+            return source.describe_errors();
+        }
+
+        return describe_signature(source.get_function("f")->ast->at(0).related_function_definition);
+    };
+    const auto ambiguous = error("3:1", "Several functions with this name match these arguments equally well.");
+    const auto no_match = error("3:1", "None of the functions with this name accepts these arguments.");
+
+    for (const auto &[functions, body, expected] : std::vector<std::tuple<std::string_view, std::string_view, std::string>>{
+        {"func g(i32[] a) { } func g(string[] a) { }", "g({ 1, 2 });", "(i32[] a)"},
+        {"func g(i32[] a) { } func g(i64[] a) { }", "g({ 1, 2 });", "(i64[] a)"},
+        //the worst element counts
+        {"func g(i32[] a) { } func g(string[] a) { }", "g({ 1, \"a\" });", "(string[] a)"},
+        {"func g(i32[] a) { } func g(string[] a) { }", "g({ \"a\", null });", "(string[] a)"},
+        {"func g(i32[2] a) { } func g(i32[3] a) { }", "g({ 1, 2 });", "(i32[2] a)"},
+        {"func g(i32[] a) { } func g(i32[3] a) { }", "g({ 1, 2 });", "(i32[] a)"},
+        {"func g(i32[] a) { } func g(i32[3] a) { }", "g({ 1, 2, 3 });", ambiguous},
+        {"func g(i32[] a) { } func g(string[] a) { }", "g({ });", ambiguous},
+        {"func g(i32[] a) { } func g(empty a) { }", "g({ });", ambiguous},
+        {"func g(i32[] a) { } func g(point a) { }", "g({ });", "(i32[] a)"},
+        {"func g(i32[] a) { } func g(point a) { }", "g({ x = 1 });", "(point a)"},
+        {"func g(i32[] a) { } func g(i32 a) { }", "g({ 1 });", "(i32[] a)"},
+        {"func g(i32[][] a) { } func g(i32[] a) { }", "g({ { 1 }, { } });", "(i32[][] a)"},
+        {"func g(point[] a) { } func g(i32[] a) { }", "g({ { x = 1 } });", "(point[] a)"},
+        //the list is a temporary value
+        {"func g(ref i32[] a) { } func g(string a) { }", "g({ 1 });", no_match},
+        {"func g(const ptr i32[] a) { } func g(string a) { }", "g({ 1 });", no_match},
+        {"func g(const ref i32[] a) { } func g(string a) { }", "g({ 1 });", "(const ref i32[] a)"}
+    }) {
+        SCOPED_TRACE(functions);
+        SCOPED_TRACE(body);
+        EXPECT_EQ(get_chosen(functions, body), expected);
+    }
+}
+
+//see /docs/compiler/type-checker.md#array-lists
+TEST(array_lists, generic_code) {
+    EXPECT_EQ(describe("func add<T>(T[] items, T x) { }", "i32[] n; add(n, 5); add<i32>({ 1, 2 }, 5);"), "(define n) add[n 5] add[i32[]{1 2} 5]");
+    EXPECT_EQ(describe("func first<T>(T[] items) { }", "first({ 1, 2 });"), error("3:1", "The generic argument `T` cannot be derived from this call."));
+
+    parsed_source source("func g(i32[] a) { } func g(string[] a) { } func make<T>(T x) { T[] a = { x, x }; T b = { 1 }; g({ x }); }");
+    EXPECT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_function(source.get_function("make")), "(define a (= a T[]{x x})) (define b (= b {1})) g[{x}]");
+
+    //the number of elements does not depend on `T`
+    expect_errors("func g(i32[2] a) { } func g(string a) { } func make<T>(T x) { g({ x }); }", error("1:63", "None of the functions with this name accepts these arguments."));
+}
+
+namespace {
+    /// The default value of a field of a struct, with its type.
+    std::string describe_default_value(parsed_source &source, const std::string_view path, const std::string_view name) {
+        const auto *const type = source.context.get_program_structure().get_type_definition(path);
+
+        if (type == nullptr) {
+            return "<no struct>";
+        }
+
+        const auto field = std::ranges::find(type->fields, name, [](const shade::variable_definition &definition) { return std::string_view(definition.name.to_c_string()); });
+        return field == type->fields.end() || field->variable_expression == nullptr ? "<no default value>" : describe_node(*field->variable_expression);
+    }
+}
+
+//see /docs/language/functions.md#default-values
+TEST(lists_as_default_value, fields) {
+    //a struct can be used before it is defined
+    parsed_source source(R"(
+        struct shape {
+            i32[2] size = { 10, -2 * 3 };
+            i32[] none = { };
+            string[] names = { "a", null };
+            point start = { x = 1 };
+            m::point end = m::point { z = 2 };
+            point[] points = { { x = 1 }, point { x = 2, y = 3 } };
+            i32[2][] rows = { { 1 }, { } };
+            const ref point origin := { x = 0 };
+            empty e = { };
+        }
+        struct point { i32 x; i32 y = 5; }
+        struct empty { }
+        module m { struct point { i32 z; } struct line { point from = { z = 1 }; point to = point { z = 2 }; } }
+    )");
+    ASSERT_EQ(source.describe_errors(), "");
+
+    for (const auto &[name, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
+        {"size", "i32[2]{10 (* (- 2) 3)}"},
+        {"none", "i32[]{}"},
+        {"names", "string[]{\"a\" null}"},
+        {"start", "point{(= x 1)}"},
+        {"end", "point{(= z 2)}"},
+        {"points", "point[]{point{(= x 1)} point{(= x 2) (= y 3)}}"},
+        {"rows", "i32[2][]{i32[]{1} i32[]{}}"},
+        {"origin", "point{(= x 0)}"},
+        {"e", "empty{}"}
+    }) {
+        SCOPED_TRACE(name);
+        EXPECT_EQ(describe_default_value(source, "shape", name), expected);
+    }
+
+    EXPECT_EQ(describe_default_value(source, "m::line", "from"), "point{(= z 1)}");
+    EXPECT_EQ(describe_default_value(source, "m::line", "to"), "point{(= z 2)}");
+}
+
+TEST(lists_as_default_value, parameters) {
+    const std::string code = "func g(i32[] a = { 1, 2 }, point p = { x = 1 }, const ref point r := point { x = 2 }, i32 c = 3) { } struct box { func get(point[] p = { { x = 1 } }) { } constructor(i32[1] a = { 4 }) { } } struct point { i32 x; i32 y = 5; }";
+    parsed_source source((code + " func f(box b) { g(); g({ 3 }); b.get(); box(); }").c_str());
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_signature(source.get_function("g")), "(i32[] a = i32[]{1 2}, point p = point{(= x 1)}, const ref point r = point{(= x 2)}, i32 c = 3)");
+    EXPECT_EQ(describe_signature(source.get_function("box::get")), "(point[] p = point[]{point{(= x 1)}})");
+    EXPECT_EQ(describe_signature(source.get_function("box::constructor")), "(i32[1] a = i32[1]{4})");
+    EXPECT_EQ(describe_function(source.get_function("f")), "g[] g[i32[]{3}] b.get[] box[]");
+
+    //leaving out the argument is still worse than a function that does not need it
+    expect_errors("func g(i32[] a = { 1 }) { } func g() { } func f() { g(); }", "");
+}
+
+TEST(lists_as_default_value, errors) {
+    constexpr std::string_view not_constant = "Expected a constant expression. Only literals and calculations with them can be used; the names of constants and enum values are not supported yet.";
+    const std::string types = " struct point { i32 x; i32 y = 5; } struct file { constructor(i32 h) { } } struct cell<T> { T value; }";
+
+    for (const auto &[declaration, expected] : std::vector<std::pair<std::string_view, std::string>>{
+        {"i32[2] a = { 1 }", error("2:12", "The number of elements in this list is 1, which is not the size of `i32[2]`.")},
+        {"i32 a = { 1 }", error("2:9", "Only an array can be created from a list of elements, and `i32` is not one.")},
+        {"point a = { y = 1 }", error("2:11", "The field `x` of `point` has no default value, so it must be in this list.")},
+        {"point a = { x = 1, z = 1 }", error("2:20", "The struct `point` has no field `z`.")},
+        {"file a = { h = 1 }", error("2:10", "The type `file` has a constructor, so it cannot be created with an initializer list.")},
+        {"point a := { x = 1 }", error("2:9", "The address of a `point` cannot change. Use `=` to change the value.")},
+        {"ref point a = { x = 1 }", error("2:13", "A declaration with the type `ref point` needs an address. Use `:=` instead of `=`.")},
+        {"cell<file> a = { value = file(1) }", error("2:26", not_constant)},
+        {"i32[] a = { 1, b }", error("2:16", not_constant)},
+        {"i32[] a = { g() }", error("2:13", not_constant)},
+        {"point a = { x = b }", error("2:17", not_constant)},
+        {"point a = { x = 1 }.x", error("2:21", not_constant)},
+        {"owned ref point a := new { x = 1 }", error("2:22", not_constant)},
+        {"owned ref point a := new point { x = 1 }", error("2:22", not_constant)},
+        {"missing a = { x = 1 }", error("2:1", "Expected a type and a name, but this is not a known type.")},
+        {"point a = missing { x = 1 }", error("2:11", "Could not parse expression. Unknown token found.")}
+    }) {
+        SCOPED_TRACE(declaration);
+        EXPECT_EQ(parsed_source(shade::cstring(("struct s {\n" + std::string(declaration) + "; }" + types).c_str())).describe_errors(), expected);
+        EXPECT_EQ(parsed_source(shade::cstring(("func g(\n" + std::string(declaration) + ") { }" + types).c_str())).describe_errors(), expected);
+    }
+
+    parsed_source source("func g(i32[2] a = { 1 }) { } struct s { i32[2] a = { 1 }; }");
+    EXPECT_FALSE(source.get_function("g")->is_signature_valid);
+    EXPECT_EQ(describe_signature(source.get_function("g")), "(i32[2] a = <error>)");
+    EXPECT_EQ(describe_default_value(source, "s", "a"), "<error>");
+}
+
+//a list in a struct is inside that struct, so it can use its private fields
+TEST(lists_as_default_value, private_fields) {
+    const std::string message = "This member is private, so it can only be used in the methods of its struct.";
+
+    expect_errors("struct s { private i32 x = 1; s[] a = { { x = 2, a = { } } }; func g(s b = { x = 1 }) { } }", "");
+    expect_errors("struct s { private i32 x = 1; }\nstruct t { s a = { x = 2 }; }", error("2:20", message));
+    expect_errors("struct s { private i32 x = 1; }\nfunc g(s a = { x = 2 }) { }", error("2:16", message));
+    expect_errors("module m { private struct a { } }\nstruct t { m::a[] b = { m::a { } }; }", error("2:12", "`m::a` is private, so it can only be used inside the module `m`.") + error("2:25", "`m::a` is private, so it can only be used inside the module `m`."));
+}
+
+TEST(lists_as_default_value, generic_code) {
+    parsed_source source(R"(
+        struct box<T> { T value; T[] items = { }; cell<T> first = { count = 2 }; cell<i8>[] others = { cell<i8> { count = 3 } }; func get(T[] a = { }, cell<T> b = { count = 4 }) { } }
+        struct cell<T> { T[] value = { }; i32 count; }
+        func make<T>(T x, T[2][] a = { { }, { } }) { }
+        func f(box<i32> a, box<string> b) { a.get(); make(1); make("a"); }
+    )");
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_default_value(source, "box<i32>", "items"), "i32[]{}");
+    EXPECT_EQ(describe_default_value(source, "box<string>", "items"), "string[]{}");
+    EXPECT_EQ(describe_default_value(source, "box<i32>", "first"), "cell<i32>{(= count 2)}");
+    EXPECT_EQ(describe_default_value(source, "box<i32>", "others"), "cell<i8>[]{cell<i8>{(= count 3)}}");
+    EXPECT_EQ(describe_default_value(source, "cell<string>", "value"), "string[]{}");
+    EXPECT_EQ(describe_signature(source.get_function("box<i32>::get")), "(i32[] a = i32[]{}, cell<i32> b = cell<i32>{(= count 4)})");
+    EXPECT_EQ(describe_signature(source.get_function("make<string>")), "(string x, string[2][] a = string[2][]{string[]{} string[]{}})");
+
+    //the type of the list is only known in the instance
+    const std::string code = "struct point { i32 x; } struct box<T> { T a = { x = 1 }; }\n";
+    expect_errors(code + "func f(box<point> a) { }", "");
+    expect_errors(code + "func f(box<i32> a) { }", "2:8 `box<i32>` cannot be used: Only a struct can be created with an initializer list, and `i32` is not one (1:47).\n");
+    expect_errors("struct point { i32 x; } func g<T>(T x, T a = { x = 1 }) { }\nfunc f(point p) { g(p); g(5); }", "2:25 `g<i64>` cannot be used: Only a struct can be created with an initializer list, and `i64` is not one (1:46).\n");
+
+    //an error in the template is not repeated
+    expect_errors("struct box<T> { T[2] a = { 1 }; }\nfunc f(box<i32> a, box<i64> b) { }", "1:26 The number of elements in this list is 1, which is not the size of `T[2]`.\n");
+}
+
+//see /docs/language/structs.md#fields
+TEST(lists_as_default_value, infinite_values) {
+    const std::string infinite = "This default value would be infinite, because the values in it need the same default value again.";
+
+    expect_errors("struct node {\nnode[] next = { { } }; }", error("2:15", infinite));
+    expect_errors("struct node {\nnode[] next = { { next = { } }, node { } }; }", error("2:15", infinite));
+    expect_errors("struct node {\nref node next := { }; }", error("2:18", infinite));
+    expect_errors("struct node {\nnode[][] next = { { }, { { } } }; }", error("2:17", infinite));
+
+    //the last one of the circle gives the error, and what only leads to the circle has none
+    expect_errors("struct a { b[] x = { { } }; }\nstruct b { a[] y = { { } }; }\nstruct c { a z = { }; func g(a p = { }) { } }", error("2:20", infinite));
+    expect_errors("struct a { b[] x = { { } }; }\nstruct b { c[] y = { { } }; }\nstruct c { a[] z = { { } }; i32 w = 1; }", error("3:20", infinite));
+    //two separate circles
+    expect_errors("struct a {\na[] x = { { y = { } } };\na[] y = { { x = { } } }; }", error("2:9", infinite) + error("3:9", infinite));
+
+    for (const auto code : {
+        "struct node { node[] next = { }; }",
+        "struct node { i32 value = 0; node[] next = { { next = { } } }; }",
+        "struct a { b[] x = { { }, { } }; b[] y = { { } }; } struct b { i32 z = 1; a[] w = { }; }",
+        "struct a { b[] x = { { } }; } struct b { a[] y = { { x = { } } }; }"
+    }) {
+        expect_errors(code, "");
+    }
+}
+
+TEST(lists_as_default_value, infinite_values_in_generic_code) {
+    const std::string infinite = "This default value would be infinite, because the values in it need the same default value again";
+
+    //the template already shows it, so it is not repeated for each instance
+    expect_errors("struct node<T> {\nnode<T>[] next = { { } }; } func f(node<i32> a, node<i64> b) { }", error("2:18", infinite + "."));
+
+    //only this argument completes the circle
+    const std::string cell = "struct cell<T> { T[] items = { { } }; } struct point { i32 x = 1; }\n";
+    expect_errors(cell + "func f(cell<point> a) { }", "");
+    expect_errors(cell + "struct node { cell<node>[] cells = { { } }; }", "2:15 `cell<node>` cannot be used: " + infinite + " (1:30).\n");
+    expect_errors(cell + "struct node { cell<node>[] cells = { { items = { } } }; }", "");
 }

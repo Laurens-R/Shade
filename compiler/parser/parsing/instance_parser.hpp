@@ -31,6 +31,7 @@ namespace shade {
             static void fill_fields(type_definition &instance, compile_context &context);
             static void finish_layout(type_definition &instance, compile_context &context);
             static void fill_methods(type_definition &instance, compile_context &context);
+            static void fill_default_lists(type_definition &instance, compile_context &context);
             /// Reports the types in a signature of which the modifiers cannot be combined. Returns false if there are any.
             static bool validate_signature(const function_definition &function, compile_context &context);
             /// Reports why a type cannot be filled in. Returns false if it was an error in the source.

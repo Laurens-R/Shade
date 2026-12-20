@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <shared/utils/cstring.hpp>
@@ -17,6 +18,7 @@
 #include "../../meta/generic_scope.hpp"
 #include "../../meta/type_expression.hpp"
 
+#include "host_type.hpp"
 #include "token_utils.hpp"
 
 namespace shade {
@@ -48,7 +50,11 @@ namespace shade {
             /// Checks whether the operator after the name fits the type and the default value, if there is one. Also needed for an instance. Returns false after logging an error.
             static bool check_default_value(const std::vector<language_token> &tokens, const type_expression &type, const std::shared_ptr<ast_node> &default_value, compile_context &context);
 
-            /// Parses tokens that must be exactly one declaration. Everything that is correct is in the result, also if another part is wrong.
+            /// Parses the default value of a field or parameter again if it contains a list, because the type of a list needs the contents of other structs. The host is the struct or function, and the end is the first token after the declaration.
+            /// Returns nothing if there is no such default value, or if it already has an error. The result is an invalid node after logging an error.
+            static std::optional<ast_node> parse_default_list(const std::vector<language_token> &tokens, const type_expression &type, const std::shared_ptr<ast_node> &default_value, size_t declaration_end_token_index, host_type host_environment_type, void *host_environment, compile_context &context);
+
+            /// Parses tokens that must be exactly one declaration. Everything that is correct is in the result, also if another part is wrong. A default value with a list is an empty node until `parse_default_list` is used.
             static typed_declaration parse(const std::vector<language_token> &tokens, const token_part &part, declaration_kinds kind, compile_context &context, const cstring &module_path, const generic_scope &generics);
     };
 } // shade

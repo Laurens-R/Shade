@@ -277,6 +277,18 @@ namespace shade {
         }
     }
 
+    void instance_parser::fill_default_lists(type_definition &instance, compile_context &context) {
+        //an error in the template, which was parsed later than the fields were copied, has already been logged
+        for (auto &&[field, generic_field] : std::views::zip(instance.fields, instance.generic_type->fields)) {
+            if (generic_field.variable_expression != nullptr && generic_field.variable_expression->node_state != ast_node_state::ok) {
+                field.variable_expression = generic_field.variable_expression;
+            }
+        }
+
+        const generic_use_scope use_scope(context, create_use(instance));
+        struct_parser::parse_default_lists(get_tokens(context), context, instance);
+    }
+
     void instance_parser::fill_instances(compile_context &context) {
         auto &queue = context.get_program_structure().get_instance_queue();
 
@@ -290,12 +302,18 @@ namespace shade {
         while (true) {
             if (auto *const instance = take_last(queue.without_fields)) {
                 queue.without_layout.push_back(instance);
+                queue.without_default_lists.push_back(instance);
                 fill_fields(*instance, context);
             } else if (auto *const instance_without_layout = take_last(queue.without_layout)) {
                 //the size depends on the fields of other instances, so these must all be known
                 finish_layout(*instance_without_layout, context);
             } else if (auto *const instance_without_methods = queue.are_signatures_known ? take_last(queue.without_methods) : nullptr) {
                 fill_methods(*instance_without_methods, context);
+            } else if (auto *const instance_without_default_lists = queue.are_default_values_known ? take_last(queue.without_default_lists) : nullptr) {
+                //a list can use an instance that is new, of which the contents must be known before the rest of the list is checked
+                queue.is_running = false;
+                fill_default_lists(*instance_without_default_lists, context);
+                queue.is_running = true;
             } else {
                 break;
             }
@@ -416,7 +434,7 @@ namespace shade {
             const auto &origin = function->generic_arguments.empty() ? function->related_type->origin : function->origin;
             const generic_use_scope use_scope(context, generic_use{.position = first_use, .name = function->full_path, .instance = &origin, .definition = function});
 
-            if (validate_signature(*function, context)) {
+            if (validate_signature(*function, context) && function_parser::parse_default_lists(get_tokens(context), context, *function)) {
                 function_parser::parse_body(get_tokens(context), *function->related_token_capture, context, *function);
             }
         }

@@ -64,6 +64,8 @@ i32[][4] b = i32[n][4];     // n rows of 4 zeros
 |---|---|---|
 | Invalid fixed size | The size in a type `T[n]` is not an integer, is less than 1, or is not known during compilation | compile |
 | Wrong number of elements | The list for a fixed array has more or fewer elements than the size of the array | compile |
+| List for another type | A list of elements is used for a type that is not an array, such as a struct | compile |
+| Array is not known | A list of elements is used in a place that does not determine the type, such as an operand or the initial value of a `var` | compile |
 | Comma after the last element | The list ends with a `,` | compile |
 | Invalid element | An element in the list cannot be [converted automatically](conversions.md#automatic-conversions) to the element type | compile |
 | Invalid size of a new array | The size in an array value `T[n]` is not an integer expression | compile |

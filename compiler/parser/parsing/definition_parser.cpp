@@ -401,6 +401,17 @@ namespace shade {
         instances.are_signatures_known = true;
         instance_parser::fill_instances(context);
 
+        for (const auto &type : definitions.types) {
+            struct_parser::parse_default_lists(tokens, context, *type.definition);
+        }
+
+        for (const auto &function : functions) {
+            function_parser::parse_default_lists(tokens, context, *function.definition);
+        }
+
+        instances.are_default_values_known = true;
+        instance_parser::fill_instances(context);
+
         parse_module_statements(modules, tokens, context);
 
         for (const auto &function : functions) {

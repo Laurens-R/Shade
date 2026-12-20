@@ -24,6 +24,8 @@ namespace shade {
         constant_target,
         conversion_not_possible,
         division_by_zero,
+        elements_for_other_type,
+        elements_without_type,
         explicit_conversion_not_possible,
         fixed_address,
         function_has_no_members,
@@ -63,7 +65,8 @@ namespace shade {
         result_has_no_members,
         target_without_address,
         unknown_field,
-        value_without_address
+        value_without_address,
+        wrong_element_count
     };
 
     /// Why the type checker or the constant evaluator cannot give an answer.
@@ -71,7 +74,7 @@ namespace shade {
         type_error_reason reason;
         /// The part of the expression that caused it. Empty if that is the value that the question was about.
         const ast_node *node = nullptr;
-        /// The names that the message is about: one or two types, or a field and its struct.
+        /// The names that the message is about: one or two types, a field and its struct, or an array and the number of elements in its list.
         cstring type_name = cstring::empty();
         cstring other_type_name = cstring::empty();
 

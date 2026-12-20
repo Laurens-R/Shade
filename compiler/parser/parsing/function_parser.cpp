@@ -235,6 +235,21 @@ namespace shade {
         return true;
     }
 
+    bool function_parser::parse_default_lists(const std::vector<language_token> &tokens, compile_context &context, function_definition &func) {
+        bool is_valid = true;
+
+        for (auto &argument : func.arguments) {
+            if (const auto value = typed_declaration_parser::parse_default_list(tokens, argument.type, argument.default_value, argument.declaration_end_token_index, host_type::function, &func, context)) {
+                argument.default_value = std::make_shared<ast_node>(*value);
+                is_valid = is_valid && value->node_state == ast_node_state::ok;
+            }
+        }
+
+        func.is_signature_valid = func.is_signature_valid && is_valid;
+
+        return is_valid;
+    }
+
     void function_parser::parse_body(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func) {
         if (!ranges.contains_key(get_body_key(func.kind))) {
             const auto &first_token = tokens[ranges.range_from_index];
@@ -259,6 +274,7 @@ namespace shade {
             return false;
         }
 
+        parse_default_lists(tokens, context, func);
         parse_body(tokens, ranges, context, func);
 
         return func.is_signature_valid;

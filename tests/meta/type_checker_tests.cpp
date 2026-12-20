@@ -607,6 +607,66 @@ TEST_F(type_checker_tests, initializer_lists) {
     EXPECT_FALSE(type_checker::is_list_without_type(create_node(point_value)));
 }
 
+//see /docs/compiler/type-checker.md#array-lists
+TEST_F(type_checker_tests, array_lists) {
+    type_expression dynamic_array = {.type = i32_value.type, .array_parts = {{.is_dynamic = true}}};
+    const type_expression fixed_array = {.type = i32_value.type, .array_parts = {{.size = 2}}};
+    const auto create_list = [this](const size_t element_count) {
+        ast_node list;
+        list.type = ast_node_types::array_list;
+
+        for (size_t index = 0; index < element_count; ++index) {
+            list.add_argument_node(create_node(i32_value));
+        }
+
+        return list;
+    };
+    const auto get_reason = [&create_list](const type_expression &type, const size_t element_count) {
+        const auto result = type_checker::check_list_elements(type, create_list(element_count));
+        return result ? std::nullopt : std::optional(result.error().reason);
+    };
+
+    EXPECT_EQ(get_reason(dynamic_array, 0), std::nullopt);
+    EXPECT_EQ(get_reason(dynamic_array, 3), std::nullopt);
+    EXPECT_EQ(get_reason(fixed_array, 2), std::nullopt);
+    EXPECT_EQ(get_reason(fixed_array, 1), type_error_reason::wrong_element_count);
+    EXPECT_EQ(get_reason(fixed_array, 3), type_error_reason::wrong_element_count);
+
+    for (const auto &type : {i32_value, point_value, function_value, generic_value, no_value, type_expression{.type = i32_value.type, .array_parts = {{.is_dynamic = true}}, .is_ref = true}}) {
+        SCOPED_TRACE(type.get_name().to_c_string());
+        EXPECT_EQ(get_reason(type, 2), type_error_reason::elements_for_other_type);
+    }
+
+    const auto list = create_list(2);
+    ast_node moved_list;
+    moved_list.type = ast_node_types::move;
+    moved_list.add_child_node(list);
+
+    auto reference = dynamic_array;
+    reference.is_ref = true;
+    auto constant_reference = reference;
+    constant_reference.is_const = true;
+    auto owned_reference = reference;
+    owned_reference.is_owned = true;
+    auto pointer = dynamic_array;
+    pointer.is_const = true;
+    pointer.is_ptr = true;
+
+    for (const auto &[value, fits_constant_reference] : std::vector<std::pair<const ast_node *, bool>>{{&list, true}, {&moved_list, false}}) {
+        EXPECT_TRUE(type_checker::is_list_without_type(*value));
+        EXPECT_TRUE(type_checker::can_convert(*value, dynamic_array));
+        EXPECT_TRUE(type_checker::can_convert(*value, fixed_array));
+        EXPECT_EQ(type_checker::can_convert(*value, constant_reference), fits_constant_reference);
+        EXPECT_FALSE(type_checker::can_convert(*value, reference));
+        EXPECT_FALSE(type_checker::can_convert(*value, owned_reference));
+        EXPECT_FALSE(type_checker::can_convert(*value, pointer));
+        EXPECT_FALSE(type_checker::can_convert(*value, i32_value));
+        EXPECT_EQ(type_checker(program).get_inferred_type(ops_and_actions::assignment, *value).error().reason, type_error_reason::elements_without_type);
+    }
+
+    EXPECT_FALSE(type_checker::is_list_without_type(create_node(dynamic_array, ast_node_types::array_list)));
+}
+
 //see /docs/language/structs.md#objects-with-their-own-memory
 TEST_F(type_checker_tests, allocations) {
     type_expression owned_reference = {.type = &point_type, .is_owned = true, .is_ref = true};

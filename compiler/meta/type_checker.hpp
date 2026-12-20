@@ -75,8 +75,17 @@ namespace shade {
             /// The constructor that creates a value of the type from these values. The generic arguments are those of the struct: the written ones, or derived from the values if a generic struct has none.
             [[nodiscard]] std::expected<chosen_function, type_error> choose_constructor(const type_expression &type, const std::vector<const ast_node *> &values) const;
 
-            /// Whether the value is an initializer list without a name, of which the place where it is used must still determine the type. Also if `new` or `<-` comes before it.
+            /// Whether the value is an initializer list without a name or an array list, of which the place where it is used must still determine the type. Also if `new` or `<-` comes before it.
             static bool is_list_without_type(const ast_node &value);
+
+            /// An error if the place where a list is used must still determine its type.
+            static std::expected<void, type_error> check_list_has_type(const ast_node &value);
+
+            /// Whether a list gives the elements of an array, if this is the type that it must get. `{ }` can also be a struct.
+            static bool is_array_list(const ast_node &list, const type_expression &type);
+
+            /// Whether a list has the right number of elements to create an array of the type. Does not check the elements.
+            static std::expected<void, type_error> check_list_elements(const type_expression &type, const ast_node &list);
 
             /// Whether a value of the type is a struct, so that `new` can create it. Also true for a generic parameter, which can still become one.
             static bool is_struct_value(const type_expression &type);
@@ -110,6 +119,9 @@ namespace shade {
 
             /// Whether a private member of a struct can be used in a function. The function is nullptr outside a function.
             static bool can_access_private(const type_definition &owner, const function_definition *function);
+
+            /// Whether code in the surrounding struct belongs to the owner, so that it can use the private members. The surrounding struct is nullptr outside a struct.
+            static bool is_inside_struct(const type_definition &owner, const type_definition *surrounding_type);
 
             /// Whether the name of a declaration in the owner can be used in the code of a module. The private modules around the declaration count as well.
             static std::expected<void, type_error> check_declaration_access(const cstring &name, bool is_private, const module_definition &owner, const module_definition &module);

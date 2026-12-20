@@ -28,6 +28,8 @@ namespace shade {
         std::vector<type_definition *> without_fields;
         std::vector<type_definition *> without_layout;
         std::vector<type_definition *> without_methods;
+        /// Only the default values that contain a list are still missing.
+        std::vector<type_definition *> without_default_lists;
         std::deque<used_function> used_functions;
         /// The source that the generic structs were parsed from.
         const std::vector<language_token> *tokens = nullptr;
@@ -35,6 +37,8 @@ namespace shade {
         bool are_fields_known = false;
         /// The same for the signatures of all methods.
         bool are_signatures_known = false;
+        /// The same for the default values that contain a list. An error in one of them must not be repeated for each instance.
+        bool are_default_values_known = false;
         bool is_running = false;
         /// Set after the first error about too many levels. Without it, a type that needs two new types each time would never end.
         bool is_limit_reached = false;

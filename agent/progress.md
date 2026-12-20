@@ -93,6 +93,10 @@ Next steps:
 
 **`new` and initializer lists, 2026-12-20:** built at the user's request after Q175 to Q178 were answered, and the design was added to `docs/compiler/parser/expressions.md` and `docs/compiler/type-checker.md`. See `expression_parser::parse_list`, `apply_list`, `apply_expected_type` and `parse_allocation`, and `type_checker::check_list_fields` and `derive_list_arguments`. A list without a name is parsed first, and gets its type from the place where it is used. Not included: lists with the elements of an array, and reporting every `new` without an owner, see [implementation-gaps.md](implementation-gaps.md). Tests are in `initializer_list_tests.cpp`, `allocation_tests.cpp` and `type_checker_tests.cpp`.
 
+**Array lists, 2026-12-20:** `{ 1, 2, 3 }` and `{ }` for an array, built at the user's request after Q179 and Q180 were answered. See `expression_parser::parse_list` and `apply_array_list`, and `type_checker::check_list_elements`. Only the parser and its type rules: there is no code generation. Not included: checking whether each element can be converted, see [implementation-gaps.md](implementation-gaps.md). Tests are in `initializer_list_tests.cpp` and `type_checker_tests.cpp`.
+
+**Lists as default values, 2026-12-20:** `i32[2] a = { 1, 2 }` and `point p = { x = 1 }` for fields and parameters, built after Q181 was answered. They are parsed in a separate step after all fields and signatures are known, and again for each instance: see [Default values with a list](../docs/compiler/parser/definitions.md#default-values-with-a-list), `constant_expression_parser::parse_default_value` and `typed_declaration_parser::parse_default_list`. A default value that needs itself again is an error (Q182), see `has_infinite_default_value` in `struct_parser.cpp`. Tests are in `initializer_list_tests.cpp`.
+
 ## Working notes
 
 - Put each test in the subfolder of `tests` for the subsystem that it tests: `lang`, `lexer`, `meta`, `parser` or `shared`. Add a folder for a new subsystem. (Instruction from the user, 2026-12-19.)

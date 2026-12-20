@@ -4,14 +4,65 @@
 
 #include "struct_parser.hpp"
 
+#include <algorithm>
+#include <cstddef>
+#include <memory>
+#include <ranges>
+#include <vector>
+
+#include "../../ast/ast_node.hpp"
+#include "../../meta/type_definition.hpp"
 #include "../../meta/type_expression.hpp"
+#include "../../meta/variable_definition.hpp"
 #include "../scanning/range_keys.hpp"
 
+#include "expression_parser.hpp"
+#include "host_type.hpp"
 #include "token_utils.hpp"
 #include "type_expression_parser.hpp"
 #include "typed_declaration_parser.hpp"
 
 namespace shade {
+    /// Adds the fields of which a value needs the default value, because a list in it creates their struct and leaves them out. Fields that are already in the result are not added again.
+    static void add_needed_fields(const ast_node &value, std::vector<const variable_definition *> &needed_fields) {
+        if (value.type == ast_node_types::initializer_list && value.related_type != nullptr) {
+            for (const auto &field : value.related_type->fields) {
+                const bool is_in_list = std::ranges::any_of(std::views::iota(size_t{0}, value.get_argument_node_count()), [&value, &field](const size_t index) {
+                    return value.get_argument_node(index).get_child_node(0).value == field.name;
+                });
+
+                if (!is_in_list && field.variable_expression != nullptr && !std::ranges::contains(needed_fields, &field)) {
+                    needed_fields.push_back(&field);
+                }
+            }
+        }
+
+        for (size_t index = 0; index < value.get_argument_node_count(); ++index) {
+            add_needed_fields(value.get_argument_node(index), needed_fields);
+        }
+
+        for (size_t index = 0; index < value.get_child_node_count(); ++index) {
+            add_needed_fields(value.get_child_node(index), needed_fields);
+        }
+    }
+
+    /// Whether the default value of a field needs itself again, directly or through those of other fields, so that it would be infinite.
+    static bool has_infinite_default_value(const variable_definition &field) {
+        std::vector<const variable_definition *> needed_fields;
+        add_needed_fields(*field.variable_expression, needed_fields);
+
+        //the list grows while it is being read
+        for (size_t index = 0; index < needed_fields.size(); ++index) {
+            if (needed_fields.at(index) == &field) {
+                return true;
+            }
+
+            add_needed_fields(*needed_fields.at(index)->variable_expression, needed_fields);
+        }
+
+        return false;
+    }
+
     void struct_parser::parse_field(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type) {
         const auto statement_range = ranges.get_captured_range(range_keys::statement_expression);
         const bool is_private = ranges.contains_key(range_keys::private_keyword);
@@ -56,6 +107,20 @@ namespace shade {
         for (const auto &member : ranges.child_results) {
             if (member.type_key == range_keys::statement_type_key) {
                 parse_field(tokens, member, context, type);
+            }
+        }
+    }
+
+    void struct_parser::parse_default_lists(const std::vector<language_token> &tokens, compile_context &context, type_definition &type) {
+        for (auto &field : type.fields) {
+            if (const auto value = typed_declaration_parser::parse_default_list(tokens, field.type_declaration, field.variable_expression, field.declaration_end_token_index, host_type::type, &type, context)) {
+                field.variable_expression = std::make_shared<ast_node>(*value);
+
+                //the last default value of a circle completes it, so every circle is found exactly once
+                if (value->node_state == ast_node_state::ok && has_infinite_default_value(field)) {
+                    context.log_error(value->token->line, value->token->column, infinite_default_value_message);
+                    field.variable_expression = std::make_shared<ast_node>(expression_parser::create_error_node());
+                }
             }
         }
     }

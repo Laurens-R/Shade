@@ -28,7 +28,8 @@ An instance can be needed before its template is complete, because a field can u
 1. While the fields of all structs are parsed, an instance is only registered, without contents.
 2. When the fields of all templates are known, the fields of these instances are filled in. Only then is the layout of all structs calculated.
 3. When the signatures of all functions are known, those of the methods of these instances are filled in.
-4. From then on, a new instance is filled in immediately.
+4. When the default values of all templates are known, the [default values with a list](definitions.md#default-values-with-a-list) of these instances are parsed.
+5. From then on, a new instance is filled in immediately.
 
 `instance_queue` in `program_structure` keeps the instances that still need one of these steps.
 

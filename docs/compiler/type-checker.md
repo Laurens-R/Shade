@@ -30,6 +30,7 @@ The type checker answers the questions that the parser needs to give every expre
 | `choose_function` | Which of the functions with this name is called, and with which generic arguments? | [Overloading](../language/functions.md#overloading), [Overloading of generic functions](../language/generics/calls.md#overloading) |
 | `choose_constructor` | Which constructor creates this value, and what are the generic arguments of the struct? | [Constructors](../language/structs.md#constructors-and-destructors), [Creating a generic struct](../language/generics/creating-structs.md#creating-a-generic-struct) |
 | `check_list_fields` | Can an initializer list with these fields create this struct? | [Creating a struct value](../language/structs.md#creating-a-struct-value) |
+| `check_list_elements` | Can a list with this number of elements create this array? | [Arrays](../language/types/arrays.md#arrays) |
 | `derive_list_arguments` | Which generic arguments does a struct get from an initializer list? | [Creating a generic struct](../language/generics/creating-structs.md#creating-a-generic-struct) |
 | `get_zero_value_constructors` | Does this type have a zero value, and which constructors give it? | [Zero value](../language/variables.md#zero-value) |
 | `choose_function_value` | Which function is meant if its name is used without a call, and with which generic arguments? | [Functions as values](../language/functions.md#functions-as-values), [Generic functions as values](../language/generics/calls.md#generic-functions-as-values) |
@@ -124,6 +125,23 @@ A literal has its default type, and is an error if it does not fit in that. A va
 `derive_list_arguments` uses `derive_generic_arguments` with the types of the fields in the list as the types of the parameters. The operator decides which type a value gives to a field of the type `T`, in the same way as for a [`var`](#inferred-types): `cell { value := x }` gives `T` a `ref`. Fields that are left out do not take part, the same as parameters that get their default value.
 
 A list without a name has no type of its own, see [Initializer lists](parser/expressions.md#initializer-lists). Like `null`, it is skipped when generic arguments are derived. `can_convert` is true if `check_list_fields` has no objection to the underlying type of the target, so that it can take part in [choosing a function](#choosing-a-function), where it counts as exactly the same type. With `new` before it, the target must also be an `owned ref`. Every question that needs its type gives `list_without_type`.
+
+### Array lists
+
+`check_list_elements` receives the type and the node of the list. These are checked in this order:
+
+| Rule | `reason` |
+|---|---|
+| The type is an array, without modifiers | `elements_for_other_type` |
+| A fixed array has the same number of elements as the list | `wrong_element_count` |
+
+An `array_list` has no type of its own either, see [Array lists](parser/expressions.md#array-lists), so it is also skipped when generic arguments are derived. `can_convert` is true if all of these hold:
+
+- `check_list_elements` has no objection to the underlying type of the target. An empty list without a name is an array if the target is one.
+- Every element can be converted to the type of the elements.
+- The target is a plain value or a `const ref`. The list is a temporary value that is not a struct, so no other reference can refer to it.
+
+When a [function is chosen](#choosing-a-function), the list has the worst level of its elements, and the best level if it is empty. If the type of an element depends on a generic parameter, the function is only left out if the list cannot match for another reason. Every question that needs the type of the list gives `elements_without_type`.
 
 ### Moved values
 

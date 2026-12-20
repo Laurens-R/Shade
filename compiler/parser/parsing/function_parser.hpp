@@ -36,10 +36,13 @@ namespace shade {
             /// Returns false if the body cannot be parsed, because the name or the generic parameters are invalid.
             static bool parse_signature(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
 
+            /// Parses the default values of the parameters that contain a list. The fields and methods of all structs and instances must be known before this. Returns false after logging an error; the signature is then not valid.
+            static bool parse_default_lists(const std::vector<language_token> &tokens, compile_context &context, function_definition &func);
+
             /// Parses the body. The signatures of all functions must be parsed before this.
             static void parse_body(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
 
-            /// Parses the signature and the body. Returns whether the signature is valid.
+            /// Parses the signature, the default values and the body. Returns whether the signature is valid.
             static bool parse(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
     };
 } // shade

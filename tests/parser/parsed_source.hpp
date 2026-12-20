@@ -208,6 +208,7 @@ std::string describe_nodes(const size_t node_count, const auto &get_node) {
 /// - `a[0]` becomes `(at a 0)`, and `p.action(1)` becomes `(call p.action 1)` if `action` is a field
 /// - a zero value becomes `i32()`
 /// - `point { x = 1 }` becomes `point{(= x 1)}`, also if the name is not written in the source, and `new node(5)` becomes `(new node[5])`
+/// - `{ 1, 2 }` becomes `i32[]{1 2}`, or `{1 2}` if its type is unknown
 /// - a function that is used as a value becomes its name, without `[]`
 /// - a conversion becomes `i64(a)`, also if it is not written in the source
 /// - a node that could not be parsed becomes `<error>`
@@ -238,6 +239,7 @@ inline std::string describe_node(const shade::ast_node &node) {
         case ast_node_types::conversion: return describe_type(*node.related_type_expression) + "(" + children() + ")";
         case ast_node_types::zero_value: return describe_type(*node.related_type_expression) + "()";
         case ast_node_types::initializer_list: return value + "{" + arguments() + "}";
+        case ast_node_types::array_list: return (node.related_type_expression == nullptr ? "" : describe_type_of(node)) + "{" + arguments() + "}";
         case ast_node_types::subscript: return "(at " + children() + " " + arguments() + ")";
         case ast_node_types::function_call:
             if (node.is_function_value) {

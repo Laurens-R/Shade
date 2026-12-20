@@ -37,6 +37,10 @@ namespace shade {
                 return cstring(std::format("A value of the type `{}` cannot be converted to `{}` automatically.", type, other_type));
             case type_error_reason::division_by_zero:
                 return "Division by zero.";
+            case type_error_reason::elements_for_other_type:
+                return cstring(std::format("Only an array can be created from a list of elements, and `{}` is not one.", type));
+            case type_error_reason::elements_without_type:
+                return "The type of this array is not known here. Store it in a variable with a type first.";
             case type_error_reason::explicit_conversion_not_possible:
                 return cstring(std::format("A value of the type `{}` cannot be converted to `{}`.", type, other_type));
             case type_error_reason::fixed_address:
@@ -119,6 +123,8 @@ namespace shade {
                 return cstring(std::format("The struct `{}` has no field `{}`.", other_type, type));
             case type_error_reason::value_without_address:
                 return "This value has no address, because it is not stored anywhere. Only a variable, field, element or reference can be compared with `:==` and `!==`.";
+            case type_error_reason::wrong_element_count:
+                return cstring(std::format("The number of elements in this list is {}, which is not the size of `{}`.", other_type, type));
         }
 
         std::unreachable();

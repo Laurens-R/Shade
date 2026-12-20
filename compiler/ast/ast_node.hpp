@@ -20,6 +20,7 @@ namespace shade {
     enum class ast_node_types {
         alloc,
         array_alloc,
+        array_list,
         assignment,
         begin_precedence,
         binary_logic,

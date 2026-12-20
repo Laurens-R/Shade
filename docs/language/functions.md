@@ -98,6 +98,7 @@ open("a.txt", true);
 
 - After a parameter with a default value, every following parameter needs one too.
 - A default value is a constant expression, the same as an argument of an [attribute](attributes.md): anything that the compiler can calculate. It cannot use other parameters, fields or function calls.
+- An [initializer list](structs.md#creating-a-struct-value) and a [list with the elements of an array](types/arrays.md#arrays) are constant expressions if every value in them is one. The type of the parameter determines the type of the list.
 - A default value follows the same rules as an argument that is [passed](#passing-arguments) to that parameter, also for a `ref` or `ptr`.
 - The operator is the same as in every other [declaration](types/references.md#in-a-declaration): `=` for a value, and `:=` for a `ref` or `ptr`.
 - If a call matches an overload without missing arguments and also one with default values, the overload without missing arguments is chosen.
@@ -108,6 +109,9 @@ func change(ref point p := null) { }        // ok
 func increase(ref i64 x := 5) { }           // error: a literal is a temporary value
 func write(ptr i64 target := 0xFFFF0000) { } // ok: a raw address
 func clear(ref point p = null) { }          // error: use :=
+func sum(i32[] values = { 1, 2 }) { }       // ok
+func draw(point p = { x = 1, y = 2 }) { }   // ok
+func fill(i32[] values = { next() }) { }    // error: the result of a call is not constant
 ```
 
 ## Return type
@@ -162,6 +166,8 @@ The overload for a call is chosen as follows:
 
 An [initializer list](structs.md#creating-a-struct-value) without a name fits a parameter of which the type is a struct without a constructor, if that struct has all fields in the list, and the list leaves out no field without a default value. It then counts as exactly the same type. The types of the values in the list play no part. If several overloads remain, the name of the struct must be written.
 
+A [list with the elements of an array](types/arrays.md#arrays) fits a parameter of the type `T[]`, or `T[n]` if it has exactly `n` elements, if every element can be converted to `T`. It counts as the worst of the conversions of its elements, and an empty list counts as exactly the same type. If several overloads remain, store the list in a variable with a type first.
+
 For generic functions, see [Overloading](generics/calls.md#overloading) in the chapter on generics.
 
 ```shade
@@ -181,6 +187,13 @@ func draw(point p) { }
 func draw(size s) { }
 
 draw({ x = 1, y = 2 }); // point: size has no field x
+
+func sum(i32[] values) { }
+func sum(string[] values) { }
+func sum(i32[3] values) { }
+
+sum({ 1, 2 });          // i32[]: better than string[], and i32[3] needs 3 elements
+sum({ 1, 2, 3 });       // error: i32[] and i32[3] are equally good
 
 func print(i32 value) { }
 func print(string value) { }

@@ -31,4 +31,4 @@ Which combinations of modifiers are valid is defined in [Types](../../language/t
 
 `constant_expression_parser::parse` parses an expression of which the compiler must be able to calculate the value, with the [expression parser](expressions.md#expressions), and gives its AST node. `constant_evaluator` in `compiler/meta` calculates the value of such a node, see [Literals and constants](../type-checker.md#literals-and-constants). The size of an array is calculated as an `i64`.
 
-Every name is an error, because the parser does not know the values of constants and enums yet. See [implementation-gaps.md](../../../agent/implementation-gaps.md).
+Every name is an error, except in a [default value with a list](definitions.md#default-values-with-a-list), because the parser does not know the values of constants and enums yet. See [implementation-gaps.md](../../../agent/implementation-gaps.md).

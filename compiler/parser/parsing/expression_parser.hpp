@@ -31,12 +31,14 @@
 namespace shade {
     class expression_parser {
         private:
-            /// Where names are looked up: exactly one of the two definitions is set.
+            /// Where names are looked up: exactly one of the three definitions is set.
             struct name_scope {
                 function_definition *function;
                 module_definition *module;
                 /// Whether the code is in a block of a module-level statement, so that a new variable only exists there.
                 bool is_in_module_block = false;
+                /// Only for the default value of a field.
+                const type_definition *type = nullptr;
             };
 
             /// A local variable, parameter, field or variable of a module.
@@ -131,13 +133,15 @@ namespace shade {
             static std::optional<size_t> parse_allocation(ast_node &node, const std::vector<language_token> &tokens, size_t new_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Gives a `new` its type, if that of the value after it is known.
             static void set_allocation_type(ast_node &allocation_node);
-            /// Parses the initializer list that starts at the given `{`, without looking at its type. Returns the first token after it, or nothing after logging an error.
+            /// Parses the initializer list or array list that starts at the given `{`, without looking at its type. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_list(ast_node &node, const std::vector<language_token> &tokens, size_t from_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Parses one field of an initializer list, such as `x = 1`.
             static ast_node parse_list_field(const std::vector<language_token> &tokens, const token_part &field, const name_scope &scope, compile_context &context);
             /// Lets a parsed initializer list create a value of the type. Returns false after logging an error.
             static bool apply_list(ast_node &list_node, const type_expression &type, const name_scope &scope, compile_context &context);
-            /// Gives an initializer list without a name the type that the place where it is used needs. Does nothing for every other value, or if the type is unknown. Returns false after logging an error.
+            /// Lets a parsed array list create an array of the type. Returns false after logging an error.
+            static bool apply_array_list(ast_node &list_node, const type_expression &type, const name_scope &scope, compile_context &context);
+            /// Gives an initializer list without a name or an array list the type that the place where it is used needs. Does nothing for every other value, or if the type is unknown. Returns false after logging an error.
             static bool apply_expected_type(ast_node &value, const type_expression *type, const name_scope &scope, compile_context &context);
             /// Does the same for the arguments of a call. The owner is the type of the value that has the method. Returns false after logging an error.
             static bool apply_parameter_types(ast_node &call_node, const function_definition &function, const chosen_function &choice, const type_expression *owner_type, const name_scope &scope, compile_context &context);
@@ -190,6 +194,9 @@ namespace shade {
 
             /// Parses an expression that must have a value, such as a condition. Assignments and declarations are errors.
             static ast_node parse_sub_expression(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type host_environment_type, void *host_environment, compile_context &context);
+
+            /// Does the same in a place that determines the type of a list. Does not check whether the value fits the type. If the type is unknown, so is that of the list.
+            static ast_node parse_for_type(const std::vector<language_token> &tokens, const token_part &expression, const type_expression &type, host_type host_environment_type, void *host_environment, compile_context &context);
     };
 } // shade
 

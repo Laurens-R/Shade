@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <format>
 #include <functional>
 #include <optional>
 #include <ranges>
@@ -147,8 +148,8 @@ namespace shade {
                 return fail(type_error_reason::null_without_type, &value);
             }
 
-            if (type_checker::is_list_without_type(value)) {
-                return fail(type_error_reason::list_without_type, &value);
+            if (const auto result = type_checker::check_list_has_type(value); !result) {
+                return std::unexpected(result.error());
             }
 
             if (value.related_type_expression == nullptr) {
@@ -257,6 +258,11 @@ namespace shade {
             const bool is_new_struct = is_new_value && definition != nullptr && definition->is_struct;
 
             return is_new_struct || value.related_type_expression->is_ref || exists_after_statement(value);
+        }
+
+        /// Whether the elements of an array list without a type can be used for this kind of target. The list is a temporary value, and moving needs the same kind on both sides.
+        bool can_refer_to_list(const ast_node &value, const type_expression &target) {
+            return !is_reference(target) || (target.is_ref && target.is_const && value.type != ast_node_types::move);
         }
 
         bool is_number_calculation(const ast_node &value) {
@@ -417,10 +423,66 @@ namespace shade {
             return integer.type->get_size() <= exact_size;
         }
 
+        /// Whether a value can be used where this type is needed. Unlike `can_convert`, this also accepts `null`.
+        bool can_use_value(const ast_node &value, const type_expression &target) {
+            if (get_moved_value(value).type == ast_node_types::null_value) {
+                return can_be_null(target);
+            }
+
+            return !is_type_unknown(value) && type_checker::can_convert(value, target);
+        }
+
+        /// Whether a condition is true for every element of an array list.
+        bool is_true_for_elements(const ast_node &list, const auto &condition) {
+            return std::ranges::all_of(std::views::iota(size_t{0}, list.get_argument_node_count()), [&list, &condition](const size_t index) {
+                return condition(list.get_argument_node(index));
+            });
+        }
+
+        /// Whether it is only known after monomorphizing that a value can be used where this type is needed. Must only be used if `can_use_value` is false.
+        bool depends_on_generic(const ast_node &value, const type_expression &target) {
+            if (target.has_generic_parameter() || !target.is_valid) {
+                return true;
+            }
+
+            const auto &moved_value = get_moved_value(value);
+
+            if (moved_value.type == ast_node_types::null_value) {
+                return false;
+            }
+
+            if (!type_checker::is_list_without_type(moved_value)) {
+                return is_type_unknown(moved_value) || moved_value.related_type_expression->has_generic_parameter();
+            }
+
+            const auto target_type = target.get_underlying_type();
+
+            if (!can_refer_to_list(value, target) || !type_checker::is_array_list(moved_value, target_type) || !type_checker::check_list_elements(target_type, moved_value)) {
+                return false;
+            }
+
+            const auto element_type = target_type.get_element_type();
+
+            return is_true_for_elements(moved_value, [&element_type](const ast_node &element) {
+                return can_use_value(element, element_type) || depends_on_generic(element, element_type);
+            });
+        }
+
         /// Must only be used if the value can be converted to the type.
         conversion_level get_conversion_level(const ast_node &value, const type_expression &target) {
             if (value.type == ast_node_types::move) {
                 return get_conversion_level(get_moved_value(value), target);
+            }
+
+            if (value.type == ast_node_types::array_list && type_checker::is_list_without_type(value)) {
+                const auto element_type = target.get_underlying_type().get_element_type();
+                auto worst_level = conversion_level::same_type;
+
+                for (size_t index = 0; index < value.get_argument_node_count(); ++index) {
+                    worst_level = std::max(worst_level, get_conversion_level(value.get_argument_node(index), element_type));
+                }
+
+                return worst_level;
             }
 
             if (is_raw_address(value, target)) {
@@ -595,10 +657,22 @@ namespace shade {
             const bool is_moved = value.type == ast_node_types::move;
             const auto &created_value = get_moved_value(value);
             const bool is_allocated = created_value.type == ast_node_types::alloc;
+            const auto created_type = target.get_underlying_type();
+
+            if (is_array_list(created_value, created_type)) {
+                if (!can_refer_to_list(value, target) || !check_list_elements(created_type, created_value)) {
+                    return false;
+                }
+
+                const auto element_type = created_type.get_element_type();
+
+                return is_true_for_elements(created_value, [&element_type](const ast_node &element) { return can_use_value(element, element_type); });
+            }
+
             //moving needs the same kind on both sides, and a list without `new` is a plain value
             const bool is_kind_valid = is_allocated ? target.is_owned : !target.is_owned && !(is_moved && is_reference(target));
 
-            return is_kind_valid && check_list_fields(target.get_underlying_type(), is_allocated ? created_value.get_child_node(0) : created_value).has_value();
+            return is_kind_valid && check_list_fields(created_type, is_allocated ? created_value.get_child_node(0) : created_value).has_value();
         }
 
         //nothing else would release the object
@@ -1182,19 +1256,15 @@ namespace shade {
                     return type.error().reason == type_error_reason::array_of_references;
                 }
 
-                const bool is_null = get_moved_value(*value).type == ast_node_types::null_value;
-                const bool can_use_value = is_null ? can_be_null(*type) : !is_type_unknown(*value) && can_convert(*value, *type);
-
-                if (can_use_value) {
+                if (can_use_value(*value, *type)) {
                     match.levels.push_back(get_conversion_level(*value, *type));
                     return true;
                 }
 
-                const bool has_own_type = !is_null && !is_list_without_type(*value);
-                const bool depends_on_generic = type->has_generic_parameter() || !type->is_valid || (has_own_type && (is_type_unknown(*value) || value->related_type_expression->has_generic_parameter()));
-                match.depends_on_generic = match.depends_on_generic || depends_on_generic;
+                const bool is_unknown = depends_on_generic(*value, *type);
+                match.depends_on_generic = match.depends_on_generic || is_unknown;
 
-                return depends_on_generic;
+                return is_unknown;
             });
 
             if (is_match) {
@@ -1287,8 +1357,43 @@ namespace shade {
             return is_list_without_type(value.get_child_node(0));
         }
 
+        if (value.type == ast_node_types::array_list) {
+            return value.related_type_expression == nullptr;
+        }
+
         //a list with a name always has it as its value, also if its type depends on a generic parameter
         return value.type == ast_node_types::initializer_list && value.value.is_empty();
+    }
+
+    std::expected<void, type_error> type_checker::check_list_has_type(const ast_node &value) {
+        if (!is_list_without_type(value)) {
+            return {};
+        }
+
+        const bool has_elements = get_moved_value(value).type == ast_node_types::array_list;
+
+        return fail(has_elements ? type_error_reason::elements_without_type : type_error_reason::list_without_type, &value);
+    }
+
+    bool type_checker::is_array_list(const ast_node &list, const type_expression &type) {
+        const bool is_empty_list = list.type == ast_node_types::initializer_list && list.value.is_empty() && list.get_argument_node_count() == 0;
+
+        return list.type == ast_node_types::array_list || (is_empty_list && !type.array_parts.empty());
+    }
+
+    std::expected<void, type_error> type_checker::check_list_elements(const type_expression &type, const ast_node &list) {
+        if (type.array_parts.empty() || is_reference(type)) {
+            return fail(type_error_reason::elements_for_other_type, nullptr, type.get_name());
+        }
+
+        const auto &array = type.array_parts.front();
+        const size_t element_count = list.get_argument_node_count();
+
+        if (!array.is_dynamic && array.size != element_count) {
+            return fail(type_error_reason::wrong_element_count, nullptr, type.get_name(), cstring(std::format("{}", element_count)));
+        }
+
+        return {};
     }
 
     bool type_checker::is_struct_value(const type_expression &type) {
@@ -1605,13 +1710,15 @@ namespace shade {
     }
 
     bool type_checker::can_access_private(const type_definition &owner, const function_definition *function) {
-        if (function == nullptr || function->related_type == nullptr) {
+        return function != nullptr && is_inside_struct(owner, function->related_type);
+    }
+
+    bool type_checker::is_inside_struct(const type_definition &owner, const type_definition *surrounding_type) {
+        if (surrounding_type == nullptr) {
             return false;
         }
 
         //inside a generic struct, its own type can still become any of its instances
-        const auto *surrounding_type = function->related_type;
-
         return surrounding_type == &owner || (surrounding_type->is_generic_type && owner.generic_type == surrounding_type);
     }
 

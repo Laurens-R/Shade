@@ -4,7 +4,7 @@
 
 1. **Register** all modules, types and functions under their full path, throughout the whole code map.
 2. **Parse the structs**: first the generic parameters of all structs, and then their fields. Every generic struct that is used with complete arguments gets an [instance](struct-instances.md#instances-of-generic-structs).
-3. **Parse the declarations**: first the [variable declarations of modules](#variables-of-a-module), so that code can refer to them, and then the generic parameters, parameters and return types of functions. The variables come first, because a function cannot have the name of a variable of its module.
+3. **Parse the declarations**: first the [variable declarations of modules](#variables-of-a-module), so that code can refer to them, and then the generic parameters, parameters and return types of functions. The variables come first, because a function cannot have the name of a variable of its module. The [default values with a list](#default-values-with-a-list) are last.
 4. **Parse the executable parts**: the [module-level statements](#module-level-statements) of all modules, and then the bodies of functions. The statements come first, because a variable that is declared with `var` only gets its type there, and every function can use it.
 
 The first three steps only change the program structure. Only step 4 creates AST nodes for code that is executed. Every name that is used in an expression can then be resolved and checked, wherever it is defined.
@@ -64,6 +64,20 @@ A field with an error stays in the struct if it has a valid name, so that using 
 - A field without a valid name, or with the name of an earlier field, is left out.
 
 A struct can be used as the type of a field before its own fields are known. `struct_parser::finish_layout` therefore calculates the offsets again when the fields of all structs are known. It also reports fields and structs that are too large. Sizes never overflow: they stop at `largest_size`.
+
+### Default values with a list
+
+A default value that contains a `{`, such as `{ 1, 2 }` or `{ x = 1 }`, can need the fields and constructors of any struct. Steps 2 and 3 therefore only store an empty node for it, which shows that there is a default value. When the fields and signatures of all definitions and instances are known, `parse_default_lists` of `struct_parser` and `function_parser` replace the contents of that node:
+
+1. `constant_expression_parser::parse_default_value` checks the names. Besides literals, it accepts the name of a field before an assignment operator in a list, and the name of a struct before a `{`.
+2. The type of the field or parameter determines the type of the list, see [Initializer lists](expressions.md#initializer-lists) and [Array lists](expressions.md#array-lists).
+3. `check_default_value` checks the operator.
+
+Names are looked up in the module of the struct or function. A list in a default value of a struct can use the private fields of that struct.
+
+An instance parses such a default value again from the same tokens, because the type of the list can contain a generic parameter. For a struct this is done when the default values of all templates are known, and for a function before its body is parsed. An error in the template is not repeated.
+
+After each default value of a field, `struct_parser` checks whether it needs itself again. Every `initializer_list` in it needs the default values of the fields that are left out, and those can contain lists as well. A default value that has not been parsed yet needs nothing. The last one of a circle therefore gives the error, at the start of its value, and becomes an invalid node, so each circle is reported once. A default value of a parameter can never be part of a circle.
 
 ## Variables of a module
 

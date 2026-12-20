@@ -8,6 +8,7 @@ An `ast_node` has two lists of nodes: *children* and *arguments*. Their meaning 
 |---|---|---|
 | `operation` | | 0: left operand, 1: right operand |
 | `alloc` | | 0: the struct value that is created in its own memory: a `function_call` to a constructor, an `initializer_list` or a `zero_value`. See [Objects with their own memory](expressions.md#objects-with-their-own-memory). |
+| `array_list` | the value of each element, in the order of the source | |
 | `assignment` | | 0: variable, 1: value |
 | `conversion` | | 0: the value that is converted |
 | `move` | | 0: the value that is moved. Only used for an argument, see [Moved arguments](expressions.md#moved-arguments). |
@@ -42,7 +43,7 @@ The other fields:
 |---|---|
 | `value` | The text of the literal or operator, or the name of the variable, field or function. For a constructor or an `initializer_list`, the name of the struct. For an `alloc`, `new`. |
 | `token` | The token from which the node was made, for the position in an error message |
-| `related_type`, `related_type_expression` | The type of a constant, a variable, a field, an element, or the result of a call. `owned_type_expression` keeps the type alive if it is not stored in a definition, such as that of an element. Also that of an operator, conversion, `move`, `initializer_list` or `alloc`, which is an `owned ref`. For a [compound assignment](expressions.md#compound-operators), the type of the calculation; every other assignment has none. For `ptr(...)`, it has no `type`, see [Explicit conversions](expressions.md#explicit-conversions). Empty for `null_value`, because its type follows from the context. |
+| `related_type`, `related_type_expression` | The type of a constant, a variable, a field, an element, or the result of a call. `owned_type_expression` keeps the type alive if it is not stored in a definition, such as that of an element. Also that of an operator, conversion, `move`, `initializer_list`, `array_list` or `alloc`, which is an `owned ref`. For a [compound assignment](expressions.md#compound-operators), the type of the calculation; every other assignment has none. For `ptr(...)`, it has no `type`, see [Explicit conversions](expressions.md#explicit-conversions). Empty for `null_value`, because its type follows from the context. |
 | `related_function_definition` | The function or constructor that is called, or the function that is used as a value. For a generic function, this is the [instance](function-instances.md#instances-of-generic-functions). Empty for a call to a value with a function type. |
 | `is_unary_operation`, `is_binary_node` | Whether the operator has one operand, and whether children 0 and 1 are a left and a right operand |
 | `is_function_value` | For a `function_call`: whether the function itself is used as a value, so that it is not called |

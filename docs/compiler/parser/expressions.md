@@ -106,7 +106,7 @@ The parser goes through the tokens from left to right. For each token, the first
 8. **Variable**: becomes a reference to the variable that is found.
 9. **Function**: becomes a call. Each argument is parsed as a sub-expression, and can be [moved](#moved-arguments). If there are [several functions](definitions.md#functions-with-the-same-name) with the name, the type checker then chooses one. Without a `(` after it, the function itself is the value. The node then has `is_function_value`, and the type of the function instead of its return type. It is an error if there is more than one function, or if the function is generic and has no [written arguments](#written-generic-arguments).
 10. **Name of another type, with a `(` after it**: creates a value, see [Creating a value](#creating-a-value).
-11. **`{`, or the name of a type with a `{` after it**: becomes an `initializer_list`, see [Initializer lists](#initializer-lists).
+11. **`{`, or the name of a type with a `{` after it**: becomes an `initializer_list`, see [Initializer lists](#initializer-lists), or an `array_list`, see [Array lists](#array-lists).
 12. **`new`**: becomes an `alloc` around the struct value after it, see [Objects with their own memory](#objects-with-their-own-memory).
 13. **`(`**: the range up to the matching `)` is parsed as a sub-expression, which gives one node.
 14. **`;`**: ends the expression.
@@ -190,13 +190,33 @@ A list without a name has no type when it is parsed. Its node then has an empty 
 | argument | that of the parameter, after the function or constructor has been chosen |
 | `return` | the return type of the function |
 | field in another list | that of the field |
+| element in an array list | that of the element |
 
 - Modifiers of that type play no part: for a `const ref point`, the list is a `point`.
 - If that type is unknown, because it depends on a generic parameter or has an error, the list stays without a type, and there is no error.
 - Every other place does not determine the type, such as an operand, a condition, an index, a statement of its own, and the value of a `var`. The type checker then gives the `reason` `list_without_type`.
 - In a template, `T { x = 1 }` gives a node with the type `T`, of which the fields have no type. The fields are checked in the instance.
 
-A list with only values, such as `{ 1, 2, 3 }`, is the content of an array. It is not supported yet.
+### Array lists
+
+A list without a name is the content of an array if its first part contains no assignment operator. `parse_list` then gives an `array_list`, of which every part is a value that is parsed as a sub-expression:
+
+```text
+i32[3] a = { 1, 2, x }      array_list                  i32[3]
+                            ├─ argument: constant_value "1"
+                            ├─ argument: constant_value "2"
+                            └─ argument: variable_reference "x"
+```
+
+An `array_list` has no type when it is parsed, and its `value` is always empty. `apply_expected_type` gives it one in the same places as an [initializer list without a name](#initializer-lists). `apply_array_list` then does the following:
+
+1. The type checker checks the type and the number of elements with [`check_list_elements`](../type-checker.md#array-lists).
+2. Each element that is a list without a type gets the type of the elements. Lists can therefore contain each other, as in `{ { 1, 2 }, { 3, 4 } }` and `{ { x = 1 }, { x = 2 } }`.
+3. Each element is checked as the initial value of a declaration with `=`, so a `new` is an error.
+
+- `{ }` is an `initializer_list` when it is parsed. It becomes an `array_list` if the type is an array.
+- If nothing determines the type, the type checker gives the `reason` `elements_without_type`.
+- Whether an element can be converted to the type of the elements belongs to the checks of complete code, as for every other value.
 
 ### Objects with their own memory
 
@@ -209,7 +229,7 @@ new node(5)         alloc "new"                         owned ref node
 ```
 
 - The type of the node is an `owned ref` to the type of the child. It is unknown if that of the child is, also for `new { x = 1 }` until the list gets its type.
-- It is an error if the type after `new` is not a struct, or if no `(` or `{` follows it. For `new T(5)`, this is only known in an instance.
+- It is an error if the type after `new` is not a struct, or if no `(` or `{` follows it. A list with the elements of an array is an error too, and so is `new { }` for an array. For `new T(5)`, this is only known in an instance.
 - The `alloc` is the first value of a [chain](chains.md#chains), so `new node(5).value` uses the new object, and not `new` for the member.
 
 ### Written generic arguments

@@ -4,6 +4,8 @@
 
 #include "typed_declaration_parser.hpp"
 
+#include <algorithm>
+#include <ranges>
 #include <string_view>
 
 #include "../../lang/ops_and_actions.hpp"
@@ -21,6 +23,12 @@ namespace shade {
         return token.has_spelling(spelling::variables::assignment)
                || token.has_spelling(spelling::variables::reference_assignment)
                || (kind != declaration_kinds::parameter && token.has_spelling(spelling::variables::move_assignment));
+    }
+
+    static bool contains_list(const std::vector<language_token> &tokens, const token_part &value) {
+        return std::ranges::any_of(std::views::iota(value.from_token_index, value.end_token_index), [&tokens](const size_t token_index) {
+            return tokens[token_index].has_spelling(spelling::scopes::begin_body);
+        });
     }
 
     bool typed_declaration_parser::check_name(const std::vector<language_token> &tokens, const type_expression &type, const token_part &part, const declaration_kinds kind, compile_context &context) {
@@ -69,6 +77,23 @@ namespace shade {
         return false;
     }
 
+    std::optional<ast_node> typed_declaration_parser::parse_default_list(const std::vector<language_token> &tokens, const type_expression &type, const std::shared_ptr<ast_node> &default_value, const size_t declaration_end_token_index, const host_type host_environment_type, void *host_environment, compile_context &context) {
+        if (default_value == nullptr || default_value->node_state != ast_node_state::ok) {
+            return std::nullopt;
+        }
+
+        //the name and the operator are between the type and the value
+        const token_part value_part = {type.token_index_to + 2, declaration_end_token_index};
+
+        if (!contains_list(tokens, value_part)) {
+            return std::nullopt;
+        }
+
+        const auto value = std::make_shared<ast_node>(constant_expression_parser::parse_default_value(tokens, value_part, type, host_environment_type, host_environment, context));
+
+        return check_default_value(tokens, type, value, context) ? *value : expression_parser::create_error_node();
+    }
+
     typed_declaration_parser::typed_declaration typed_declaration_parser::parse(const std::vector<language_token> &tokens, const token_part &part, const declaration_kinds kind, compile_context &context, const cstring &module_path, const generic_scope &generics) {
         typed_declaration declaration = {.type = type_expression::create_unknown(part.from_token_index, part.end_token_index)};
 
@@ -109,7 +134,14 @@ namespace shade {
             return declaration;
         }
 
-        const auto value = constant_expression_parser::parse(tokens, {next_index + 1, part.end_token_index}, context);
+        const token_part value_part = {next_index + 1, part.end_token_index};
+
+        if (contains_list(tokens, value_part)) {
+            declaration.default_value = std::make_shared<ast_node>();
+            return declaration;
+        }
+
+        const auto value = constant_expression_parser::parse(tokens, value_part, context);
         declaration.default_value = std::make_shared<ast_node>(value);
 
         if (!check_default_value(tokens, declaration.type, declaration.default_value, context)) {
