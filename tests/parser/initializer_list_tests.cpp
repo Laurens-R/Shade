@@ -537,7 +537,7 @@ TEST(lists_as_default_value, parameters) {
 }
 
 TEST(lists_as_default_value, errors) {
-    constexpr std::string_view not_constant = "Expected a constant expression. Only literals and calculations with them can be used; the names of constants are not supported yet.";
+    constexpr std::string_view not_constant = "Expected a constant expression. Only literals, constants, `sizeof`, enum values, integer conversions and calculations with them can be used.";
     const std::string types = " struct point { i32 x; i32 y = 5; } struct file { constructor(i32 h) { } } struct cell<T> { T value; }";
 
     for (const auto &[declaration, expected] : std::vector<std::pair<std::string_view, std::string>>{

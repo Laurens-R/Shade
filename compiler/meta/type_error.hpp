@@ -72,6 +72,7 @@ namespace shade {
         target_without_address,
         unknown_field,
         unused_size,
+        value_not_constant,
         value_without_address,
         wrong_element_count
     };

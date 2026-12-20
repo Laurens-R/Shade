@@ -13,6 +13,7 @@
 #include "../../lang/symbol_utils.hpp"
 #include "../../lexer/token_kind.hpp"
 #include "../../meta/constant_evaluator.hpp"
+#include "../../meta/layout_state.hpp"
 #include "../../meta/module_definition.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
@@ -25,7 +26,7 @@
 #include "type_expression_parser.hpp"
 
 namespace shade {
-    static constexpr std::string_view not_constant_message = "Expected a constant expression. Only literals and calculations with them can be used; the names of constants are not supported yet.";
+    static constexpr std::string_view not_constant_message = "Expected a constant expression. Only literals, constants, `sizeof`, enum values, integer conversions and calculations with them can be used.";
 
     std::optional<size_t> constant_expression_parser::find_end_of_name(const std::vector<language_token> &tokens, const token_part &expression, const size_t name_index) {
         const auto type_end = type_expression_parser::find_end(tokens, name_index, expression.end_token_index - 1);
@@ -76,7 +77,8 @@ namespace shade {
         return parent != nullptr && parent->is_enum ? std::optional(next_index) : std::nullopt;
     }
 
-    bool constant_expression_parser::check_names(const std::vector<language_token> &tokens, const token_part &expression, const bool is_default_value, const cstring &module_path, compile_context &context) {
+    std::optional<size_t> constant_expression_parser::find_unaccepted_name(const std::vector<language_token> &tokens, const token_part &expression, const bool is_default_value, const code_host &host, const std::optional<size_t> declared_before_token_index, compile_context &context) {
+        const auto &module_path = expression_parser::get_host_module(host.type, host.environment, context).full_path;
         size_t token_index = expression.from_token_index;
 
         while (token_index < expression.end_token_index) {
@@ -102,28 +104,45 @@ namespace shade {
                 continue;
             }
 
+            const auto [path, path_end_token_index] = token_utils::read_path(tokens, token_index, expression.end_token_index - 1);
+
+            if (expression_parser::find_constant(tokens, path, host, declared_before_token_index, context)) {
+                token_index = path_end_token_index + 1;
+                continue;
+            }
+
             const auto end_of_name = is_default_value ? find_end_of_name(tokens, expression, token_index) : std::nullopt;
 
             if (!end_of_name) {
-                context.log_error(token.line, token.column, not_constant_message);
-                return false;
+                return token_index;
             }
 
             token_index = *end_of_name;
         }
 
-        return true;
+        return std::nullopt;
+    }
+
+    bool constant_expression_parser::check_names(const std::vector<language_token> &tokens, const token_part &expression, const bool is_default_value, const code_host &host, compile_context &context) {
+        const auto name_index = find_unaccepted_name(tokens, expression, is_default_value, host, std::nullopt, context);
+
+        if (name_index) {
+            context.log_error(tokens[*name_index].line, tokens[*name_index].column, not_constant_message);
+        }
+
+        return !name_index;
     }
 
     bool constant_expression_parser::check_value(const ast_node &value, compile_context &context) {
-        const auto log_error = [&value, &context](const std::string_view message) {
+        const auto log_error = [&value, &context](const cstring &message) {
             context.log_error(value.token->line, value.token->column, message);
             return false;
         };
 
-        //only the parsed value shows whether a name before a `[` is a type
-        if (value.type == ast_node_types::variable_reference) {
-            return log_error(not_constant_message);
+        //only the parsed value shows whether a name before a `[` is a type, or whether a `const` variable is a constant
+        if (value.type == ast_node_types::variable_reference && value.constant_value == nullptr) {
+            const bool is_const = value.related_type_expression != nullptr && value.related_type_expression->is_const;
+            return log_error(is_const ? type_error{type_error_reason::value_not_constant, &value, value.value}.get_message() : cstring(not_constant_message));
         }
 
         if (value.type == ast_node_types::array_alloc) {
@@ -224,24 +243,68 @@ namespace shade {
         return size ? std::optional(array_part{.size = *size}) : std::nullopt;
     }
 
-    ast_node constant_expression_parser::parse(const std::vector<language_token> &tokens, const token_part &expression, const code_host &host, compile_context &context) {
-        const auto &module_path = expression_parser::get_host_module(host.type, host.environment, context).full_path;
+    void constant_expression_parser::parse_constant_type(const std::vector<language_token> &tokens, variable_definition &variable, compile_context &context) {
+        const size_t name_index = variable.type_declaration.token_index_to;
+        const auto type = type_expression_parser::parse(tokens, variable.type_declaration.token_index_from, name_index - 1, context, variable.related_module->full_path);
 
-        if (!check_names(tokens, expression, false, module_path, context)) {
+        if (!type) {
+            variable.type_declaration = type_expression::create_unknown(variable.type_declaration.token_index_from, name_index);
+            variable.has_errors = true;
+            return;
+        }
+
+        variable.type_declaration = *type;
+        variable.type_declaration.token_index_to = name_index;
+    }
+
+    bool constant_expression_parser::complete_constant(const std::vector<language_token> &tokens, variable_definition &variable, compile_context &context) {
+        if (variable.constant_state == layout_state::known) {
+            return variable.is_constant();
+        }
+
+        if (variable.constant_state == layout_state::in_progress) {
+            return false;
+        }
+
+        variable.constant_state = layout_state::in_progress;
+
+        //step 3 of pass 2 parses the type of a constant that has not been needed before
+        if (!variable.type_declaration.is_valid && !variable.has_errors) {
+            parse_constant_type(tokens, variable, context);
+        }
+
+        //step 1 only registers a declaration with an `=` directly after the name, and the `;` ends it
+        const size_t name_index = variable.type_declaration.token_index_to;
+        const token_part value_part = {name_index + 2, variable.declaration_end_token_index};
+        declaration_scope scope = {.module = variable.related_module};
+        const code_host host = {.type = host_type::declaration, .environment = &scope};
+
+        //the initial value runs at the start of the program, so it can only use the constants before it, see /docs/compiler/parser/constants.md#constants-of-a-module
+        const bool can_be_constant = type_checker::can_be_constant_type(variable.type_declaration) && !find_unaccepted_name(tokens, value_part, false, host, variable.type_declaration.token_index_from, context);
+
+        if (can_be_constant) {
+            variable.variable_expression = std::make_shared<ast_node>(parse(tokens, value_part, host, context));
+        }
+
+        variable.constant_state = layout_state::known;
+
+        return variable.is_constant();
+    }
+
+    ast_node constant_expression_parser::parse(const std::vector<language_token> &tokens, const token_part &expression, const code_host &host, compile_context &context) {
+        if (!check_names(tokens, expression, false, host, context)) {
             return expression_parser::create_error_node();
         }
 
-        return expression_parser::parse_sub_expression(tokens, expression.from_token_index, expression.end_token_index - 1, host.type, host.environment, context);
+        return expression_parser::parse_sub_expression(tokens, expression.from_token_index, expression.end_token_index - 1, host.type, host.environment, context, true);
     }
 
     ast_node constant_expression_parser::parse_default_value(const std::vector<language_token> &tokens, const token_part &expression, const type_expression &type, const host_type host_environment_type, void *host_environment, compile_context &context) {
-        const auto &module_path = expression_parser::get_host_module(host_environment_type, host_environment, context).full_path;
-
-        if (!check_names(tokens, expression, true, module_path, context)) {
+        if (!check_names(tokens, expression, true, {.type = host_environment_type, .environment = host_environment}, context)) {
             return expression_parser::create_error_node();
         }
 
-        const auto value = expression_parser::parse_for_type(tokens, expression, type, host_environment_type, host_environment, context);
+        const auto value = expression_parser::parse_for_type(tokens, expression, type, host_environment_type, host_environment, context, true);
 
         return value.node_state == ast_node_state::ok && check_value(value, context) ? value : expression_parser::create_error_node();
     }

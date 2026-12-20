@@ -115,6 +115,9 @@ namespace shade {
             /// Whether a value of the type is a struct, so that `new` can create it. Also true for a generic parameter, which can still become one.
             static bool is_struct_value(const type_expression &type);
 
+            /// Whether a variable with the type can be a constant: `const`, without `ref`, `ptr` and `owned`, and a number type, `bool`, `string` or an enum. See /docs/language/variables.md#constants.
+            static bool can_be_constant_type(const type_expression &type);
+
             /// Whether an initializer list has the right fields to create a value of the type. Does not check the operators and the values.
             static std::expected<void, type_error> check_list_fields(const type_expression &type, const ast_node &list);
 

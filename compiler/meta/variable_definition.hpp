@@ -11,6 +11,7 @@
 #include "../../shared/utils/cstring.hpp"
 #include "../compiler_exception.hpp"
 
+#include "layout_state.hpp"
 #include "type_expression.hpp"
 
 namespace shade {
@@ -35,8 +36,13 @@ namespace shade {
         size_t declaration_end_token_index = 0;
         /// The module that the variable belongs to. Empty for a local variable or a field.
         module_definition *related_module = nullptr;
-        /// The default value of a field. Empty if there is none.
+        /// The default value of a field, or the initial value of a constant. Empty for every other variable. See /docs/compiler/parser/constants.md#what-is-stored.
         std::shared_ptr<ast_node> variable_expression;
+        /// Whether it is known if a local variable or a variable of a module is a constant: `in_progress` while the initial value of a constant of a module is parsed.
+        layout_state constant_state = layout_state::unknown;
+
+        /// Whether the value is known during compilation. See /docs/language/variables.md#constants.
+        [[nodiscard]] bool is_constant() const;
 
         /// The first offset after this variable at which a variable of the given type can be placed.
         [[nodiscard]] size_t get_offset_for_next(const type_expression &next_type) const;

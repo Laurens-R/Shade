@@ -92,6 +92,8 @@ namespace shade {
             std::shared_ptr<type_expression> owned_type_expression;
             /// Only for a `sizeof_statement`: the type of which the size is asked. Empty if it is only known after monomorphizing.
             std::shared_ptr<type_expression> measured_type;
+            /// Only for a `variable_reference` to a constant: the node of its initial value, shared with `variable_expression` of the variable.
+            std::shared_ptr<const ast_node> constant_value;
             function_definition *related_function_definition = nullptr;
             cstring value;
             bool is_unary_operation = false;

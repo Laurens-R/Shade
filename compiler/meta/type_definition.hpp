@@ -16,6 +16,7 @@
 
 #include "function_definition.hpp"
 #include "instance_origin.hpp"
+#include "layout_state.hpp"
 #include "type_error.hpp"
 #include "type_expression.hpp"
 #include "variable_definition.hpp"
@@ -45,13 +46,6 @@ namespace shade {
         cstring name = cstring::empty();
         /// The bits of the value in the integer type of the enum. A signed value is extended, so -1 is 0xFFFFFFFFFFFFFFFF in every type.
         uint64_t value = 0;
-    };
-
-    /// Whether the size of a struct can be used. See /docs/compiler/parser/definitions.md#sizes-that-are-needed-early.
-    enum class layout_state {
-        unknown,
-        in_progress,
-        known
     };
 
     enum class generics_error {

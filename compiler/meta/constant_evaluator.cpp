@@ -147,6 +147,11 @@ namespace shade {
             return node.type == ast_node_types::conversion && constant_evaluator::get_integer_type(node.related_type) && constant_evaluator::get_integer_type(node.get_child_node(0).related_type);
         }
 
+        /// Whether the node uses a constant, of which the value is known.
+        bool has_constant_value(const ast_node &node) {
+            return node.type == ast_node_types::variable_reference && node.constant_value != nullptr;
+        }
+
         /// Whether the condition is true for every value in a calculation, or for the node itself if it is not a calculation.
         bool is_true_for_operands(const ast_node &node, const auto &condition) {
             if (node.type != ast_node_types::operation) {
@@ -163,14 +168,14 @@ namespace shade {
 
     bool constant_evaluator::is_constant(const ast_node &node) {
         return is_true_for_operands(node, [](const ast_node &operand) {
-            return is_literal(operand) || has_known_size(operand) || operand.type == ast_node_types::enum_value || (is_integer_conversion(operand) && is_constant(operand.get_child_node(0)));
+            return is_literal(operand) || has_known_size(operand) || operand.type == ast_node_types::enum_value || has_constant_value(operand) || (is_integer_conversion(operand) && is_constant(operand.get_child_node(0)));
         });
     }
 
     bool constant_evaluator::is_generic_constant(const ast_node &node) {
         return is_true_for_operands(node, [](const ast_node &operand) {
             const bool is_known_later = operand.type == ast_node_types::sizeof_statement || operand.type == ast_node_types::enum_value;
-            return is_literal(operand) || is_known_later || (is_integer_conversion(operand) && is_generic_constant(operand.get_child_node(0)));
+            return is_literal(operand) || is_known_later || has_constant_value(operand) || (is_integer_conversion(operand) && is_generic_constant(operand.get_child_node(0)));
         });
     }
 
@@ -202,6 +207,31 @@ namespace shade {
         //an enum value is only a number after an explicit conversion
         if (node.type == ast_node_types::enum_value && node.related_type != nullptr) {
             return std::unexpected(type_error{type_error_reason::conversion_not_possible, &node, node.related_type->full_path, type_name});
+        }
+
+        if (node.type == ast_node_types::variable_reference) {
+            if (node.constant_value == nullptr) {
+                return std::unexpected(type_error{type_error_reason::value_not_constant, &node, node.value});
+            }
+
+            //like an enum value, a constant with an enum type is only a number after an explicit conversion
+            if (node.related_type != nullptr && node.related_type->is_enum) {
+                return std::unexpected(type_error{type_error_reason::conversion_not_possible, &node, node.related_type->full_path, type_name});
+            }
+
+            const auto variable_type = constant_evaluator::get_integer_type(node.related_type);
+
+            if (!variable_type) {
+                return fail(type_error_reason::not_an_integer);
+            }
+
+            const auto bits = constant_evaluator::evaluate_bits(*node.constant_value, *variable_type);
+
+            if (!bits) {
+                return std::unexpected(bits.error());
+            }
+
+            return from_bits(node, *bits, *variable_type, type_name);
         }
 
         if (node.type == ast_node_types::conversion) {
@@ -393,6 +423,16 @@ namespace shade {
             }
 
             return keep_lowest_bits(entry->value, integer_type);
+        }
+
+        if (has_constant_value(value) && value.related_type != nullptr && value.related_type->is_enum) {
+            const auto enum_bits = evaluate_conversion(*value.constant_value, value.related_type->enum_type);
+
+            if (!enum_bits) {
+                return std::unexpected(enum_bits.error());
+            }
+
+            return keep_lowest_bits(*enum_bits, integer_type);
         }
 
         const auto bits = evaluate_bits(value, get_integer_type(value.related_type).value_or(primitive_types::i64));

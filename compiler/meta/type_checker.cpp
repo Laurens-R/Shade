@@ -1647,6 +1647,16 @@ namespace shade {
         return definition != nullptr && !is_reference(type) && (definition->is_struct || definition->is_generic_parameter());
     }
 
+    bool type_checker::can_be_constant_type(const type_expression &type) {
+        const auto *definition = get_single_type(type);
+
+        if (definition == nullptr || !type.is_valid || !type.is_const || is_reference(type) || type.is_owned) {
+            return false;
+        }
+
+        return definition->is_integer() || definition->is_floating_point() || definition->is_enum || definition->primitive_type == primitive_types::boolean || definition->primitive_type == primitive_types::string;
+    }
+
     std::expected<void, type_error> type_checker::check_list_fields(const type_expression &type, const ast_node &list) {
         if (!is_struct_value(type) || !type.type->is_struct) {
             return fail(type_error_reason::list_for_other_type, nullptr, type.get_name());

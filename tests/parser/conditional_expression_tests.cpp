@@ -385,7 +385,7 @@ TEST(conditional_expressions, constant_expressions) {
     expect_errors("struct node { i32 x; node[] next = true ? { { x = 1 } } : { }; }", "1:41 This default value would be infinite, because the values in it need the same default value again.\n");
 
     //the value is known, but the compiler cannot calculate it yet
-    EXPECT_EQ(describe("i32[a][true ? 4 : 5];"), error("3:8", "The value of a `const` variable, a conversion or a `? :` cannot be used after the first size yet. Write the number itself, or use a variable that is not `const`."));
+    EXPECT_EQ(describe("i32[a][true ? 4 : 5];"), error("3:8", "A conversion of a floating-point value or a `? :` cannot be used after the first size yet. Write the number itself, or use a constant."));
     EXPECT_EQ(describe("i32[a][c ? 4 : 5];"), "(new i32[][] a (? c 4 5))");
 }
 

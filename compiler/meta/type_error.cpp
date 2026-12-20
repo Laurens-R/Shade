@@ -135,6 +135,8 @@ namespace shade {
                 return cstring(std::format("The struct `{}` has no field `{}`.", other_type, type));
             case type_error_reason::unused_size:
                 return "This size would not be used, because the arrays before it are null. Only `[]` or a size that is known during compilation can follow a `[]`.";
+            case type_error_reason::value_not_constant:
+                return cstring(std::format("The value of `{}` is not known during compilation.", type));
             case type_error_reason::value_without_address:
                 return "This value has no address, because it is not stored anywhere. Only a variable, field, element or reference can be compared with `:==` and `!==`.";
             case type_error_reason::wrong_element_count:

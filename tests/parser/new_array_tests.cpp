@@ -25,7 +25,7 @@ namespace {
     constexpr std::string_view negative_size = "The size of an array cannot be negative.";
     constexpr std::string_view invalid_element_size = "The size of an array must be at least 1.";
     constexpr std::string_view unused_size = "This size would not be used, because the arrays before it are null. Only `[]` or a size that is known during compilation can follow a `[]`.";
-    constexpr std::string_view unknown_constant = "The value of a `const` variable, a conversion or a `? :` cannot be used after the first size yet. Write the number itself, or use a variable that is not `const`.";
+    constexpr std::string_view unknown_constant = "A conversion of a floating-point value or a `? :` cannot be used after the first size yet. Write the number itself, or use a constant.";
     constexpr std::string_view needs_constructor = "The elements of this array need a constructor, so it is not a constant expression.";
     constexpr std::string_view no_zero_value = "The type `file` has no constructor that can be called without values, so a value is required here.";
     constexpr std::string_view declarations = "struct point { i32 x; i32 y = 5; } struct file { constructor(i32 h) { } } struct counter { constructor() { } } struct pair { file f; } struct box<T> { T value; } module m { struct point { } }";
@@ -132,14 +132,17 @@ TEST(new_arrays, invalid_sizes) {
     }
 }
 
-//the value of a constant is known during compilation, so a wrong type would be the result if it were ignored
+//see /docs/language/variables.md#constants
 TEST(new_arrays, constant_variables) {
     EXPECT_EQ(describe("", "const i32 c = 4; i32[c];"), "(define c (= c 4)) (new i32[] c)");
-    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][c];"), error("3:25", unknown_constant));
-    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][c * 2 + 1];"), error("3:25", unknown_constant));
-    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][][c];"), error("3:27", unknown_constant));
-    EXPECT_EQ(describe("const i32 c = 4;", "i32[n][c];"), error("3:8", unknown_constant));
+    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][c];"), "(define c (= c 4)) (new i32[][4] n c)");
+    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][c * 2 + 1];"), "(define c (= c 4)) (new i32[][9] n (+ (* c 2) 1))");
+    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][][c];"), "(define c (= c 4)) (new i32[][][4] n)");
+    EXPECT_EQ(describe("const i32 c = 4;", "i32[n][c];"), "(new i32[][4] n c)");
     EXPECT_EQ(describe("", "i32[n][i32(1.5)];"), error("3:8", unknown_constant));
+
+    //a `const` variable of which the value is only known at runtime creates new dynamic arrays
+    EXPECT_EQ(describe("", "const i32 k = n; i32[n][k];"), "(define k (= k n)) (new i32[][] n k)");
 
     //see /docs/language/types/arrays.md#arrays: a conversion of an integer constant is a constant as well
     EXPECT_EQ(describe("", "i32[n][i32(4)];"), "(new i32[][4] n i32(4))");
@@ -214,7 +217,7 @@ TEST(new_arrays, default_values) {
 }
 
 TEST(new_arrays, invalid_default_values) {
-    constexpr std::string_view not_constant = "Expected a constant expression. Only literals and calculations with them can be used; the names of constants are not supported yet.";
+    constexpr std::string_view not_constant = "Expected a constant expression. Only literals, constants, `sizeof`, enum values, integer conversions and calculations with them can be used.";
 
     for (const auto &[declaration, expected] : std::vector<std::pair<std::string_view, std::string>>{
         {"i32[] b = i32[n]", error("2:15", not_constant)},

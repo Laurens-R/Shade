@@ -37,15 +37,15 @@ The type of a field is parsed in step 2 of [pass 2](definitions.md#pass-2-progra
 5. Otherwise the initial value is parsed with `constant_expression_parser::parse`, with the same host, and stored in `variable_expression`, also if it is invalid. Its errors are logged here.
 6. It sets `known`.
 
-Two constants of a module can never need each other, because each one can only use those before it. A circle through enum values or the size of a struct is still possible, as in `const u64 a = sizeof(s);` with `struct s { u8[a] x; }`. It is reported where the constant is used while its value is `in_progress`.
+Two constants of a module can never need each other, because each one can only use those before it. A circle through enum values or the size of a struct is still possible, as in `const u64 a = sizeof(s);` with `struct s { u8[a] x; }`. The part that finds the circle reports it once, see Q210: [`complete_layout`](definitions.md#sizes-that-are-needed-early) for the size of a struct, with "The size of this type is needed to determine that same size." at the `sizeof`, as in this example, the [enum](enums.md#names-and-values) for an enum value, with "The value of this name depends on itself.", and the expression parser when the constant itself is used while its value is `in_progress`, as in `enum e { y = a }` with `const i32 a = i32(f::q);` and `enum f { q = a }`.
 
 ## Using a constant
 
-`check_names` accepts the name of a constant, or a path to one, such as `m::limit`. `expression_parser::find_constant` looks it up from the host, with the same rules as every other variable: a local variable comes first, then a variable of a module. A name of a variable that is not a constant is still rejected by `check_names`.
+`check_names` accepts the name of a constant, or a path to one, such as `m::limit`. `expression_parser::find_constant` looks it up from the host, with the same rules as every other variable: a local variable comes first, then a parameter or field, then a variable of a module. It also accepts every other variable of which the type is `const`, and a constant of a module of which the value is `in_progress`, see Q209. Such a variable is not a constant, so its use gives `value_not_constant` below, or "depends on itself". The name of any other variable is rejected by `check_names`, with "Expected a constant expression. Only literals, constants, `sizeof`, enum values, integer conversions and calculations with them can be used.", see Q207.
 
 When the expression parser creates a `variable_reference` to a variable of a module that has a `constant_state` of `unknown`, it calls `complete_constant` first. If the variable is a constant, `constant_value` of the node is set.
 
-In a constant expression, `name_scope::is_constant` is `true`. A constant of a module can then be used before its declaration, so the check that a variable has no value yet is skipped for it, see Q206. In every other expression, that check stays.
+In a constant expression, `name_scope::is_constant` is `true`. A constant of a module can then be used before its declaration, so the check that a variable has no value yet is skipped for it, see Q206. In every other expression, that check stays. A constant of a module of which the initial value is an invalid node is not a constant, so a constant expression that uses it gives an error of its own, see Q211.
 
 A `variable_reference` without `constant_value` in a constant expression gives `value_not_constant` in `constant_evaluator`: "The value of `m` is not known during compilation." This is the error for `const i32 m = n;` with `u8[m] a;`.
 
@@ -59,7 +59,7 @@ The value of the node is that of `constant_value`, calculated with `evaluate_bit
 
 ## In a new array
 
-A size after the first one is fixed if it is constant, see [New arrays](expressions.md#new-arrays). A constant is constant, so `i32[n][c]` with `const i32 c = 4;` is an `i32[][4]`. A `const` variable with a value that is only known at runtime is not, so `i32[n][m]` with `const i32 m = n;` creates new dynamic arrays. `can_be_constant` therefore no longer counts `const` variables, and `unsupported_constant_message` no longer names them. It remains for a conversion of a floating-point value and for `? :`.
+A size after the first one is fixed if it is constant, see [New arrays](expressions.md#new-arrays). A constant is constant, so `i32[n][c]` with `const i32 c = 4;` is an `i32[][4]`. A `const` variable with a value that is only known at runtime is not, so `i32[n][m]` with `const i32 m = n;` creates new dynamic arrays. `can_be_constant` therefore no longer counts `const` variables. `unsupported_constant_message` remains for a conversion of a floating-point value and for `? :`: "A conversion of a floating-point value or a `? :` cannot be used after the first size yet. Write the number itself, or use a constant.", see Q208.
 
 ## Generic code
 
@@ -69,7 +69,8 @@ A constant with a type that is or contains a generic parameter is not a constant
 
 | Error state in the specification | Reported by |
 |---|---|
-| Invalid fixed size, for a variable that is not a constant | `constant_evaluator`, `value_not_constant` |
-| Default value is not constant | `check_names`, or `check_value` for a `variable_reference` without `constant_value` |
-| Constant depends on itself | the expression parser, when `complete_constant` returns `false` |
+| Invalid fixed size, for a `const` variable that is not a constant | `constant_evaluator`, `value_not_constant` |
+| Invalid fixed size, for any other variable | `check_names` |
+| Default value is not constant | `check_names`, or `check_value` for a `variable_reference` without `constant_value`, with the message of `value_not_constant` |
+| Constant depends on itself | the part that finds the circle, see Q210: `complete_layout`, the enum, or the expression parser when `complete_constant` returns `false` |
 | Variable has no value yet, in the initial value of a constant of a module | step 4, as for every other module-level statement |

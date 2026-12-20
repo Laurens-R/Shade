@@ -20,6 +20,7 @@
 #include "../../lang/symbol_utils.hpp"
 #include "../../meta/function_definition.hpp"
 #include "../../meta/function_kind.hpp"
+#include "../../meta/layout_state.hpp"
 #include "../../meta/module_definition.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
@@ -28,6 +29,7 @@
 #include "../scanning/range_keys.hpp"
 
 #include "body_parser.hpp"
+#include "constant_expression_parser.hpp"
 #include "enum_parser.hpp"
 #include "error_marker.hpp"
 #include "expression_parser.hpp"
@@ -130,6 +132,32 @@ namespace shade {
             //a function with the name of a variable is reported together with the rest of its signature
             context.log_error(name_token.line, name_token.column, "This name is already used for a function.");
         }
+    }
+
+    /// Adds a module-level statement such as `const i32 a = 1;` to the variables of its module, with an unknown type, so that a constant expression can use it before step 3. See /docs/compiler/parser/constants.md#constants-of-a-module.
+    static void register_constant(const parsed_ranges &statement, const std::vector<language_token> &tokens, module_definition &module) {
+        const auto statement_range = statement.type_key == range_keys::statement_type_key ? statement.get_captured_range(range_keys::statement_expression) : std::nullopt;
+
+        if (!statement_range || !tokens[statement_range->from_token_index].has_spelling(spelling::types::keyword_constant)) {
+            return;
+        }
+
+        //the last token of the range is the `;`
+        const token_part declaration = {statement_range->from_token_index, statement_range->to_token_index};
+        const auto name_index = expression_parser::find_declared_name(tokens, declaration);
+        const auto assignments = token_utils::find_assignments(tokens, declaration);
+        const bool is_constant_form = name_index && token_utils::is_identifier(tokens[*name_index]) && !assignments.empty() && assignments.front() == *name_index + 1 && tokens[assignments.front()].has_spelling(spelling::variables::assignment);
+
+        if (!is_constant_form) {
+            return;
+        }
+
+        variable_definition variable;
+        variable.name = tokens[*name_index].text;
+        variable.is_private = statement.contains_key(range_keys::private_keyword);
+        variable.declaration_end_token_index = declaration.end_token_index;
+        variable.type_declaration = type_expression::create_unknown(declaration.from_token_index, *name_index);
+        module.add_variable(variable);
     }
 
     /// Registers all modules, types and functions in a scope and the scopes in it. The parent type is null outside a struct.
@@ -243,6 +271,7 @@ namespace shade {
                 definitions.all.push_back({&construct, added_function});
             } else if (parent_type == nullptr && is_module_statement(construct)) {
                 parent_module.module_statements.push_back(construct);
+                register_constant(construct, tokens, parent_module);
             } else if (construct.type_key != range_keys::statement_type_key) {
                 //a statement in a struct is a field, which is parsed when all types are known
                 report_unregistered_construct(construct, tokens, context);
@@ -267,7 +296,30 @@ namespace shade {
         return program_structure.contains_module_definition(full_path) || program_structure.contains_type_definition(full_path) || program_structure.contains_function_definition(full_path);
     }
 
-    /// Adds the variables that are declared directly in a module, without their initial values. A declaration that has another error than its type or a name that is in use is reported when the statement is parsed.
+    /// Reports a name that an earlier variable of the module, or a definition of another kind, already has. The type of the variable is then unknown, because it is not certain which definition the rest of the code means.
+    static void report_name_conflict(module_definition &module, variable_definition &variable, const parsed_ranges &statement, const language_token &name_token, compile_context &context) {
+        const size_t name_index = variable.type_declaration.token_index_to;
+        const auto full_path = get_full_path(module.full_path, variable.name);
+        //a constant is registered before the variables around it, so only an earlier declaration has the conflict
+        const bool is_name_of_variable = std::ranges::any_of(module.variables, [&variable, name_index](const variable_definition &other) {
+            return !other.is_in_block && other.name == variable.name && other.type_declaration.token_index_to < name_index;
+        });
+
+        if (is_name_of_variable) {
+            context.log_error(name_token.line, name_token.column, "A variable with this name already exists in this module.");
+        } else {
+            report_name_of_other_kind(statement, name_token, full_path, context);
+        }
+
+        if (is_name_of_variable || has_other_kind_of_definition(full_path, context.get_program_structure())) {
+            variable.type_declaration.is_valid = false;
+            //a conflict with a function is reported at the function, but the variable and its module have the error as well
+            variable.has_errors = true;
+            module.has_errors = true;
+        }
+    }
+
+    /// Adds the variables that are declared directly in a module, without their initial values, and completes the types of the constants that step 1 has added. A declaration that has another error than its type or a name that is in use is reported when the statement is parsed.
     static void register_variables(module_definition &module, const std::vector<language_token> &tokens, compile_context &context) {
         const auto &program_structure = context.get_program_structure();
         std::vector<variable_definition> variables_of_unknown_type;
@@ -288,6 +340,20 @@ namespace shade {
             }
 
             const auto &name_token = tokens[*name_index];
+
+            //see /docs/compiler/parser/constants.md#constants-of-a-module
+            if (auto *const registered_variable = module.find_variable_at(*name_index)) {
+                if (registered_variable->constant_state == layout_state::unknown) {
+                    constant_expression_parser::parse_constant_type(tokens, *registered_variable, context);
+                }
+
+                if (registered_variable->type_declaration.is_valid) {
+                    report_name_conflict(module, *registered_variable, statement, name_token, context);
+                }
+
+                continue;
+            }
+
             const bool is_type_inferred = tokens[declaration.from_token_index].has_spelling(spelling::variables::keyword_auto_type);
             //the type follows from the initial value, which can use everything in the program
             const auto type = is_type_inferred ? type_expression::create_unknown(declaration.from_token_index, *name_index)
@@ -298,6 +364,8 @@ namespace shade {
             variable.name = name_token.text;
             variable.is_private = statement.contains_key(range_keys::private_keyword);
             variable.declaration_end_token_index = declaration.end_token_index;
+            //only a declaration that step 1 has added can be a constant
+            variable.constant_state = layout_state::known;
 
             if (!type) {
                 variable.type_declaration = type_expression::create_unknown(declaration.from_token_index, *name_index);
@@ -305,25 +373,9 @@ namespace shade {
                 continue;
             }
 
-            const auto full_path = get_full_path(module.full_path, variable.name);
-            const bool is_name_of_variable = module.find_variable(variable.name) != nullptr;
             variable.type_declaration = *type;
             variable.type_declaration.token_index_to = *name_index;
-
-            if (is_name_of_variable) {
-                context.log_error(name_token.line, name_token.column, "A variable with this name already exists in this module.");
-            } else {
-                report_name_of_other_kind(statement, name_token, full_path, context);
-            }
-
-            //it is not certain which definition the rest of the code means, so using the name must not give more errors
-            if (is_name_of_variable || has_other_kind_of_definition(full_path, program_structure)) {
-                variable.type_declaration.is_valid = false;
-                //a conflict with a function is reported at the function, but the variable and its module have the error as well
-                variable.has_errors = true;
-                module.has_errors = true;
-            }
-
+            report_name_conflict(module, variable, statement, name_token, context);
             module.add_variable(variable);
         }
 
@@ -428,6 +480,14 @@ namespace shade {
 
         for (auto *const module : modules) {
             register_variables(*module, tokens, context);
+        }
+
+        for (auto *const module : modules) {
+            for (auto &variable : module->variables) {
+                if (variable.constant_state == layout_state::unknown) {
+                    (void) constant_expression_parser::complete_constant(tokens, variable, context);
+                }
+            }
         }
 
         auto &functions = definitions.functions;

@@ -160,8 +160,8 @@ TEST(enums, errors_in_the_list) {
         {"enum e { a = 1 / 0 }", error("1:16", "Division by zero.")},
         {"enum e { a = sizeof(i32) }", error("1:12", "A value of the type `u64` cannot be converted to `i32` automatically.")},
         {"enum other { x } enum e { a = other::x }", error("1:29", "A value of the type `other` cannot be converted to `i32` automatically.")},
-        {"enum e { a = x }", error("1:14", "Expected a constant expression. Only literals and calculations with them can be used; the names of constants are not supported yet.")},
-        {"enum e { a = g() } func g() -> i32 { return 1; }", error("1:14", "Expected a constant expression. Only literals and calculations with them can be used; the names of constants are not supported yet.")},
+        {"enum e { a = x }", error("1:14", "Expected a constant expression. Only literals, constants, `sizeof`, enum values, integer conversions and calculations with them can be used.")},
+        {"enum e { a = g() } func g() -> i32 { return 1; }", error("1:14", "Expected a constant expression. Only literals, constants, `sizeof`, enum values, integer conversions and calculations with them can be used.")},
         {"enum e { a, b = i32(e::a) }", error("1:21", "The names of an enum cannot be used in its own values.")},
         {"enum e { a = e::a }", error("1:14", "The names of an enum cannot be used in its own values.")},
         {"enum a { x = i32(b::y) } enum b { y = i32(a::x) }", error("1:43", "The value of this name depends on itself.")},
@@ -172,7 +172,7 @@ TEST(enums, errors_in_the_list) {
     }
 
     //a name with an error stays in the list
-    EXPECT_EQ(describe_enum("enum e { a, b = x, c }", "e"), error("1:17", "Expected a constant expression. Only literals and calculations with them can be used; the names of constants are not supported yet."));
+    EXPECT_EQ(describe_enum("enum e { a, b = x, c }", "e"), error("1:17", "Expected a constant expression. Only literals, constants, `sizeof`, enum values, integer conversions and calculations with them can be used."));
     parsed_source source("enum e { a, b = x, c, c } func f() { e::b; e::c; }");
     EXPECT_EQ(source.context.get_errors().size(), 2) << source.describe_errors();
     const auto *const type = source.context.get_program_structure().get_type_definition("e");

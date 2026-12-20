@@ -43,6 +43,8 @@ namespace shade {
                 const declaration_scope *declaration = nullptr;
                 /// Whether the code is between the parentheses of a `sizeof`, which only uses the type of a value. A default value of a field can then name another field.
                 bool is_measured = false;
+                /// Whether the code is a constant expression. A constant of a module can then be used before its declaration.
+                bool is_constant = false;
             };
 
             /// A local variable, parameter, field or variable of a module.
@@ -54,6 +56,8 @@ namespace shade {
                 const variable_definition *module_variable = nullptr;
                 /// The variable certainly has no value before this token. Zero if that is not known, or does not matter.
                 size_t declaration_end_token_index = 0;
+                /// The local variable or variable of a module. Empty for a parameter or field.
+                variable_definition *definition = nullptr;
 
                 /// The type is empty if it is not known yet, because it must still be inferred or depends on a generic parameter.
                 static found_variable create(variable_definition &variable);
@@ -153,10 +157,12 @@ namespace shade {
             static std::optional<type_expression> find_new_type(const ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, const name_scope &scope, compile_context &context);
             /// Parses the new value of a struct or generic parameter, such as `file("a")`, `box<i32>()`, `T()` or `point { x = 1 }`. The `(` or `{` follows the generic arguments. After `new`, the type must be a struct. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_new_value(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, size_t last_token_index, bool is_allocated, const name_scope &scope, compile_context &context);
-            /// Whether the value of a size is known during compilation according to the specification, but cannot be calculated yet: it contains a `const` variable or a conversion.
-            static bool is_unsupported_constant(const ast_node &size, const name_scope &scope);
+            /// Whether the value of a size is known during compilation according to the specification, but cannot be calculated yet: it contains a conversion of a floating-point value or a `? :`.
+            static bool is_unsupported_constant(const ast_node &size);
             /// Whether the value only consists of parts that are known during compilation according to the specification.
-            static bool can_be_constant(const ast_node &value, const name_scope &scope);
+            static bool can_be_constant(const ast_node &value);
+            /// Determines whether a variable of a module is a constant, if that is not known yet. Returns false after logging an error if its value is being determined, so that it depends on itself.
+            static bool complete_constant(const std::vector<language_token> &tokens, variable_definition &variable, const language_token &name_token, compile_context &context);
             /// Parses the new array that starts at the given name of a type, such as `i32[n]` or `box<i32>[2][]`. The first `[` follows the generic arguments. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_new_array(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Parses the struct value after the given `new`. Returns the first token after it, or nothing after logging an error.
@@ -229,14 +235,18 @@ namespace shade {
             /// Parses a statement: an expression, an assignment or a declaration.
             static ast_node parse(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type host_environment_type, void *host_environment, compile_context &context);
 
-            /// Parses an expression that must have a value, such as a condition. Assignments and declarations are errors.
-            static ast_node parse_sub_expression(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type host_environment_type, void *host_environment, compile_context &context);
+            /// Parses an expression that must have a value, such as a condition. Assignments and declarations are errors. In a constant expression, a constant of a module can be used before its declaration.
+            static ast_node parse_sub_expression(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type host_environment_type, void *host_environment, compile_context &context, bool is_constant = false);
+
+            /// Finds a variable that a constant expression can name: a constant, a constant of a module of which the value is being determined, or another variable of which the type is `const`. A constant of a module is completed first. Returns nothing for every other name. See /docs/compiler/parser/constants.md#using-a-constant.
+            /// If a token is given, a variable of a module must be declared before it. One that is not is neither completed nor accepted.
+            static std::optional<found_variable> find_constant(const std::vector<language_token> &tokens, const cstring &path, const code_host &host, std::optional<size_t> declared_before_token_index, compile_context &context);
 
             /// Parses the header of a `foreach`: the declaration before the `in`, and the array after it. Adds both to the node. Returns false after logging an error.
             static bool parse_foreach_header(ast_node &foreach_node, const std::vector<language_token> &tokens, const token_part &declaration, const token_part &array, host_type host_environment_type, void *host_environment, compile_context &context);
 
             /// Does the same as `parse_sub_expression` in a place that determines the type of a list. Does not check whether the value fits the type. If the type is unknown, so is that of the list.
-            static ast_node parse_for_type(const std::vector<language_token> &tokens, const token_part &expression, const type_expression &type, host_type host_environment_type, void *host_environment, compile_context &context);
+            static ast_node parse_for_type(const std::vector<language_token> &tokens, const token_part &expression, const type_expression &type, host_type host_environment_type, void *host_environment, compile_context &context, bool is_constant = false);
     };
 } // shade
 

@@ -5,6 +5,7 @@
 #ifndef SHADE_CONSTANT_EVALUATOR_HPP
 #define SHADE_CONSTANT_EVALUATOR_HPP
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -25,17 +26,24 @@ namespace shade {
             /// Whether the expression consists of literals only, so that it can take another type.
             static bool is_literal(const ast_node &node);
 
-            /// Whether the value is known: that of a literal, of a `sizeof` that does not depend on a generic parameter, of an enum value, of a conversion of such an integer or enum value to an integer type or an enum, or of a calculation with these.
+            /// Whether the value is known: that of a literal, of a `sizeof` that does not depend on a generic parameter, of an enum value, of a constant, of a conversion of such an integer or enum value to an integer type or an enum, or of a calculation with these.
             static bool is_constant(const ast_node &node);
 
             /// Whether the value is known as soon as the generic arguments are: the same as `is_constant`, but a `sizeof` can depend on a generic parameter, or have a type that is only known then.
             static bool is_generic_constant(const ast_node &node);
 
-            /// Calls the action for every `sizeof` in a constant expression.
+            /// Calls the action for every `sizeof` in a constant expression. An action that can only change a node is not called for those in the value of a constant.
             static void for_each_size(auto &node, const auto &action) {
                 if (node.measured_type != nullptr) {
                     action(node);
                     return;
+                }
+
+                //the value of a constant is shared with its variable, so it is never changed through a node that uses it
+                if constexpr (std::invocable<decltype(action), const ast_node &>) {
+                    if (node.constant_value != nullptr) {
+                        for_each_size(*node.constant_value, action);
+                    }
                 }
 
                 for (size_t index = 0; index < node.get_child_node_count(); ++index) {

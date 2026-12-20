@@ -147,10 +147,11 @@ namespace shade {
             return declaration;
         }
 
-        //the only names in this value are those of enums and their values
+        //the only names in this value are those of enums and their values, and of constants
         declaration_scope scope = {.module = context.get_program_structure().get_module_definition(module_path), .generics = generics};
         const auto value = constant_expression_parser::parse(tokens, value_part, {.type = host_type::declaration, .environment = &scope}, context);
-        declaration.default_value = std::make_shared<ast_node>(value);
+        const bool is_constant = value.node_state != ast_node_state::ok || constant_expression_parser::check_value(value, context);
+        declaration.default_value = std::make_shared<ast_node>(is_constant ? value : expression_parser::create_error_node());
 
         if (!check_default_value(tokens, declaration.type, declaration.default_value, context)) {
             declaration.default_value = std::make_shared<ast_node>(expression_parser::create_error_node());

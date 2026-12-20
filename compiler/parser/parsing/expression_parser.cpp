@@ -20,6 +20,7 @@
 #include "../../meta/array_part.hpp"
 #include "../../meta/constant_evaluator.hpp"
 #include "../../meta/function_type.hpp"
+#include "../../meta/layout_state.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_definition.hpp"
@@ -27,6 +28,7 @@
 #include "../scanning/parse_methods.hpp"
 #include "../scanning/range_keys.hpp"
 
+#include "constant_expression_parser.hpp"
 #include "enum_parser.hpp"
 #include "instance_parser.hpp"
 #include "type_expression_parser.hpp"
@@ -46,7 +48,7 @@ namespace shade {
         constexpr std::string_view no_function_message = "Only a function or method can have generic arguments. Put a comparison that looks like them between parentheses.";
         constexpr std::string_view private_member_message = "This member is private, so it can only be used in the methods of its struct.";
         constexpr std::string_view unknown_token_message = "Could not parse expression. Unknown token found.";
-        constexpr std::string_view unsupported_constant_message = "The value of a `const` variable, a conversion or a `? :` cannot be used after the first size yet. Write the number itself, or use a variable that is not `const`.";
+        constexpr std::string_view unsupported_constant_message = "A conversion of a floating-point value or a `? :` cannot be used after the first size yet. Write the number itself, or use a constant.";
 
     }
 
@@ -389,7 +391,8 @@ namespace shade {
         return {
             .name = variable.name,
             .type = variable.is_type_inferred && !is_type_known ? nullptr : &variable.type_declaration,
-            .declaration_end_token_index = can_be_used_too_early ? variable.declaration_end_token_index : 0
+            .declaration_end_token_index = can_be_used_too_early ? variable.declaration_end_token_index : 0,
+            .definition = &variable
         };
     }
 
@@ -638,6 +641,8 @@ namespace shade {
         variable.is_in_block = scope.is_in_module_block;
         variable.declaration_end_token_index = statement.end_token_index;
         variable.is_type_inferred = tokens[statement.from_token_index].has_spelling(spelling::variables::keyword_auto_type);
+        //a local variable cannot be used before its declaration, so whether it is a constant is known when its value has been parsed
+        variable.constant_state = layout_state::known;
 
         if (scope.function != nullptr) {
             scope.function->add_variable(variable);
@@ -711,6 +716,10 @@ namespace shade {
         if (variable.type != nullptr) {
             node.related_type_expression = variable.type;
             node.related_type = variable.type->type;
+        }
+
+        if (variable.definition != nullptr && variable.definition->is_constant()) {
+            node.constant_value = variable.definition->variable_expression;
         }
     }
 
@@ -1247,39 +1256,37 @@ namespace shade {
         return end_token_index && apply_new_value(node, *type, scope, context) ? end_token_index : std::nullopt;
     }
 
-    bool expression_parser::can_be_constant(const ast_node &value, const name_scope &scope) {
+    bool expression_parser::can_be_constant(const ast_node &value) {
         if (value.type == ast_node_types::conversion) {
-            return can_be_constant(value.get_child_node(0), scope);
+            return can_be_constant(value.get_child_node(0));
         }
 
         if (value.type == ast_node_types::conditional_expression) {
-            return can_be_constant(value.get_argument_node(0), scope) && can_be_constant(value.get_argument_node(first_branch_index), scope) && can_be_constant(value.get_argument_node(second_branch_index), scope);
+            return can_be_constant(value.get_argument_node(0)) && can_be_constant(value.get_argument_node(first_branch_index)) && can_be_constant(value.get_argument_node(second_branch_index));
         }
 
         if (value.type == ast_node_types::operation) {
-            return (value.is_unary_operation || can_be_constant(value.get_child_node(0), scope)) && can_be_constant(value.get_child_node(1), scope);
+            return (value.is_unary_operation || can_be_constant(value.get_child_node(0))) && can_be_constant(value.get_child_node(1));
         }
 
-        if (value.type != ast_node_types::variable_reference) {
-            return constant_evaluator::is_constant(value);
+        return constant_evaluator::is_constant(value);
+    }
+
+    bool expression_parser::is_unsupported_constant(const ast_node &size) {
+        return !constant_evaluator::is_constant(size) && can_be_constant(size);
+    }
+
+    bool expression_parser::complete_constant(const std::vector<language_token> &tokens, variable_definition &variable, const language_token &name_token, compile_context &context) {
+        if (variable.constant_state == layout_state::known || constant_expression_parser::complete_constant(tokens, variable, context)) {
+            return true;
         }
 
-        const auto *const type = value.related_type_expression;
-
-        if (type == nullptr || !type->is_const || type->is_ref || type->is_ptr) {
+        if (variable.constant_state == layout_state::in_progress) {
+            context.log_error(name_token.line, name_token.column, "The value of this constant depends on itself.");
             return false;
         }
 
-        //a parameter or field gets its value at runtime, also if it is `const`
-        auto *const function = scope.function;
-        const bool is_declared_variable = function == nullptr || function->find_variable(value.value) != nullptr;
-        const bool is_parameter_or_field = !is_declared_variable && (function->find_argument(value.value) != nullptr || (function->related_type != nullptr && function->related_type->find_field(value.value) != nullptr));
-
-        return !is_parameter_or_field;
-    }
-
-    bool expression_parser::is_unsupported_constant(const ast_node &size, const name_scope &scope) {
-        return !constant_evaluator::is_constant(size) && can_be_constant(size, scope);
+        return true;
     }
 
     std::optional<size_t> expression_parser::parse_new_array(ast_node &node, const std::vector<language_token> &tokens, const size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, const size_t last_token_index, const name_scope &scope, compile_context &context) {
@@ -1332,7 +1339,7 @@ namespace shade {
             }
 
             //the type would silently be wrong if the value were ignored
-            if (place != array_size_place::first && is_unsupported_constant(size_node, scope)) {
+            if (place != array_size_place::first && is_unsupported_constant(size_node)) {
                 return log_error(size_part.from_token_index, unsupported_constant_message);
             }
 
@@ -2350,7 +2357,18 @@ namespace shade {
                 continue;
             }
 
-            if (const auto variable = find_variable(symbol_path, is_followed_by_call, scope, context)) {
+            auto variable = find_variable(symbol_path, is_followed_by_call, scope, context);
+
+            //the type of a constant of a module is only known after this
+            if (variable && variable->definition != nullptr && variable->definition->constant_state != layout_state::known) {
+                if (!complete_constant(tokens, *variable->definition, current_token, context)) {
+                    return false;
+                }
+
+                variable = find_variable(symbol_path, is_followed_by_call, scope, context);
+            }
+
+            if (variable) {
                 if (generic_arguments->types) {
                     context.log_error(current_token.line, current_token.column, no_function_message);
                     return false;
@@ -2362,7 +2380,12 @@ namespace shade {
                     return false;
                 }
 
-                if (current_token_index < variable->declaration_end_token_index) {
+                const auto *const definition = variable->definition;
+
+                //see /docs/compiler/parser/constants.md#using-a-constant
+                const bool can_be_used_early = scope.is_constant && definition != nullptr && definition->related_module != nullptr && !definition->is_in_block && definition->is_constant();
+
+                if (current_token_index < variable->declaration_end_token_index && !can_be_used_early) {
                     context.log_error(current_token.line, current_token.column, "This variable has no value yet, because its declaration has not run at this point.");
                     return false;
                 }
@@ -2651,12 +2674,43 @@ namespace shade {
         return return_node;
     }
 
-    ast_node expression_parser::parse_sub_expression(const std::vector<language_token> &tokens, const size_t expression_from_index, const size_t expression_to_index, const host_type host_environment_type, void *host_environment, compile_context &context) {
-        return parse_value_with_type(tokens, {expression_from_index, expression_to_index + 1}, get_name_scope(host_environment_type, host_environment), context);
+    ast_node expression_parser::parse_sub_expression(const std::vector<language_token> &tokens, const size_t expression_from_index, const size_t expression_to_index, const host_type host_environment_type, void *host_environment, compile_context &context, const bool is_constant) {
+        auto scope = get_name_scope(host_environment_type, host_environment);
+        scope.is_constant = is_constant;
+
+        return parse_value_with_type(tokens, {expression_from_index, expression_to_index + 1}, scope, context);
     }
 
-    ast_node expression_parser::parse_for_type(const std::vector<language_token> &tokens, const token_part &expression, const type_expression &type, const host_type host_environment_type, void *host_environment, compile_context &context) {
-        const auto scope = get_name_scope(host_environment_type, host_environment);
+    std::optional<expression_parser::found_variable> expression_parser::find_constant(const std::vector<language_token> &tokens, const cstring &path, const code_host &host, const std::optional<size_t> declared_before_token_index, compile_context &context) {
+        const auto variable = find_variable(path, false, get_name_scope(host.type, host.environment), context);
+
+        if (!variable) {
+            return std::nullopt;
+        }
+
+        auto *const definition = variable->definition;
+        const bool is_module_variable = definition != nullptr && definition->related_module != nullptr && !definition->is_in_block;
+
+        if (declared_before_token_index && is_module_variable && definition->declaration_end_token_index > *declared_before_token_index) {
+            return std::nullopt;
+        }
+
+        //the circle is reported when the name is parsed
+        if (definition != nullptr && definition->constant_state != layout_state::known && !constant_expression_parser::complete_constant(tokens, *definition, context) && definition->constant_state == layout_state::in_progress) {
+            return variable;
+        }
+
+        //the type of a constant of a module can have been parsed just now
+        const auto *const type = definition != nullptr ? &definition->type_declaration : variable->type;
+        //a `const` that is not a constant gets a clearer error when its value is needed, see Q209
+        const bool is_accepted = (definition != nullptr && definition->is_constant()) || (type != nullptr && type->is_valid && type->is_const);
+
+        return is_accepted ? variable : std::nullopt;
+    }
+
+    ast_node expression_parser::parse_for_type(const std::vector<language_token> &tokens, const token_part &expression, const type_expression &type, const host_type host_environment_type, void *host_environment, compile_context &context, const bool is_constant) {
+        auto scope = get_name_scope(host_environment_type, host_environment);
+        scope.is_constant = is_constant;
         auto value = parse_value(tokens, expression, scope, context);
 
         return value.node_state == ast_node_state::ok && apply_expected_type(value, &type, scope, context) ? value : create_error_node();
@@ -2766,8 +2820,17 @@ namespace shade {
         assignment_node.value = tokens[assignment_index].text;
 
         std::vector<ast_node> nodes = {variable_node, assignment_node};
+        //the value of a constant of a module has already been parsed, and its errors have been logged, see /docs/compiler/parser/constants.md#constants-of-a-module
+        const auto *const parsed_value = declared_variable != nullptr && declared_variable->related_module != nullptr && !declared_variable->is_in_block ? declared_variable->variable_expression.get() : nullptr;
 
-        if (!parse_nodes(tokens, {assignment_index + 1, statement.end_token_index}, scope, context, nodes)) {
+        if (parsed_value != nullptr && parsed_value->node_state != ast_node_state::ok) {
+            definition_node.node_state = ast_node_state::compiler_error;
+            return definition_node;
+        }
+
+        if (parsed_value != nullptr) {
+            nodes.push_back(*parsed_value);
+        } else if (!parse_nodes(tokens, {assignment_index + 1, statement.end_token_index}, scope, context, nodes)) {
             return create_error_node();
         }
 
@@ -2801,6 +2864,14 @@ namespace shade {
 
         if (!is_assignment_valid) {
             definition_node.node_state = ast_node_state::compiler_error;
+        }
+
+        const auto &value = assignment_tree.get_child_node(1);
+        const bool is_local = declared_variable->related_module == nullptr || declared_variable->is_in_block;
+        const bool is_constant_declaration = get_operation_from_spelling(assignment_tree.value) == ops_and_actions::assignment && type_checker::can_be_constant_type(declared_variable->type_declaration);
+
+        if (is_local && is_constant_declaration && constant_evaluator::is_constant(value)) {
+            declared_variable->variable_expression = std::make_shared<ast_node>(value);
         }
 
         //the initial value of a declaration is an assignment inside the definition of the variable

@@ -83,6 +83,7 @@ SET( LIB_SHADE_COMPILER
        compiler/compiler.hpp
        compiler/meta/type_definition.cpp
        compiler/meta/type_definition.hpp
+       compiler/meta/layout_state.hpp
        compiler/meta/array_part.cpp
        compiler/meta/array_part.hpp
        compiler/meta/function_type.hpp
@@ -219,6 +220,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/increment_tests.cpp
         tests/parser/sizeof_tests.cpp
         tests/parser/enum_tests.cpp
+        tests/parser/constant_tests.cpp
         tests/parser/member_access_tests.cpp
         tests/parser/instance_parser_tests.cpp
         tests/parser/expression_types_tests.cpp

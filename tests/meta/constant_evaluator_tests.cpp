@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <deque>
 #include <limits>
+#include <memory>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -121,6 +122,49 @@ TEST_F(constant_evaluator_tests, is_constant) {
     EXPECT_FALSE(constant_evaluator::is_constant(variable));
     EXPECT_FALSE(constant_evaluator::is_constant(create_operation("+", variable, one)));
     EXPECT_FALSE(constant_evaluator::is_constant(create_operation("+", one, create_unary_operation("-", variable))));
+}
+
+//see /docs/compiler/parser/constants.md#calculating
+TEST_F(constant_evaluator_tests, constants) {
+    auto u8_type = shade::type_definition::get_for_primitive_type(shade::primitive_types::u8);
+    const auto create_constant = [this, &u8_type](const ast_node *value) {
+        auto node = create_literal("c", token_kind::name);
+        node.type = ast_node_types::variable_reference;
+        node.related_type = &u8_type;
+        node.constant_value = value != nullptr ? std::make_shared<const ast_node>(*value) : nullptr;
+
+        return node;
+    };
+    const auto value = create_literal("200");
+    const auto constant = create_constant(&value);
+
+    EXPECT_TRUE(constant_evaluator::is_constant(constant));
+    EXPECT_TRUE(constant_evaluator::is_generic_constant(constant));
+    EXPECT_FALSE(constant_evaluator::is_literal(constant));
+    EXPECT_EQ(constant_evaluator::evaluate_integer(constant), 200);
+    EXPECT_EQ(constant_evaluator::evaluate_integer(create_operation("*", constant, create_literal("2"))), 400);
+
+    //the value must fit in the type of the calculation
+    const auto too_large = constant_evaluator::evaluate_bits(constant, shade::primitive_types::i8);
+    ASSERT_FALSE(too_large.has_value());
+    EXPECT_EQ(too_large.error().reason, type_error_reason::number_overflow);
+    EXPECT_EQ(too_large.error().node, &constant);
+
+    //a value that does not fit in the type of the constant is reported at that value
+    const auto large_value = create_literal("300");
+    const auto large_constant = create_constant(&large_value);
+    const auto overflow = constant_evaluator::evaluate_integer(large_constant);
+    ASSERT_FALSE(overflow.has_value());
+    EXPECT_EQ(overflow.error().reason, type_error_reason::number_overflow);
+    EXPECT_EQ(overflow.error().node, large_constant.constant_value.get());
+
+    const auto variable = create_constant(nullptr);
+    const auto unknown = constant_evaluator::evaluate_integer(variable);
+    EXPECT_FALSE(constant_evaluator::is_constant(variable));
+    ASSERT_FALSE(unknown.has_value());
+    EXPECT_EQ(unknown.error().reason, type_error_reason::value_not_constant);
+    EXPECT_EQ(unknown.error().node, &variable);
+    EXPECT_STREQ(unknown.error().get_message().to_c_string(), "The value of `c` is not known during compilation.");
 }
 
 TEST_F(constant_evaluator_tests, limits_of_every_integer_type) {
