@@ -5,27 +5,24 @@
 #ifndef SHADE_PARSER_H
 #define SHADE_PARSER_H
 
-#include <optional>
 #include <vector>
 
-#include "scanning/parsedranges.hpp"
-#include "../compilecontext.hpp"
+#include "../compile_context.hpp"
 #include "../lexer/language_token.hpp"
+#include "scanning/parsed_ranges.hpp"
 
 namespace shade {
     class parser {
         private:
-            compile_context &_context;
-            std::vector<parsed_ranges> _code_map;
-            const std::vector<language_token> &_tokens;
+            compile_context &p_context;
+            std::vector<parsed_ranges> p_code_map;
+            const std::vector<language_token> &p_tokens;
 
         public:
             parser(compile_context &context, const std::vector<language_token> &tokens);
 
             std::vector<parsed_ranges> &first_mapping_pass();
             void second_parsing_pass();
-
-
     };
 } // shade
 

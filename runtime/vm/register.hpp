@@ -4,13 +4,12 @@
 
 #ifndef SHADE_REGISTER_HPP
 #define SHADE_REGISTER_HPP
+
 #include <cstdint>
 
 #include "../../vendor/sse2neon/sse2neon.h"
 
-
 namespace shade {
-
     struct vm_register {
         union {
             uint64_t u64[2];
@@ -26,7 +25,6 @@ namespace shade {
             float imm_f32[4];
         };
     };
-}
-
+} // shade
 
 #endif //SHADE_REGISTER_HPP

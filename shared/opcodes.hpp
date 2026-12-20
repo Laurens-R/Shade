@@ -9,8 +9,6 @@
 #include "instruction.hpp"
 
 namespace shade {
-
-
     enum class opcodes : uint8_t {
         //no operation
         nop,
@@ -44,7 +42,7 @@ namespace shade {
         //add two values from two registers
         add,
 
-        //substract two values from two registers
+        //subtract two values from two registers
         sub,
 
         //divide two values from two registers
@@ -101,8 +99,8 @@ namespace shade {
         //jmp to a instruction at the specified position
         jmp,
 
-        //jmp to a instruction at the specified position if the value in REG_A is not zero
+        //jmp to a instruction at the specified position if the value in register_a is not zero
         jmp_nz
     };
-}
+} // shade
 #endif //SHADE_OPCODES_HPP

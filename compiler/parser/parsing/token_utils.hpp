@@ -38,6 +38,12 @@ namespace shade {
             /// Divides the tokens at each separator that is not between nested brackets. There is always at least one part.
             static std::vector<token_part> split_outside_brackets(const std::vector<language_token> &tokens, token_part part, const cstring &separator, bracket_kinds kinds = bracket_kinds::regular);
 
+            /// Divides the tokens at the positions of the separators, which must be in order. There is always at least one part.
+            static std::vector<token_part> split_at(token_part part, const std::vector<size_t> &separator_indexes);
+
+            /// Whether the token is a name that can be given to a definition. Never true for a keyword, or for a literal with the same text.
+            static bool is_identifier(const language_token &token);
+
             /// Whether there is nothing between the two tokens in the source. Both must be symbols.
             static bool are_adjacent_symbols(const language_token &first, const language_token &second);
     };

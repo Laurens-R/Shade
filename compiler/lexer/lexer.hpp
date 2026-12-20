@@ -9,161 +9,161 @@
 #include <vector>
 
 #include "../../shared/utils/cstring.hpp"
-#include "../compilecontext.hpp"
+#include "../compile_context.hpp"
 #include "../lang/spelling.hpp"
+
 #include "language_token.hpp"
 
 namespace shade {
-    /**
-     * @brief Converts Shade source text into a list of tokens.
-     *
-     * The rules are defined in docs/language/lexical-structure.md, and the kinds of tokens in docs/compiler/parser/code-map.md#token-kinds.
-     * What the tokens look like:
-     *
-     * - A string literal gives three tokens: `"`, the value with all escape sequences replaced, and `"`.
-     * - A character literal gives one token with the code point of the character as a decimal number.
-     * - A number literal gives one token without the `_` between its digits.
-     * - `<<` and `>>` are not tokens. The parser combines the separate `<` and `>` into a shift operator.
-     * - Comments and whitespace give no tokens.
-     *
-     * Errors are logged in the compile context, after which the lexer continues with the rest of the source.
-     */
+    /// Converts Shade source text into a list of tokens.
+    ///
+    /// The rules are defined in docs/language/lexical-structure.md, and the kinds of tokens in docs/compiler/parser/code-map.md#token-kinds.
+    /// What the tokens look like:
+    ///
+    /// - A string literal gives three tokens: `"`, the value with all escape sequences replaced, and `"`.
+    /// - A character literal gives one token with the code point of the character as a decimal number.
+    /// - A number literal gives one token without the `_` between its digits.
+    /// - `<<` and `>>` are not tokens. The parser combines the separate `<` and `>` into a shift operator.
+    /// - Comments and whitespace give no tokens.
+    ///
+    /// Errors are logged in the compile context, after which the lexer continues with the rest of the source.
     class lexer {
-    private:
-        /// All operators and punctuation, grouped by their first character. Within a group, the longest comes first, so
-        /// the first one that matches is the longest one.
-        static constexpr auto p_symbols = [] {
-            auto symbols = std::to_array<std::string_view>({
-                spelling::scopes::begin_body,
-                spelling::scopes::end_body,
-                spelling::groups::begin_group,
-                spelling::groups::end_group,
-                spelling::groups::group_seperator_arguments,
-                spelling::groups::group_seperator_directives,
-                spelling::types::array_index_begin,
-                spelling::types::array_index_end,
-                spelling::types::dynamic_array,
-                spelling::modules::module_seperator,
-                spelling::functions::func_return_type,
-                spelling::structs::member_access,
-                spelling::attributes::attr_indicator,
-                spelling::variables::assignment,
-                spelling::variables::reference_assignment,
-                spelling::variables::move_assignment,
-                spelling::operators::operator_add,
-                spelling::operators::operator_sub,
-                spelling::operators::operator_mul,
-                spelling::operators::operator_div,
-                spelling::operators::operator_mod,
-                spelling::operators::operator_bitwise_and,
-                spelling::operators::operator_bitwise_or,
-                spelling::operators::operator_bitwise_xor,
-                spelling::operators::operator_bitwise_not,
-                spelling::operators::operator_increment,
-                spelling::operators::operator_decrement,
-                spelling::operators::operator_add_assign,
-                spelling::operators::operator_sub_assign,
-                spelling::operators::operator_mul_assign,
-                spelling::operators::operator_div_assign,
-                spelling::operators::operator_mod_assign,
-                spelling::operators::operator_bitwise_and_assign,
-                spelling::operators::operator_bitwise_or_assign,
-                spelling::operators::operator_bitwise_xor_assign,
-                spelling::operators::operator_lshift_assign,
-                spelling::operators::operator_rshift_assign,
-                spelling::comparisons::comparison_equal,
-                spelling::comparisons::comparison_not_equal,
-                spelling::comparisons::comparison_reference_equal,
-                spelling::comparisons::comparison_reference_not_equal,
-                spelling::comparisons::comparison_greater,
-                spelling::comparisons::comparison_less,
-                spelling::comparisons::comparison_greater_equal,
-                spelling::comparisons::comparison_less_equal,
-                spelling::logic::logic_not,
-                spelling::logic::logic_and,
-                spelling::logic::logic_or,
-                spelling::conditional::inline_conditional_symbol,
-                spelling::conditional::inline_if_else_symbol
-            });
+        private:
+            /// All operators and punctuation, grouped by their first character. Within a group, the longest comes first, so
+            /// the first one that matches is the longest one.
+            static constexpr auto p_symbols = [] {
+                auto symbols = std::to_array<std::string_view>({
+                    spelling::scopes::begin_body,
+                    spelling::scopes::end_body,
+                    spelling::groups::begin_group,
+                    spelling::groups::end_group,
+                    spelling::groups::group_separator_arguments,
+                    spelling::groups::group_separator_directives,
+                    spelling::types::array_index_begin,
+                    spelling::types::array_index_end,
+                    spelling::types::dynamic_array,
+                    spelling::modules::module_separator,
+                    spelling::functions::func_return_type,
+                    spelling::structs::member_access,
+                    spelling::attributes::attr_indicator,
+                    spelling::variables::assignment,
+                    spelling::variables::reference_assignment,
+                    spelling::variables::move_assignment,
+                    spelling::operators::operator_add,
+                    spelling::operators::operator_sub,
+                    spelling::operators::operator_mul,
+                    spelling::operators::operator_div,
+                    spelling::operators::operator_mod,
+                    spelling::operators::operator_bitwise_and,
+                    spelling::operators::operator_bitwise_or,
+                    spelling::operators::operator_bitwise_xor,
+                    spelling::operators::operator_bitwise_not,
+                    spelling::operators::operator_increment,
+                    spelling::operators::operator_decrement,
+                    spelling::operators::operator_add_assign,
+                    spelling::operators::operator_sub_assign,
+                    spelling::operators::operator_mul_assign,
+                    spelling::operators::operator_div_assign,
+                    spelling::operators::operator_mod_assign,
+                    spelling::operators::operator_bitwise_and_assign,
+                    spelling::operators::operator_bitwise_or_assign,
+                    spelling::operators::operator_bitwise_xor_assign,
+                    spelling::operators::operator_lshift_assign,
+                    spelling::operators::operator_rshift_assign,
+                    spelling::comparisons::comparison_equal,
+                    spelling::comparisons::comparison_not_equal,
+                    spelling::comparisons::comparison_reference_equal,
+                    spelling::comparisons::comparison_reference_not_equal,
+                    spelling::comparisons::comparison_greater,
+                    spelling::comparisons::comparison_less,
+                    spelling::comparisons::comparison_greater_equal,
+                    spelling::comparisons::comparison_less_equal,
+                    spelling::logic::logic_not,
+                    spelling::logic::logic_and,
+                    spelling::logic::logic_or,
+                    spelling::conditional::inline_conditional_symbol,
+                    spelling::conditional::inline_if_else_symbol
+                });
 
-            std::ranges::sort(symbols, [](const std::string_view left, const std::string_view right) {
-                return left[0] != right[0] ? left[0] < right[0] : left.length() > right.length();
-            });
-            return symbols;
-        }();
+                std::ranges::sort(symbols, [](const std::string_view left, const std::string_view right) {
+                    return left[0] != right[0] ? left[0] < right[0] : left.length() > right.length();
+                });
 
-        static constexpr size_t p_ascii_character_count = 128;
+                return symbols;
+            }();
 
-        /// For each ASCII character, the index in p_symbols of the first symbol that starts with it or with a later
-        /// character. The symbols of a character therefore end where those of the next one begin.
-        static constexpr auto p_symbol_group_indices = [] {
-            std::array<size_t, p_ascii_character_count + 1> indices{};
-            for (size_t character = 0; character < indices.size(); ++character) {
-                indices[character] = static_cast<size_t>(std::ranges::count_if(p_symbols, [&](const std::string_view symbol) {
-                    return static_cast<size_t>(symbol[0]) < character;
-                }));
-            }
-            return indices;
-        }();
+            static constexpr size_t p_ascii_character_count = 128;
 
-        cstring                     p_source;
-        compile_context &           p_context;
-        std::vector<language_token> p_tokens;
-        size_t                      p_index  = 0;
-        size_t                      p_line   = 1;
-        size_t                      p_column = 1;
+            /// For each ASCII character, the index in p_symbols of the first symbol that starts with it or with a later
+            /// character. The symbols of a character therefore end where those of the next one begin.
+            static constexpr auto p_symbol_group_indices = [] {
+                std::array<size_t, p_ascii_character_count + 1> indices{};
 
-        /// @brief The source that has not been read yet.
-        [[nodiscard]] auto get_remaining_source() const -> std::string_view;
+                for (size_t character = 0; character < indices.size(); ++character) {
+                    indices[character] = static_cast<size_t>(std::ranges::count_if(p_symbols, [&](const std::string_view symbol) {
+                        return static_cast<size_t>(symbol[0]) < character;
+                    }));
+                }
 
-        /// @brief The character at @p offset from the current position, or the null character past the end.
-        [[nodiscard]] auto peek_character(size_t offset = 0) const -> char;
+                return indices;
+            }();
 
-        /// @brief Whether the remaining source starts with @p text.
-        [[nodiscard]] auto is_next(std::string_view text) const -> bool;
+            cstring p_source;
+            compile_context &p_context;
+            std::vector<language_token> p_tokens;
+            size_t p_index = 0;
+            size_t p_line = 1;
+            size_t p_column = 1;
 
-        [[nodiscard]] auto is_at_end() const -> bool;
+            /// The source that has not been read yet.
+            [[nodiscard]] auto get_remaining_source() const -> std::string_view;
 
-        /// @brief Whether a line ends here, with a line feed or with a carriage return and a line feed.
-        [[nodiscard]] auto is_at_newline() const -> bool;
+            /// The character at `offset` from the current position, or the null character past the end.
+            [[nodiscard]] auto peek_character(size_t offset = 0) const -> char;
 
-        /// @brief Move past @p count bytes, and keep track of the line and the column.
-        auto advance(size_t count = 1) -> void;
+            /// Whether the remaining source starts with `text`.
+            [[nodiscard]] auto is_next(std::string_view text) const -> bool;
 
-        auto skip_line_comment() -> void;
+            [[nodiscard]] auto is_at_end() const -> bool;
 
-        auto skip_block_comment() -> void;
+            /// Whether a line ends here, with a line feed or with a carriage return and a line feed.
+            [[nodiscard]] auto is_at_newline() const -> bool;
 
-        /// @brief Read an identifier, a keyword, or any other word that starts with a letter or `_`.
-        auto read_word() -> void;
+            /// Move past `count` bytes, and keep track of the line and the column.
+            auto advance(size_t count = 1) -> void;
 
-        auto read_number() -> void;
+            auto skip_line_comment() -> void;
 
-        auto read_string() -> void;
+            auto skip_block_comment() -> void;
 
-        auto read_character() -> void;
+            /// Read an identifier, a keyword, or any other word that starts with a letter or `_`.
+            auto read_word() -> void;
 
-        auto read_compiler_directive() -> void;
+            auto read_number() -> void;
 
-        /// @brief Read the longest operator or punctuation token.
-        /// @return false if there is none at the current position.
-        auto read_symbol() -> bool;
+            auto read_string() -> void;
 
-        /// @brief Read one character or escape sequence of a string or character literal.
-        /// @return The code point, or empty if it is invalid. The error has then been logged.
-        auto read_literal_character() -> std::optional<char32_t>;
+            auto read_character() -> void;
 
-        auto read_escape_sequence() -> std::optional<char32_t>;
+            auto read_compiler_directive() -> void;
 
-        auto skip_invalid_character() -> void;
+            /// Read the longest operator or punctuation token. Returns false if there is none at the current position.
+            auto read_symbol() -> bool;
 
-    public:
-        explicit lexer(const cstring& source, compile_context & context);
+            /// Read one character or escape sequence of a string or character literal, and return its code point. Empty if it
+            /// is invalid. The error has then been logged.
+            auto read_literal_character() -> std::optional<char32_t>;
 
-        /// @brief Convert the complete source into tokens.
-        auto tokenize() -> std::vector<language_token>;
+            auto read_escape_sequence() -> std::optional<char32_t>;
+
+            auto skip_invalid_character() -> void;
+
+        public:
+            explicit lexer(const cstring &source, compile_context &context);
+
+            /// Convert the complete source into tokens.
+            auto tokenize() -> std::vector<language_token>;
     };
-}
-
+} // shade
 
 #endif //SHADE_LEXER_HPP

@@ -10,10 +10,10 @@
 
 #include <shared/utils/cstring.hpp>
 
-#include "../../compilecontext.hpp"
+#include "../../compile_context.hpp"
 #include "../../lexer/language_token.hpp"
 #include "../../meta/type_definition.hpp"
-#include "../scanning/parsedranges.hpp"
+#include "../scanning/parsed_ranges.hpp"
 
 namespace shade {
     /// Parses the generic parameters in the declaration of a struct or function, such as `<T, U>`.
@@ -21,14 +21,9 @@ namespace shade {
         public:
             using placeholders = std::vector<std::shared_ptr<type_definition>>;
 
-            /**
-             * Creates a placeholder for each parameter. All types must be registered before this.
-             * @param range The parameters, including the `<` and `>`.
-             * @param module_path The module of the declaration, to check that the names are not used for a type yet.
-             * @param surrounding_type The struct of a method, nullptr otherwise.
-             * @param parameters Receives the placeholders, without the invalid ones.
-             * @return False if one of the parameters is invalid. The error has then been logged.
-             */
+            /// Creates a placeholder for each parameter in the range, which includes the `<` and `>`. All types must be registered before this.
+            /// The module path is that of the declaration, to check that the names are not used for a type yet. The surrounding type is the struct of a method, and nullptr otherwise.
+            /// The parameters receive the placeholders, without the invalid ones. Returns false if one of the parameters is invalid; the error has then been logged.
             static bool parse(const std::vector<language_token> &tokens, const parsed_range &range, compile_context &context, const cstring &module_path, const type_definition *surrounding_type, placeholders &parameters);
     };
 } // shade

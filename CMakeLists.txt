@@ -29,7 +29,7 @@ if (APPLE)
     add_compile_definitions(PLATFORM_MACOS)
 endif ()
 
-function(claw_configure_warnings target)
+function(shade_configure_warnings target)
     if (MSVC)
         #4100/4101: unreferenced variable, 4804: unsafe bool op, 4189: unused local, 4067: stray tokens.
         target_compile_options(${target} PRIVATE /W4 /wd4100 /wd4101 /wd4804 /wd4189 /wd4067)
@@ -61,7 +61,7 @@ endfunction()
 
 SET( LIB_SHADE_SHARED shared/utils/cstring.hpp
         shared/utils/cstring.cpp
-        shared/utils/ctmap.hpp
+        shared/utils/dense_enum_map.hpp
         shared/instruction.hpp
         shared/opcodes.hpp
         shared/utils/flagutils.hpp
@@ -77,8 +77,8 @@ SET( LIB_SHADE_COMPILER
        compiler/parser/scanning/range_parser.hpp
        compiler/lexer/lexer.hpp
        compiler/lexer/lexer.cpp
-       compiler/compilecontext.cpp
-       compiler/compilecontext.hpp
+       compiler/compile_context.cpp
+       compiler/compile_context.hpp
        compiler/compiler.cpp
        compiler/compiler.hpp
        compiler/meta/type_definition.cpp
@@ -89,7 +89,7 @@ SET( LIB_SHADE_COMPILER
        compiler/meta/generic_scope.hpp
        compiler/meta/program_structure.cpp
        compiler/meta/program_structure.hpp
-       compiler/exceptions.hpp
+       compiler/compiler_exception.hpp
        compiler/meta/function_definition.cpp
        compiler/meta/function_definition.hpp
        compiler/meta/attribute.cpp
@@ -100,14 +100,14 @@ SET( LIB_SHADE_COMPILER
        compiler/meta/module_definition.cpp
        compiler/meta/module_definition.hpp
        compiler/lang/path_utils.hpp
-        compiler/parser/scanning/parser_range_keys.hpp
+        compiler/parser/scanning/range_keys.hpp
         compiler/lang/path_utils.cpp
-        compiler/parser/parsing/structparser.cpp
-        compiler/parser/parsing/structparser.hpp
+        compiler/parser/parsing/struct_parser.cpp
+        compiler/parser/parsing/struct_parser.hpp
         compiler/parser/parsing/typed_declaration_parser.cpp
         compiler/parser/parsing/typed_declaration_parser.hpp
-        compiler/parser/parsing/typeexpressionparser.cpp
-        compiler/parser/parsing/typeexpressionparser.hpp
+        compiler/parser/parsing/type_expression_parser.cpp
+        compiler/parser/parsing/type_expression_parser.hpp
         compiler/parser/parsing/generic_parameter_parser.cpp
         compiler/parser/parsing/generic_parameter_parser.hpp
         compiler/parser/parsing/instance_parser.cpp
@@ -122,12 +122,12 @@ SET( LIB_SHADE_COMPILER
         runtime/vm/stack.cpp
         runtime/vm/stack.hpp
         shared/vmconstants.hpp
-        compiler/parser/parsing/functionparser.cpp
-        compiler/parser/parsing/functionparser.hpp
+        compiler/parser/parsing/function_parser.cpp
+        compiler/parser/parsing/function_parser.hpp
         compiler/meta/type_expression.cpp
         compiler/meta/type_expression.hpp
-        compiler/parser/parsing/expressionparser.cpp
-        compiler/parser/parsing/expressionparser.hpp
+        compiler/parser/parsing/expression_parser.cpp
+        compiler/parser/parsing/expression_parser.hpp
         compiler/lang/symbol_utils.cpp
         compiler/lang/symbol_utils.hpp
         compiler/meta/chosen_function.hpp
@@ -150,10 +150,10 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/conditional_parser.hpp
         compiler/parser/parsing/body_parser.cpp
         compiler/parser/parsing/body_parser.hpp
-        compiler/parser/parsing/loopparser.cpp
-        compiler/parser/parsing/loopparser.hpp
-        compiler/parser/scanning/parsedranges.cpp
-        compiler/parser/scanning/parsedranges.hpp
+        compiler/parser/parsing/loop_parser.cpp
+        compiler/parser/parsing/loop_parser.hpp
+        compiler/parser/scanning/parsed_ranges.cpp
+        compiler/parser/scanning/parsed_ranges.hpp
         compiler/parser/scanning/range_scanner.cpp
         compiler/parser/scanning/range_scanner.hpp
         compiler/parser/parsing/definition_parser.cpp

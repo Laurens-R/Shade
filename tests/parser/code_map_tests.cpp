@@ -1,13 +1,17 @@
+#include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <gtest/gtest.h>
 
-#include <compiler/compilecontext.hpp>
+#include <compiler/compile_context.hpp>
+#include <compiler/lang/symbol_utils.hpp>
+#include <compiler/lexer/language_token.hpp>
 #include <compiler/lexer/lexer.hpp>
 #include <compiler/parser/parser.hpp>
-#include <compiler/parser/scanning/parser_range_keys.hpp>
-#include <compiler/lang/symbol_utils.hpp>
+#include <compiler/parser/scanning/parsed_ranges.hpp>
+#include <compiler/parser/scanning/range_keys.hpp>
 
 namespace {
     /// The result of pass 1 for a source, including everything that the result refers to.
@@ -17,19 +21,27 @@ namespace {
         shade::parser parser;
         const std::vector<shade::parsed_ranges> &code_map;
 
-        explicit mapped_source(const char *source)
+        explicit mapped_source(const std::string_view source)
             : tokens(shade::lexer(source, context).tokenize()), parser(context, tokens), code_map(parser.first_mapping_pass()) {}
 
         /// The text of the tokens of a captured range, separated by spaces. Empty if the range was not captured.
-        std::string get_text(const shade::parsed_ranges &construct, const char *key) const {
+        std::string get_text(const shade::parsed_ranges &construct, const std::string_view key) const {
             const auto range = construct.get_captured_range(key);
-            if (!range) return "";
+
+            if (!range) {
+                return "";
+            }
 
             std::string result;
+
             for (size_t index = range->from_token_index; index <= range->to_token_index; ++index) {
-                if (!result.empty()) result += " ";
+                if (!result.empty()) {
+                    result += " ";
+                }
+
                 result += tokens.at(index).text.to_c_string();
             }
+
             return result;
         }
     };
@@ -37,15 +49,23 @@ namespace {
     /// The type keys of a code map, with the children between parentheses: `struct(statement function)`.
     std::string describe(const std::vector<shade::parsed_ranges> &constructs) {
         std::string result;
+
         for (const auto &construct : constructs) {
-            if (!result.empty()) result += " ";
+            if (!result.empty()) {
+                result += " ";
+            }
+
             result += construct.type_key.to_c_string();
-            if (!construct.child_results.empty()) result += "(" + describe(construct.child_results) + ")";
+
+            if (!construct.child_results.empty()) {
+                result += "(" + describe(construct.child_results) + ")";
+            }
         }
+
         return result;
     }
 
-    void expect_code_map(const char *source, const std::string &expected_description) {
+    void expect_code_map(const std::string_view source, const std::string &expected_description) {
         SCOPED_TRACE(source);
         const mapped_source mapped(source);
 
@@ -54,7 +74,7 @@ namespace {
     }
 
     /// Expects exactly one error, at the given column of the first line.
-    void expect_error(const char *source, const size_t column) {
+    void expect_error(const std::string_view source, const size_t column) {
         SCOPED_TRACE(source);
         const mapped_source mapped(source);
 
@@ -84,7 +104,7 @@ TEST(code_map, members_of_a_struct) {
 }
 
 TEST(code_map, constructors_and_destructors) {
-    const char *source = "struct file { i32 handle; constructor(string path) { handle = open(path); } destructor() { close(handle); } }";
+    const std::string_view source = "struct file { i32 handle; constructor(string path) { handle = open(path); } destructor() { close(handle); } }";
     expect_code_map(source, "struct(statement constructor(statement) destructor(statement))");
 
     const mapped_source mapped(source);
@@ -127,6 +147,7 @@ TEST(code_map, private_declarations) {
     for (const auto &declaration : mapped.code_map) {
         EXPECT_TRUE(declaration.contains_key(shade::range_keys::private_keyword));
     }
+
     for (const auto &member : mapped.code_map.at(2).child_results) {
         EXPECT_TRUE(member.contains_key(shade::range_keys::private_keyword));
     }
@@ -249,7 +270,7 @@ TEST(code_map, incomplete_declarations) {
 }
 
 TEST(code_map, keywords_are_not_identifiers) {
-    for (const auto *keyword : {"enum", "private", "constructor", "destructor", "foreach"}) {
+    for (const std::string_view keyword : {"enum", "private", "constructor", "destructor", "foreach"}) {
         EXPECT_FALSE(shade::symbol_utils::is_valid_identifier(keyword)) << keyword;
     }
 }

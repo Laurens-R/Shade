@@ -2,18 +2,30 @@
 // Created by Laurens Ruijtenberg on 13/09/2026.
 //
 
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
 #include <gtest/gtest.h>
 
+#include <compiler/compile_context.hpp>
+#include <compiler/lexer/language_token.hpp>
 #include <compiler/lexer/lexer.hpp>
+#include <compiler/lexer/token_kind.hpp>
+#include <compiler/meta/module_definition.hpp>
+#include <compiler/meta/program_structure.hpp>
 #include <compiler/parser/parser.hpp>
-#include <compiler/parser/scanning/parser_range_keys.hpp>
+#include <compiler/parser/scanning/range_keys.hpp>
+#include <shared/utils/cstring.hpp>
 
 #include "parsed_source.hpp"
 
 TEST(parser_analysis, top_level_first_pass) {
     shade::compile_context context;
 
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         struct a {
         }
 
@@ -24,18 +36,18 @@ TEST(parser_analysis, top_level_first_pass) {
         }
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    auto parse = shade::parser(context, tokens);
-    auto parse_map = parse.first_mapping_pass();
+    auto parser = shade::parser(context, tokens);
+    const auto parse_map = parser.first_mapping_pass();
 
-    parse.second_parsing_pass();
+    parser.second_parsing_pass();
 
-    auto & ps = context.get_program_structure();
-    auto a_type = ps.get_type_definition("a");
-    auto b_type = ps.get_type_definition("b");
-    auto c_type = ps.get_type_definition("c");
+    const auto &program = context.get_program_structure();
+    const auto *a_type = program.get_type_definition("a");
+    const auto *b_type = program.get_type_definition("b");
+    const auto *c_type = program.get_type_definition("c");
 
     ASSERT_NE(a_type, nullptr);
     ASSERT_NE(b_type, nullptr);
@@ -45,7 +57,7 @@ TEST(parser_analysis, top_level_first_pass) {
 TEST(parser_analysis, inside_of_module) {
     shade::compile_context context;
 
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         module m {
             struct a {
             }
@@ -58,18 +70,18 @@ TEST(parser_analysis, inside_of_module) {
         }
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    auto parse = shade::parser(context, tokens);
-    auto parse_map = parse.first_mapping_pass();
+    auto parser = shade::parser(context, tokens);
+    const auto parse_map = parser.first_mapping_pass();
 
-    parse.second_parsing_pass();
+    parser.second_parsing_pass();
 
-    auto & ps = context.get_program_structure();
-    auto a_type = ps.get_type_definition("m::a");
-    auto b_type = ps.get_type_definition("m::b");
-    auto c_type = ps.get_type_definition("m::c");
+    const auto &program = context.get_program_structure();
+    const auto *a_type = program.get_type_definition("m::a");
+    const auto *b_type = program.get_type_definition("m::b");
+    const auto *c_type = program.get_type_definition("m::c");
 
     ASSERT_NE(a_type, nullptr);
     ASSERT_NE(b_type, nullptr);
@@ -79,7 +91,7 @@ TEST(parser_analysis, inside_of_module) {
 TEST(parser_analysis, inside_of_module_mixed) {
     shade::compile_context context;
 
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         module m {
 
             module n {
@@ -95,18 +107,18 @@ TEST(parser_analysis, inside_of_module_mixed) {
         }
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    auto parse = shade::parser(context, tokens);
-    auto parse_map = parse.first_mapping_pass();
+    auto parser = shade::parser(context, tokens);
+    const auto parse_map = parser.first_mapping_pass();
 
-    parse.second_parsing_pass();
+    parser.second_parsing_pass();
 
-    auto & ps = context.get_program_structure();
-    auto a_type = ps.get_type_definition("m::n::a");
-    auto b_type = ps.get_type_definition("m::b");
-    auto c_type = ps.get_type_definition("m::c");
+    const auto &program = context.get_program_structure();
+    const auto *a_type = program.get_type_definition("m::n::a");
+    const auto *b_type = program.get_type_definition("m::b");
+    const auto *c_type = program.get_type_definition("m::c");
 
     ASSERT_NE(a_type, nullptr);
     ASSERT_NE(b_type, nullptr);
@@ -116,7 +128,7 @@ TEST(parser_analysis, inside_of_module_mixed) {
 TEST(parser_analysis, functions) {
     shade::compile_context context;
 
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         module m {
 
             module n {
@@ -145,36 +157,36 @@ TEST(parser_analysis, functions) {
         }
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    auto parse = shade::parser(context, tokens);
-    auto parse_map = parse.first_mapping_pass();
+    auto parser = shade::parser(context, tokens);
+    const auto parse_map = parser.first_mapping_pass();
 
-    parse.second_parsing_pass();
+    parser.second_parsing_pass();
 
-    auto & ps = context.get_program_structure();
-    auto a_type = ps.get_type_definition("m::n::a");
-    auto b_type = ps.get_type_definition("m::b");
-    auto c_type = ps.get_type_definition("m::c");
-    auto d_type = ps.get_type_definition("d");
+    const auto &program = context.get_program_structure();
+    const auto *a_type = program.get_type_definition("m::n::a");
+    const auto *b_type = program.get_type_definition("m::b");
+    const auto *c_type = program.get_type_definition("m::c");
+    const auto *d_type = program.get_type_definition("d");
 
     ASSERT_NE(a_type, nullptr);
     ASSERT_NE(b_type, nullptr);
     ASSERT_NE(c_type, nullptr);
     ASSERT_NE(d_type, nullptr);
 
-    auto f1 = ps.get_function_definition("m::n::a::f1");
-    auto f2 = ps.get_function_definition("m::c::f2");
-    auto f3 = ps.get_function_definition("m::f3");
-    auto f4 = ps.get_function_definition("f4");
+    const auto *f1 = program.get_function_definition("m::n::a::f1");
+    const auto *f2 = program.get_function_definition("m::c::f2");
+    const auto *f3 = program.get_function_definition("m::f3");
+    const auto *f4 = program.get_function_definition("f4");
 
     ASSERT_NE(f1, nullptr);
     ASSERT_NE(f2, nullptr);
     ASSERT_NE(f3, nullptr);
     ASSERT_NE(f4, nullptr);
 
-    for (const auto * function : {f1, f2, f3, f4}) {
+    for (const auto *function : {f1, f2, f3, f4}) {
         EXPECT_EQ(describe_function(function), "");
     }
 }
@@ -183,7 +195,7 @@ TEST(parser_analysis, valid_program_has_no_errors) {
     parsed_source source("module m { struct a { func b() { } }; func c() { } module n { } } struct e { ; } func d() { } ;");
     EXPECT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    for (const auto * path : {"m::a::b", "m::c", "d"}) {
+    for (const std::string_view path : {"m::a::b", "m::c", "d"}) {
         SCOPED_TRACE(path);
         EXPECT_EQ(describe_function(source.get_function(path)), "");
     }
@@ -193,7 +205,7 @@ TEST(parser_analysis, module_can_be_opened_again) {
     parsed_source source("module m { struct a { } } module m { struct b { } module n { } } module m { module n { func f(a x, b y) { } } }");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    auto & program = source.context.get_program_structure();
+    auto &program = source.context.get_program_structure();
     EXPECT_EQ(program.get_modules().size(), 2);
     EXPECT_NE(program.get_type_definition("m::a"), nullptr);
     EXPECT_NE(program.get_type_definition("m::b"), nullptr);
@@ -210,10 +222,11 @@ TEST(parser_analysis, struct_that_is_defined_twice) {
 
 //see /docs/language/modules.md#name-conflicts
 TEST(parser_analysis, name_of_another_kind_of_definition) {
-    const auto get_message = [](const std::string & position, const std::string & kind) {
+    const auto get_message = [](const std::string &position, const std::string &kind) {
         return position + " This name is already used for a " + kind + ".\n";
     };
-    for (const auto & [source_text, expected] : std::vector<std::pair<const char *, std::string>>{
+
+    for (const auto &[source_text, expected] : std::vector<std::pair<std::string_view, std::string>>{
         {"struct a { }\nmodule a { }", get_message("2:8", "struct")}, {"module a { }\nstruct a { }", get_message("2:8", "module")},
         {"struct a { }\nfunc a() { }", get_message("2:6", "struct")}, {"func a() { }\nstruct a { }", get_message("2:8", "function")},
         {"module a { }\nfunc a() { }", get_message("2:6", "module")}, {"func a() { }\nmodule a { }", get_message("2:8", "function")},
@@ -225,7 +238,7 @@ TEST(parser_analysis, name_of_another_kind_of_definition) {
         EXPECT_EQ(parsed_source(source_text).describe_errors(), expected);
     }
 
-    for (const auto * source_text : {
+    for (const std::string_view source_text : {
         "struct a { } module m { struct a { } module n { func a() { } } }", "struct a { func a() { } }", "module a { struct a { } } module b { module a { } func b() { } }",
         "func a() { } func a(i32 x) { }"
     }) {
@@ -243,25 +256,25 @@ TEST(parser_analysis, contents_after_a_name_conflict) {
 }
 
 TEST(parser_analysis, invalid_names) {
-    for (const auto * declaration : {
+    for (const std::string_view declaration : {
         "struct 5 { }", "struct if { }", "struct i32 { }", "struct import { }", "struct true { }", "struct + { }", "struct 'b' { }",
         "module 5 { }", "module while { }", "module new { }", "module u8 { }", "module m { struct in { } }"
     }) {
         SCOPED_TRACE(declaration);
-        parsed_source source(declaration);
+        const parsed_source source(declaration);
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
     }
 }
 
 TEST(parser_analysis, module_statements) {
-    for (const auto * source_text : {"%", "module m { % }"}) {
+    for (const std::string_view source_text : {"%", "module m { % }"}) {
         SCOPED_TRACE(source_text);
         const auto text = shade::cstring(source_text).replace("%", "if (1) { } else if (2) { } else { } while (1) { } i32 a = 1; foreach (i32 b in c) { } { }");
         parsed_source source(text);
         ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-        auto & program = source.context.get_program_structure();
-        const auto & statements = (program.get_module_definition("m") ? program.get_module_definition("m") : program.get_global_module())->module_statements;
+        auto &program = source.context.get_program_structure();
+        const auto &statements = (program.get_module_definition("m") ? program.get_module_definition("m") : program.get_global_module())->module_statements;
         ASSERT_EQ(statements.size(), 7);
         EXPECT_EQ(statements[0].type_key, shade::range_keys::if_type_key);
         EXPECT_EQ(statements[1].type_key, shade::range_keys::if_else_type_key);
@@ -274,17 +287,17 @@ TEST(parser_analysis, module_statements) {
 }
 
 TEST(parser_analysis, statements_in_struct) {
-    for (const auto * source_text : {"struct a { if (1) { } }", "struct a { while (1) { } }", "struct a { { } }", "struct a { g(); }"}) {
+    for (const std::string_view source_text : {"struct a { if (1) { } }", "struct a { while (1) { } }", "struct a { { } }", "struct a { g(); }"}) {
         SCOPED_TRACE(source_text);
-        parsed_source source(source_text);
+        const parsed_source source(source_text);
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
     }
 }
 
 TEST(parser_analysis, declarations_without_parser_are_reported) {
-    for (const auto * source_text : {"enum a { b }", "@a func f() { }", "func f();"}) {
+    for (const std::string_view source_text : {"enum a { b }", "@a func f() { }", "func f();"}) {
         SCOPED_TRACE(source_text);
-        parsed_source source(source_text);
+        const parsed_source source(source_text);
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
     }
 }
@@ -302,7 +315,7 @@ TEST(parser_analysis, damaged_source_does_not_crash) {
         }
         i32 w = 1;
     )");
-    const auto & tokens = undamaged.tokens;
+    const auto &tokens = undamaged.tokens;
 
     ASSERT_TRUE(undamaged.context.get_errors().empty()) << undamaged.describe_errors();
     EXPECT_EQ(describe_function(undamaged.get_function("m::a::b")), "(= c (* (- c) (+ c 1)))");
@@ -314,11 +327,12 @@ TEST(parser_analysis, damaged_source_does_not_crash) {
               "(if (&& (< u 4) (! (== t 5))) {(define v (= v u))}) (else-if t {f[]}) (else {<empty>}) "
               "(for (define i (= i 0)) (< i u) (= i (+ i 1)) {(while (>> i 1) {g[s t]})})");
 
-    const auto parse = [](const std::vector<shade::language_token> & damaged_tokens) {
+    const auto parse = [](const std::vector<shade::language_token> &damaged_tokens) {
         shade::compile_context context;
         auto parser = shade::parser(context, damaged_tokens);
         parser.first_mapping_pass();
         parser.second_parsing_pass();
+
         return context.get_errors().size();
     };
 
@@ -338,7 +352,7 @@ TEST(parser_analysis, damaged_source_does_not_crash) {
         cut_off.erase(cut_off.begin() + position, cut_off.end());
         EXPECT_NO_THROW(parse(cut_off));
 
-        for (const auto * replacement : {"(", ")", "{", "}", ";", ",", "=", "::", "<", "-", "[]"}) {
+        for (const std::string_view replacement : {"(", ")", "{", "}", ";", ",", "=", "::", "<", "-", "[]"}) {
             auto replaced = tokens;
             replaced[index].text = replacement;
             replaced[index].kind = shade::token_kind::symbol;

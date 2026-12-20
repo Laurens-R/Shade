@@ -5,21 +5,17 @@
 #ifndef SHADE_AST_NODE_H
 #define SHADE_AST_NODE_H
 
+#include <cstddef>
 #include <memory>
-#include <optional>
 #include <vector>
 
-
 #include "../../shared/utils/cstring.hpp"
-#include "../lexer/lexer.hpp"
+#include "../lexer/language_token.hpp"
 
 namespace shade {
-
     struct type_definition;
-
-#ifndef SHADE_FUNCTION_DEFINITION_DEFINED
+    struct type_expression;
     struct function_definition;
-#endif
 
     enum class ast_node_types {
         alloc,
@@ -70,13 +66,19 @@ namespace shade {
 
     struct ast_node {
         private:
-            std::shared_ptr<std::vector<ast_node> > children;
-            std::shared_ptr<std::vector<ast_node> > argument_nodes;
+            std::shared_ptr<std::vector<ast_node>> p_children;
+            std::shared_ptr<std::vector<ast_node>> p_argument_nodes;
+
+            /// Stores the left node at index 0, or the right node at index 1. Makes this a binary node first if it does not have two children.
+            void set_binary_node(size_t index, const ast_node &node);
+
+            /// The left node at index 0, or the right node at index 1. `nullptr` if this is not a binary node.
+            ast_node *get_binary_node(size_t index);
 
         public:
             ast_node *parent = nullptr;
             ast_node_types type = ast_node_types::unknown;
-            language_token *token = nullptr;
+            const language_token *token = nullptr;
             type_definition *related_type = nullptr;
             type_expression *related_type_expression = nullptr;
             /// Only set if `related_type_expression` is not stored in a definition, such as the type of an element.

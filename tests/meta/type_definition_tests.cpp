@@ -5,11 +5,13 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
-#include <compiler/exceptions.hpp>
+#include <compiler/compiler_exception.hpp>
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/meta/function_type.hpp>
 #include <compiler/meta/module_definition.hpp>
@@ -27,9 +29,13 @@ struct type_definition_layout : testing::Test {
     type_definition i64_type = type_definition::get_for_primitive_type(primitive_types::i64);
     type_definition string_type = type_definition::get_for_primitive_type(primitive_types::string);
 
-    static std::vector<size_t> get_offsets(const type_definition & type) {
+    static std::vector<size_t> get_offsets(const type_definition &type) {
         std::vector<size_t> offsets;
-        for (const auto & field : type.fields) offsets.push_back(field.offset);
+
+        for (const auto &field : type.fields) {
+            offsets.push_back(field.offset);
+        }
+
         return offsets;
     }
 };
@@ -59,7 +65,7 @@ TEST(type_definition, primitive_sizes) {
         {primitive_types::string, 16}
     };
 
-    for (const auto & [primitive_type, expected_size] : expected_sizes) {
+    for (const auto &[primitive_type, expected_size] : expected_sizes) {
         const auto type = type_definition::get_for_primitive_type(primitive_type);
         EXPECT_EQ(type.get_size(), expected_size) << type.name.to_c_string();
     }
@@ -174,7 +180,11 @@ TEST_F(type_definition_layout, array_that_is_too_large) {
 
     //sizes and offsets stop at the limit, so they never become small again
     auto type = type_definition::create("sample");
-    for (const auto * name : {"a", "b", "c"}) type.add_field(name, {.type = &u8_type, .array_parts = {{.size = 0x6000000000000000}}});
+
+    for (const std::string_view name : {"a", "b", "c"}) {
+        type.add_field(name, {.type = &u8_type, .array_parts = {{.size = 0x6000000000000000}}});
+    }
+
     EXPECT_EQ(type.get_size(), shade::largest_size);
     EXPECT_EQ(get_offsets(type), (std::vector<size_t>{0, 0x6000000000000000, shade::largest_size}));
 
@@ -244,7 +254,7 @@ TEST_F(type_definition_layout, struct_cannot_contain_itself) {
 
 TEST(type_definition, added_method_belongs_to_the_type) {
     auto type = type_definition::create("m::a");
-    const auto * method = type.add_method(shade::function_definition::create("somewhere::f", false));
+    const auto *method = type.add_method(shade::function_definition::create("somewhere::f", false));
 
     ASSERT_NE(method, nullptr);
     EXPECT_EQ(method, type.find_method("f"));
@@ -335,15 +345,15 @@ TEST_F(type_definition_generics, monomorphize_errors) {
 
 TEST_F(type_definition_generics, methods_belong_to_the_monomorphized_type_once_it_is_added) {
     box_type.add_method(shade::function_definition::create("m::box::get", true));
-    auto result = box_type.monomorphize({{.type = &i32_type}});
+    const auto result = box_type.monomorphize({{.type = &i32_type}});
     ASSERT_TRUE(result.has_value());
 
     shade::module_definition global_module;
-    auto * module = global_module.add_child_module("m");
-    auto * added_type = global_module.add_child_type(*result);
+    const auto *module = global_module.add_child_module("m");
+    auto *added_type = global_module.add_child_type(*result);
     ASSERT_NE(added_type, nullptr);
 
-    const auto * method = added_type->find_method("get");
+    const auto *method = added_type->find_method("get");
     ASSERT_NE(method, nullptr);
     EXPECT_EQ(method->related_type, added_type);
     EXPECT_EQ(method->related_module, module);

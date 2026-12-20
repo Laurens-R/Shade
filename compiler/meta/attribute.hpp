@@ -9,10 +9,8 @@
 
 #include "../../shared/utils/cstring.hpp"
 
-namespace shade
-{
-    struct attribute
-    {
+namespace shade {
+    struct attribute {
         cstring name;
         std::vector<cstring> arguments;
     };

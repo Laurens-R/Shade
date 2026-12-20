@@ -1,16 +1,56 @@
-#include "../utils/cstring.hpp"
+#include "cstring.hpp"
 
-#include <format>
-#include <stdexcept>
+#include <cctype>
+#include <concepts>
 #include <cstdint>
 #include <cstring>
+#include <format>
+#include <limits>
+#include <stdexcept>
+#include <utility>
 
 namespace shade {
-    constexpr size_t CLAW_STRING_DEFAULTSIZE = 25;
+    namespace {
+        constexpr size_t default_capacity = 25;
 
-    auto cstring::alloc(size_t capacity, bool cleanMemory) -> void {
-        //_capacity includes the null terminator, and the requested capacity does not.
-        if (_str != nullptr && capacity < _capacity) {
+        template <std::integral integer>
+        auto convert_to(const cstring &text) -> integer {
+            if constexpr (std::unsigned_integral<integer>) {
+                if (text.is_unsigned_int()) {
+                    return static_cast<integer>(std::stoull(text.to_c_string()));
+                }
+
+                throw std::runtime_error("String is not a valid unsigned int");
+            } else {
+                if (text.is_signed_int()) {
+                    return static_cast<integer>(std::stoll(text.to_c_string()));
+                }
+
+                throw std::runtime_error("String is not a valid signed int");
+            }
+        }
+
+        template <std::integral integer>
+        auto fits_in(const cstring &text) -> bool {
+            if constexpr (std::unsigned_integral<integer>) {
+                return text.is_unsigned_int() && std::in_range<integer>(text.to_u64());
+            } else {
+                return text.is_signed_int() && std::in_range<integer>(text.to_i64());
+            }
+        }
+
+        /// The index of the first character from the given index that is not a digit.
+        auto skip_digits(const std::string_view text, size_t index) -> size_t {
+            while (index < text.length() && std::isdigit(text[index])) {
+                ++index;
+            }
+            return index;
+        }
+    }
+
+    auto cstring::allocate(size_t capacity, const bool clean_memory) -> void {
+        //p_capacity includes the null terminator, and the requested capacity does not.
+        if (p_characters != nullptr && capacity < p_capacity) {
             return;
         }
 
@@ -18,390 +58,397 @@ namespace shade {
             throw std::length_error("CString capacity exceeds maximum object size");
         }
 
-        capacity++; //allow room for the null string terminator
+        //room for the null terminator
+        capacity++;
 
-        std::unique_ptr<char[]> new_ptr = std::make_unique<char[]>(capacity);
+        std::unique_ptr<char[]> new_characters = std::make_unique<char[]>(capacity);
 
-        if (cleanMemory) {
-            std::memset(new_ptr.get(), 0, capacity);
+        if (clean_memory) {
+            std::memset(new_characters.get(), 0, capacity);
         }
 
-        if (_str) {
+        if (p_characters) {
             //copy by length: the content can contain a null character.
-            std::memcpy(new_ptr.get(), _str.get(), _current_offset);
-            new_ptr.get()[_current_offset] = '\0';
+            std::memcpy(new_characters.get(), p_characters.get(), p_length);
+            new_characters.get()[p_length] = '\0';
         }
 
-        //swap (not release): new_ptr ends up holding the OLD buffer and frees it on scope exit.
-        //Releasing it instead would leak the old buffer on every grow.
-        _str.swap(new_ptr);
-        _capacity = capacity;
+        //swap (not release): new_characters ends up holding the OLD buffer and frees it on scope exit.
+        //releasing it instead would leak the old buffer on every grow.
+        p_characters.swap(new_characters);
+        p_capacity = capacity;
     }
 
     cstring::cstring() {
-        alloc(CLAW_STRING_DEFAULTSIZE);
+        allocate(default_capacity);
     }
 
-    cstring::cstring(const char c) {
-        alloc(2);
-        _str.get()[0]  = c;
-        _current_offset = 1;
+    cstring::cstring(const char character) {
+        allocate(2);
+        p_characters.get()[0] = character;
+        p_length = 1;
     }
 
-    cstring::cstring(const char* initialValue) {
-        alloc(std::strlen(initialValue));
-#ifndef PLATFORM_WINDOWS
-        std::strcpy(_str.get(), initialValue);
-#else
-        strncpy_s(_str.get(), _capacity, initialValue, _capacity - 1);
-#endif
-        _current_offset = std::strlen(initialValue);
+    cstring::cstring(const char *initial_value) : cstring(initial_value, std::strlen(initial_value)) {
     }
 
-    cstring::cstring(const std::string& initialValue) {
-        alloc(initialValue.length());
-#ifndef PLATFORM_WINDOWS
-        std::strcpy(_str.get(), initialValue.c_str());
-#else
-        strncpy_s(_str.get(), _capacity, initialValue.c_str(), _capacity - 1);
-#endif
-        _current_offset = initialValue.length();
+    cstring::cstring(const std::string_view initial_value) : cstring(initial_value.data(), initial_value.length()) {
     }
 
-    cstring::cstring(const size_t initialLength) {
-        alloc(initialLength);
+    cstring::cstring(const std::string &initial_value) : cstring(initial_value.data(), initial_value.length()) {
     }
 
-    cstring::cstring(const char* data, const size_t length) {
-        alloc(length, /*cleanMemory=*/false);
-        std::memcpy(_str.get(), data, length);
-        _str.get()[length] = '\0';
-        _current_offset     = length;
+    cstring::cstring(const size_t initial_length) {
+        allocate(initial_length);
     }
 
-    cstring::cstring(const cstring& other) {
-        alloc(other.capacity());
-        std::memcpy(_str.get(), other.to_c_string(), other.length());
-        _current_offset = other.length();
+    cstring::cstring(const char *data, const size_t length) {
+        allocate(length, /*clean_memory=*/false);
+        std::memcpy(p_characters.get(), data, length);
+        p_characters.get()[length] = '\0';
+        p_length = length;
     }
 
-    cstring::cstring(const cstring& other, const size_t bufferReservation) {
-        alloc(bufferReservation);
-        const auto otherLen = other.length();
-        std::memcpy(_str.get(), other.to_c_string(), otherLen);
-        _str.get()[otherLen] = '\0';
-        _current_offset       = otherLen;
+    cstring::cstring(const cstring &other) {
+        allocate(other.capacity());
+        std::memcpy(p_characters.get(), other.to_c_string(), other.length());
+        p_length = other.length();
     }
 
-    cstring::cstring(cstring&& other) noexcept
-        : _capacity(other._capacity),
-          _current_offset(other._current_offset),
-          _str(std::move(other._str)) {
-        //Leave `other` in a valid, empty (null-buffer) state: it may only be destroyed or reassigned.
-        other._capacity      = 0;
-        other._current_offset = 0;
+    cstring::cstring(const cstring &other, const size_t buffer_reservation) {
+        allocate(buffer_reservation);
+        const auto other_length = other.length();
+        std::memcpy(p_characters.get(), other.to_c_string(), other_length);
+        p_characters.get()[other_length] = '\0';
+        p_length = other_length;
     }
 
-    auto cstring::operator=(cstring&& other) noexcept -> cstring& {
+    cstring::cstring(cstring &&other) noexcept
+        : p_capacity(other.p_capacity),
+          p_length(other.p_length),
+          p_characters(std::move(other.p_characters)) {
+        //leave `other` in a valid, empty (null-buffer) state: it may only be destroyed or reassigned.
+        other.p_capacity = 0;
+        other.p_length = 0;
+    }
+
+    auto cstring::operator=(cstring &&other) noexcept -> cstring & {
         if (&other != this) {
-            _str           = std::move(other._str); //frees our old buffer, steals theirs — no allocation.
-            _capacity      = other._capacity;
-            _current_offset = other._current_offset;
-            other._capacity      = 0;
-            other._current_offset = 0;
+            //frees our old buffer, steals theirs — no allocation.
+            p_characters = std::move(other.p_characters);
+            p_capacity = other.p_capacity;
+            p_length = other.p_length;
+            other.p_capacity = 0;
+            other.p_length = 0;
         }
         return *this;
     }
 
-    auto cstring::operator=(const cstring& other) -> cstring& {
+    auto cstring::operator=(const cstring &other) -> cstring & {
         if (&other != this) {
-            //drop the current buffer first: AllocString copies existing content forward, which would
+            //drop the current buffer first: allocate copies existing content forward, which would
             //overflow when assigning a SHORTER string onto a longer one. We overwrite it anyway.
-            _str.reset();
-            _capacity      = 0;
-            _current_offset = 0;
+            p_characters.reset();
+            p_capacity = 0;
+            p_length = 0;
 
-            alloc(other.capacity());
-            std::memset(_str.get(), 0, _capacity);
-            std::memcpy(_str.get(), other.to_c_string(), other.length());
-            _current_offset = other.length();
+            allocate(other.capacity());
+            std::memset(p_characters.get(), 0, p_capacity);
+            std::memcpy(p_characters.get(), other.to_c_string(), other.length());
+            p_length = other.length();
         }
-
         return *this;
     }
 
-    auto cstring::operator=(const char* other) -> cstring& {
-        auto len = strlen(other);
-        alloc(len);
-        std::memset(_str.get(), 0, _capacity);
-
-
-#ifndef PLATFORM_WINDOWS
-        std::strcpy(_str.get(), other);
-#else
-        strncpy_s(_str.get(), _capacity, other, _capacity - 1);
-#endif
-        _current_offset = len;
-        return *this;
+    auto cstring::operator=(const char *other) -> cstring & {
+        return *this = cstring(other);
     }
 
-    auto cstring::operator=(const std::string_view &other) -> cstring&
-    {
-        auto len = other.length();
-        alloc(len);
-        std::memset(_str.get(), 0, _capacity);
-
-#ifndef PLATFORM_WINDOWS
-        std::strcpy(_str.get(), other.data());
-#else
-        strncpy_s(_str.get(), _capacity, other.data(), _capacity - 1);
-#endif
-        _current_offset = len;
-        return *this;
+    auto cstring::operator=(const std::string_view &other) -> cstring & {
+        return *this = cstring(other.data(), other.length());
     }
 
-    auto cstring::operator+(const cstring& other) const -> cstring {
+    auto cstring::operator+(const cstring &other) const -> cstring {
         cstring result(*this);
         result.append(other);
+
         return result;
     }
 
-    auto cstring::operator+(const std::string& other) const -> cstring {
+    auto cstring::operator+(const std::string &other) const -> cstring {
         cstring result(*this);
         result.append(other);
+
         return result;
     }
 
-    auto cstring::operator+(const char* other) const -> cstring {
+    auto cstring::operator+(const char *other) const -> cstring {
         cstring result(*this);
         result.append(other);
+
         return result;
     }
 
-    auto cstring::operator+=(const cstring& other) -> cstring& {
+    auto cstring::operator+=(const cstring &other) -> cstring & {
         append(other);
         return *this;
     }
 
-    auto cstring::operator+=(const std::string& other) -> cstring& {
+    auto cstring::operator+=(const std::string &other) -> cstring & {
         append(other);
         return *this;
     }
 
-    auto cstring::operator+=(const char* other) -> cstring& {
+    auto cstring::operator+=(const char *other) -> cstring & {
         append(other);
         return *this;
     }
 
-    auto cstring::operator==(const char* other) const -> bool {
+    auto cstring::operator==(const char *other) const -> bool {
         return cstring(other) == *this;
     }
 
-    auto cstring::operator==(const std::string& other) const -> bool {
+    auto cstring::operator==(const std::string_view other) const -> bool {
         return cstring(other) == *this;
     }
 
-    auto cstring::operator==(const cstring& other) const -> bool {
-        return length() == other.length() && std::memcmp(_str.get(), other.to_c_string(), length()) == 0;
+    auto cstring::operator==(const std::string &other) const -> bool {
+        return cstring(other) == *this;
     }
 
-    auto cstring::operator!=(const cstring& other) const -> bool {
+    auto cstring::operator==(const cstring &other) const -> bool {
+        return length() == other.length() && std::memcmp(p_characters.get(), other.to_c_string(), length()) == 0;
+    }
+
+    auto cstring::operator!=(const cstring &other) const -> bool {
         return !(*this == other);
     }
 
-    auto cstring::at(const size_t index) const -> char& {
-        if (index < _current_offset) {
-            return _str.get()[index];
+    auto cstring::at(const size_t index) const -> const char & {
+        if (index < p_length) {
+            return p_characters.get()[index];
         }
 
         throw std::invalid_argument("Provided index beyond length of actual string");
     }
 
     auto cstring::capacity() const -> size_t {
-        return _capacity;
+        return p_capacity;
     }
 
     auto cstring::length() const -> size_t {
-        return _current_offset;
+        return p_length;
     }
 
-    auto cstring::append(const char c) -> void {
-        if (_current_offset + 1 >= _capacity) {
-            alloc(_capacity * 2);
+    auto cstring::append(const char character) -> void {
+        if (p_length + 1 >= p_capacity) {
+            allocate(p_capacity * 2);
         }
 
-        _str.get()[_current_offset] = c;
-        _current_offset++;
-        _str.get()[_current_offset] = '\0'; //keep NUL-terminated; ToString()/strcpy rely on it
+        p_characters.get()[p_length] = character;
+        p_length++;
+        //to_c_string() relies on the null terminator
+        p_characters.get()[p_length] = '\0';
     }
 
-    auto cstring::append(const cstring& other) -> void {
-        const auto otherLen = other.length();
-        alloc(_current_offset + otherLen + 1, false);
-        std::memcpy(&_str.get()[_current_offset], other.to_c_string(), otherLen);
-        _current_offset += otherLen;
-        _str.get()[_current_offset] = '\0'; //keep NUL-terminated; ToString()/strcmp rely on it
+    auto cstring::append(const cstring &other) -> void {
+        const auto other_length = other.length();
+        allocate(p_length + other_length + 1, false);
+        std::memcpy(&p_characters.get()[p_length], other.to_c_string(), other_length);
+        p_length += other_length;
+        //to_c_string() relies on the null terminator
+        p_characters.get()[p_length] = '\0';
     }
 
-    auto cstring::append(const std::string& other) -> void {
+    auto cstring::append(const std::string &other) -> void {
         const auto converted = cstring(other);
         append(converted);
     }
 
-    auto cstring::append(const char* c) -> void {
-        const auto converted = cstring(c);
+    auto cstring::append(const char *other) -> void {
+        const auto converted = cstring(other);
         append(converted);
     }
 
     auto cstring::to_std_string() const -> std::string {
-        return {_str.get()};
+        return {p_characters.get()};
     }
 
-    auto cstring::to_std_string_view() const -> std::string_view
-    {
-        return {_str.get()};
+    auto cstring::to_std_string_view() const -> std::string_view {
+        return {p_characters.get()};
     }
 
-    auto cstring::to_c_string() const -> const char* {
-        return _str.get();
+    auto cstring::to_c_string() const -> const char * {
+        return p_characters.get();
     }
 
-    auto cstring::contains(const cstring& str) const -> bool {
-        if (str.length() == 0 || length() == 0) return false;
-        return std::strstr(_str.get(), str.to_c_string()) != nullptr;
+    auto cstring::contains(const cstring &text) const -> bool {
+        if (text.length() == 0 || length() == 0) {
+            return false;
+        }
+        return std::strstr(p_characters.get(), text.to_c_string()) != nullptr;
     }
 
-    auto cstring::begins_with(const cstring& str) const -> bool
-    {
-        if (str.length() == 0 || length() == 0) return false;
-        if (str.length() > length()) return false;
+    auto cstring::begins_with(const cstring &text) const -> bool {
+        if (text.length() == 0 || length() == 0) {
+            return false;
+        }
 
-        for (size_t i = 0; i < str.length(); ++i)
-        {
-            if (str.at(i) != at(i)) return false;
+        if (text.length() > length()) {
+            return false;
+        }
+
+        for (size_t index = 0; index < text.length(); ++index) {
+            if (text.at(index) != at(index)) {
+                return false;
+            }
         }
 
         return true;
     }
 
-    auto cstring::ends_with(const cstring& str) const -> bool {
-        if (str.length() == 0 || length() == 0) return false;
-        if (str.length() > length()) return false;
+    auto cstring::ends_with(const cstring &text) const -> bool {
+        if (text.length() == 0 || length() == 0) {
+            return false;
+        }
 
-        for (size_t i = 0; i < str.length(); ++i)
-        {
-            if (str.at(i) != at(length() - str.length() + i)) return false;
+        if (text.length() > length()) {
+            return false;
+        }
+
+        for (size_t index = 0; index < text.length(); ++index) {
+            if (text.at(index) != at(length() - text.length() + index)) {
+                return false;
+            }
         }
 
         return true;
     }
 
-    auto cstring::substring(size_t start, size_t end) const -> cstring {
-        return cstring(_str.get() + start, end - start);
+    auto cstring::substring(const size_t start, const size_t end) const -> cstring {
+        return cstring(p_characters.get() + start, end - start);
     }
 
-    auto cstring::to_uppper() const -> cstring {
-        cstring result(_current_offset);
-        for (size_t i = 0; i < _current_offset; ++i) {
-            result.append(static_cast<char>(std::toupper(static_cast<unsigned char>(_str.get()[i]))));
+    auto cstring::to_upper() const -> cstring {
+        cstring result(p_length);
+
+        for (size_t index = 0; index < p_length; ++index) {
+            result.append(static_cast<char>(std::toupper(static_cast<unsigned char>(p_characters.get()[index]))));
         }
+
         return result;
     }
 
     auto cstring::to_lower() const -> cstring {
-        cstring result(_current_offset);
-        for (size_t i = 0; i < _current_offset; ++i) {
-            result.append(static_cast<char>(std::tolower(static_cast<unsigned char>(_str.get()[i]))));
+        cstring result(p_length);
+
+        for (size_t index = 0; index < p_length; ++index) {
+            result.append(static_cast<char>(std::tolower(static_cast<unsigned char>(p_characters.get()[index]))));
         }
+
         return result;
     }
 
-    auto cstring::replace(const cstring& oldstr, const cstring& newstr) const -> cstring {
-        if (oldstr.is_empty()) return cstring::empty();
-
-        if (*this == oldstr) {
-            return newstr;
+    auto cstring::replace(const cstring &searched, const cstring &replacement) const -> cstring {
+        if (searched.is_empty()) {
+            return cstring::empty();
         }
 
-        cstring  result;
-        size_t      pos      = 0;
-        const char* src      = to_c_string();
-        const char* old_cstr = oldstr.to_c_string();
-        size_t      old_len  = oldstr.length();
-        size_t      src_len  = length();
+        if (*this == searched) {
+            return replacement;
+        }
 
-        while (pos < src_len) {
-            const char* found = std::strstr(src + pos, old_cstr);
+        cstring result;
+        size_t position = 0;
+        const char *const text = to_c_string();
+        const char *const searched_text = searched.to_c_string();
+        const size_t searched_length = searched.length();
+        const size_t text_length = length();
+
+        while (position < text_length) {
+            const char *const found = std::strstr(text + position, searched_text);
+
             if (!found) {
-                result.append(src + pos);
+                result.append(text + position);
                 break;
             }
-            size_t found_pos = found - src;
-            result.append(std::string(src + pos, found_pos - pos));
-            result.append(newstr);
-            pos = found_pos + old_len;
+
+            const size_t found_position = found - text;
+            result.append(std::string(text + position, found_position - position));
+            result.append(replacement);
+            position = found_position + searched_length;
         }
+
         return result;
     }
 
-    auto cstring::split(const cstring& splitstr) const -> std::vector<cstring> {
+    auto cstring::split(const cstring &separator) const -> std::vector<cstring> {
         std::vector<cstring> result;
-        if (splitstr.is_empty()) {
+
+        if (separator.is_empty()) {
             result.push_back(*this);
             return result;
         }
 
-        const char* src       = to_c_string();
-        const char* delim     = splitstr.to_c_string();
-        size_t      delim_len = splitstr.length();
-        size_t      start     = 0;
-        size_t      src_len   = length();
+        const char *const text = to_c_string();
+        const char *const separator_text = separator.to_c_string();
+        const size_t separator_length = separator.length();
+        size_t start = 0;
+        const size_t text_length = length();
 
-        while (start <= src_len) {
-            const char* found = std::strstr(src + start, delim);
+        while (start <= text_length) {
+            const char *const found = std::strstr(text + start, separator_text);
+
             if (!found) {
-                result.emplace_back(std::string(src + start));
+                result.emplace_back(std::string(text + start));
                 break;
             }
-            size_t found_pos = found - src;
-            auto part = std::string(src + start, found_pos - start);
+
+            const size_t found_position = found - text;
+            const auto part = std::string(text + start, found_position - start);
+
             if (!part.empty()) {
                 result.emplace_back(part);
             }
-            start = found_pos + delim_len;
+
+            start = found_position + separator_length;
         }
+
         return result;
     }
 
     auto cstring::is_hex_integer() const -> bool {
-        const char* str = _str.get();
+        const char *const text = p_characters.get();
 
-        if (length() < 3 || str[0] != '0' || (str[1] != 'x')) {
+        if (length() < 3 || text[0] != '0' || (text[1] != 'x')) {
             return false;
         }
 
-        for (size_t i = 2; i < _current_offset; ++i) {
-            bool is_digit = std::isdigit(str[i]);
-            bool is_hex   = (str[i] >= 'a' && str[i] <= 'f') || (str[i] >= 'A' && str[i] <= 'F');
-            bool is_seperator = str[i] == '_';
-            if (!is_digit && !is_hex && !is_seperator) {
+        for (size_t index = 2; index < p_length; ++index) {
+            const bool is_digit = std::isdigit(text[index]);
+            const bool is_hex = (text[index] >= 'a' && text[index] <= 'f') || (text[index] >= 'A' && text[index] <= 'F');
+            const bool is_separator = text[index] == '_';
+
+            if (!is_digit && !is_hex && !is_separator) {
                 return false;
             }
         }
+
         return true;
     }
 
     auto cstring::is_binary_integer() const -> bool {
-        const char* str = _str.get();
+        const char *const text = p_characters.get();
 
-        if (length() < 3 || str[0] != '0' || (str[1] != 'b')) {
+        if (length() < 3 || text[0] != '0' || (text[1] != 'b')) {
             return false;
         }
 
-        for (size_t i = 2; i < _current_offset; ++i) {
-            bool is_binary   = (str[i] == '0' || str[i] == '1');
-            bool is_seperator = str[i] == '_';
-            if (!is_binary && !is_seperator) {
+        for (size_t index = 2; index < p_length; ++index) {
+            const bool is_binary = (text[index] == '0' || text[index] == '1');
+            const bool is_separator = text[index] == '_';
+
+            if (!is_binary && !is_separator) {
                 return false;
             }
         }
@@ -410,247 +457,165 @@ namespace shade {
     }
 
     auto cstring::is_signed_int() const -> bool {
-        const char* str = _str.get();
+        const char *const text = p_characters.get();
 
-        if (_current_offset == 1 && str[0] == '-') return false;
+        if (p_length == 1 && text[0] == '-') {
+            return false;
+        }
 
-        for (size_t i = 0; i < _current_offset; ++i) {
-            if (i == 0) {
-                if (str[i] != '-') {
-                    if (!std::isdigit(str[i])) {
+        for (size_t index = 0; index < p_length; ++index) {
+            if (index == 0) {
+                if (text[index] != '-') {
+                    if (!std::isdigit(text[index])) {
                         return false;
                     }
                 }
-            }
-            else {
-                if (!std::isdigit(str[i])) {
+            } else {
+                if (!std::isdigit(text[index])) {
                     return false;
                 }
             }
         }
+
         return true;
     }
 
     auto cstring::is_unsigned_int() const -> bool {
-        const char* str = _str.get();
-        for (size_t i = 0; i < _current_offset; ++i) {
-            if (!std::isdigit(str[i])) {
+        const char *const text = p_characters.get();
+
+        for (size_t index = 0; index < p_length; ++index) {
+            if (!std::isdigit(text[index])) {
                 return false;
             }
         }
+
         return true;
     }
 
     auto cstring::is_bool() const -> bool {
-        //deliberately lenient, and deliberately NOT what a `.claw` source literal may spell — see the
-        //declaration. The source acceptor is ExpressionKeywords::FindBooleanLiteral.
-        return this->to_lower() == "true" || this->to_lower() == "false" || *this == "1" || *this == "0";
+        return to_lower() == "true" || to_lower() == "false" || *this == "1" || *this == "0";
     }
 
     auto cstring::is_float() const -> bool {
-        //Accepts `[-] digits [. digits] [ (e|E) [+|-] digits ]`. The integer part is REQUIRED (so a
-        //leading-dot `.5` is rejected) and a `.` must be followed by at least one digit (so a trailing-dot
-        //`5.` is rejected); those forms are deliberately unsupported for readability. A bare integer
-        //("123") is still IsFloat()==true — the literal parser checks IsSignedInt/IsUnsignedInt first, so
-        //integers classify as integers; float classification only wins when a `.` or exponent is present.
-        const char*  str = _str.get();
-        const size_t n   = _current_offset;
-        if (n == 0) return false;
+        //the form is `[-] digits [. digits] [ (e|E) [+|-] digits ]`. `.5` and `5.` are not supported, because they are hard to read.
+        const std::string_view text(p_characters.get(), p_length);
+        const size_t integer_start = text.starts_with('-') ? 1 : 0;
+        size_t index = skip_digits(text, integer_start);
 
-        size_t i = 0;
-        if (str[0] == '-') {
-            i = 1;
-            if (n == 1) return false; //a lone '-' is not a number
+        if (index == integer_start) {
+            return false;
         }
-        //integer part: one or more digits (required — no leading '.').
-        size_t intDigits = 0;
-        while (i < n && std::isdigit(str[i])) { ++i; ++intDigits; }
-        if (intDigits == 0) return false;
 
-        //optional fractional part: '.' MUST be followed by one or more digits (no trailing '.').
-        if (i < n && str[i] == '.') {
-            ++i;
-            size_t fracDigits = 0;
-            while (i < n && std::isdigit(str[i])) { ++i; ++fracDigits; }
-            if (fracDigits == 0) return false;
-        }
-        //optional exponent: (e|E) [sign] one-or-more-digits.
-        if (i < n && (str[i] == 'e' || str[i] == 'E')) {
-            ++i;
-            if (i < n && (str[i] == '+' || str[i] == '-')) ++i;
-            size_t expDigits = 0;
-            while (i < n && std::isdigit(str[i])) { ++i; ++expDigits; }
-            if (expDigits == 0) return false;
-        }
-        return i == n; //the whole string must be consumed
-    }
+        if (index < text.length() && text[index] == '.') {
+            const size_t fraction_start = index + 1;
+            index = skip_digits(text, fraction_start);
 
-    auto cstring::is_f32() const -> bool {
-        if (is_float()) {
-            try {
-                double value = std::stof(to_c_string());
-                return true;
-            }
-            catch (std::out_of_range& e) {
+            if (index == fraction_start) {
                 return false;
             }
         }
-        else {
+
+        if (index < text.length() && (text[index] == 'e' || text[index] == 'E')) {
+            ++index;
+
+            if (index < text.length() && (text[index] == '+' || text[index] == '-')) {
+                ++index;
+            }
+
+            const size_t exponent_start = index;
+            index = skip_digits(text, exponent_start);
+
+            if (index == exponent_start) {
+                return false;
+            }
+        }
+
+        return index == text.length();
+    }
+
+    auto cstring::is_f32() const -> bool {
+        if (!is_float()) {
+            return false;
+        }
+
+        try {
+            (void) std::stof(to_c_string());
+            return true;
+        } catch (const std::out_of_range &) {
             return false;
         }
     }
 
     auto cstring::is_f64() const -> bool {
-        if (is_float()) {
-            return true;
-        }
-        else {
-            return false;
-        }
+        return is_float();
     }
 
     auto cstring::is_u8() const -> bool {
-        if (is_unsigned_int()) {
-            auto value = to_u64();
-            if (value <= std::numeric_limits<std::uint8_t>::max()) {
-                return true;
-            }
-        }
-        return false;
+        return fits_in<std::uint8_t>(*this);
     }
 
     auto cstring::is_u16() const -> bool {
-        if (is_unsigned_int()) {
-            auto value = to_u64();
-            if (value <= std::numeric_limits<std::uint16_t>::max()) {
-                return true;
-            }
-        }
-        return false;
+        return fits_in<std::uint16_t>(*this);
     }
 
     auto cstring::is_u32() const -> bool {
-        if (is_unsigned_int()) {
-            auto value = to_u64();
-            if (value <= std::numeric_limits<std::uint32_t>::max()) {
-                return true;
-            }
-        }
-        return false;
+        return fits_in<std::uint32_t>(*this);
     }
 
     auto cstring::is_u64() const -> bool {
-        if (is_unsigned_int()) {
-            return true;
-        }
-        return false;
+        return is_unsigned_int();
     }
 
     auto cstring::is_i8() const -> bool {
-        if (is_signed_int()) {
-            auto value = to_i64();
-            if (value <= std::numeric_limits<std::int8_t>::max() && value >= std::numeric_limits<std::int8_t>::min()) {
-                return true;
-            }
-        }
-        return false;
+        return fits_in<std::int8_t>(*this);
     }
 
     auto cstring::is_i16() const -> bool {
-        if (is_signed_int()) {
-            auto value = to_i64();
-            if (value <= std::numeric_limits<std::int16_t>::max() && value >= std::numeric_limits<
-                std::int16_t>::min()) {
-                return true;
-            }
-        }
-        return false;
+        return fits_in<std::int16_t>(*this);
     }
 
     auto cstring::is_i32() const -> bool {
-        if (is_signed_int()) {
-            auto value = to_i64();
-            if (value <= std::numeric_limits<std::int32_t>::max() && value >= std::numeric_limits<
-                std::int32_t>::min()) {
-                return true;
-            }
-        }
-        return false;
+        return fits_in<std::int32_t>(*this);
     }
 
     auto cstring::is_i64() const -> bool {
-        if (is_signed_int()) {
-            return true;
-        }
-        return false;
+        return is_signed_int();
     }
 
     auto cstring::is_empty() const -> bool {
-        return _current_offset == 0;
+        return p_length == 0;
     }
 
     auto cstring::to_u8() const -> std::uint8_t {
-        if (is_unsigned_int()) {
-            return static_cast<std::uint8_t>(std::stoull(to_c_string()));
-        }
-
-        throw std::runtime_error("String is not a valid unsigned int");
+        return convert_to<std::uint8_t>(*this);
     }
 
     auto cstring::to_i8() const -> std::int8_t {
-        if (is_signed_int()) {
-            return static_cast<std::int8_t>(std::stoll(to_c_string()));
-        }
-
-        throw std::runtime_error("String is not a valid signed int");
+        return convert_to<std::int8_t>(*this);
     }
 
     auto cstring::to_u16() const -> std::uint16_t {
-        if (is_unsigned_int()) {
-            return static_cast<std::uint16_t>(std::stoull(to_c_string()));
-        }
-
-        throw std::runtime_error("String is not a valid unsigned int");
+        return convert_to<std::uint16_t>(*this);
     }
 
     auto cstring::to_i16() const -> std::int16_t {
-        if (is_signed_int()) {
-            return static_cast<std::int16_t>(std::stoll(to_c_string()));
-        }
-
-        throw std::runtime_error("String is not a valid signed int");
+        return convert_to<std::int16_t>(*this);
     }
 
     auto cstring::to_u32() const -> std::uint32_t {
-        if (is_unsigned_int()) {
-            return static_cast<std::uint32_t>(std::stoull(to_c_string()));
-        }
-
-        throw std::runtime_error("String is not a valid unsigned int");
+        return convert_to<std::uint32_t>(*this);
     }
 
     auto cstring::to_i32() const -> std::int32_t {
-        if (is_signed_int()) {
-            return static_cast<std::int32_t>(std::stoll(to_c_string()));
-        }
-
-        throw std::runtime_error("String is not a valid signed int");
+        return convert_to<std::int32_t>(*this);
     }
 
     auto cstring::to_u64() const -> std::uint64_t {
-        if (is_unsigned_int()) {
-            return std::stoull(to_c_string());
-        }
-
-        throw std::runtime_error("String is not a valid unsigned int");
+        return convert_to<std::uint64_t>(*this);
     }
 
     auto cstring::to_i64() const -> std::int64_t {
-        if (is_signed_int()) {
-            return std::stoll(to_c_string());
-        }
-
-        throw std::runtime_error("String is not a valid signed int");
+        return convert_to<std::int64_t>(*this);
     }
 
     auto cstring::to_f64() const -> double {
@@ -681,27 +646,27 @@ namespace shade {
         return cstring();
     }
 
-    auto cstring::from_i64(std::int64_t i) -> cstring {
-        return cstring(std::to_string(i));
+    auto cstring::from_i64(const std::int64_t value) -> cstring {
+        return cstring(std::to_string(value));
     }
 
-    auto cstring::from_u64(std::uint64_t u) -> cstring {
-        return cstring(std::to_string(u));
+    auto cstring::from_u64(const std::uint64_t value) -> cstring {
+        return cstring(std::to_string(value));
     }
 
-    auto cstring::from_address(std::uint64_t address) -> cstring {
+    auto cstring::from_address(const std::uint64_t address) -> cstring {
         return cstring(std::format("0x{:x}", address));
     }
 
-    auto cstring::from_f64(double d) -> cstring {
-        return cstring(std::to_string(d));
+    auto cstring::from_f64(const double value) -> cstring {
+        return cstring(std::to_string(value));
     }
 
-    auto cstring::from_f32(float f) -> cstring {
-        return cstring(std::to_string(f));
+    auto cstring::from_f32(const float value) -> cstring {
+        return cstring(std::to_string(value));
     }
 
-    auto cstring::from_bool(bool b) -> cstring {
-        return cstring(std::string(b ? "true" : "false"));
+    auto cstring::from_bool(const bool value) -> cstring {
+        return cstring(std::string(value ? "true" : "false"));
     }
-} // claw
+} // shade

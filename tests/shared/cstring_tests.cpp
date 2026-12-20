@@ -2,101 +2,105 @@
 // Created by Laurens Ruijtenberg on 11/09/2026.
 //
 
+#include <cstddef>
+#include <string>
+#include <string_view>
+
 #include <gtest/gtest.h>
 
 #include <shared/utils/cstring.hpp>
 
 TEST(cstring, length) {
-    shade::cstring str = "Hello, World!";
-    ASSERT_EQ(str.length(), 13);
+    const shade::cstring text = "Hello, World!";
+    ASSERT_EQ(text.length(), 13);
 }
 
 TEST(cstring, equality) {
-    shade::cstring str = "Hello, World!";
-    ASSERT_TRUE(str == "Hello, World!");
+    const shade::cstring text = "Hello, World!";
+    ASSERT_TRUE(text == "Hello, World!");
 }
 
 TEST(cstring, begins_with) {
-    shade::cstring str = "Hello, World!";
-    ASSERT_TRUE(str.begins_with("Hello,"));
+    const shade::cstring text = "Hello, World!";
+    ASSERT_TRUE(text.begins_with("Hello,"));
 }
 
 TEST(cstring, ends_with) {
-    shade::cstring str = "abcd";
-    auto endswith = str.ends_with("cd");
-    ASSERT_TRUE(endswith);
+    const shade::cstring text = "abcd";
+    const auto has_ending = text.ends_with("cd");
+    ASSERT_TRUE(has_ending);
 }
 
 TEST(cstring, contains) {
-    shade::cstring str = "Hello, World!";
-    ASSERT_TRUE(str.contains(", World"));
+    const shade::cstring text = "Hello, World!";
+    ASSERT_TRUE(text.contains(", World"));
 }
 
 TEST(cstring, replace) {
-    shade::cstring str = "Hello, World!";
-    ASSERT_EQ(str.replace("Hello", "Hi"), "Hi, World!");
+    const shade::cstring text = "Hello, World!";
+    ASSERT_EQ(text.replace("Hello", "Hi"), "Hi, World!");
 }
 
 TEST(cstring, substring) {
-    shade::cstring str = "Hello, World!";
-    shade::cstring result = str.substring(2, 5);
+    const shade::cstring text = "Hello, World!";
+    const shade::cstring result = text.substring(2, 5);
     ASSERT_EQ(result, "llo");
 }
 
 TEST(cstring, replace_with_nothing) {
-    shade::cstring str = "Hello, World!";
-    ASSERT_EQ(str.replace("Hello, ", shade::cstring::empty()), "World!");
+    const shade::cstring text = "Hello, World!";
+    ASSERT_EQ(text.replace("Hello, ", shade::cstring::empty()), "World!");
 }
 
-TEST(cstring, at){
-    shade::cstring str = "Hello, World!";
-    ASSERT_EQ(str.at(1), 'e');
+TEST(cstring, at) {
+    const shade::cstring text = "Hello, World!";
+    ASSERT_EQ(text.at(1), 'e');
 }
 
-TEST(cstring, is_true_bool){
-    shade::cstring str = "true";
-    ASSERT_TRUE(str.is_bool());
+TEST(cstring, is_true_bool) {
+    const shade::cstring text = "true";
+    ASSERT_TRUE(text.is_bool());
 }
 
-TEST(cstring, is_false_bool){
-    shade::cstring str = "false";
-    ASSERT_TRUE(str.is_bool());
+TEST(cstring, is_false_bool) {
+    const shade::cstring text = "false";
+    ASSERT_TRUE(text.is_bool());
 }
 
-TEST(cstring, is_float){
-    shade::cstring str = "1.0";
-    ASSERT_TRUE(str.is_float());
+TEST(cstring, is_float) {
+    const shade::cstring text = "1.0";
+    ASSERT_TRUE(text.is_float());
 }
 
-TEST(cstring, is_unsigned_int){
-    shade::cstring str = "1";
-    ASSERT_TRUE(str.is_unsigned_int());
+TEST(cstring, is_unsigned_int) {
+    const shade::cstring text = "1";
+    ASSERT_TRUE(text.is_unsigned_int());
 
-    shade::cstring fvalue = "1.0";
-    ASSERT_FALSE(fvalue.is_unsigned_int());
+    const shade::cstring float_text = "1.0";
+    ASSERT_FALSE(float_text.is_unsigned_int());
 }
 
 TEST(cstring, false_is_unsigned_int_with_float) {
-    shade::cstring fvalue = "1.0";
-    ASSERT_FALSE(fvalue.is_unsigned_int());
+    const shade::cstring float_text = "1.0";
+    ASSERT_FALSE(float_text.is_unsigned_int());
 }
 
-TEST(cstring, is_signed_int){
-    shade::cstring str = "1";
-    ASSERT_TRUE(str.is_signed_int());
+TEST(cstring, is_signed_int) {
+    const shade::cstring text = "1";
+    ASSERT_TRUE(text.is_signed_int());
 }
 
-TEST(cstring, is_negative_signed_int){
-    shade::cstring str = "-1";
-    ASSERT_TRUE(str.is_signed_int());
+TEST(cstring, is_negative_signed_int) {
+    const shade::cstring text = "-1";
+    ASSERT_TRUE(text.is_signed_int());
 }
 
-TEST(cstring, is_empty){
-    shade::cstring str = shade::cstring::empty();
-    ASSERT_TRUE(str.is_empty());
+TEST(cstring, is_empty) {
+    const shade::cstring text = shade::cstring::empty();
+    ASSERT_TRUE(text.is_empty());
 }
 
-TEST(cstring, empty_literal){
+TEST(cstring, empty_literal) {
     ASSERT_EQ(shade::cstring::empty(), "");
 }
 
@@ -120,7 +124,6 @@ TEST(cstring, null_characters_are_part_of_the_content) {
     ASSERT_TRUE(original != shade::cstring("a\0c", 3));
 }
 
-
 TEST(cstring, assignment_leaves_room_for_the_null_character) {
     for (size_t length = 0; length < 60; ++length) {
         const std::string text(length, 'x');
@@ -135,4 +138,23 @@ TEST(cstring, assignment_leaves_room_for_the_null_character) {
         ASSERT_EQ(from_string_view.length(), length);
         ASSERT_GT(from_string_view.capacity(), length);
     }
+}
+
+//a string view is not terminated, so the characters after its end may not be read
+TEST(cstring, created_from_a_string_view) {
+    const std::string_view text = "abcdef";
+    const shade::cstring created(text.substr(1, 3));
+
+    EXPECT_STREQ(created.to_c_string(), "bcd");
+    EXPECT_EQ(created.length(), 3);
+    EXPECT_TRUE(created == text.substr(1, 3));
+    EXPECT_FALSE(created == text.substr(1, 4));
+}
+
+TEST(cstring, assigned_string_view_stops_at_its_end) {
+    shade::cstring text;
+    text = std::string_view("abcdef").substr(0, 3);
+
+    EXPECT_EQ(text.length(), 3);
+    EXPECT_STREQ(text.to_c_string(), "abc");
 }

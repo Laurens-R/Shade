@@ -7,8 +7,7 @@
 
 namespace shade {
     class stack {
-        
     };
-}
+} // shade
 
 #endif //SHADE_STACK_HPP

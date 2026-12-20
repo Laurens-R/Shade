@@ -5,14 +5,10 @@
 #ifndef SHADE_CAPTUREMETHODS_HPP
 #define SHADE_CAPTUREMETHODS_HPP
 
-#include "../../lang/spelling.hpp"
 #include "range_parser.hpp"
-#include "parser_range_keys.hpp"
 
 namespace shade {
-    /**
-     * A centralized collection of parser methods for the language.
-     */
+    /// A centralized collection of parser methods for the language.
     struct parse_methods {
         range_parser attributes;
         range_parser modules;
@@ -41,7 +37,7 @@ namespace shade {
 
         void init();
 
-        static parse_methods & get_instance();
+        static parse_methods &get_instance();
     };
 } // shade
 

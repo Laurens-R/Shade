@@ -13,7 +13,7 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `range_scanner` | Pass 1: builds the code map |
 | `range_parser` | Generic engine that matches a list of tokens against a rule and captures ranges |
 | `parse_methods` | All rules for Shade, as instances of `range_parser` |
-| `parser_range_keys.hpp` | The names (keys) of constructs and captured ranges |
+| `range_keys.hpp` | The names (keys) of constructs and captured ranges |
 | `parsedranges` | The result of a rule: `parsed_ranges`, which contains `parsed_range` items |
 
 | File in `compiler/parser/parsing` | Responsibility |

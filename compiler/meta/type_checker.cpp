@@ -5,16 +5,21 @@
 #include "type_checker.hpp"
 
 #include <algorithm>
-#include <deque>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <functional>
 #include <optional>
 #include <ranges>
 #include <utility>
 
+#include "../../shared/utils/cstring.hpp"
 #include "../ast/ast_node.hpp"
-#include "../exceptions.hpp"
+#include "../compiler_exception.hpp"
 #include "../lang/spelling.hpp"
+#include "../lexer/language_token.hpp"
+#include "../lexer/token_kind.hpp"
+
 #include "constant_evaluator.hpp"
 #include "function_definition.hpp"
 #include "function_type.hpp"
@@ -83,6 +88,7 @@ namespace shade {
         bool always_fits(const type_expression &from, const type_expression &target) {
             const bool is_from_signed = from.type->is_signed_integer();
             const bool is_target_signed = target.type->is_signed_integer();
+
             if (is_from_signed == is_target_signed) {
                 return from.type->get_size() <= target.type->get_size();
             }
@@ -100,12 +106,15 @@ namespace shade {
             if (value.type == ast_node_types::null_value) {
                 return fail(type_error_reason::null_without_type, &value);
             }
+
             if (value.related_type_expression == nullptr) {
                 return fail(type_error_reason::depends_on_generic, &value);
             }
+
             if (value.related_type_expression->is_void()) {
                 return fail(type_error_reason::no_value, &value);
             }
+
             if (has_raw_address(value)) {
                 return fail(type_error_reason::address_without_type, &value);
             }
@@ -116,6 +125,7 @@ namespace shade {
         /// Whether the value is a constant, or a part of one.
         bool is_constant_variable(const ast_node &value) {
             const auto *type = value.related_type_expression;
+
             if (type != nullptr && type->is_const) {
                 return true;
             }
@@ -123,6 +133,7 @@ namespace shade {
             //what a reference refers to is not a part of the constant that contains the reference
             const bool is_reference = type != nullptr && (type->is_ref || type->is_ptr);
             const bool is_part = value.type == ast_node_types::member_access || value.type == ast_node_types::subscript;
+
             return is_part && !is_reference && is_constant_variable(value.get_child_node(0));
         }
 
@@ -131,6 +142,7 @@ namespace shade {
             if (!target.is_const && is_constant_variable(value)) {
                 return false;
             }
+
             if (target.is_owned || target.is_function()) {
                 return true;
             }
@@ -138,6 +150,7 @@ namespace shade {
             const auto *definition = get_single_type(*value.related_type_expression);
             const bool is_new_value = value.type == ast_node_types::function_call || value.type == ast_node_types::zero_value;
             const bool is_new_struct = is_new_value && definition != nullptr && definition->is_struct;
+
             return is_new_struct || value.related_type_expression->is_ref || type_checker::can_assign_to(value);
         }
 
@@ -154,6 +167,7 @@ namespace shade {
             const bool is_arithmetic = value.value == spelling::operators::operator_add || value.value == spelling::operators::operator_sub
                                        || value.value == spelling::operators::operator_mul || value.value == spelling::operators::operator_div
                                        || value.value == spelling::operators::operator_mod;
+
             return is_arithmetic && (value.is_unary_operation || has_only_arithmetic(value.get_child_node(0))) && has_only_arithmetic(value.get_child_node(1));
         }
 
@@ -177,7 +191,6 @@ namespace shade {
                 const auto has_parameter_in = [this](const type_expression &part) {
                     return has_parameter(part);
                 };
-
                 return find_parameter(type) || std::ranges::any_of(type.generic_arguments, has_parameter_in)
                        || (type.is_function() && (std::ranges::any_of(type.function->parameter_types, has_parameter_in) || has_parameter(type.function->return_type)));
             }
@@ -200,6 +213,7 @@ namespace shade {
                 if (type.is_function()) {
                     return has_outside_parameter(type.function->return_type) || std::ranges::any_of(type.function->parameter_types, has_outside_parameter_in);
                 }
+
                 return (type.type != nullptr && type.type->is_generic_parameter() && !find_parameter(type)) || std::ranges::any_of(type.generic_arguments, has_outside_parameter_in);
             }
 
@@ -215,12 +229,14 @@ namespace shade {
                 if (const auto parameter_index = find_parameter(parameter)) {
                     return bind(*parameter_index, parameter, value, node);
                 }
+
                 if (!has_parameter(parameter)) {
                     return is_same_type(parameter, value) ? std::expected<void, type_error>{} : mismatch;
                 }
 
                 const bool has_same_modifiers = parameter.is_owned == value.is_owned && parameter.is_const == value.is_const
                                                 && parameter.is_ref == value.is_ref && parameter.is_ptr == value.is_ptr;
+
                 if (!has_same_modifiers || parameter.is_function() != value.is_function() || !std::ranges::equal(parameter.array_parts, value.array_parts)) {
                     return mismatch;
                 }
@@ -229,18 +245,22 @@ namespace shade {
                     if (parameter.function->parameter_types.size() != value.function->parameter_types.size() || parameter.function->return_type.is_void() != value.function->return_type.is_void()) {
                         return mismatch;
                     }
+
                     if (const auto result = match_lists(parameter.function->parameter_types, value.function->parameter_types, node); !result) {
                         return result;
                     }
+
                     return match(parameter.function->return_type, value.function->return_type, node);
                 }
 
                 //a type with complete arguments refers to an instance, and every other one to the generic struct itself
                 const auto &parameter_arguments = parameter.get_generic_arguments();
                 const auto &value_arguments = value.get_generic_arguments();
+
                 if (get_generic_struct(parameter) != get_generic_struct(value) || parameter_arguments.size() != value_arguments.size()) {
                     return mismatch;
                 }
+
                 return match_lists(parameter_arguments, value_arguments, node);
             }
 
@@ -258,6 +278,7 @@ namespace shade {
                 type_expression argument = value;
                 argument.array_parts.erase(argument.array_parts.begin(), argument.array_parts.begin() + static_cast<std::ptrdiff_t>(part_count));
                 argument.is_const = value.is_const && !parameter.is_const;
+
                 if (has_address) {
                     argument.is_owned = false;
                     argument.is_ref = value.is_function();
@@ -265,11 +286,13 @@ namespace shade {
                 }
 
                 auto &found_type = found_types.at(parameter_index);
+
                 if (found_type && !is_same_type(*found_type, argument)) {
                     return fail_for_types(type_error_reason::conflicting_generic_arguments, &node, *found_type, argument);
                 }
 
                 found_type = argument;
+
                 return {};
             }
         };
@@ -306,21 +329,26 @@ namespace shade {
             if (!value_type || is_same_type(*value_type, target_type)) {
                 return conversion_level::same_type;
             }
+
             if (is_string(target_type)) {
                 return conversion_level::text;
             }
+
             if (!is_number(*value_type) || !is_number(target_type)) {
                 return conversion_level::number_or_bool;
             }
+
             if (is_number_calculation(value)) {
                 return type_checker::takes_type(value, target_type) ? conversion_level::always_fits : conversion_level::number_or_bool;
             }
+
             if (is_integer(*value_type)) {
                 const bool is_exact = is_integer(target_type) ? always_fits(*value_type, target_type) : is_always_exact(*value_type, target_type);
                 return is_exact ? conversion_level::always_fits : conversion_level::number_or_bool;
             }
 
             const bool is_larger = is_floating_point(target_type) && value_type->type->get_size() <= target_type.type->get_size();
+
             return is_larger ? conversion_level::always_fits : conversion_level::number_or_bool;
         }
 
@@ -400,7 +428,7 @@ namespace shade {
 
     type_checker::type_checker(program_structure &structure) : p_program_structure(structure) {}
 
-    type_expression type_checker::get_primitive_type(const char *name) const {
+    type_expression type_checker::get_primitive_type(const std::string_view name) const {
         return {.type = p_program_structure.get_type_definition(name)};
     }
 
@@ -415,9 +443,11 @@ namespace shade {
         }
 
         const bool is_value_integer = is_integer(*value.related_type_expression);
+
         if (is_floating_point(target)) {
             return !is_value_integer || has_only_arithmetic(value);
         }
+
         return is_value_integer && constant_evaluator::check_fits(value, target.type->primitive_type).has_value();
     }
 
@@ -425,17 +455,20 @@ namespace shade {
         if (is_type_unknown(value)) {
             return fail(type_error_reason::depends_on_generic);
         }
+
         if (has_raw_address(value) && is_bool(target)) {
             return {};
         }
 
         const auto value_type = get_value_type(value);
+
         if (!value_type) {
             return std::unexpected(value_type.error());
         }
 
         const bool is_between_numbers = (is_number(*value_type) || is_enum(*value_type)) && is_number(target);
         const bool is_possible = target.is_raw_address() ? is_integer(*value_type) : is_between_numbers || can_convert(value, target);
+
         if (!is_possible) {
             //an array or struct never converts to a primitive type, whatever the generic parameters in it are
             return fail(type_error_reason::explicit_conversion_not_possible, &value, value_type->get_name(), target.get_name());
@@ -444,6 +477,7 @@ namespace shade {
         //a literal that does not take the target type gets its default type, and must fit in that
         const bool is_integer_literal = is_integer(*value_type) && is_number_calculation(value);
         const bool takes_target = is_integer_literal && (target.is_raw_address() ? constant_evaluator::check_fits(value, primitive_types::u64).has_value() : takes_type(value, target));
+
         return is_integer_literal && !takes_target ? constant_evaluator::check_fits(value, primitive_types::i64) : std::expected<void, type_error>{};
     }
 
@@ -453,6 +487,7 @@ namespace shade {
         }
 
         const auto value_type = get_value_type(value);
+
         if (!value_type) {
             return false;
         }
@@ -464,6 +499,7 @@ namespace shade {
         if (target.is_ptr || (target.is_ref && !target.is_const)) {
             return is_raw_address(value, target) || (is_same && can_be_referred_to(value, target));
         }
+
         if (is_same) {
             return true;
         }
@@ -471,15 +507,19 @@ namespace shade {
         if (is_bool(target_type)) {
             return is_number(*value_type) || can_be_null(*value.related_type_expression);
         }
+
         if (is_string(target_type)) {
             return is_number(*value_type) || is_bool(*value_type);
         }
+
         if (!is_number(target_type)) {
             return false;
         }
+
         if (is_bool(*value_type)) {
             return true;
         }
+
         if (is_integer(*value_type) && is_integer(target_type)) {
             return is_number_calculation(value) ? takes_type(value, target_type) : always_fits(*value_type, target_type);
         }
@@ -494,6 +534,7 @@ namespace shade {
 
         for (const auto *value : values) {
             const auto type = get_value_type(*value);
+
             if (!type) {
                 return std::unexpected(type.error());
             }
@@ -519,6 +560,7 @@ namespace shade {
             const auto is_calculable = [](const type_expression &type) {
                 return is_number(type) || is_bool(type);
             };
+
             if (!std::ranges::all_of(types, is_calculable)) {
                 const auto &second_type = other_type != types.end() ? *other_type : *literals.front()->related_type_expression;
                 return fail_for_types(type_error_reason::no_common_type, nullptr, first_type, second_type);
@@ -531,6 +573,7 @@ namespace shade {
         }
 
         const auto floating_point_type = std::ranges::find_if(types, is_floating_point);
+
         if (floating_point_type != types.end()) {
             const bool is_only_one = std::ranges::all_of(types, [&floating_point_type](const type_expression &type) {
                 return is_integer(type) || is_same_type(type, *floating_point_type);
@@ -541,9 +584,11 @@ namespace shade {
         const bool has_floating_point_literal = std::ranges::any_of(literals, [](const ast_node *literal) {
             return is_floating_point(*literal->related_type_expression);
         });
+
         if (has_floating_point_literal) {
             return get_primitive_type(spelling::types::float_64);
         }
+
         if (types.empty()) {
             return get_primitive_type(spelling::types::signed_int_64);
         }
@@ -553,6 +598,7 @@ namespace shade {
                 return always_fits(type, candidate);
             });
         });
+
         if (common_type == types.end()) {
             const auto other_type = std::ranges::find_if(types, [&types](const type_expression &type) {
                 return !always_fits(type, types.front()) && !always_fits(types.front(), type);
@@ -566,6 +612,7 @@ namespace shade {
                 return std::unexpected(result.error());
             }
         }
+
         return *common_type;
     }
 
@@ -583,6 +630,7 @@ namespace shade {
             }
 
             const auto type = get_value_type(*operand);
+
             if (!type) {
                 return std::unexpected(type.error());
             }
@@ -591,38 +639,48 @@ namespace shade {
             const bool is_valid = is_bitwise
                                       ? is_integer(*type) || is_bool(*type)
                                       : is_number(*type) || is_bool(*type) || is_text;
+
             if (!is_valid) {
                 return fail(type_error_reason::invalid_operand, operand, type->get_name());
             }
+
             has_string = has_string || is_text;
         }
 
         if (has_unknown_type) {
             return fail(type_error_reason::depends_on_generic);
         }
+
         if (has_string) {
             const auto string_type = get_primitive_type(spelling::types::keyword_string);
             return operation_types{.left = string_type, .right = string_type, .result = string_type};
         }
+
         if (is_shift_operation) {
             const auto left_type = left.related_type_expression->get_underlying_type();
             const auto right_type = right.related_type_expression->get_underlying_type();
+
             if (is_bool(left_type) && is_bool(right_type)) {
                 return fail(type_error_reason::invalid_operand, nullptr, left_type.get_name());
             }
+
             if (is_bool(left_type)) {
                 return operation_types{.left = right_type, .right = {}, .result = right_type};
             }
+
             return operation_types{.left = {}, .right = is_bool(right_type) ? left_type : type_expression{}, .result = left_type};
         }
 
         const auto common_type = get_common_type({&left, &right});
+
         if (!common_type) {
             return std::unexpected(common_type.error());
         }
+
         if (is_bool(*common_type) || (is_bitwise && !is_integer(*common_type))) {
             return fail(type_error_reason::invalid_operand, nullptr, common_type->get_name());
         }
+
         return operation_types{.left = *common_type, .right = *common_type, .result = *common_type};
     }
 
@@ -637,19 +695,24 @@ namespace shade {
 
         if (is_equality && is_left_null != is_right_null) {
             const auto &value = is_left_null ? right : left;
+
             if (is_type_unknown(value)) {
                 return without_conversion;
             }
+
             if (const auto type = get_value_type(value); !type && !has_raw_address(value)) {
                 return std::unexpected(type.error());
             }
+
             if (!can_be_null(*value.related_type_expression)) {
                 return fail(type_error_reason::not_nullable, &value, value.related_type_expression->get_name());
             }
+
             return without_conversion;
         }
 
         bool has_unknown_type = false;
+
         for (const auto *operand : {&left, &right}) {
             //only the addresses are compared, so it makes no difference what is stored there
             if (is_type_unknown(*operand) || (is_reference_comparison && has_raw_address(*operand))) {
@@ -658,6 +721,7 @@ namespace shade {
             }
 
             const auto type = get_value_type(*operand);
+
             if (!type) {
                 return std::unexpected(type.error());
             }
@@ -666,6 +730,7 @@ namespace shade {
             const bool is_valid = is_reference_comparison
                                       ? complete_type.is_ref || complete_type.is_ptr
                                       : is_number(*type) || is_bool(*type) || is_string(*type) || is_enum(*type);
+
             if (!is_valid) {
                 return fail(type_error_reason::invalid_operand, operand, complete_type.get_name());
             }
@@ -674,6 +739,7 @@ namespace shade {
         if (has_unknown_type) {
             return without_conversion;
         }
+
         if (is_reference_comparison) {
             const auto left_type = left.related_type_expression->get_underlying_type();
             const auto right_type = right.related_type_expression->get_underlying_type();
@@ -683,9 +749,11 @@ namespace shade {
         }
 
         const auto common_type = get_common_type({&left, &right});
+
         if (!common_type) {
             return std::unexpected(common_type.error());
         }
+
         return operation_types{.left = *common_type, .right = *common_type, .result = bool_type};
     }
 
@@ -695,6 +763,7 @@ namespace shade {
         }
 
         const auto type = get_value_type(operand);
+
         if (!type) {
             return std::unexpected(type.error());
         }
@@ -702,9 +771,11 @@ namespace shade {
         const bool is_valid = operation == ops_and_actions::negate
                                   ? is_floating_point(*type) || (is_integer(*type) && type->type->is_signed_integer())
                                   : is_integer(*type);
+
         if (!is_valid) {
             return fail(type_error_reason::invalid_operand, &operand, type->get_name());
         }
+
         return operation_types{.left = {}, .right = {}, .result = *type};
     }
 
@@ -720,12 +791,15 @@ namespace shade {
                     if (operand == nullptr || is_type_unknown(*operand)) {
                         continue;
                     }
+
                     if (const auto type = get_value_type(*operand); !type && !has_raw_address(*operand)) {
                         return std::unexpected(type.error());
                     }
+
                     if (!can_convert(*operand, bool_type)) {
                         return fail(type_error_reason::conversion_not_possible, operand, operand->related_type_expression->get_name(), bool_type.get_name());
                     }
+
                     *target = bool_type;
                 }
                 return types;
@@ -743,7 +817,7 @@ namespace shade {
             case ops_and_actions::compare_reference_not_equal:
                 return get_comparison_types(operation, *left, right);
             case ops_and_actions::add:
-            case ops_and_actions::substract:
+            case ops_and_actions::subtract:
             case ops_and_actions::multiply:
             case ops_and_actions::divide:
             case ops_and_actions::modulo:
@@ -768,17 +842,20 @@ namespace shade {
             if (value->type == ast_node_types::null_value || has_raw_address(*value) || !matcher.has_parameter(parameter_type)) {
                 continue;
             }
+
             if (is_type_unknown(*value)) {
                 return fail(type_error_reason::depends_on_generic);
             }
 
             const auto value_type = get_value_type(*value);
+
             if (!value_type) {
                 return std::unexpected(value_type.error());
             }
 
             const bool has_address = !parameter_type.is_function() && (parameter_type.is_ref || parameter_type.is_ptr);
             const auto parameter_index = matcher.find_parameter(parameter_type);
+
             if (parameter_index && !has_address && parameter_type.array_parts.empty()) {
                 plain_values.at(*parameter_index).push_back(value);
                 continue;
@@ -788,12 +865,14 @@ namespace shade {
             const auto parameter = parameter_type.get_underlying_type();
             auto argument = *value_type;
             argument.is_const = has_address && is_constant_variable(*value) && !parameter_type.is_const;
+
             if (const auto result = matcher.match(parameter, argument, *value); !result) {
                 return std::unexpected(result.error());
             }
         }
 
         std::vector<type_expression> arguments;
+
         for (const auto &[parameter, found_type, parameter_values] : std::views::zip(generic_parameters, matcher.found_types, plain_values)) {
             if (found_type) {
                 for (const auto *value : parameter_values) {
@@ -801,6 +880,7 @@ namespace shade {
                         return fail(type_error_reason::conversion_not_possible, value, value->related_type_expression->get_name(), found_type->get_name());
                     }
                 }
+
                 arguments.push_back(*found_type);
                 continue;
             }
@@ -810,9 +890,11 @@ namespace shade {
             }
 
             const auto common_type = get_common_type(parameter_values);
+
             if (!common_type) {
                 return std::unexpected(common_type.error());
             }
+
             arguments.push_back(*common_type);
         }
 
@@ -821,15 +903,19 @@ namespace shade {
 
     std::expected<std::vector<type_expression>, type_error> type_checker::get_parameter_types(const function_definition &function, const type_expression *owner_type) {
         std::vector<type_expression> parameter_types;
+
         for (const auto &argument : function.arguments) {
             const bool has_generic_owner = owner_type != nullptr && owner_type->type->is_generic_type;
             const auto parameter_type = has_generic_owner ? owner_type->type->fill_in_generics(argument.type, owner_type->generic_arguments) : argument.type;
+
             if (!parameter_type) {
                 //the error belongs to the type of the value, and not to this call
                 return fail(type_error_reason::depends_on_generic);
             }
+
             parameter_types.push_back(*parameter_type);
         }
+
         return parameter_types;
     }
 
@@ -837,9 +923,11 @@ namespace shade {
         if (function.generic_parameters.empty()) {
             return fail(type_error_reason::no_generic_parameters);
         }
+
         if (function.generic_parameters.size() != written_arguments.size()) {
             return fail(type_error_reason::generic_argument_count);
         }
+
         return {};
     }
 
@@ -849,6 +937,7 @@ namespace shade {
             if (const auto result = check_written_arguments(function, *written_arguments); !result) {
                 return std::unexpected(result.error());
             }
+
             return chosen_function{.function = &function, .generic_arguments = written_arguments};
         }
 
@@ -858,12 +947,15 @@ namespace shade {
 
         const auto parameter_types = get_parameter_types(function, owner_type);
         const auto generic_arguments = parameter_types ? derive_generic_arguments(function.generic_parameters, *parameter_types, values) : std::unexpected(parameter_types.error());
+
         if (generic_arguments) {
             return chosen_function{.function = &function, .generic_arguments = *generic_arguments};
         }
+
         if (generic_arguments.error().reason == type_error_reason::depends_on_generic) {
             return chosen_function{.function = &function, .generic_arguments = std::nullopt};
         }
+
         return std::unexpected(generic_arguments.error());
     }
 
@@ -872,25 +964,30 @@ namespace shade {
         if (functions.empty()) {
             throw compiler_exception("choose_function: there are no functions to choose from.");
         }
+
         if (functions.size() == 1) {
             return apply_generic_arguments(*functions.front(), written_arguments, values, owner_type);
         }
 
         std::vector<matching_function> matches;
+
         for (auto *function : functions) {
             const size_t parameter_count = function->arguments.size();
             const bool has_enough_values = values.size() >= parameter_count || function->arguments.at(values.size()).default_value != nullptr;
+
             if (!function->is_signature_valid || values.size() > parameter_count || !has_enough_values) {
                 continue;
             }
 
             const auto choice = apply_generic_arguments(*function, written_arguments, values, owner_type);
+
             if (!choice) {
                 continue;
             }
 
             matching_function match = {.choice = *choice, .has_missing_arguments = values.size() < parameter_count, .depends_on_generic = !choice->generic_arguments};
             const auto parameter_types = get_parameter_types(*function, owner_type);
+
             if (!parameter_types) {
                 match.depends_on_generic = true;
                 matches.push_back(match);
@@ -901,6 +998,7 @@ namespace shade {
                 const auto &[value, declared_type] = argument;
                 const auto &function_of_match = match.get_function();
                 const auto type = match.choice.generic_arguments ? function_of_match.fill_in_generics(declared_type, *match.choice.generic_arguments) : declared_type;
+
                 if (!type) {
                     //the language allows an array of references, but a type expression cannot represent it yet
                     match.depends_on_generic = match.depends_on_generic || type.error().reason == type_error_reason::array_of_references;
@@ -909,6 +1007,7 @@ namespace shade {
 
                 const bool is_null = value->type == ast_node_types::null_value;
                 const bool can_use_value = is_null ? can_be_null(*type) : !is_type_unknown(*value) && can_convert(*value, *type);
+
                 if (can_use_value) {
                     match.levels.push_back(get_conversion_level(*value, *type));
                     return true;
@@ -916,6 +1015,7 @@ namespace shade {
 
                 const bool depends_on_generic = type->has_generic_parameter() || !type->is_valid || (!is_null && (is_type_unknown(*value) || value->related_type_expression->has_generic_parameter()));
                 match.depends_on_generic = match.depends_on_generic || depends_on_generic;
+
                 return depends_on_generic;
             });
 
@@ -928,6 +1028,7 @@ namespace shade {
             const bool are_all_valid = std::ranges::all_of(functions, &function_definition::is_signature_valid);
             return fail(are_all_valid ? type_error_reason::no_matching_function : type_error_reason::depends_on_generic);
         }
+
         if (matches.size() > 1 && std::ranges::any_of(matches, &matching_function::depends_on_generic)) {
             return fail(type_error_reason::depends_on_generic);
         }
@@ -942,6 +1043,7 @@ namespace shade {
         });
 
         const bool are_equally_good = std::ranges::all_of(matches, [&matches](const matching_function &match) { return match.levels == matches.front().levels; });
+
         if (are_equally_good) {
             prefer_most_specific(matches, values.size());
         }
@@ -950,21 +1052,25 @@ namespace shade {
         const bool are_the_same = std::ranges::all_of(matches, [&matches](const matching_function &match) {
             return has_same_parameters(get_template(match.get_function()), get_template(matches.front().get_function()));
         });
+
         if (!are_the_same) {
             return fail(type_error_reason::ambiguous_call);
         }
+
         return matches.front().choice;
     }
 
     std::expected<chosen_function, type_error> type_checker::choose_constructor(const type_expression &type, const std::vector<const ast_node *> &values) const {
         const bool is_struct_value = !type.is_ref && !type.is_ptr && !type.is_function() && type.array_parts.empty();
         auto constructors = is_struct_value ? type.type->find_constructors() : std::vector<function_definition *>{};
+
         if (constructors.empty()) {
             return fail(type_error_reason::no_constructor, nullptr, type.get_name());
         }
 
         if (values.empty()) {
             std::erase_if(constructors, [](const function_definition *constructor) { return !constructor->can_be_called_without_values(); });
+
             if (constructors.empty()) {
                 return fail(type_error_reason::no_zero_value, nullptr, type.get_name());
             }
@@ -972,15 +1078,18 @@ namespace shade {
 
         if (!type.type->is_generic_type || !type.generic_arguments.empty()) {
             auto choice = choose_function(constructors, std::nullopt, values, &type);
+
             if (choice) {
                 choice->generic_arguments = type.generic_arguments;
             }
+
             return choice;
         }
 
         //the values determine the arguments of the struct in the same way as those of a generic function
         std::deque<function_definition> generic_functions;
         std::vector<function_definition *> candidates;
+
         for (const auto *constructor : constructors) {
             generic_functions.push_back(*constructor);
             generic_functions.back().generic_parameters = type.type->generic_parameters;
@@ -988,9 +1097,11 @@ namespace shade {
         }
 
         auto choice = choose_function(candidates, std::nullopt, values, nullptr);
+
         if (choice) {
             choice->function = constructors.at(std::ranges::distance(candidates.begin(), std::ranges::find(candidates, choice->function)));
         }
+
         return choice;
     }
 
@@ -999,13 +1110,16 @@ namespace shade {
         if (!type.is_valid || type.is_void() || type.is_stored_by_address() || std::ranges::contains(handled_types, type.type)) {
             return {};
         }
+
         handled_types.push_back(type.type);
 
         if (!type.type->find_constructors().empty()) {
             const auto choice = choose_constructor({.type = type.type, .generic_arguments = type.generic_arguments}, {});
+
             if (!choice) {
                 return std::unexpected(choice.error());
             }
+
             constructors.push_back(choice->function);
             return {};
         }
@@ -1015,19 +1129,23 @@ namespace shade {
             if (field.variable_expression != nullptr || field.type_declaration.has_generic_parameter()) {
                 continue;
             }
+
             if (const auto result = add_zero_value_constructors(field.type_declaration, handled_types, constructors); !result) {
                 return result;
             }
         }
+
         return {};
     }
 
     std::expected<std::vector<function_definition *>, type_error> type_checker::get_zero_value_constructors(const type_expression &type) const {
         std::vector<const type_definition *> handled_types;
         std::vector<function_definition *> constructors;
+
         if (const auto result = add_zero_value_constructors(type, handled_types, constructors); !result) {
             return std::unexpected(result.error());
         }
+
         return constructors;
     }
 
@@ -1037,6 +1155,7 @@ namespace shade {
         }
 
         auto candidates = functions;
+
         if (written_arguments && functions.size() > 1) {
             std::erase_if(candidates, [&written_arguments](const function_definition *function) {
                 return !check_written_arguments(*function, *written_arguments);
@@ -1046,21 +1165,25 @@ namespace shade {
         if (candidates.empty()) {
             return fail(type_error_reason::generic_argument_count);
         }
+
         if (candidates.size() > 1) {
             return fail(type_error_reason::overloaded_function_value);
         }
 
         auto &function = *candidates.front();
+
         if (!written_arguments) {
             if (!function.generic_parameters.empty()) {
                 return fail(type_error_reason::generic_arguments_missing);
             }
+
             return chosen_function{.function = &function, .generic_arguments = std::vector<type_expression>{}};
         }
 
         if (const auto result = check_written_arguments(function, *written_arguments); !result) {
             return std::unexpected(result.error());
         }
+
         return chosen_function{.function = &function, .generic_arguments = written_arguments};
     }
 
@@ -1071,23 +1194,28 @@ namespace shade {
 
         //the same placeholders for both, so that the names of the generic parameters make no difference
         std::vector<type_definition> placeholders;
+
         for (size_t index = 0; index < std::max(first.generic_parameters.size(), second.generic_parameters.size()); ++index) {
             placeholders.push_back(type_definition::create_generic_parameter(cstring::from_u64(index)));
         }
 
         const auto get_names = [&placeholders](const function_definition &function) {
             std::vector<type_expression> arguments;
+
             for (size_t index = 0; index < function.generic_parameters.size(); ++index) {
                 arguments.push_back({.type = &placeholders.at(index)});
             }
 
             std::vector<cstring> names;
+
             for (const auto &argument : function.arguments) {
                 //a placeholder has no modifiers, so there is nothing that cannot be combined
                 names.push_back(function.fill_in_generics(argument.type, arguments).value().get_name());
             }
+
             return names;
         };
+
         return get_names(first) == get_names(second);
     }
 
@@ -1095,12 +1223,12 @@ namespace shade {
         if (const auto *type = value.related_type_expression) {
             return !type->is_valid || (type->type != nullptr && type->type->is_generic_parameter() && type->array_parts.empty());
         }
-
         return value.type != ast_node_types::null_value;
     }
 
     std::expected<type_expression, type_error> type_checker::get_element_type(const ast_node &value) const {
         const auto *type = value.related_type_expression;
+
         if (type != nullptr && !type->array_parts.empty()) {
             return type->get_element_type();
         }
@@ -1115,6 +1243,7 @@ namespace shade {
         if (has_raw_address(value)) {
             return fail(type_error_reason::address_without_type);
         }
+
         return fail(is_type_unknown(value) ? type_error_reason::depends_on_generic : type_error_reason::no_elements);
     }
 
@@ -1124,49 +1253,54 @@ namespace shade {
         }
 
         const auto index_value = constant_evaluator::evaluate_integer(index);
+
         if (!index_value) {
             return std::unexpected(index_value.error());
         }
 
         //a `ptr` has no size, so nothing is known about its bounds
         const auto *type = value.related_type_expression;
+
         if (type != nullptr && type->is_ptr) {
             return {};
         }
 
         const bool has_fixed_size = type != nullptr && !type->array_parts.empty() && !type->array_parts.front().is_dynamic;
+
         if (*index_value < 0 || (has_fixed_size && static_cast<uint64_t>(*index_value) >= type->array_parts.front().size)) {
-            return std::unexpected(type_error{type_error_reason::index_out_of_bounds});
+            return fail(type_error_reason::index_out_of_bounds);
         }
 
         return {};
     }
 
     std::expected<type_definition *, type_error> type_checker::get_member_owner(const ast_node &value) {
-        const auto fail = [](const type_error_reason reason) {
-            return std::unexpected(type_error{reason});
-        };
-
         if (is_type_unknown(value)) {
             return fail(type_error_reason::depends_on_generic);
         }
 
         const auto *type = value.related_type_expression;
+
         if (type == nullptr) {
             return fail(type_error_reason::no_members);
         }
+
         if (type->is_void()) {
             return fail(type_error_reason::result_has_no_members);
         }
+
         if (type->is_raw_address()) {
             return fail(type_error_reason::address_without_type);
         }
+
         if (type->is_function()) {
             return fail(type_error_reason::function_has_no_members);
         }
+
         if (!type->array_parts.empty()) {
             return fail(type_error_reason::array_has_no_members);
         }
+
         if (!type->type->is_struct) {
             return fail(type_error_reason::no_members);
         }
@@ -1176,11 +1310,12 @@ namespace shade {
 
     std::expected<type_expression, type_error> type_checker::get_call_type(const ast_node &value) {
         const auto *type = value.related_type_expression;
+
         if (type != nullptr && type->is_function()) {
             return type->function->return_type;
         }
 
-        return std::unexpected(type_error{is_type_unknown(value) ? type_error_reason::depends_on_generic : type_error_reason::not_a_function});
+        return fail(is_type_unknown(value) ? type_error_reason::depends_on_generic : type_error_reason::not_a_function);
     }
 
     bool type_checker::can_access_private(const type_definition &owner, const function_definition *function) {
@@ -1190,11 +1325,13 @@ namespace shade {
 
         //inside a generic struct, its own type can still become any of its instances
         const auto *surrounding_type = function->related_type;
+
         return surrounding_type == &owner || (surrounding_type->is_generic_type && owner.generic_type == surrounding_type);
     }
 
     bool type_checker::can_assign_to(const ast_node &target) {
         const auto *type = target.related_type_expression;
+
         if (has_raw_address(target)) {
             return false;
         }
@@ -1220,7 +1357,6 @@ namespace shade {
         if (type.is_owned) {
             return type.is_ref && !type.is_const && !type.is_ptr;
         }
-
         return !(type.is_ref && type.is_ptr);
     }
 
@@ -1231,12 +1367,12 @@ namespace shade {
                                 || (argument.is_owned && parameter.is_const && !parameter.is_ref);
 
         if (is_invalid) {
-            return std::unexpected(type_error{type_error_reason::invalid_modifiers});
+            return fail(type_error_reason::invalid_modifiers);
         }
 
         //a type expression cannot represent this
         if (is_argument_address && !parameter.array_parts.empty()) {
-            return std::unexpected(type_error{type_error_reason::array_of_references});
+            return fail(type_error_reason::array_of_references);
         }
 
         type_expression result = argument;
@@ -1248,6 +1384,7 @@ namespace shade {
         result.is_ptr = parameter.is_ptr || argument.is_ptr;
         result.array_parts = parameter.array_parts;
         result.array_parts.append_range(argument.array_parts);
+
         return result;
     }
 } // shade

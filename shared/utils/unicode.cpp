@@ -9,12 +9,17 @@ namespace shade {
     }
 
     auto unicode::decode_first_character(const std::string_view text) -> std::optional<decoded_character> {
-        if (text.empty()) return std::nullopt;
+        if (text.empty()) {
+            return std::nullopt;
+        }
 
         const auto first_byte = static_cast<std::uint8_t>(text[0]);
-        if (first_byte < 0x80) return decoded_character{first_byte, 1};
 
-        size_t   byte_count = 0;
+        if (first_byte < 0x80) {
+            return decoded_character{first_byte, 1};
+        }
+
+        size_t byte_count = 0;
         char32_t code_point = 0;
         //the lowest code point that needs this number of bytes: anything below it is an invalid, overlong form.
         char32_t lowest_code_point = 0;
@@ -35,15 +40,23 @@ namespace shade {
             return std::nullopt;
         }
 
-        if (text.length() < byte_count) return std::nullopt;
+        if (text.length() < byte_count) {
+            return std::nullopt;
+        }
 
         for (size_t index = 1; index < byte_count; ++index) {
             const auto next_byte = static_cast<std::uint8_t>(text[index]);
-            if ((next_byte & 0xC0) != 0x80) return std::nullopt;
+
+            if ((next_byte & 0xC0) != 0x80) {
+                return std::nullopt;
+            }
+
             code_point = (code_point << 6) | (next_byte & 0x3F);
         }
 
-        if (code_point < lowest_code_point || !is_valid_code_point(code_point)) return std::nullopt;
+        if (code_point < lowest_code_point || !is_valid_code_point(code_point)) {
+            return std::nullopt;
+        }
 
         return decoded_character{code_point, byte_count};
     }
@@ -69,4 +82,4 @@ namespace shade {
             append_continuation_byte(0);
         }
     }
-}
+} // shade

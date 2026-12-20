@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -11,13 +12,14 @@
 
 #include <compiler/ast/ast_node.hpp>
 #include <compiler/meta/function_definition.hpp>
+#include <compiler/meta/program_structure.hpp>
 #include <compiler/meta/type_definition.hpp>
 #include <compiler/meta/type_expression.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "parsed_source.hpp"
 
-static constexpr const char * definitions = R"(
+static constexpr std::string_view definitions = R"(
     struct point {
         i32 x;
         i32 y;
@@ -40,12 +42,12 @@ static constexpr const char * definitions = R"(
 )";
 
 /// The definitions above, with the statements in a function that has a variable of every type.
-static shade::cstring in_function(const shade::cstring & statements) {
+static shade::cstring in_function(const shade::cstring &statements) {
     return shade::cstring(definitions) + "func f(point p, ref point r, ptr point t, line l, box<point> b, i32 n, string s, node a, ref func(i32) -> i32 g, i32[5] v, ptr i32[5] q, ref func(i32) -> i32 h, i32[][3] w) { " + statements + " }";
 }
 
-static void expect_statements(const std::vector<std::pair<const char *, const char *>> & statements) {
-    for (const auto & [statement, expected] : statements) {
+static void expect_statements(const std::vector<std::pair<std::string_view, std::string_view>> &statements) {
+    for (const auto &[statement, expected] : statements) {
         SCOPED_TRACE(statement);
         parsed_source source(in_function(statement));
         EXPECT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
@@ -53,8 +55,9 @@ static void expect_statements(const std::vector<std::pair<const char *, const ch
     }
 }
 
-static void expect_errors(const std::vector<const char *> & statements) {
-    for (const auto * statement : statements) {
+/// Every statement must give one error.
+static void expect_invalid_statements(const std::vector<std::string_view> &statements) {
+    for (const std::string_view statement : statements) {
         SCOPED_TRACE(statement);
         parsed_source source(in_function(statement));
         EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
@@ -69,7 +72,7 @@ TEST(member_access, fields) {
         {"p.x;", "p.x"}, {"r.x;", "r.x"}, {"t.x;", "t.x"}, {"p . x;", "p.x"},
         {"l.from.x;", "l.from.x"}, {"l.to.y;", "l.to.y"}, {"make().from.x;", "make[].from.x"}, {"(p).x;", "p.x"}, {"(l.from).x;", "l.from.x"}
     });
-    expect_errors({
+    expect_invalid_statements({
         "p.z;", "p.x.y;", "l.x;", "p.;", "p.(x);", "p..x;", ".x;", "p.if;", "p.this;", "p.point::x;", "p.\"x\";",
         "n.x;", "s.x;", "l.points.x;", "l.action.x;", "l.name.x;", "null.x;", "true.x;", "\"a\".x;", "(n + 1).x;", "(-n).x;", "make.from;", "unknown.x;", "p.nothing().x;"
     });
@@ -86,7 +89,7 @@ TEST(member_access, methods) {
         {"p.add(1, n + 2);", "p.add[1 (+ n 2)]"}, {"p.add(p.x, r.sum());", "p.add[p.x r.sum[]]"},
         {"p.add(1, 2).add(3, 4).x;", "p.add[1 2].add[3 4].x"}, {"make().to.sum();", "make[].to.sum[]"}, {"p.nothing();", "p.nothing[]"}
     });
-    expect_errors({
+    expect_invalid_statements({
         "p.z();", "p.x();", "p.sum;", "n = p.sum;", "p.add(1, 2;", "p.add(1,);", "p.add(unknown);", "n.sum();", "l.points.sum();",
         //a method needs a value
         "point::sum();"
@@ -98,7 +101,7 @@ TEST(member_access, binds_more_tightly_than_operators) {
         {"1 + p.x * 2;", "(+ 1 (* p.x 2))"}, {"-p.x;", "(- p.x)"}, {"!p.sum();", "(! bool(p.sum[]))"}, {"p.x - -p.y;", "(- p.x (- p.y))"},
         {"p.x < r.x && p.y == l.from.y;", "(&& (< p.x r.x) (== p.y l.from.y))"}, {"p.x << 2;", "(<< p.x 2)"}, {"(p.x + p.y) * p.sum();", "(* (+ p.x p.y) p.sum[])"}
     });
-    expect_errors({"p.x p.y;", "p.x 1;", "1 + .x;", "p.x +;"});
+    expect_invalid_statements({"p.x p.y;", "p.x 1;", "1 + .x;", "p.x +;"});
 }
 
 TEST(member_access, assignment) {
@@ -110,7 +113,7 @@ TEST(member_access, assignment) {
         {"line[2] line; line[0].name = \"b\"; line[1] = l;", "(define line) (= (at line 0).name \"b\") (= (at line 1) l)"},
         {"i32 c; line line; line.name = \"b\";", "(define c) (define line) (= line.name \"b\")"}
     });
-    expect_errors({
+    expect_invalid_statements({
         "p.z = 1;", "p.sum = 1;", "p.sum() = 1;", "make().from = p;", "(p).x = 1;", "make() = l;", "a.all()[0] = a;", "p.nothing() = 1;", "adder(1) = twice;", "unknown(1) = 1;", "unknown(1).x = 1;", "v[0](1).x = 1;", "a.next().z = 1;", "a.next() 1 = 1;", "new_node().x = 1;", "new_node() = a;", "a.next().all()[0].x = 1;", "l.action(1) = 1;", "g(1) = 1;", "twice = g;", "v[0](1) = 1;", "v[] = 1;", "v[0] 1 = 1;", "v[5] = 1;", "p.x y = 1;", "p. = 1;", ".x = 1;", "p.x = 1 = 2;", "unknown.x = 1;", "p.secret = 1;", "make.x = 1;"
     });
 }
@@ -119,23 +122,23 @@ TEST(member_access, nodes_refer_to_the_definitions) {
     parsed_source source(in_function("l.to.x; p.add(1, 2);"));
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    auto & program = source.context.get_program_structure();
-    auto * point = program.get_type_definition("point");
-    auto * line = program.get_type_definition("line");
-    const auto * function = source.get_function("f");
+    const auto &program = source.context.get_program_structure();
+    auto *point = program.get_type_definition("point");
+    auto *line = program.get_type_definition("line");
+    const auto *function = source.get_function("f");
 
-    const auto & field = function->ast->at(0);
+    const auto &field = function->ast->at(0);
     EXPECT_EQ(field.type, shade::ast_node_types::member_access);
     EXPECT_EQ(field.token->text, "x");
     EXPECT_EQ(field.related_type, program.get_type_definition("i32"));
     EXPECT_EQ(field.related_type_expression, &point->find_field("x")->type_declaration);
 
-    const auto & object = field.get_child_node(0);
+    const auto &object = field.get_child_node(0);
     EXPECT_EQ(object.type, shade::ast_node_types::member_access);
     EXPECT_EQ(object.related_type_expression, &line->find_field("to")->type_declaration);
     EXPECT_EQ(object.get_child_node(0).type, shade::ast_node_types::variable_reference);
 
-    const auto & call = function->ast->at(1);
+    const auto &call = function->ast->at(1);
     EXPECT_EQ(call.type, shade::ast_node_types::function_call);
     EXPECT_EQ(call.related_function_definition, point->find_method("add"));
     EXPECT_EQ(call.related_type_expression, &point->find_method("add")->return_type);
@@ -159,35 +162,36 @@ TEST(member_access, this_value) {
     )");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    const auto * set = source.get_function("a::set");
+    const auto *set = source.get_function("a::set");
     EXPECT_EQ(describe_function(set), "(= this.x x) (= this.next.x this.x) (return (+ this.get[] get[]))");
     EXPECT_EQ(describe_function(source.get_function("a::get")), "use[this] (return x)");
     EXPECT_EQ(describe_function(source.get_function("a::replace")), "(= this other)");
 
-    const auto & this_node = set->ast->at(0).get_child_node(0).get_child_node(0);
+    const auto &this_node = set->ast->at(0).get_child_node(0).get_child_node(0);
     EXPECT_EQ(this_node.type, shade::ast_node_types::this_reference);
     EXPECT_EQ(this_node.related_type, source.context.get_program_structure().get_type_definition("a"));
     ASSERT_NE(this_node.related_type_expression, nullptr);
     EXPECT_EQ(describe_type(*this_node.related_type_expression), "ref a");
     EXPECT_EQ(describe_type(source.get_function("box::get")->this_type), "ref box<T>");
 
-    expect_errors({"this;", "this.x;", "this.x = 1;", "this = p;", "use(this);"});
+    expect_invalid_statements({"this;", "this.x;", "this.x = 1;", "this = p;", "use(this);"});
 }
 
 //see /docs/language/modules.md#visibility
 TEST(member_access, private_members) {
-    expect_errors({"p.secret;", "p.hidden();", "r.secret;", "l.from.secret;"});
+    expect_invalid_statements({"p.secret;", "p.hidden();", "r.secret;", "l.from.secret;"});
 
-    const std::vector<std::pair<const char *, bool>> sources = {
+    const std::vector<std::pair<std::string_view, bool>> sources = {
         //the value can be another one than `this`
         {"struct a { private i32 x; private func g() { } func f(a other) { other.x = this.x; other.g(); g(); x = 1; } }", true},
         {"struct a<T> { private i32 x; func f(a<i32> other) { other.x; } }", true},
         {"struct a { private i32 x; } struct b { a c; func f() { c.x; } }", false},
         {"module m { struct a { private func g() { } } func f(a b) { b.g(); } }", false}
     };
-    for (const auto & [code, is_valid] : sources) {
+
+    for (const auto &[code, is_valid] : sources) {
         SCOPED_TRACE(code);
-        parsed_source source(code);
+        const parsed_source source(code);
         EXPECT_EQ(source.context.get_errors().size(), is_valid ? 0 : 1) << source.describe_errors();
     }
 }
@@ -195,14 +199,14 @@ TEST(member_access, private_members) {
 //see /docs/language/generics/using-parameters.md#when-errors-are-found
 TEST(member_access, members_of_a_generic_parameter) {
     expect_statements({{"b.value;", "b.value"}, {"b.get().x;", "b.get[].x"}, {"b.value.x = 1;", "(= b.value.x 1)"}, {"b.put(p);", "b.put[p]"}});
-    expect_errors({"b.unknown;", "b.boxes.x;", "b.value.z;", "b.value.x.y;", "b.get().z;"});
+    expect_invalid_statements({"b.unknown;", "b.boxes.x;", "b.value.z;", "b.value.x.y;", "b.get().z;"});
 
     parsed_source source("struct a { } func f<T>(T x, ref T y, T[] z) { x.g(1).h; y.i = 2; x[0].j(3)[4]; z[0].k; x(1).l; }");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
-    const auto * function = source.get_function("f");
+    const auto *function = source.get_function("f");
     EXPECT_EQ(describe_function(function), "x.g[1].h (= y.i 2) (at (at x 0).j[3] 4) (at z 0).k (call x 1).l");
 
-    const auto & member = function->ast->at(0);
+    const auto &member = function->ast->at(0);
     EXPECT_EQ(member.type, shade::ast_node_types::member_access);
     EXPECT_EQ(member.related_type_expression, nullptr);
     EXPECT_EQ(member.get_child_node(0).type, shade::ast_node_types::function_call);
@@ -219,13 +223,15 @@ TEST(member_access, variable_with_an_invalid_type_gives_one_error) {
 }
 
 /// The type of the first statement, such as `ref point`.
-static std::string get_type_of(const shade::cstring & expression) {
+static std::string get_type_of(const shade::cstring &expression) {
     parsed_source source(in_function(expression + ";"));
-    const auto * function = source.get_function("f");
-    if (!source.context.get_errors().empty() || function == nullptr || function->ast->empty()) return "<error> " + source.describe_errors();
+    const auto *function = source.get_function("f");
 
-    const auto & node = function->ast->at(0);
-    return node.related_type_expression == nullptr ? "<unknown>" : describe_type(*node.related_type_expression);
+    if (!source.context.get_errors().empty() || function == nullptr || function->ast->empty()) {
+        return "<error> " + source.describe_errors();
+    }
+
+    return describe_type_of(function->ast->at(0));
 }
 
 //see /docs/language/variables.md#assignment
@@ -237,7 +243,7 @@ TEST(member_access, assignment_through_a_call) {
         {"make().to.x = 1;", "(= make[].to.x 1)"}, {"make().to = p;", "(= make[].to p)"}, {"a.all()[0].next().x = 1;", "(= (at a.all[] 0).next[].x 1)"}
     });
 
-    for (const auto & [code, is_valid] : std::vector<std::pair<const char *, bool>>{
+    for (const auto &[code, is_valid] : std::vector<std::pair<std::string_view, bool>>{
         {"struct list<T> { T[] items; func get(u64 i) -> ref T { return null; } func copy() -> T { return items[0]; } } struct p { i32 x; } func f(list<p> a) { a.get(0).x = 1; a.get(0) = a.items[0]; }", true},
         {"struct list<T> { T[] items; func copy() -> T { return items[0]; } } struct p { i32 x; } func f(list<p> a) { a.copy().x = 1; }", false},
         {"struct list<T> { T[] items; func copy() -> T { return items[0]; } } struct p { i32 x; } func f(list<ref p> a) { a.copy().x = 1; }", true},
@@ -245,7 +251,7 @@ TEST(member_access, assignment_through_a_call) {
         {"struct list<T> { T[] items; func copy() -> T { return items[0]; } func f() { copy().x = 1; this.copy().x = 1; } }", true}
     }) {
         SCOPED_TRACE(code);
-        parsed_source source(code);
+        const parsed_source source(code);
         EXPECT_EQ(source.context.get_errors().size(), is_valid ? 0 : 1) << source.describe_errors();
     }
 }
@@ -259,7 +265,7 @@ TEST(member_access, indexing) {
         //a ptr has no size, so it is not checked
         {"q[10];", "(at q 10)"}, {"q[-1];", "(at q (- 1))"}
     });
-    expect_errors({
+    expect_invalid_statements({
         "v[5];", "v[-1];", "v[2 + 3];", "a.grid[3];", "a.grid[0][4];", "w[0][3];", "w[-1];", "s[-1];", "v[];", "v[1.5];", "v[true];", "v[null];", "v[\"a\"];", "v[1 < 2];",
         "v[0;", "v[0 1];", "v[0, 1];", "v[n = 1];", "v[unknown];", "v[0][0];", "s[0][0];", "n[0];", "p[0];", "g[0];", "twice[0];", "5[0];", "null[0];", "p.nothing()[0];", "v 0];"
     });
@@ -273,7 +279,7 @@ TEST(member_access, calls_to_stored_functions) {
         //without a call, the function itself is the value
         {"l.action;", "l.action"}, {"l.action = twice;", "(= l.action twice)"}, {"g = l.action;", "(= g l.action)"}
     });
-    expect_errors({"p.x(1);", "n(1);", "v(1);", "v[0](1);", "s(1);", "5(1);", "(n + 1)(2);", "g(1)(2);", "l.action(1;", "l.action(1,);", "l.action(unknown);", "l.action.x;", "(make).from;", "p.nothing()();"});
+    expect_invalid_statements({"p.x(1);", "n(1);", "v(1);", "v[0](1);", "s(1);", "5(1);", "(n + 1)(2);", "g(1)(2);", "l.action(1;", "l.action(1,);", "l.action(unknown);", "l.action.x;", "(make).from;", "p.nothing()();"});
 
     parsed_source source("struct s { ref func() -> i32 f; func g() { f(); this.f(); } func h() { g; } }");
     EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
@@ -281,7 +287,7 @@ TEST(member_access, calls_to_stored_functions) {
 }
 
 TEST(member_access, every_part_of_a_chain_has_a_type) {
-    const std::vector<std::pair<const char *, const char *>> types = {
+    const std::vector<std::pair<std::string_view, std::string_view>> types = {
         {"l.points", "point[2]"}, {"l.points[0]", "point"}, {"l.points[0].add(1, 2)", "ref point"}, {"l.points[0].add(1, 2).x", "i32"},
         {"a.grid", "ref node[3][4]"}, {"a.grid[0]", "node[4]"}, {"a.grid[0][1]", "node"}, {"w[0]", "i32[3]"}, {"q[0]", "i32"}, {"s[0]", "u8"}, {"(s + s)[0]", "u8"},
         {"a.children[0].next().all()[1].grid[2][3].maker", "ref func(i32) -> ref func() -> node"}, {"a.children[0].next().all()[1].grid[2][3].maker(1)", "ref func() -> node"},
@@ -291,7 +297,8 @@ TEST(member_access, every_part_of_a_chain_has_a_type) {
         {"b.value", "point"}, {"b.get()", "point"}, {"b.get().add(1, 2).x", "i32"}, {"b.boxes", "box<point>[]"}, {"b.boxes[0].boxes[1].value.x", "i32"}, {"b.pair[1].y", "i32"},
         {"b.change", "ref func(point) -> point"}, {"b.change(p).x", "i32"}, {"b.other", "ref point"}, {"b.other.sum()", "i32"}
     };
-    for (const auto & [expression, type] : types) {
+
+    for (const auto &[expression, type] : types) {
         SCOPED_TRACE(expression);
         EXPECT_EQ(get_type_of(expression), type);
     }
@@ -299,28 +306,32 @@ TEST(member_access, every_part_of_a_chain_has_a_type) {
 
 //see /docs/language/generics/arguments.md#combining-modifiers
 TEST(member_access, generic_arguments_with_modifiers) {
-    const std::vector<std::pair<const char *, const char *>> sources = {
+    const std::vector<std::pair<std::string_view, std::string_view>> sources = {
         {"value<ref p> b, ref p", "b.value"}, {"value<owned ref p> b, owned ref p", "b.value"}, {"reference<ref p> b, ref p", "b.value"}, {"reference<owned ref p> b, ref p", "b.value"},
         {"reference<const p> b, const ref p", "b.value"}, {"constant<ref p> b, const ref p", "b.value"}, {"array<p[3]> b, p[2][3]", "b.value"}, {"array<p[3]> b, p[3]", "b.value[1]"}, {"value<value<p>> b, p", "b.value.value"},
         //an array of references cannot be represented yet, so the rest of the chain is not checked
         {"array<ref p> b, <unknown>", "b.value"}, {"array<ref p> b, <unknown>", "b.value[0].x"}
     };
-    for (const auto & [declaration, expression] : sources) {
-        const std::string text = declaration;
+
+    for (const auto &[declaration, expression] : sources) {
+        const std::string text(declaration);
         const auto separator = text.find(", ");
         SCOPED_TRACE(text + ": " + expression);
 
         parsed_source source(shade::cstring(("struct p { i32 x; } struct value<T> { T value; } struct reference<T> { ref T value; } struct constant<T> { const T value; } struct array<T> { T[2] value; } func f(" + text.substr(0, separator) + ") { " + expression + "; }").c_str()));
         ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
-        const auto & node = source.get_function("f")->ast->at(0);
-        EXPECT_EQ(node.related_type_expression == nullptr ? "<unknown>" : describe_type(*node.related_type_expression), text.substr(separator + 2));
+        EXPECT_EQ(describe_type_of(source.get_function("f")->ast->at(0)), text.substr(separator + 2));
     }
 }
 
 TEST(member_access, length_of_a_chain) {
-    const auto repeat = [](const std::string & part, const size_t count) {
+    const auto repeat = [](const std::string &part, const size_t count) {
         std::string result;
-        for (size_t index = 0; index < count; ++index) result += part;
+
+        for (size_t index = 0; index < count; ++index) {
+            result += part;
+        }
+
         return result;
     };
 
@@ -330,7 +341,7 @@ TEST(member_access, length_of_a_chain) {
     EXPECT_EQ(get_type_of(("a" + repeat(".next()", 127) + ".x").c_str()), "i32");
     EXPECT_EQ(get_type_of(("a" + repeat(".next()", 127) + ".children[0]").c_str()).substr(0, 7), "<error>");
 
-    parsed_source source(in_function((longest_chain + ".x;").c_str()));
+    const parsed_source source(in_function((longest_chain + ".x;").c_str()));
     EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
     EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
 

@@ -4,6 +4,5 @@
 
 #include "attribute.hpp"
 
-namespace shade
-{
+namespace shade {
 } // shade

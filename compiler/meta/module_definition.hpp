@@ -10,31 +10,34 @@
 #include <vector>
 
 #include "../../shared/utils/cstring.hpp"
-#include "type_definition.hpp"
+#include "../parser/scanning/parsed_ranges.hpp"
+
 #include "function_definition.hpp"
+#include "type_definition.hpp"
 #include "variable_definition.hpp"
-#include "../parser/scanning/parsedranges.hpp"
 
 namespace shade {
     struct ast_node;
 
-    struct parsed_ranges;
-
     struct module_definition {
-        protected:
-            module_definition * _parent_module = nullptr;
-            std::unique_ptr<std::deque<module_definition>> _child_modules;
-            std::deque<type_definition> _child_types;
-            std::deque<function_definition> _child_functions;
+        private:
+            module_definition *p_parent_module = nullptr;
+            std::unique_ptr<std::deque<module_definition>> p_child_modules;
+            std::deque<type_definition> p_child_types;
+            std::deque<function_definition> p_child_functions;
+
+            /// Finds a module by its path from this module on. Returns nullptr if it does not exist.
             module_definition *find_namespace(const cstring &path);
 
-            /**
-             * Looks up a path as it is written in the source: in this module first, and then in each enclosing module.
-             * A path that starts with `::` is only looked up in the global module.
-             * @param find_in_module Receives the module that the path points to and the last name of the path. Returns a pointer.
-             */
-            template<typename find_function>
+            /// Finds the module that the last name of an absolute path belongs to. Returns nullptr if it does not exist.
+            module_definition *find_parent_module(const cstring &path);
+
+            /// Looks up a path as it is written in the source: in this module first, and then in each enclosing module.
+            /// A path that starts with `::` is only looked up in the global module.
+            /// `find_in_module` receives the module that the path points to and the last name of the path, and returns a pointer.
+            template <typename find_function>
             auto find_by_relative_path(const cstring &path, find_function find_in_module);
+
         public:
             std::shared_ptr<std::vector<ast_node>> ast;
             /// A deque, because AST nodes keep pointers to the types of the variables.
@@ -43,10 +46,10 @@ namespace shade {
 
             cstring name;
             cstring full_path;
-            parsed_ranges * related_token_capture = nullptr;
+            parsed_ranges *related_token_capture = nullptr;
 
             module_definition();
-            module_definition(const cstring &module_name, const cstring &module_path, module_definition * parent = nullptr);
+            module_definition(const cstring &module_name, const cstring &module_path, module_definition *parent = nullptr);
 
             /// The child modules, types and functions refer to this module, so it has to stay at the same address.
             module_definition(const module_definition &) = delete;
@@ -60,20 +63,20 @@ namespace shade {
 
             module_definition *find_namespace_by_relative_path(const cstring &relative_path);
 
-            type_definition * find_type_by_absolute_path(const cstring & path);
+            type_definition *find_type_by_absolute_path(const cstring &path);
 
-            type_definition * find_type_by_relative_path(const cstring & path);
+            type_definition *find_type_by_relative_path(const cstring &path);
 
-            function_definition * find_function_by_absolute_path(const cstring & path);
+            function_definition *find_function_by_absolute_path(const cstring &path);
 
-            function_definition * find_function_by_relative_path(const cstring & path);
+            function_definition *find_function_by_relative_path(const cstring &path);
 
             /// All functions with the name, from the first module that has one. Functions of different modules are never combined. Empty if a struct with the name is nearer.
-            std::vector<function_definition *> find_functions_by_relative_path(const cstring & path);
+            std::vector<function_definition *> find_functions_by_relative_path(const cstring &path);
 
-            variable_definition *find_variable_by_absolute_path(const cstring & path);
+            variable_definition *find_variable_by_absolute_path(const cstring &path);
 
-            variable_definition *find_variable_by_relative_path(const cstring & path);
+            variable_definition *find_variable_by_relative_path(const cstring &path);
 
             /// Adds a module under its full path, or returns the existing one. Returns nullptr if its parent module does not exist.
             module_definition *add_child_module(const cstring &full_module_path);
@@ -84,7 +87,8 @@ namespace shade {
             /// Adds a copy of the function to the module, or the type of a method, in its `parent_path`. Returns nullptr if that does not exist.
             function_definition *add_child_function(const function_definition &func);
 
-            void add_variable(variable_definition &var);
+            /// Adds a copy of the variable behind the existing ones. Throws if it has no type.
+            void add_variable(const variable_definition &variable);
 
             variable_definition *find_variable(const cstring &name);
     };

@@ -5,6 +5,7 @@
 #ifndef SHADE_FUNCTION_H
 #define SHADE_FUNCTION_H
 
+#include <cstddef>
 #include <deque>
 #include <expected>
 #include <memory>
@@ -19,14 +20,12 @@
 #include "type_expression.hpp"
 #include "variable_definition.hpp"
 
-namespace shade
-{
+namespace shade {
     struct type_definition;
 
     struct ast_node;
 
-    struct function_argument
-    {
+    struct function_argument {
         cstring name;
         type_expression type;
         /// The value if the argument is left out of a call. Empty if it is required.
@@ -36,8 +35,7 @@ namespace shade
     struct module_definition;
     struct parsed_ranges;
 
-    struct function_definition final
-    {
+    struct function_definition final {
         /// The placeholders for the generic parameters of the function itself, without those of its struct.
         std::vector<std::shared_ptr<type_definition>> generic_parameters;
         std::vector<function_argument> arguments;
@@ -49,9 +47,9 @@ namespace shade
         cstring parent_path;
 
         std::shared_ptr<std::vector<ast_node>> ast;
-        module_definition* related_module = nullptr;
-        parsed_ranges * related_token_capture = nullptr;
-        type_definition* related_type = nullptr;
+        module_definition *related_module = nullptr;
+        parsed_ranges *related_token_capture = nullptr;
+        type_definition *related_type = nullptr;
         type_expression return_type{};
         /// The type of `this`. Void outside a method.
         type_expression this_type{};
@@ -96,18 +94,13 @@ namespace shade
             function.is_signature_complete = false;
             function.is_used = false;
 
-            const auto replace = [&fill_in](type_expression &type) {
-                if (const auto filled_in_type = fill_in(type)) {
-                    type = *filled_in_type;
-                } else {
-                    type.is_valid = false;
-                }
-            };
-            replace(function.return_type);
-            replace(function.this_type);
+            function.return_type.replace_with(fill_in(function.return_type));
+            function.this_type.replace_with(fill_in(function.this_type));
+
             for (auto &argument : function.arguments) {
-                replace(argument.type);
+                argument.type.replace_with(fill_in(argument.type));
             }
+
             return function;
         }
 
@@ -117,7 +110,8 @@ namespace shade
         /// Replaces the generic parameters of the function itself in a type, see `type_expression::fill_in_generics`.
         [[nodiscard]] std::expected<type_expression, type_error> fill_in_generics(const type_expression &type, const std::vector<type_expression> &type_arguments) const;
 
-        void add_variable(variable_definition &var);
+        /// Adds a copy of the variable behind the existing ones. Throws if it has no type.
+        void add_variable(const variable_definition &variable);
 
         /// Finds a variable that is visible at this point in the function.
         variable_definition *find_variable(const cstring &name);
@@ -128,10 +122,7 @@ namespace shade
 
         /// Ends a block: the variables from the given index on are no longer visible.
         void hide_variables_from(size_t variable_index);
-
     };
-
-#define SHADE_FUNCTION_DEFINITION_DEFINED 1
 } // shade
 
 #endif //SHADE_FUNCTION_H

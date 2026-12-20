@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <deque>
 #include <limits>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -28,29 +29,32 @@ struct constant_evaluator_tests : testing::Test {
     /// A deque, because the nodes keep pointers to the tokens.
     std::deque<shade::language_token> tokens;
 
-    ast_node create_literal(const char * text, const token_kind kind = token_kind::number) {
+    ast_node create_literal(const std::string_view text, const token_kind kind = token_kind::number) {
         ast_node node;
         node.type = ast_node_types::constant_value;
         node.value = text;
         node.token = &tokens.emplace_back(text, kind, 1, 1);
+
         return node;
     }
 
-    static ast_node create_operation(const char * operation, const ast_node & left, const ast_node & right) {
+    static ast_node create_operation(const std::string_view operation, const ast_node &left, const ast_node &right) {
         ast_node node;
         node.type = ast_node_types::operation;
         node.value = operation;
         node.set_left_node(left);
         node.set_right_node(right);
+
         return node;
     }
 
-    static ast_node create_unary_operation(const char * operation, const ast_node & operand) {
+    static ast_node create_unary_operation(const std::string_view operation, const ast_node &operand) {
         ast_node node;
         node.type = ast_node_types::operation;
         node.value = operation;
         node.is_unary_operation = true;
         node.set_right_node(operand);
+
         return node;
     }
 };
@@ -60,7 +64,7 @@ TEST_F(constant_evaluator_tests, literals) {
     EXPECT_EQ(constant_evaluator::evaluate_integer(create_literal("106", token_kind::character)), 106);
     EXPECT_EQ(constant_evaluator::evaluate_integer(create_literal("9223372036854775807")), std::numeric_limits<int64_t>::max());
 
-    for (const auto & [text, kind, reason] : std::vector<std::tuple<const char *, token_kind, type_error_reason>>{
+    for (const auto &[text, kind, reason] : std::vector<std::tuple<std::string_view, token_kind, type_error_reason>>{
         {"9223372036854775808", token_kind::number, type_error_reason::number_overflow}, {"1.5", token_kind::number, type_error_reason::not_an_integer},
         {"true", token_kind::name, type_error_reason::not_an_integer}, {"1", token_kind::string, type_error_reason::not_an_integer}
     }) {
@@ -75,7 +79,7 @@ TEST_F(constant_evaluator_tests, literals) {
 
 //see /docs/language/expressions.md#arithmetic-operators
 TEST_F(constant_evaluator_tests, operators) {
-    for (const auto & [operation, expected] : std::vector<std::pair<const char *, int64_t>>{
+    for (const auto &[operation, expected] : std::vector<std::pair<std::string_view, int64_t>>{
         {"+", 17}, {"-", 7}, {"*", 60}, {"/", 2}, {"%", 2}, {"&", 4}, {"|", 13}, {"^", 9}, {"<<", 384}, {">>", 0}
     }) {
         SCOPED_TRACE(operation);
@@ -90,7 +94,7 @@ TEST_F(constant_evaluator_tests, errors_refer_to_the_inner_node) {
     const auto largest = create_literal("9223372036854775807");
     const auto one = create_literal("1");
 
-    for (const auto & [inner, reason] : std::vector<std::pair<ast_node, type_error_reason>>{
+    for (const auto &[inner, reason] : std::vector<std::pair<ast_node, type_error_reason>>{
         {create_operation("+", largest, one), type_error_reason::calculation_overflow}, {create_operation("*", largest, largest), type_error_reason::calculation_overflow},
         {create_operation("/", one, create_literal("0")), type_error_reason::division_by_zero}, {create_operation("%", one, create_literal("0")), type_error_reason::division_by_zero},
         {create_operation("<", one, one), type_error_reason::calculation_without_integer}, {create_unary_operation("!", one), type_error_reason::calculation_without_integer}
@@ -121,8 +125,9 @@ TEST_F(constant_evaluator_tests, is_constant) {
 
 TEST_F(constant_evaluator_tests, limits_of_every_integer_type) {
     using shade::primitive_types;
+
     //the lowest value is written as the number after the `-`
-    for (const auto & [type, lowest, below_lowest, highest, above_highest] : std::vector<std::tuple<primitive_types, const char *, const char *, const char *, const char *>>{
+    for (const auto &[type, lowest, below_lowest, highest, above_highest] : std::vector<std::tuple<primitive_types, std::string_view, std::string_view, std::string_view, std::string_view>>{
         {primitive_types::i8, "128", "129", "127", "128"}, {primitive_types::i16, "32768", "32769", "32767", "32768"}, {primitive_types::i32, "2147483648", "2147483649", "2147483647", "2147483648"},
         {primitive_types::i64, "9223372036854775808", "9223372036854775809", "9223372036854775807", "9223372036854775808"},
         {primitive_types::u8, "0", "1", "255", "256"}, {primitive_types::u16, "0", "1", "65535", "65536"}, {primitive_types::u32, "0", "1", "4294967295", "4294967296"},

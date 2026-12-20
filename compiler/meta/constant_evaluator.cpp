@@ -8,17 +8,21 @@
 #include <cstddef>
 #include <limits>
 #include <optional>
+#include <string_view>
 
 #include "../ast/ast_node.hpp"
-#include "../exceptions.hpp"
+#include "../compiler_exception.hpp"
 #include "../lang/spelling.hpp"
 #include "../lang/symbol_utils.hpp"
+#include "../lexer/language_token.hpp"
+#include "../lexer/token_kind.hpp"
+
 #include "type_definition.hpp"
 
 namespace shade {
     namespace {
         /// Calculates in one integer type, so that a step that does not fit in it is found.
-        template<std::integral integer>
+        template <std::integral integer>
         struct calculator {
             using limits = std::numeric_limits<integer>;
 
@@ -47,6 +51,7 @@ namespace shade {
                     if (left == -1) {
                         return subtract(0, right);
                     }
+
                     if (right == -1) {
                         return subtract(0, left);
                     }
@@ -57,9 +62,11 @@ namespace shade {
                 const bool is_too_large = left > 0
                                               ? (right > 0 ? right > limit / left : right < limit / left)
                                               : (right > 0 ? left < limit / right : left < limit / right);
+
                 if (is_too_large) {
                     return std::nullopt;
                 }
+
                 return static_cast<integer>(left * right);
             }
 
@@ -76,13 +83,15 @@ namespace shade {
 
             static std::optional<integer> shift_left(const integer left, const int64_t position_count) {
                 const auto result = static_cast<integer>(left << position_count);
+
                 if (static_cast<integer>(result >> position_count) != left) {
                     return std::nullopt;
                 }
+
                 return result;
             }
 
-            static std::expected<integer, type_error> evaluate(const ast_node &node, const char *type_name);
+            static std::expected<integer, type_error> evaluate(const ast_node &node, const std::string_view type_name);
         };
 
         bool is_number_literal(const ast_node &node) {
@@ -97,11 +106,12 @@ namespace shade {
 
         const auto &left = node.get_child_node(0);
         const auto &right = node.get_child_node(1);
+
         return (node.is_unary_operation || is_constant(left)) && is_constant(right);
     }
 
-    template<std::integral integer>
-    std::expected<integer, type_error> calculator<integer>::evaluate(const ast_node &node, const char *type_name) {
+    template <std::integral integer>
+    std::expected<integer, type_error> calculator<integer>::evaluate(const ast_node &node, const std::string_view type_name) {
         const auto fail = [&node, type_name](const type_error_reason reason) {
             return std::unexpected(type_error{reason, &node, type_name});
         };
@@ -112,9 +122,11 @@ namespace shade {
             }
 
             const auto value = symbol_utils::get_integer_value(node.value);
+
             if (!value || *value > static_cast<uint64_t>(limits::max())) {
                 return fail(type_error_reason::number_overflow);
             }
+
             return static_cast<integer>(*value);
         }
 
@@ -130,58 +142,71 @@ namespace shade {
         if (std::signed_integral<integer> && node.is_unary_operation && node.value == spelling::operators::operator_sub && is_number_literal(right_node)) {
             //the lowest value has no positive counterpart in the same type
             const auto value = symbol_utils::get_integer_value(right_node.value);
+
             if (value && *value == static_cast<uint64_t>(limits::max()) + 1) {
                 return limits::min();
             }
         }
 
         const bool is_shift = node.value == spelling::operators::operator_lshift || node.value == spelling::operators::operator_rshift;
+
         if (is_shift) {
             const auto left = evaluate(node.get_child_node(left_operand_index), type_name);
+
             if (!left) {
                 return left;
             }
 
             //the number of positions has a type of its own, and only its lowest bits are used
             const auto position_count = constant_evaluator::evaluate_integer(right_node);
+
             if (!position_count) {
                 return std::unexpected(position_count.error());
             }
 
             constexpr int64_t shift_mask = sizeof(integer) * 8 - 1;
+
             if (node.value == spelling::operators::operator_rshift) {
                 return static_cast<integer>(*left >> (*position_count & shift_mask));
             }
 
             const auto shifted_value = shift_left(*left, *position_count & shift_mask);
+
             if (!shifted_value) {
                 return fail(type_error_reason::calculation_overflow);
             }
+
             return *shifted_value;
         }
 
         const auto right = evaluate(right_node, type_name);
+
         if (!right) {
             return right;
         }
 
         std::optional<integer> result;
+
         if (node.is_unary_operation) {
             if (node.value == spelling::operators::operator_bitwise_not) {
                 return static_cast<integer>(~*right);
             }
+
             if (node.value != spelling::operators::operator_sub) {
                 return fail(type_error_reason::calculation_without_integer);
             }
 
             result = subtract(0, *right);
+
             if (!result) {
                 return fail(type_error_reason::calculation_overflow);
             }
+
             return *result;
         }
 
         const auto left = evaluate(node.get_child_node(left_operand_index), type_name);
+
         if (!left) {
             return left;
         }
@@ -189,22 +214,27 @@ namespace shade {
         if (node.value == spelling::operators::operator_bitwise_and) {
             return static_cast<integer>(*left & *right);
         }
+
         if (node.value == spelling::operators::operator_bitwise_or) {
             return static_cast<integer>(*left | *right);
         }
+
         if (node.value == spelling::operators::operator_bitwise_xor) {
             return static_cast<integer>(*left ^ *right);
         }
 
         const bool is_remainder = node.value == spelling::operators::operator_mod;
+
         if (is_remainder || node.value == spelling::operators::operator_div) {
             if (*right == 0) {
                 return fail(type_error_reason::division_by_zero);
             }
+
             //the remainder of a division by -1 is always 0, also if the division itself overflows
             if (is_remainder) {
                 return static_cast<integer>(is_minus_one(*right) ? 0 : *left % *right);
             }
+
             result = divide(*left, *right);
         } else if (node.value == spelling::operators::operator_add) {
             result = add(*left, *right);
@@ -219,6 +249,7 @@ namespace shade {
         if (!result) {
             return fail(type_error_reason::calculation_overflow);
         }
+
         return *result;
     }
 
@@ -227,11 +258,13 @@ namespace shade {
     }
 
     std::expected<void, type_error> constant_evaluator::check_fits(const ast_node &node, const primitive_types integer_type) {
-        const auto check = [&node]<std::integral integer>(const char *type_name) -> std::expected<void, type_error> {
+        const auto check = [&node]<std::integral integer>(const std::string_view type_name) -> std::expected<void, type_error> {
             const auto value = calculator<integer>::evaluate(node, type_name);
+
             if (!value) {
                 return std::unexpected(value.error());
             }
+
             return {};
         };
 

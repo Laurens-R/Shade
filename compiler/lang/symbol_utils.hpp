@@ -13,6 +13,20 @@
 namespace shade {
     class symbol_utils {
         public:
+            /// Whether this is one of the digits 0 to 9. The functions for a character do not use `<cctype>`: it depends on the
+            /// locale, and the rules of the language do not.
+            static constexpr bool is_digit(const char character) {
+                return character >= '0' && character <= '9';
+            }
+
+            static constexpr bool is_identifier_start(const char character) {
+                return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') || character == '_';
+            }
+
+            static constexpr bool is_identifier_character(const char character) {
+                return is_identifier_start(character) || is_digit(character);
+            }
+
             static bool is_valid_identifier(const cstring &symbol);
 
             static bool is_integer_number(const cstring &symbol);

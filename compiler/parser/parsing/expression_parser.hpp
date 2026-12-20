@@ -10,14 +10,20 @@
 #include <optional>
 #include <vector>
 
+#include <shared/utils/cstring.hpp>
+
 #include "../../ast/ast_node.hpp"
-#include "../../compilecontext.hpp"
+#include "../../compile_context.hpp"
+#include "../../lexer/language_token.hpp"
+#include "../../meta/function_definition.hpp"
 #include "../../meta/generic_scope.hpp"
+#include "../../meta/module_definition.hpp"
 #include "../../meta/type_error.hpp"
-#include "../scanning/parsedranges.hpp"
-#include "../scanning/range_parser.hpp"
-#include "token_utils.hpp"
+#include "../../meta/type_expression.hpp"
+#include "../scanning/parsed_ranges.hpp"
+
 #include "host_type.hpp"
+#include "token_utils.hpp"
 
 namespace shade {
     class expression_parser {
@@ -43,14 +49,13 @@ namespace shade {
             };
 
             /// The comparison operators are the only ones that cannot be chained.
-            static constexpr uint8_t comparison_precedence = 5;
+            static constexpr uint8_t p_comparison_precedence = 5;
 
             /// The number of members, indexes and calls that can follow one value.
             static constexpr size_t p_maximum_chain_length = 128;
 
             static name_scope get_name_scope(host_type host_environment_type, void *host_environment);
             static module_definition *get_module(const name_scope &scope, compile_context &context);
-            static ast_node create_error_node();
             static auto describe_operand(const ast_node &operand) -> cstring;
             static bool is_right_associative(const ast_node &node);
             static bool is_operator(const ast_node &node);
@@ -121,13 +126,15 @@ namespace shade {
             static ast_node parse_return(const std::vector<language_token> &tokens, const token_part &statement, const name_scope &scope, compile_context &context);
             static ast_node parse_value(const std::vector<language_token> &tokens, const token_part &expression, const name_scope &scope, compile_context &context);
         public:
+            /// The result for an expression that is invalid. The error must be logged separately.
+            static ast_node create_error_node();
+
             /// Parses a statement: an expression, an assignment or a declaration.
-            static ast_node parse(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type parent_type, void *parent, compile_context &context);
+            static ast_node parse(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type host_environment_type, void *host_environment, compile_context &context);
 
             /// Parses an expression that must have a value, such as a condition. Assignments and declarations are errors.
-            static ast_node parse_sub_expression(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type parent_type, void *parent, compile_context &context);
+            static ast_node parse_sub_expression(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type host_environment_type, void *host_environment, compile_context &context);
     };
-}
-
+} // shade
 
 #endif //SHADE_EXPRESSIONPARSER_HPP

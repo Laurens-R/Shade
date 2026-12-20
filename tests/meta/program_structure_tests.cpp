@@ -2,28 +2,33 @@
 // Created by Laurens Ruijtenberg on 19/12/2026.
 //
 
+#include <cstddef>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
 #include <gtest/gtest.h>
 
-#include <compiler/exceptions.hpp>
+#include <compiler/compiler_exception.hpp>
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/meta/module_definition.hpp>
 #include <compiler/meta/program_structure.hpp>
 #include <compiler/meta/type_definition.hpp>
+#include <shared/utils/cstring.hpp>
 
 using shade::function_definition;
 using shade::type_definition;
 
 TEST(program_structure, primitive_types_are_registered) {
     shade::program_structure program;
-    for (const auto * name : {"bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "string"}) {
-        const auto * type = program.get_type_definition(name);
+
+    for (const std::string_view name : {"bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "string"}) {
+        const auto *type = program.get_type_definition(name);
         ASSERT_NE(type, nullptr) << name;
         EXPECT_TRUE(type->is_primitive) << name;
         EXPECT_EQ(type->related_module, program.get_global_module()) << name;
     }
+
     EXPECT_EQ(program.get_types().size(), 12);
 }
 
@@ -63,13 +68,13 @@ TEST(program_structure, global_module) {
 
 TEST(program_structure, paths_that_start_at_the_global_module) {
     shade::program_structure program;
-    const auto * module = program.add_module_definition("::m");
+    const auto *module = program.add_module_definition("::m");
     ASSERT_NE(module, nullptr);
     EXPECT_EQ(module->name, "m");
     EXPECT_EQ(module->full_path, "m");
     EXPECT_EQ(program.get_module_definition("m"), module);
 
-    const auto * type = program.add_type_definition(type_definition::create("::m::a"));
+    const auto *type = program.add_type_definition(type_definition::create("::m::a"));
     ASSERT_NE(type, nullptr);
     EXPECT_EQ(type->full_path, "m::a");
     EXPECT_EQ(program.get_type_definition("m::a"), type);
@@ -102,8 +107,8 @@ TEST(program_structure, type_needs_a_path) {
 //the given module decides, and not the path that the function was created with
 TEST(program_structure, function_is_added_to_the_given_module) {
     shade::program_structure program;
-    auto * module = program.add_module_definition("m");
-    const auto * function = program.add_function_to_module("m", function_definition::create("missing::f", false));
+    const auto *module = program.add_module_definition("m");
+    const auto *function = program.add_function_to_module("m", function_definition::create("missing::f", false));
 
     ASSERT_NE(function, nullptr);
     EXPECT_EQ(function->full_path, "m::f");
@@ -116,8 +121,8 @@ TEST(program_structure, function_is_added_to_the_given_module) {
 TEST(program_structure, functions_with_the_same_path) {
     shade::program_structure program;
     program.add_module_definition("m");
-    auto * first = program.add_function_to_module("m", function_definition::create("m::f", false));
-    auto * second = program.add_function_to_module("m", function_definition::create("m::f", false));
+    auto *first = program.add_function_to_module("m", function_definition::create("m::f", false));
+    auto *second = program.add_function_to_module("m", function_definition::create("m::f", false));
     program.add_function_to_module("m", function_definition::create("m::g", false));
 
     const auto functions = program.get_function_definitions("m::f");
@@ -135,7 +140,7 @@ TEST(program_structure, methods_of_an_added_type_are_registered) {
     auto type = type_definition::create("a");
     type.add_method(function_definition::create("a::f", true));
 
-    auto * added_type = program.add_type_definition(type);
+    auto *added_type = program.add_type_definition(type);
     ASSERT_NE(added_type, nullptr);
     EXPECT_EQ(program.get_function_definition("a::f"), added_type->find_method("f"));
     EXPECT_NE(program.get_function_definition("a::f"), nullptr);
@@ -143,10 +148,10 @@ TEST(program_structure, methods_of_an_added_type_are_registered) {
 
 TEST(program_structure, pointers_stay_valid_while_definitions_are_added) {
     shade::program_structure program;
-    auto * module = program.add_module_definition("m");
-    auto * type = program.add_type_definition(type_definition::create("m::a"));
-    auto * function = program.add_function_to_module("m", function_definition::create("m::f", false));
-    auto * method = program.add_function_to_type("m::a", function_definition::create("m::a::g", true));
+    const auto *module = program.add_module_definition("m");
+    const auto *type = program.add_type_definition(type_definition::create("m::a"));
+    const auto *function = program.add_function_to_module("m", function_definition::create("m::f", false));
+    const auto *method = program.add_function_to_type("m::a", function_definition::create("m::a::g", true));
 
     for (size_t index = 0; index < 1000; ++index) {
         const auto name = shade::cstring("m::x") + shade::cstring::from_u64(index);

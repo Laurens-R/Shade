@@ -6,19 +6,19 @@
 #define SHADE_INSTRUCTION_HPP
 
 #include <cstddef>
+#include <cstdint>
 
 #include "../runtime/vm/register.hpp"
 #include "../vendor/sse2neon/sse2neon.h"
 
-
 namespace shade {
     struct alignas(16) ref_storage {
-        std::byte * data;
+        std::byte *data;
         uint64_t size;
     };
 
     union value_64 {
-        std::byte * ptr;
+        std::byte *ptr;
         uint64_t u64;
         int64_t i64;
         uint32_t u32[2];
@@ -35,7 +35,7 @@ namespace shade {
     struct alignas(16) vm_instruction {
         union {
             ref_storage ref;
-            std::byte * ptr[2];
+            std::byte *ptr[2];
             __m128 simd128;
             uint64_t u64[2];
             int64_t i64[2];
@@ -66,22 +66,20 @@ namespace shade {
 
                 union {
                     uint8_t raw;
-                    uint8_t mode_reg   : 1;
+                    uint8_t mode_reg : 1;
                     uint8_t mode_stack : 1;
-                    uint8_t mode_heap  : 1;
-                    uint8_t mode_imm   : 1;
-                    uint8_t unused     : 4;
-                }  flags;
+                    uint8_t mode_heap : 1;
+                    uint8_t mode_imm : 1;
+                    uint8_t unused : 4;
+                } flags;
 
                 uint8_t unused;
-
             };
-
         } instruction{};
 
         static_assert(sizeof(data) == 16 && sizeof(instruction) == 16);
         static_assert(sizeof(uintptr_t) == sizeof(uint64_t));
     };
-}
+} // shade
 
 #endif //SHADE_INSTRUCTION_HPP

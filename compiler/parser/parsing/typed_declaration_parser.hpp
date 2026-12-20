@@ -13,10 +13,11 @@
 #include <shared/utils/cstring.hpp>
 
 #include "../../ast/ast_node.hpp"
-#include "../../compilecontext.hpp"
+#include "../../compile_context.hpp"
 #include "../../lexer/language_token.hpp"
 #include "../../meta/generic_scope.hpp"
 #include "../../meta/type_expression.hpp"
+
 #include "token_utils.hpp"
 
 namespace shade {

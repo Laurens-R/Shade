@@ -1,24 +1,32 @@
 //
 // Created by Laurens Ruijtenberg on 12/09/2026.
 //
+#include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include <compiler/compile_context.hpp>
+#include <compiler/lexer/language_token.hpp>
 #include <compiler/lexer/lexer.hpp>
+#include <compiler/lexer/token_kind.hpp>
+#include <shared/utils/cstring.hpp>
 
-static std::vector<std::string> get_token_texts(const std::vector<shade::language_token> & tokens) {
+static std::vector<std::string> get_token_texts(const std::vector<shade::language_token> &tokens) {
     std::vector<std::string> texts;
-    for (const auto & token : tokens) {
+
+    for (const auto &token : tokens) {
         texts.emplace_back(token.text.to_c_string(), token.text.length());
     }
+
     return texts;
 }
 
 /// Expects exactly these tokens, and no errors.
-static void expect_tokens(const std::string & source, const std::vector<std::string> & expected_texts) {
+static void expect_tokens(const std::string &source, const std::vector<std::string> &expected_texts) {
     SCOPED_TRACE(source);
     shade::compile_context context;
     const auto tokens = shade::lexer(shade::cstring(source), context).tokenize();
@@ -28,7 +36,7 @@ static void expect_tokens(const std::string & source, const std::vector<std::str
 }
 
 /// Expects exactly one error, at the given position.
-static void expect_error(const std::string & source, const size_t line, const size_t column) {
+static void expect_error(const std::string_view source, const size_t line, const size_t column) {
     SCOPED_TRACE(source);
     shade::compile_context context;
     const auto tokens = shade::lexer(shade::cstring(source), context).tokenize();
@@ -40,12 +48,12 @@ static void expect_error(const std::string & source, const size_t line, const si
 
 TEST(lexer, basic_tokenization) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         module name { }
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
     ASSERT_EQ(tokens.size(), 4);
     ASSERT_EQ(tokens[0].text, "module");
@@ -56,15 +64,15 @@ TEST(lexer, basic_tokenization) {
 
 TEST(lexer, basic_tokenization_with_comments) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         //test comment
         module name { }
         /* multiline
            comment */
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
     ASSERT_EQ(tokens.size(), 4);
     ASSERT_EQ(tokens[0].text, "module");
@@ -75,14 +83,14 @@ TEST(lexer, basic_tokenization_with_comments) {
 
 TEST(lexer, function_tokenization) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         func a(i32 b, i32 c) -> {
             return b + c;
         }
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
     ASSERT_EQ(tokens[0].text, "func");
     ASSERT_EQ(tokens[1].text, "a");
@@ -101,7 +109,6 @@ TEST(lexer, function_tokenization) {
     ASSERT_EQ(tokens[14].text, "c");
     ASSERT_EQ(tokens[15].text, ";");
     ASSERT_EQ(tokens[16].text, "}");
-
 }
 
 TEST(lexer, special_symbols_with_various_spacing) {
@@ -109,7 +116,8 @@ TEST(lexer, special_symbols_with_various_spacing) {
         { } + -   / * ()
         | &   ~ ? @ ; [] : .
         ^ - , % < >~ ! =
-    )", {
+    )",
+        {
         "{", "}", "+", "-", "/", "*", "(", ")",
         "|", "&", "~", "?", "@", ";", "[]", ":", ".",
         "^", "-", ",", "%", "<", ">", "~", "!", "="
@@ -126,26 +134,25 @@ TEST(lexer, characters_without_a_meaning_are_errors) {
 
 TEST(lexer, delimiters) {
     shade::compile_context context;
-    constexpr const char * source = "\t \r";
+    constexpr std::string_view source = "\t \r";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
     ASSERT_EQ(tokens.size(), 0);
 }
 
 TEST(lexer, extended_tokens) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         && &= || |= == <= <- >= != /* */ //
         /=  *= %= ^= [] ++ += -- -= #label :: ->
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    /* although the comment indicators are extended tokens, they are ignored in the output */
-
+    //although the comment indicators are extended tokens, they are ignored in the output
     ASSERT_EQ(tokens[0].text, "&&");
     ASSERT_EQ(tokens[1].text, "&=");
     ASSERT_EQ(tokens[2].text, "||");
@@ -172,33 +179,27 @@ TEST(lexer, extended_tokens) {
 }
 
 TEST(lexer, negative_number) {
-    //this test checks that a negative number is correctly tokenized
-    //the sign and number are separate tokens and will be correctly
-    //used by the parser.
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         -20
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
+    //the sign is a separate token, because the parser handles it as an operator
     ASSERT_EQ(tokens[0].text, "-");
     ASSERT_EQ(tokens[1].text, "20");
 }
 
-
 TEST(lexer, string_test) {
-    //this test checks that a negative number is correctly tokenized
-    //the sign and number are separate tokens and will be correctly
-    //used by the parser.
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         "this is some string value"
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
     ASSERT_EQ(tokens[0].text, "\"");
     ASSERT_EQ(tokens[1].text, "this is some string value");
@@ -206,17 +207,14 @@ TEST(lexer, string_test) {
 }
 
 TEST(lexer, string_test_multiline) {
-    //this test checks that a negative number is correctly tokenized
-    //the sign and number are separate tokens and will be correctly
-    //used by the parser.
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         "this is some
  string value"
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
     ASSERT_EQ(tokens[0].text, "\"");
     ASSERT_EQ(tokens[1].text, "this is some string value");
@@ -224,16 +222,13 @@ TEST(lexer, string_test_multiline) {
 }
 
 TEST(lexer, string_test_multiline_inline) {
-    //this test checks that a negative number is correctly tokenized
-    //the sign and number are separate tokens and will be correctly
-    //used by the parser.
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         "this is some \n string value"
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
     ASSERT_EQ(tokens[0].text, "\"");
     ASSERT_EQ(tokens[1].text, "this is some \n string value");
@@ -241,16 +236,13 @@ TEST(lexer, string_test_multiline_inline) {
 }
 
 TEST(lexer, string_test_tab) {
-    //this test checks that a negative number is correctly tokenized
-    //the sign and number are separate tokens and will be correctly
-    //used by the parser.
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         "this is some \t string value"
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
     ASSERT_EQ(tokens[0].text, "\"");
     ASSERT_EQ(tokens[1].text, "this is some \t string value");
@@ -258,46 +250,37 @@ TEST(lexer, string_test_tab) {
 }
 
 TEST(lexer, character) {
-    //this test checks that a negative number is correctly tokenized
-    //the sign and number are separate tokens and will be correctly
-    //used by the parser.
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         'c'
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
     ASSERT_EQ(tokens[0].text, shade::cstring::from_u64('c'));
 }
 
 TEST(lexer, integer) {
-    //this test checks that a negative number is correctly tokenized
-    //the sign and number are separate tokens and will be correctly
-    //used by the parser.
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         100
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
     ASSERT_EQ(tokens[0].text, shade::cstring::from_u64(100));
 }
 
 TEST(lexer, floating_point) {
-    //this test checks that a negative number is correctly tokenized
-    //the sign and number are separate tokens and will be correctly
-    //used by the parser.
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         3.5
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
     ASSERT_EQ(tokens[0].text, "3.5");
 }
@@ -318,11 +301,13 @@ TEST(lexer, all_operators) {
     };
 
     std::string source;
-    for (const auto & symbol : operators) {
+
+    for (const auto &symbol : operators) {
         expect_tokens(symbol, {symbol});
         expect_tokens("a" + symbol + "b", {"a", symbol, "b"});
         source += symbol + " ";
     }
+
     expect_tokens(source, operators);
 }
 
@@ -380,7 +365,7 @@ TEST(lexer, number_literals_with_grouped_digits) {
 }
 
 TEST(lexer, invalid_number_literals) {
-    for (const auto * literal : {
+    for (const std::string_view literal : {
              "1000_", "1__0", "0x_FF", "0xFF_", "0b_1", "1_.5", "1_e5", "1e_5",
              ".5", "5.", "5. ", "1.5.2", "1e", "0x", "0b", "0xG", "0b12", "0X1F", "0B1", "0x1.5", "12abc"
          }) {
@@ -415,7 +400,9 @@ TEST(lexer, string_literals) {
 
 TEST(lexer, string_escape_sequences) {
     expect_tokens(R"("\n\t\r\\\"\'")", {"\"", "\n\t\r\\\"'", "\""});
-    expect_tokens(R"("\x41\x412\u{20AC}\u{00041}")", {"\"", "AA2\xE2\x82\xAC" "A", "\""});
+    expect_tokens(R"("\x41\x412\u{20AC}\u{00041}")", {"\"", "AA2\xE2\x82\xAC"
+                                                            "A",
+                                                         "\""});
 
     //the value continues after a null character, also if the text is longer than the initial size of a cstring.
     const std::string long_text(100, 'b');
@@ -423,7 +410,7 @@ TEST(lexer, string_escape_sequences) {
 }
 
 TEST(lexer, invalid_escape_sequences) {
-    for (const auto * escape : {
+    for (const std::string_view escape : {
              R"(\q)", R"(\x4)", R"(\x)", R"(\x80)", R"(\xFF)", R"(\u)", R"(\u20AC)", R"(\u{})", R"(\u{20AC)",
              R"(\u{110000})", R"(\u{FFFFFFFFFFFFFFFFFF})", R"(\u{D800})", "\\\xE2\x82\xAC"
          }) {
@@ -464,6 +451,7 @@ TEST(lexer, token_positions) {
     };
 
     ASSERT_EQ(tokens.size(), expected_positions.size());
+
     for (size_t index = 0; index < tokens.size(); ++index) {
         EXPECT_EQ(tokens[index].line, expected_positions[index].first) << "token " << index;
         EXPECT_EQ(tokens[index].column, expected_positions[index].second) << "token " << index;
@@ -494,6 +482,7 @@ TEST(lexer, token_kinds) {
 
     ASSERT_TRUE(context.get_errors().empty());
     ASSERT_EQ(tokens.size(), expected_kinds.size());
+
     for (size_t index = 0; index < tokens.size(); ++index) {
         EXPECT_EQ(tokens[index].kind, expected_kinds[index]) << "token " << index;
     }

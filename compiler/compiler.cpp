@@ -3,43 +3,31 @@
 //
 
 #include "compiler.hpp"
-#include "compilecontext.hpp"
 
 #include "lexer/lexer.hpp"
 #include "parser/parser.hpp"
 
+#include "compile_context.hpp"
 
 namespace shade {
-    void compiler::compile_from_source(cstring source) {
+    void compiler::compile_from_source(const cstring &source) {
         compile_context context;
-        //phase 1: pre-process
 
-        //phase 2: lex into tokens
-        auto lex = lexer(source, context);
-        const auto tokens = lex.tokenize();
+        auto lexer = shade::lexer(source, context);
+        const auto tokens = lexer.tokenize();
 
-        //phase 3: parse tokens into program structure and AST
         auto parser = shade::parser(context, tokens);
 
-        //first parse pass: get a overall code map by an initial parse of all the source sections
+        //the first pass finds all types, so that the second pass can resolve them without requiring declarations in source order.
         parser.first_mapping_pass();
-
-        //second parse pass: scan through the map to register all found types (structs) this will allow us to resolve type references
-        //without requiring source-order declarations during the in-depth parse pass
         parser.second_parsing_pass();
 
-        //phase 4: optimize AST
-
-        //phase 5: generate bytecode
-
-        //phase 6: bytecode optimizer
-
-        //phase 7: AOT compile into executable image
+        //todo optimize the AST, generate and optimize the bytecode, and compile it ahead of time into an executable image.
     }
 
-    void compiler::compile_from_path(const cstring& source_path) {
-
-        cstring source = cstring::empty(); //todo load claw source
+    void compiler::compile_from_path(const cstring &source_path) {
+        //todo load the Shade source from the path.
+        const cstring source = cstring::empty();
         compile_from_source(source);
     }
-}
+} // shade

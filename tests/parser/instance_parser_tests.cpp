@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -18,26 +19,18 @@
 
 #include "parsed_source.hpp"
 
-static shade::type_definition * get_type(parsed_source & source, const char * path) {
+static shade::type_definition *get_type(parsed_source &source, const std::string_view path) {
     return source.context.get_program_structure().get_type_definition(path);
 }
 
-static std::string describe_fields(const shade::type_definition & type) {
+static std::string describe_fields(const shade::type_definition &type) {
     std::string result;
-    for (const auto & field : type.fields) {
+
+    for (const auto &field : type.fields) {
         result += describe_type(field.type_declaration) + " " + field.name.to_c_string() + " " + std::to_string(field.offset) + "; ";
     }
+
     return result + std::to_string(type.get_size());
-}
-
-static std::string describe_type_of(const shade::ast_node & node) {
-    return node.related_type_expression == nullptr ? "<unknown>" : describe_type(*node.related_type_expression);
-}
-
-static void expect_errors(const char * code, const std::string & errors) {
-    SCOPED_TRACE(code);
-    parsed_source source(code);
-    EXPECT_EQ(source.describe_errors(), errors);
 }
 
 //see /docs/language/generics/arguments.md#when-two-types-are-the-same
@@ -45,8 +38,8 @@ TEST(instance_parser, one_instance_for_each_combination) {
     parsed_source source("struct box<T> { T value; } func f(box<i32> a, ref box<i32> b, box<i64> c, box<const i32> d) { box<i32> e; }");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    const auto & function = *source.get_function("f");
-    auto * const instance = get_type(source, "box<i32>");
+    const auto &function = *source.get_function("f");
+    const auto *const instance = get_type(source, "box<i32>");
     ASSERT_NE(instance, nullptr);
     EXPECT_EQ(function.arguments[0].type.type, instance);
     EXPECT_EQ(function.arguments[1].type.type, instance);
@@ -55,7 +48,7 @@ TEST(instance_parser, one_instance_for_each_combination) {
     EXPECT_NE(function.arguments[2].type.type, instance);
     EXPECT_NE(function.arguments[3].type.type, instance);
 
-    const auto * box = get_type(source, "box");
+    const auto *box = get_type(source, "box");
     EXPECT_EQ(instance->generic_type, box);
     EXPECT_FALSE(instance->is_generic_type);
     EXPECT_TRUE(instance->generics.empty() && instance->generic_parameters.empty());
@@ -65,7 +58,7 @@ TEST(instance_parser, one_instance_for_each_combination) {
 }
 
 TEST(instance_parser, names) {
-    for (const auto & [type, name] : std::vector<std::pair<const char *, const char *>>{
+    for (const auto &[type, name] : std::vector<std::pair<std::string_view, std::string_view>>{
         {"m::pair<ref a::x,i32[3]>", "m::pair<ref a::x, i32[3]>"}, {"m::pair< const  ref a::x , owned ref a::x >", "m::pair<const ref a::x, owned ref a::x>"},
         {"m::pair<m::pair<u8, i32[]>, string>", "m::pair<m::pair<u8, i32[]>, string>"}, {"m::pair<ref func(a::x) -> m::pair<i8, i8>, ptr u8>", "m::pair<ref func(a::x) -> m::pair<i8, i8>, ptr u8>"},
         {"m::pair<i32[0x10], i32[2 * 2]>", "m::pair<i32[16], i32[4]>"}
@@ -74,7 +67,7 @@ TEST(instance_parser, names) {
         parsed_source source(shade::cstring("module a { struct x { } } module m { struct pair<K, V> { func get() -> K { } } } func f(") + type + " a) { }");
         ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-        const auto * instance = source.get_function("f")->arguments[0].type.type;
+        const auto *instance = source.get_function("f")->arguments[0].type.type;
         EXPECT_EQ(std::string(instance->full_path.to_c_string()), name);
         EXPECT_EQ(std::string(instance->module_path.to_c_string()), "m");
         EXPECT_EQ(instance->related_module, source.context.get_program_structure().get_module_definition("m"));
@@ -86,7 +79,7 @@ TEST(instance_parser, generic_code_refers_to_the_generic_struct) {
     parsed_source source("struct box<T> { T value; ref box<T> next; func get() -> box<T> { box<T> a; } }");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    const auto * box = get_type(source, "box");
+    const auto *box = get_type(source, "box");
     EXPECT_EQ(box->fields[1].type_declaration.type, box);
     EXPECT_EQ(source.get_function("box::get")->return_type.type, box);
     EXPECT_EQ(source.get_function("box::get")->variables[0].type_declaration.type, box);
@@ -107,7 +100,7 @@ TEST(instance_parser, fields_and_layout) {
     EXPECT_EQ(describe_fields(*get_type(source, "pair<u8, u8>")), "u8 key 0; u8 value 1; u8[2] keys 2; 4");
     EXPECT_EQ(describe_fields(*get_type(source, "pair<pair<u8, u8>, i16[3]>")), "pair<u8, u8> key 0; i16[3] value 4; pair<u8, u8>[2] keys 10; 18");
 
-    const auto * node = get_type(source, "node<i32>");
+    const auto *node = get_type(source, "node<i32>");
     EXPECT_EQ(describe_fields(*node), "i32 value 0; ref node<i32> next 8; pair<i32, node<i32>[]> other 24; 56");
     EXPECT_EQ(node->fields[1].type_declaration.type, node);
 }
@@ -117,7 +110,7 @@ TEST(instance_parser, instance_that_is_first_used_in_a_body) {
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
     EXPECT_EQ(describe_fields(*get_type(source, "box<box<i32>>")), "u8 a 0; box<i32> b 4; 12");
-    const auto & nodes = *source.get_function("f")->ast;
+    const auto &nodes = *source.get_function("f")->ast;
     EXPECT_EQ(describe_type_of(nodes[1]), "i32");
     EXPECT_EQ(describe_type_of(nodes[2]), "i32");
     EXPECT_EQ(nodes[2].related_function_definition, source.get_function("box<i32>::get"));
@@ -155,17 +148,25 @@ TEST(instance_parser, signatures_and_bodies) {
     )");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    const auto * method = source.get_function("box<f32>::get");
+    const auto *method = source.get_function("box<f32>::get");
     ASSERT_NE(method, nullptr);
     EXPECT_EQ(describe_signature(method), "(ref f32 a, f32[2] b) -> box<f32>");
     EXPECT_EQ(describe_type(method->this_type), "ref box<f32>");
 
     std::string variables;
-    for (const auto & variable : method->variables) variables += describe_type(variable.type_declaration) + "; ";
+
+    for (const auto &variable : method->variables) {
+        variables += describe_type(variable.type_declaration) + "; ";
+    }
+
     EXPECT_EQ(variables, "f32; ref f32; f32[3]; box<f32>; ");
 
     std::string types;
-    for (size_t index = 4; index < method->ast->size(); ++index) types += describe_type_of(method->ast->at(index)) + "; ";
+
+    for (size_t index = 4; index < method->ast->size(); ++index) {
+        types += describe_type_of(method->ast->at(index)) + "; ";
+    }
+
     EXPECT_EQ(types, "f32; ref f32; f32[2]; ref box<f32>; f32; f32; f32[]; ");
 
     //the generic struct itself keeps its placeholders
@@ -205,12 +206,13 @@ TEST(instance_parser, only_used_methods_are_parsed) {
     )");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    for (const auto * name : {"used", "indirect", "recursive"}) {
+    for (const std::string_view name : {"used", "indirect", "recursive"}) {
         SCOPED_TRACE(name);
         EXPECT_NE(source.get_function((std::string("box<i32>::") + name).c_str())->ast, nullptr);
         EXPECT_EQ(source.get_function((std::string("box<i64>::") + name).c_str())->ast, nullptr);
     }
-    for (const auto * name : {"unused", "only_by_unused", "own"}) {
+
+    for (const std::string_view name : {"unused", "only_by_unused", "own"}) {
         SCOPED_TRACE(name);
         EXPECT_EQ(source.get_function((std::string("box<i32>::") + name).c_str())->ast, nullptr);
     }
@@ -218,11 +220,11 @@ TEST(instance_parser, only_used_methods_are_parsed) {
 
 //see /docs/language/generics/using-parameters.md#when-errors-are-found
 TEST(instance_parser, errors_are_reported_at_the_first_use_for_each_type) {
-    const char * const definitions = "struct point { i32 x; } struct line { } struct list<T> { T[] items; func count() { } func sort() { items[0] < items[1]; } }\n";
-    const auto expect = [&definitions](const std::string & function, const std::string & errors) {
-        expect_errors((definitions + function).c_str(), errors);
+    const std::string_view definitions = "struct point { i32 x; } struct line { } struct list<T> { T[] items; func count() { } func sort() { items[0] < items[1]; } }\n";
+    const auto expect = [&definitions](const std::string &function, const std::string &errors) {
+        expect_errors(definitions + function, errors);
     };
-    const auto describe_error = [](const std::string & position, const std::string & type) {
+    const auto describe_error = [](const std::string &position, const std::string &type) {
         return position + " `list<" + type + ">::sort` cannot be used: This operator cannot be used with the type `" + type + "` (1:105).\n";
     };
 
@@ -236,14 +238,14 @@ TEST(instance_parser, errors_are_reported_at_the_first_use_for_each_type) {
 }
 
 TEST(instance_parser, members_of_an_argument) {
-    const char * const code = "struct point { i32 x; } struct box<T> { T value; func get() -> i32 { return value.x; } } func f(box<%> a) { a.get(); }";
-    const auto with = [&code](const std::string & type) {
-        std::string result = code;
+    const std::string_view code = "struct point { i32 x; } struct box<T> { T value; func get() -> i32 { return value.x; } } func f(box<%> a) { a.get(); }";
+    const auto with = [&code](const std::string &type) {
+        std::string result(code);
         return result.replace(result.find('%'), 1, type);
     };
-    expect_errors(with("point").c_str(), "");
-    expect_errors(with("ref point").c_str(), "");
-    expect_errors(with("i32").c_str(), "1:113 `box<i32>::get` cannot be used: This value has no members. Only structs have them (1:82).\n");
+    expect_errors(with("point"), "");
+    expect_errors(with("ref point"), "");
+    expect_errors(with("i32"), "1:113 `box<i32>::get` cannot be used: This value has no members. Only structs have them (1:82).\n");
 }
 
 TEST(instance_parser, errors_in_generic_code_are_reported_once) {
@@ -253,7 +255,7 @@ TEST(instance_parser, errors_in_generic_code_are_reported_once) {
 
 //see /docs/language/generics/declarations.md#limits
 TEST(instance_parser, too_many_levels) {
-    const auto describe_error = [](const std::string & position, const std::string & first, const std::string & second) {
+    const auto describe_error = [](const std::string &position, const std::string &first, const std::string &second) {
         return position + " `" + first + "` keeps needing new types, such as `" + second + "`. Generic types can need each other up to 64 levels deep.\n";
     };
     expect_errors("struct box<T> { } struct chain<T> { owned ref chain<box<T>> next; } func f(chain<i32> a) { }", describe_error("1:76", "chain<i32>", "chain<box<i32>>"));
@@ -264,19 +266,19 @@ TEST(instance_parser, too_many_levels) {
 
     //a method that is not used needs no types
     const std::string optional = "struct optional<T> { func wrap() -> optional<optional<T>> { optional<optional<T>> a; return a; } func deep() { this.wrap().deep(); } } func f(optional<i32> a) { ";
-    expect_errors((optional + "}").c_str(), "");
-    expect_errors((optional + "a.wrap().wrap().wrap(); }").c_str(), "");
-    expect_errors((optional + "a.deep(); }").c_str(), describe_error("1:164", "optional<i32>", "optional<optional<i32>>"));
+    expect_errors(optional + "}", "");
+    expect_errors(optional + "a.wrap().wrap().wrap(); }", "");
+    expect_errors(optional + "a.deep(); }", describe_error("1:164", "optional<i32>", "optional<optional<i32>>"));
 }
 
 //see /docs/language/modules.md#visibility
 TEST(instance_parser, private_members_of_another_instance) {
     const std::string box = "struct box<T> { private T value; func same(box<T> other) { other.value; } func different(box<i64> other) { other.value; } } ";
     const std::string error = " `box<i32>::different` cannot be used: This member is private, so it can only be used in the methods of its struct (1:114).\n";
-    expect_errors((box + "func f(box<i32> a) { a.same(a); }").c_str(), "");
-    expect_errors((box + "func f(box<i64> a) { a.different(a); }").c_str(), "");
-    expect_errors((box + "func f(box<i32> a, box<i64> b) { a.different(b); }").c_str(), "1:160" + error);
-    expect_errors((box + "func f(box<i32> a) { a.value; }").c_str(), "1:148 This member is private, so it can only be used in the methods of its struct.\n");
+    expect_errors(box + "func f(box<i32> a) { a.same(a); }", "");
+    expect_errors(box + "func f(box<i64> a) { a.different(a); }", "");
+    expect_errors(box + "func f(box<i32> a, box<i64> b) { a.different(b); }", "1:160" + error);
+    expect_errors(box + "func f(box<i32> a) { a.value; }", "1:148 This member is private, so it can only be used in the methods of its struct.\n");
 }
 
 //the language allows it, but the compiler cannot represent the type yet

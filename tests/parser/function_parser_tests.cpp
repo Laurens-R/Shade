@@ -2,142 +2,145 @@
 // Created by Laurens Ruijtenberg on 25/10/2026.
 //
 
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
-#include <shared/utils/cstring.hpp>
-#include <compiler/lexer/lexer.hpp>
-#include <compiler/parser/parser.hpp>
-#include <compiler/parser/scanning/parser_range_keys.hpp>
-#include <compiler/parser/parsing/expressionparser.hpp>
-#include <compiler/parser/parsing/functionparser.hpp>
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/type_definition.hpp>
 #include <compiler/ast/ast_node.hpp>
+#include <compiler/compile_context.hpp>
+#include <compiler/lexer/lexer.hpp>
+#include <compiler/meta/function_definition.hpp>
+#include <compiler/meta/program_structure.hpp>
+#include <compiler/meta/type_definition.hpp>
+#include <compiler/parser/parser.hpp>
+#include <compiler/parser/parsing/expression_parser.hpp>
+#include <compiler/parser/parsing/function_parser.hpp>
+#include <compiler/parser/parsing/host_type.hpp>
+#include <shared/utils/cstring.hpp>
 
 #include "parsed_source.hpp"
 
 TEST(function_parser, basic_parser) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         func a() {
         }
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
     ASSERT_EQ(tokens.size(), 6);
 
-    auto parse = shade::parser(context, tokens);
-    auto parse_map = parse.first_mapping_pass();
-    parse.second_parsing_pass();
+    auto parser = shade::parser(context, tokens);
+    const auto parse_map = parser.first_mapping_pass();
+    parser.second_parsing_pass();
 
-    auto & program = context.get_program_structure();
-    auto function_def = program.get_function_definition("a");
+    const auto &program = context.get_program_structure();
+    const auto *function = program.get_function_definition("a");
 
-    ASSERT_NE(function_def, nullptr);
-    ASSERT_EQ(function_def->name, "a");
-    ASSERT_EQ(function_def->arguments.size(), 0);
-    ASSERT_EQ(function_def->return_type.is_void(), true);
-    EXPECT_EQ(describe_function(function_def), "");
+    ASSERT_NE(function, nullptr);
+    ASSERT_EQ(function->name, "a");
+    ASSERT_EQ(function->arguments.size(), 0);
+    ASSERT_EQ(function->return_type.is_void(), true);
+    EXPECT_EQ(describe_function(function), "");
 }
 
 TEST(function_parser, basic_return) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         func a() -> bool {
             return true;
         }
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
-    auto parse = shade::parser(context, tokens);
-    auto parse_map = parse.first_mapping_pass();
-    parse.second_parsing_pass();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
+    auto parser = shade::parser(context, tokens);
+    const auto parse_map = parser.first_mapping_pass();
+    parser.second_parsing_pass();
 
-    auto & program = context.get_program_structure();
-    auto function_def = program.get_function_definition("a");
-    bool fp_result = shade::function_parser::parse(tokens, parse_map.front(), context, *function_def);
+    const auto &program = context.get_program_structure();
+    auto *function = program.get_function_definition("a");
+    const bool is_parsed = shade::function_parser::parse(tokens, parse_map.front(), context, *function);
 
-    ASSERT_TRUE(fp_result);
-    ASSERT_NE(function_def, nullptr);
-    ASSERT_EQ(function_def->name, "a");
-    ASSERT_EQ(function_def->arguments.size(), 0);
-    ASSERT_EQ(function_def->return_type.is_void(), false);
-    ASSERT_EQ(function_def->return_type.is_ref, false);
-    ASSERT_EQ(function_def->return_type.is_const, false);
-    ASSERT_EQ(function_def->return_type.is_owned, false);
-    ASSERT_EQ(function_def->return_type.is_ptr, false);
-    ASSERT_TRUE(function_def->return_type.array_parts.empty());
-    ASSERT_EQ(function_def->has_return_type, true);
-    ASSERT_NE(function_def->return_type.type, nullptr);
-    ASSERT_EQ(function_def->return_type.type->is_primitive, true);
-    EXPECT_EQ(describe_function(function_def), "(return true)");
-    ASSERT_EQ(function_def->return_type.type->primitive_type, shade::primitive_types::boolean);
+    ASSERT_TRUE(is_parsed);
+    ASSERT_NE(function, nullptr);
+    ASSERT_EQ(function->name, "a");
+    ASSERT_EQ(function->arguments.size(), 0);
+    ASSERT_EQ(function->return_type.is_void(), false);
+    ASSERT_EQ(function->return_type.is_ref, false);
+    ASSERT_EQ(function->return_type.is_const, false);
+    ASSERT_EQ(function->return_type.is_owned, false);
+    ASSERT_EQ(function->return_type.is_ptr, false);
+    ASSERT_TRUE(function->return_type.array_parts.empty());
+    ASSERT_EQ(function->has_return_type, true);
+    ASSERT_NE(function->return_type.type, nullptr);
+    ASSERT_EQ(function->return_type.type->is_primitive, true);
+    EXPECT_EQ(describe_function(function), "(return true)");
+    ASSERT_EQ(function->return_type.type->primitive_type, shade::primitive_types::boolean);
 }
 
 TEST(function_parser, basic_params) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         func a(i32 b, i32 c) -> bool {
             return true;
         }
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
     ASSERT_EQ(tokens.size(), 16);
 
-    auto parse = shade::parser(context, tokens);
-    auto parse_map = parse.first_mapping_pass();
-    parse.second_parsing_pass();
+    auto parser = shade::parser(context, tokens);
+    const auto parse_map = parser.first_mapping_pass();
+    parser.second_parsing_pass();
 
-    auto & program = context.get_program_structure();
-    auto function_def = program.get_function_definition("a");
-    bool fp_result = shade::function_parser::parse(tokens, parse_map.front(), context, *function_def);
+    const auto &program = context.get_program_structure();
+    auto *function = program.get_function_definition("a");
+    const bool is_parsed = shade::function_parser::parse(tokens, parse_map.front(), context, *function);
 
-    ASSERT_TRUE(fp_result);
+    ASSERT_TRUE(is_parsed);
 
-    ASSERT_EQ(function_def->arguments.size(), 2);
-    ASSERT_EQ(function_def->arguments[0].name, "b");
-    EXPECT_EQ(describe_function(function_def), "(return true)");
-    ASSERT_EQ(function_def->arguments[1].name, "c");
-    ASSERT_EQ(function_def->arguments[0].type.type->primitive_type, shade::primitive_types::i32);
-    ASSERT_EQ(function_def->arguments[1].type.type->primitive_type, shade::primitive_types::i32);
-    ASSERT_EQ(function_def->has_return_type, true);
-    ASSERT_EQ(function_def->return_type.type->primitive_type, shade::primitive_types::boolean);
+    ASSERT_EQ(function->arguments.size(), 2);
+    ASSERT_EQ(function->arguments[0].name, "b");
+    EXPECT_EQ(describe_function(function), "(return true)");
+    ASSERT_EQ(function->arguments[1].name, "c");
+    ASSERT_EQ(function->arguments[0].type.type->primitive_type, shade::primitive_types::i32);
+    ASSERT_EQ(function->arguments[1].type.type->primitive_type, shade::primitive_types::i32);
+    ASSERT_EQ(function->has_return_type, true);
+    ASSERT_EQ(function->return_type.type->primitive_type, shade::primitive_types::boolean);
 }
 
 TEST(function_parser, basic_param_fault) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         func a(,) -> bool {
             return true;
         }
     )";
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
-    auto parse = shade::parser(context, tokens);
-    auto parse_map = parse.first_mapping_pass();
-    parse.second_parsing_pass();
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
+    auto parser = shade::parser(context, tokens);
+    const auto parse_map = parser.first_mapping_pass();
+    parser.second_parsing_pass();
 
-    auto & program = context.get_program_structure();
-    auto function_def = program.get_function_definition("a");
-    bool fp_result = shade::function_parser::parse(tokens, parse_map.front(), context, *function_def);
+    const auto &program = context.get_program_structure();
+    auto *function = program.get_function_definition("a");
+    const bool is_parsed = shade::function_parser::parse(tokens, parse_map.front(), context, *function);
 
-    ASSERT_FALSE(fp_result);
-    EXPECT_EQ(describe_function(function_def), "<no body>");
+    ASSERT_FALSE(is_parsed);
+    EXPECT_EQ(describe_function(function), "<no body>");
 }
 
 //see /docs/language/statements.md#return
 TEST(function_parser, return_statement) {
-    const std::vector<std::pair<const char *, const char *>> functions = {
+    const std::vector<std::pair<std::string_view, std::string_view>> functions = {
         {"func f() -> bool { return true; }", "(return true)"},
         {"func f(i32 a, i32 b) -> i32 { return a + b * 2; }", "(return (+ a (* b 2)))"},
         {"func f() { return; }", "return"},
@@ -149,7 +152,7 @@ TEST(function_parser, return_statement) {
         {"func f() -> ref i32 { return null; }", "(return null)"}
     };
 
-    for (const auto & [function, expected] : functions) {
+    for (const auto &[function, expected] : functions) {
         SCOPED_TRACE(function);
         parsed_source source(function);
         ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
@@ -176,7 +179,7 @@ TEST(function_parser, return_in_nested_blocks) {
 }
 
 TEST(function_parser, invalid_return) {
-    for (const auto * function : {
+    for (const std::string_view function : {
         "func f() { return 1; }", "func f() -> i32 { return; }", "func f(i32 a) -> i32 { return a = 5; }", "func f() -> i32 { return i32 a; }", "func f() -> i32 { return return 1; }",
         "func f() -> i32 { return 1 2; }", "func f() -> i32 { return 1 +; }", "func f() -> i32 { return unknown; }", "func f() -> i32 { 1 + return 2; }", "func f() -> i32 { f(return 1); }"
     }) {
@@ -188,7 +191,7 @@ TEST(function_parser, invalid_return) {
     }
 
     //`return` is a statement, so it cannot be a part of the header of a loop
-    for (const auto * header : {"return; 1; f()", "i32 i = 0; return; f()", "i32 i = 0; 1; return"}) {
+    for (const std::string_view header : {"return; 1; f()", "i32 i = 0; return; f()", "i32 i = 0; 1; return"}) {
         SCOPED_TRACE(header);
         parsed_source source(shade::cstring("func f() { for (") + header + ") { } }");
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
@@ -216,8 +219,8 @@ TEST(function_parser, declaration_order_does_not_matter) {
     )");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    auto & program = source.context.get_program_structure();
-    const auto * first = source.get_function("first");
+    const auto &program = source.context.get_program_structure();
+    const auto *first = source.get_function("first");
     EXPECT_EQ(first->arguments[0].type.type, program.get_type_definition("late"));
     EXPECT_EQ(first->return_type.type, program.get_type_definition("m::later"));
     EXPECT_EQ(first->ast->at(0).related_function_definition, source.get_function("second"));
@@ -243,8 +246,8 @@ TEST(function_parser, names_in_module) {
     )");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    auto & program = source.context.get_program_structure();
-    const auto * function = source.get_function("m::n::f");
+    const auto &program = source.context.get_program_structure();
+    const auto *function = source.get_function("m::n::f");
     ASSERT_EQ(function->arguments.size(), 5);
     EXPECT_EQ(function->arguments[0].type.type, program.get_type_definition("m::a"));
     EXPECT_EQ(function->arguments[1].type.type, program.get_type_definition("i32"));
@@ -271,9 +274,9 @@ TEST(function_parser, methods) {
     )");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    auto & program = source.context.get_program_structure();
-    const auto * first = source.get_function("m::c::first");
-    const auto * second = source.get_function("m::c::second");
+    const auto &program = source.context.get_program_structure();
+    const auto *first = source.get_function("m::c::first");
+    const auto *second = source.get_function("m::c::second");
     ASSERT_NE(first, nullptr);
     ASSERT_NE(second, nullptr);
     EXPECT_EQ(first->name, "first");
@@ -294,7 +297,7 @@ TEST(function_parser, comma_in_generic_arguments) {
     parsed_source source("struct pair<k, v> { } func f(pair<i32, pair<i32, i32>> a, i32 b) { }");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    const auto * function = source.get_function("f");
+    const auto *function = source.get_function("f");
     ASSERT_EQ(function->arguments.size(), 2);
     EXPECT_EQ(function->arguments[0].name, "a");
     EXPECT_EQ(function->arguments[1].name, "b");
@@ -302,7 +305,7 @@ TEST(function_parser, comma_in_generic_arguments) {
 }
 
 TEST(function_parser, invalid_signatures) {
-    for (const auto * function : {
+    for (const std::string_view function : {
         "func f(i32) { }", "func f(i32 a,) { }", "func f(,i32 a) { }", "func f(i32 a,,i32 b) { }", "func f(i32 a, , i32 b) { }",
         "func f(i32 5) { }", "func f(i32 if) { }", "func f(i32 ,i32 b) { }", "func f(i32 a b) { }", "func f(i32 a, i32 a) { }", "func f(unknown a) { }",
         "func f(owned i32 a) { }", "func f(i32 a;) { }",
@@ -314,14 +317,16 @@ TEST(function_parser, invalid_signatures) {
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
 
         //the body of a function with an invalid signature is not parsed.
-        for (const auto * name : {"f", "if", "5", "new"}) {
-            if (const auto * definition = source.get_function(name)) EXPECT_EQ(describe_function(definition), "<no body>");
+        for (const std::string_view name : {"f", "if", "5", "new"}) {
+            if (const auto *definition = source.get_function(name)) {
+                EXPECT_EQ(describe_function(definition), "<no body>");
+            }
         }
     }
 }
 
-static void expect_signatures(const std::vector<std::pair<const char *, const char *>> & functions) {
-    for (const auto & [function, expected] : functions) {
+static void expect_signatures(const std::vector<std::pair<std::string_view, std::string_view>> &functions) {
+    for (const auto &[function, expected] : functions) {
         SCOPED_TRACE(function);
         parsed_source source(shade::cstring("struct point { } struct box<T> { } struct pair<K, V> { } ") + function);
         EXPECT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
@@ -330,8 +335,8 @@ static void expect_signatures(const std::vector<std::pair<const char *, const ch
     }
 }
 
-static void expect_invalid_signatures(const std::vector<const char *> & functions) {
-    for (const auto * function : functions) {
+static void expect_invalid_signatures(const std::vector<std::string_view> &functions) {
+    for (const std::string_view function : functions) {
         SCOPED_TRACE(function);
         parsed_source source(shade::cstring("struct point { } struct box<T> { } struct pair<K, V> { } ") + function);
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
@@ -391,12 +396,12 @@ TEST(function_parser, generic_methods) {
     )");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    const auto * box = source.context.get_program_structure().get_type_definition("box");
+    const auto *box = source.context.get_program_structure().get_type_definition("box");
     ASSERT_EQ(box->generic_parameters.size(), 1);
     EXPECT_EQ(box->generics, (std::vector<shade::cstring>{"T"}));
     EXPECT_TRUE(box->is_generic_type);
 
-    const auto * map = source.get_function("box::map");
+    const auto *map = source.get_function("box::map");
     EXPECT_EQ(describe_signature(map), "<U>(ref func(T) -> U f, box<T> other) -> U");
     EXPECT_EQ(map->arguments[1].type.generic_arguments[0].type, box->generic_parameters[0].get());
     EXPECT_EQ(map->return_type.type, map->generic_parameters[0].get());
@@ -411,12 +416,12 @@ TEST(function_parser, generic_methods) {
 }
 
 TEST(function_parser, invalid_names_of_generic_parameters) {
-    for (const auto * code : {
+    for (const std::string_view code : {
         "struct box<T> { func map<T>() { } }", "struct box<T, T> { }", "struct box<> { }", "struct box<item> { } struct item { }", "struct box<box> { }",
         "module m { struct item { } struct box<item> { } }", "struct item { } module m { func f<item>() { } }", "struct box<if> { }"
     }) {
         SCOPED_TRACE(code);
-        parsed_source source(code);
+        const parsed_source source(code);
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
         EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
     }

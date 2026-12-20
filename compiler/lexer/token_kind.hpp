@@ -2,9 +2,7 @@
 #define SHADE_TOKEN_KIND_HPP
 
 namespace shade {
-    /**
-     * @brief What a token is. The text alone does not tell: the string `"}"` has the same text as the symbol `}`.
-     */
+    /// What a token is. The text alone does not tell: the string `"}"` has the same text as the symbol `}`.
     enum class token_kind {
         /// An identifier or a keyword, including `true`, `false` and `null`.
         name,
@@ -17,6 +15,6 @@ namespace shade {
         /// An operator or punctuation, including the quotes around a string.
         symbol
     };
-}
+} // shade
 
 #endif //SHADE_TOKEN_KIND_HPP

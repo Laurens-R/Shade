@@ -2,11 +2,11 @@
 // Created by Laurens Ruijtenberg on 19/12/2026.
 //
 
-// Compares the layout of structs with /docs/language/types/layout.md#layout: the same as in C. The expected offsets, sizes and
-// alignments are not written out, but come from the C++ compiler that builds this test. It uses the layout of C for every
-// standard-layout struct.
+//compares the layout of structs with /docs/language/types/layout.md#layout: the same as in C. The expected offsets, sizes and
+//alignments are not written out, but come from the C++ compiler that builds this test. It uses the layout of C for every
+//standard-layout struct.
 //
-// An empty struct is not compared, because C++ gives it a size of 1 and standard C does not have it.
+//an empty struct is not compared, because C++ gives it a size of 1 and standard C does not have it.
 
 #include <cstddef>
 #include <cstdint>
@@ -26,11 +26,14 @@ using shade::type_expression;
 
 /// What a `string`, a `ref` and a dynamic array look like in C.
 struct c_address_with_length {
-    void * address;
+    void *address;
     uint64_t length;
 };
 
-enum c_color { c_red, c_green };
+enum c_color {
+    c_red,
+    c_green
+};
 
 /// 6 bytes with an alignment of 2, so it ends with padding.
 struct c_small_struct {
@@ -48,13 +51,13 @@ struct c_nested_struct {
     } inner;
 };
 
-template<typename first_type, typename second_type>
+template <typename first_type, typename second_type>
 struct c_struct_of_two {
     first_type first;
     second_type second;
 };
 
-template<typename first_type, typename second_type, typename third_type>
+template <typename first_type, typename second_type, typename third_type>
 struct c_struct_of_three {
     first_type first;
     second_type second;
@@ -62,7 +65,7 @@ struct c_struct_of_three {
 };
 
 /// A type in Shade, with its counterpart in C.
-template<typename c_type>
+template <typename c_type>
 struct type_pair {
     using c_counterpart = c_type;
     std::string name;
@@ -70,9 +73,9 @@ struct type_pair {
 };
 
 /// Calls the function for each type pair in the tuple.
-template<typename type_pairs, typename function>
-void for_each_type(const type_pairs & pairs, const function & visit) {
-    std::apply([&visit](const auto &... pair) { (visit(pair), ...); }, pairs);
+template <typename type_pairs, typename function>
+void for_each_type(const type_pairs &pairs, const function &visit) {
+    std::apply([&visit](const auto &...pair) { (visit(pair), ...); }, pairs);
 }
 
 struct struct_layout : testing::Test {
@@ -152,15 +155,17 @@ struct struct_layout : testing::Test {
     }
 
     /// Compares a struct with its counterpart in C, also after its offsets have been calculated again.
-    template<typename c_struct>
-    static void expect_layout_of(type_definition & type, const std::vector<size_t> & c_offsets) {
+    template <typename c_struct>
+    static void expect_layout_of(type_definition &type, const std::vector<size_t> &c_offsets) {
         static_assert(std::is_standard_layout_v<c_struct>, "C++ only guarantees the layout of C for a standard-layout struct");
 
         const auto compare = [&type, &c_offsets] {
             ASSERT_EQ(type.fields.size(), c_offsets.size());
+
             for (size_t index = 0; index < c_offsets.size(); ++index) {
                 EXPECT_EQ(type.fields[index].offset, c_offsets[index]) << "field " << index;
             }
+
             EXPECT_EQ(type.get_size(), sizeof(c_struct));
             EXPECT_EQ(type.get_alignment(), alignof(c_struct));
         };
@@ -172,7 +177,7 @@ struct struct_layout : testing::Test {
 };
 
 TEST_F(struct_layout, types_have_the_size_and_alignment_of_c) {
-    for_each_type(get_all_types(), [](const auto & pair) {
+    for_each_type(get_all_types(), [](const auto &pair) {
         using c_type = typename std::remove_cvref_t<decltype(pair)>::c_counterpart;
         EXPECT_EQ(pair.shade_type.get_size(), sizeof(c_type)) << pair.name;
         EXPECT_EQ(pair.shade_type.get_alignment(), alignof(c_type)) << pair.name;
@@ -189,8 +194,8 @@ TEST_F(struct_layout, structs_used_by_the_other_tests) {
 TEST_F(struct_layout, every_combination_of_two_types) {
     const auto types = get_all_types();
 
-    for_each_type(types, [&types](const auto & first) {
-        for_each_type(types, [&first](const auto & second) {
+    for_each_type(types, [&types](const auto &first) {
+        for_each_type(types, [&first](const auto &second) {
             using c_struct = c_struct_of_two<
                 typename std::remove_cvref_t<decltype(first)>::c_counterpart,
                 typename std::remove_cvref_t<decltype(second)>::c_counterpart>;
@@ -208,9 +213,9 @@ TEST_F(struct_layout, every_combination_of_two_types) {
 TEST_F(struct_layout, every_combination_of_three_layouts) {
     const auto types = get_types_with_different_layouts();
 
-    for_each_type(types, [&types](const auto & first) {
-        for_each_type(types, [&types, &first](const auto & second) {
-            for_each_type(types, [&first, &second](const auto & third) {
+    for_each_type(types, [&types](const auto &first) {
+        for_each_type(types, [&types, &first](const auto &second) {
+            for_each_type(types, [&first, &second](const auto &third) {
                 using c_struct = c_struct_of_three<
                     typename std::remove_cvref_t<decltype(first)>::c_counterpart,
                     typename std::remove_cvref_t<decltype(second)>::c_counterpart,
@@ -270,7 +275,7 @@ TEST_F(struct_layout, monomorphized_struct) {
     box_type.add_field("second", {.type = &parameter_type});
     box_type.add_field("third", {.type = &parameter_type, .array_parts = {{.size = 3}}});
 
-    const auto expect_layout_with = [&box_type]<typename c_type>(type_definition & argument) {
+    const auto expect_layout_with = [&box_type]<typename c_type>(type_definition &argument) {
         using c_struct = c_struct_of_three<uint8_t, c_type, c_type[3]>;
         SCOPED_TRACE(argument.name.to_c_string());
 

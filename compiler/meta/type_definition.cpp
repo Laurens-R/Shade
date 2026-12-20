@@ -2,17 +2,20 @@
 // Created by laure on 11/09/2026.
 //
 
-#include <algorithm>
-#include <ranges>
-#include <string_view>
-
 #include "type_definition.hpp"
 
-#include "../exceptions.hpp"
-#include "../../shared/utils/ctmap.hpp"
-#include "../lang/spelling.hpp"
-#include "module_definition.hpp"
+#include <algorithm>
+#include <string_view>
+
+#include <vendor/xxhash/xxhash.hpp>
+
+#include "../../shared/utils/dense_enum_map.hpp"
+#include "../compiler_exception.hpp"
 #include "../lang/path_utils.hpp"
+#include "../lang/spelling.hpp"
+
+#include "function_kind.hpp"
+#include "module_definition.hpp"
 
 namespace shade {
     size_t type_definition::get_size() const {
@@ -42,20 +45,11 @@ namespace shade {
             }
         }
 
-        switch (reference_type) {
-            case reference_type::pointer:
-                return address_size;
-            case reference_type::reference:
-                return address_with_length_size;
-            case reference_type::none:
-            default:
-                break;
-        }
-
         if (is_struct) {
             //the stored offsets are not used: they are outdated if the type of a field got more fields itself
             size_t end_of_fields = 0;
-            for (const auto &field: fields) {
+
+            for (const auto &field : fields) {
                 end_of_fields = add_sizes(get_aligned_offset(end_of_fields, field.type_declaration.get_alignment()), field.type_declaration.get_size());
             }
 
@@ -72,15 +66,17 @@ namespace shade {
     }
 
     size_t type_definition::get_alignment() const {
-        if ((is_primitive && primitive_type == primitive_types::string) || (!is_primitive && reference_type != reference_type::none)) {
+        if (is_primitive && primitive_type == primitive_types::string) {
             return address_size;
         }
 
         if (is_struct) {
             size_t largest_alignment = 1;
-            for (const auto &field: fields) {
+
+            for (const auto &field : fields) {
                 largest_alignment = std::max(largest_alignment, field.type_declaration.get_alignment());
             }
+
             return largest_alignment;
         }
 
@@ -89,8 +85,9 @@ namespace shade {
     }
 
     bool type_definition::contains_by_value(const type_definition &other) const {
-        if (this == &other) return true;
-
+        if (this == &other) {
+            return true;
+        }
         return std::ranges::any_of(fields, [&other](const variable_definition &field) {
             const auto &field_type = field.type_declaration;
             return !field_type.is_void() && !field_type.is_stored_by_address() && field_type.type->contains_by_value(other);
@@ -127,33 +124,33 @@ namespace shade {
             throw compiler_exception("add_field: a struct cannot contain itself.");
         }
 
-        variable_definition field;
-        field.name = field_name;
-        field.type_declaration = type;
-        field.offset = fields.empty() ? 0 : fields.back().get_offset_for_next(type);
-        fields.push_back(field);
+        variable_definition::append_to(fields, {.name = field_name, .type_declaration = type});
     }
 
     variable_definition *type_definition::find_field(const cstring &name) {
-        for (auto &variable: fields) {
+        for (auto &variable : fields) {
             if (variable.name == name) {
                 return &variable;
             }
         }
-
         return nullptr;
     }
 
     void type_definition::set_generic_parameters(const std::vector<std::shared_ptr<type_definition>> &parameters) {
         generic_parameters = parameters;
         generics.clear();
-        for (const auto &parameter: generic_parameters) generics.push_back(parameter->name);
+
+        for (const auto &parameter : generic_parameters) {
+            generics.push_back(parameter->name);
+        }
+
         is_generic_type = !generics.empty();
     }
 
-    function_definition *type_definition::add_method(const function_definition &func_def) {
-        methods.push_back(func_def);
+    function_definition *type_definition::add_method(const function_definition &func) {
+        methods.push_back(func);
         attach_method(methods.back());
+
         return &methods.back();
     }
 
@@ -162,26 +159,29 @@ namespace shade {
         method.related_type = this;
         method.related_module = related_module;
         method.parent_path = full_path;
-        method.full_path = full_path + spelling::modules::module_seperator + method.name;
+        method.full_path = full_path + spelling::modules::module_separator + method.name;
     }
 
     void type_definition::attach_to_module(module_definition &parent_module) {
         related_module = &parent_module;
         module_path = parent_module.full_path;
-        full_path = path_utils::remove_global_prefix(module_path + spelling::modules::module_seperator + name);
+        full_path = path_utils::remove_global_prefix(module_path + spelling::modules::module_separator + name);
 
         //a copied type still has the methods of the original
-        for (auto &method: methods) attach_method(method);
+        for (auto &method : methods) {
+            attach_method(method);
+        }
     }
 
-    function_definition * type_definition::find_method(const cstring &name) {
+    function_definition *type_definition::find_method(const cstring &name) {
         const auto found_methods = find_methods(name);
         return found_methods.empty() ? nullptr : found_methods.front();
     }
 
     std::vector<function_definition *> type_definition::find_methods(const cstring &name) {
         std::vector<function_definition *> found_methods;
-        for (auto &method: methods) {
+
+        for (auto &method : methods) {
             if (method.kind == function_kind::function && method.name == name) {
                 found_methods.push_back(&method);
             }
@@ -192,7 +192,8 @@ namespace shade {
 
     std::vector<function_definition *> type_definition::find_constructors() {
         std::vector<function_definition *> constructors;
-        for (auto &method: methods) {
+
+        for (auto &method : methods) {
             if (method.kind == function_kind::constructor) {
                 constructors.push_back(&method);
             }
@@ -207,12 +208,11 @@ namespace shade {
     }
 
     bool type_definition::are_fields_valid() const {
-        for (auto &field: fields) {
+        for (const auto &field : fields) {
             if (field.type_declaration.is_void()) {
                 return false;
             }
         }
-
         return true;
     }
 
@@ -265,15 +265,12 @@ namespace shade {
         type_definition new_type = create_instance(arguments);
 
         new_type.fields = fields;
-        for (auto &field: new_type.fields) {
-            if (const auto filled_in_type = fill_in(field.type_declaration)) {
-                field.type_declaration = *filled_in_type;
-            } else {
-                field.type_declaration.is_valid = false;
-            }
+
+        for (auto &field : new_type.fields) {
+            field.type_declaration.replace_with(fill_in(field.type_declaration));
         }
 
-        for (const auto &method: methods) {
+        for (const auto &method : methods) {
             new_type.methods.push_back(method.create_with_types(fill_in));
         }
 
@@ -282,7 +279,7 @@ namespace shade {
         return new_type;
     }
 
-    type_definition type_definition::get_for_primitive_type(primitive_types primitive_type) {
+    type_definition type_definition::get_for_primitive_type(const primitive_types primitive_type) {
         if (primitive_type == primitive_types::nothing || primitive_type == primitive_types::unknown) {
             throw compiler_exception("Tried to get primitive type for nothing or unknown.");
         }
@@ -333,4 +330,4 @@ namespace shade {
 
         return result;
     }
-}
+} // shade

@@ -8,9 +8,11 @@
 #include <iterator>
 #include <ranges>
 #include <string>
+#include <string_view>
 
-#include "../exceptions.hpp"
+#include "../compiler_exception.hpp"
 #include "../lang/spelling.hpp"
+
 #include "function_type.hpp"
 #include "type_checker.hpp"
 #include "type_definition.hpp"
@@ -23,9 +25,11 @@ namespace shade {
 
     std::string type_expression::get_names(const std::vector<type_expression> &types) {
         std::string names;
+
         for (const auto &type : types) {
             names += (names.empty() ? "" : ", ") + type.get_name().to_std_string();
         }
+
         return names;
     }
 
@@ -33,12 +37,13 @@ namespace shade {
         if (is_void()) {
             return cstring::empty();
         }
+
         if (is_raw_address()) {
             return spelling::types::keyword_pointer;
         }
 
         std::string name;
-        const auto add_modifier = [&name](const bool is_present, const char *modifier) {
+        const auto add_modifier = [&name](const bool is_present, const std::string_view modifier) {
             if (is_present) {
                 name += std::string(modifier) + " ";
             }
@@ -50,6 +55,7 @@ namespace shade {
 
         if (is_function()) {
             name += "func(" + get_names(function->parameter_types) + ")";
+
             if (!function->return_type.is_void()) {
                 name += " -> " + function->return_type.get_name().to_std_string();
             }
@@ -60,6 +66,7 @@ namespace shade {
         if (!generic_arguments.empty()) {
             name += "<" + get_names(generic_arguments) + ">";
         }
+
         for (const auto &part : array_parts) {
             name += part.is_dynamic ? "[]" : "[" + std::to_string(part.size) + "]";
         }
@@ -73,6 +80,7 @@ namespace shade {
         underlying_type.is_const = false;
         underlying_type.is_ref = is_function();
         underlying_type.is_ptr = false;
+
         return underlying_type;
     }
 
@@ -80,7 +88,6 @@ namespace shade {
         if (is_function()) {
             return function->return_type.has_generic_parameter() || std::ranges::any_of(function->parameter_types, &type_expression::has_generic_parameter);
         }
-
         return (type != nullptr && type->is_generic_parameter()) || std::ranges::any_of(generic_arguments, &type_expression::has_generic_parameter);
     }
 
@@ -95,6 +102,7 @@ namespace shade {
 
         if (type != nullptr && type->is_generic_parameter()) {
             const auto found_parameter = std::ranges::find(parameter_names, type->name);
+
             if (found_parameter == parameter_names.end()) {
                 //it belongs to the surrounding struct or function
                 return *this;
@@ -107,11 +115,13 @@ namespace shade {
         type_error error = {type_error_reason::generic_argument_unknown};
         const auto fill_in = [&parameter_names, &arguments, &error](type_expression &part) {
             const auto filled_in_part = part.fill_in_generics(parameter_names, arguments);
+
             if (filled_in_part) {
                 part = *filled_in_part;
             } else {
                 error = filled_in_part.error();
             }
+
             return filled_in_part.has_value();
         };
 
@@ -121,13 +131,23 @@ namespace shade {
 
         if (is_function()) {
             function_type filled_in_function = *function;
+
             if (!std::ranges::all_of(filled_in_function.parameter_types, fill_in) || !fill_in(filled_in_function.return_type)) {
                 return std::unexpected(error);
             }
+
             result.function = std::make_shared<const function_type>(filled_in_function);
         }
 
         return result;
+    }
+
+    void type_expression::replace_with(const std::expected<type_expression, type_error> &filled_in_type) {
+        if (filled_in_type) {
+            *this = *filled_in_type;
+        } else {
+            is_valid = false;
+        }
     }
 
     type_expression type_expression::get_element_type() const {
@@ -142,6 +162,7 @@ namespace shade {
         element_type.is_owned = false;
         element_type.is_ref = false;
         element_type.is_ptr = false;
+
         return element_type;
     }
 
@@ -150,10 +171,15 @@ namespace shade {
     }
 
     bool type_expression::has_valid_array_size() const {
-        if (is_void()) throw compiler_exception("has_valid_array_size: the type expression has no type.");
+        if (is_void()) {
+            throw compiler_exception("has_valid_array_size: the type expression has no type.");
+        }
 
         size_t size = is_function() ? address_with_length_size : type->get_size();
-        if (size >= largest_size) return true;
+
+        if (size >= largest_size) {
+            return true;
+        }
 
         //the last part is the innermost array
         return std::ranges::all_of(array_parts | std::views::reverse, [&size](const array_part &part) {
@@ -163,20 +189,32 @@ namespace shade {
     }
 
     size_t type_expression::get_size() const {
-        if (is_void()) throw compiler_exception("get_size: the type expression has no type.");
+        if (is_void()) {
+            throw compiler_exception("get_size: the type expression has no type.");
+        }
 
-        if (is_ptr) return address_size;
-        if (is_ref || is_function()) return address_with_length_size;
+        if (is_ptr) {
+            return address_size;
+        }
+
+        if (is_ref || is_function()) {
+            return address_with_length_size;
+        }
 
         //the size of the type is only needed if its values are stored in place. Otherwise a struct that refers to itself would never end.
         size_t size = has_dynamic_array_part() ? 0 : type->get_size();
-        for (const auto &part : array_parts | std::views::reverse) size = get_array_size(part, size);
+
+        for (const auto &part : array_parts | std::views::reverse) {
+            size = get_array_size(part, size);
+        }
+
         return size;
     }
 
     size_t type_expression::get_alignment() const {
-        if (is_void()) throw compiler_exception("get_alignment: the type expression has no type.");
-
+        if (is_void()) {
+            throw compiler_exception("get_alignment: the type expression has no type.");
+        }
         return is_stored_by_address() ? address_size : type->get_alignment();
     }
 } // shade

@@ -15,7 +15,7 @@ TEST(module_definition, modules) {
     global_module.add_child_module("a::b::d");
     global_module.add_child_module("a::c::e");
 
-    auto found_module = global_module.find_namespace_by_absolute_path("a::c::e");
+    const auto *found_module = global_module.find_namespace_by_absolute_path("a::c::e");
 
     ASSERT_NE(found_module, nullptr);
     ASSERT_EQ(found_module->full_path, "a::c::e");
@@ -24,10 +24,10 @@ TEST(module_definition, modules) {
 
 TEST(module_definition, global_function) {
     shade::module_definition global_module("a", "a");
-    shade::function_definition f1 = shade::function_definition::create("a::f1", false);
+    const shade::function_definition f1 = shade::function_definition::create("a::f1", false);
     global_module.add_child_function(f1);
 
-    auto found_function = global_module.find_function_by_absolute_path("a::f1");
+    const auto *found_function = global_module.find_function_by_absolute_path("a::f1");
 
     ASSERT_NE(found_function, nullptr);
     ASSERT_EQ(found_function->full_path, "a::f1");
@@ -36,29 +36,28 @@ TEST(module_definition, global_function) {
 
 TEST(module_definition, global_struct) {
     shade::module_definition global_module("a", "a");
-    shade::type_definition s1 = shade::type_definition::create("a::s1");
+    const shade::type_definition s1 = shade::type_definition::create("a::s1");
     global_module.add_child_type(s1);
 
-    auto found_struct = global_module.find_type_by_absolute_path("a::s1");
+    const auto *found_struct = global_module.find_type_by_absolute_path("a::s1");
 
     ASSERT_NE(found_struct, nullptr);
     ASSERT_EQ(found_struct->full_path, "a::s1");
     ASSERT_EQ(found_struct->name, "s1");
 }
 
-
 TEST(module_definition, combined) {
     shade::module_definition global_module("a", "a");
     global_module.add_child_module("a::b");
     global_module.add_child_module("a::c");
 
-    shade::function_definition f1 = shade::function_definition::create("a::b::f1", false);
+    const shade::function_definition f1 = shade::function_definition::create("a::b::f1", false);
     global_module.add_child_function(f1);
 
-    shade::type_definition s1 = shade::type_definition::create("a::c::s1");
+    const shade::type_definition s1 = shade::type_definition::create("a::c::s1");
     global_module.add_child_type(s1);
 
-    shade::function_definition f2 = shade::function_definition::create("a::c::s1::f2", true);
+    const shade::function_definition f2 = shade::function_definition::create("a::c::s1::f2", true);
     global_module.add_child_function(f2);
 
     ASSERT_NE(nullptr, global_module.find_namespace_by_absolute_path("a"));
@@ -69,12 +68,11 @@ TEST(module_definition, combined) {
     ASSERT_NE(nullptr, global_module.find_function_by_absolute_path("a::c::s1::f2"));
 }
 
-
 TEST(module_definition, definitions_in_the_global_module) {
     shade::module_definition global_module;
-    auto * module = global_module.add_child_module("m");
-    auto * function = global_module.add_child_function(shade::function_definition::create("f", false));
-    auto * type = global_module.add_child_type(shade::type_definition::create("a"));
+    auto *module = global_module.add_child_module("m");
+    const auto *function = global_module.add_child_function(shade::function_definition::create("f", false));
+    const auto *type = global_module.add_child_type(shade::type_definition::create("a"));
 
     ASSERT_NE(function, nullptr);
     ASSERT_NE(type, nullptr);
@@ -82,7 +80,7 @@ TEST(module_definition, definitions_in_the_global_module) {
     EXPECT_EQ(type->full_path, "a");
 
     //an absolute path gives the same result in every module
-    for (auto * start_module : {&global_module, module}) {
+    for (auto *start_module : {&global_module, module}) {
         EXPECT_EQ(start_module->find_function_by_absolute_path("f"), function);
         EXPECT_EQ(start_module->find_type_by_absolute_path("a"), type);
     }
@@ -91,14 +89,17 @@ TEST(module_definition, definitions_in_the_global_module) {
 TEST(module_definition, variable_by_absolute_path) {
     auto type = shade::type_definition::get_for_primitive_type(shade::primitive_types::i32);
     shade::module_definition global_module;
-    auto * outer = global_module.add_child_module("m");
-    auto * inner = global_module.add_child_module("m::m");
+    auto *outer = global_module.add_child_module("m");
+    auto *inner = global_module.add_child_module("m::m");
 
-    shade::variable_definition variable{.name = "x", .type_declaration = {.type = &type}};
-    for (auto * module : {&global_module, outer, inner}) module->add_variable(variable);
+    const shade::variable_definition variable{.name = "x", .type_declaration = {.type = &type}};
+
+    for (auto *module : {&global_module, outer, inner}) {
+        module->add_variable(variable);
+    }
 
     //`m::x` is the variable in the outer module, also when it is looked up from a module with another module `m` in it
-    for (auto * start_module : {&global_module, outer, inner}) {
+    for (auto *start_module : {&global_module, outer, inner}) {
         EXPECT_EQ(start_module->find_variable_by_absolute_path("x"), &global_module.variables[0]);
         EXPECT_EQ(start_module->find_variable_by_absolute_path("m::x"), &outer->variables[0]);
         EXPECT_EQ(start_module->find_variable_by_absolute_path("m::m::x"), &inner->variables[0]);
@@ -110,9 +111,9 @@ TEST(module_definition, variable_by_absolute_path) {
 TEST(module_definition, relative_path_finds_the_nearest_definition) {
     shade::module_definition global_module;
     global_module.add_child_module("m");
-    auto * inner = global_module.add_child_module("m::n");
-    auto * global_type = global_module.add_child_type(shade::type_definition::create("a"));
-    auto * outer_type = global_module.add_child_type(shade::type_definition::create("m::a"));
+    auto *inner = global_module.add_child_module("m::n");
+    const auto *global_type = global_module.add_child_type(shade::type_definition::create("a"));
+    const auto *outer_type = global_module.add_child_type(shade::type_definition::create("m::a"));
 
     EXPECT_EQ(inner->find_type_by_relative_path("a"), outer_type);
     EXPECT_EQ(inner->find_type_by_relative_path("::a"), global_type);
@@ -140,8 +141,8 @@ TEST(module_definition, parent_must_exist) {
 //the path that is given is always complete, wherever the module is added from
 TEST(module_definition, module_is_added_under_its_complete_path) {
     shade::module_definition global_module;
-    auto * module = global_module.add_child_module("m");
-    auto * other = module->add_child_module("other");
+    auto *module = global_module.add_child_module("m");
+    const auto *other = module->add_child_module("other");
 
     ASSERT_NE(other, nullptr);
     EXPECT_EQ(global_module.find_namespace_by_absolute_path("other"), other);
@@ -155,9 +156,9 @@ TEST(module_definition, module_that_is_opened_again_is_the_same_module) {
 
 TEST(module_definition, added_method_refers_to_its_type) {
     shade::module_definition global_module;
-    auto * module = global_module.add_child_module("m");
-    auto * type = global_module.add_child_type(shade::type_definition::create("m::a"));
-    auto * method = global_module.add_child_function(shade::function_definition::create("m::a::f", true));
+    const auto *module = global_module.add_child_module("m");
+    auto *type = global_module.add_child_type(shade::type_definition::create("m::a"));
+    const auto *method = global_module.add_child_function(shade::function_definition::create("m::a::f", true));
 
     ASSERT_NE(method, nullptr);
     EXPECT_EQ(method->related_type, type);
@@ -171,7 +172,7 @@ TEST(module_definition, method_of_a_struct_with_the_path_of_a_module) {
     shade::module_definition global_module;
     global_module.add_child_module("a");
     global_module.add_child_type(shade::type_definition::create("a"));
-    auto * method = global_module.add_child_function(shade::function_definition::create("a::f", true));
+    const auto *method = global_module.add_child_function(shade::function_definition::create("a::f", true));
 
     ASSERT_NE(method, nullptr);
     EXPECT_EQ(global_module.find_function_by_absolute_path("a::f"), method);

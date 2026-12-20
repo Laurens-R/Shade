@@ -3,6 +3,7 @@
 //
 
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -10,12 +11,11 @@
 
 #include <compiler/ast/ast_node.hpp>
 #include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/type_expression.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "parsed_source.hpp"
 
-static constexpr const char * definitions = R"(
+static constexpr std::string_view definitions = R"(
     struct point { i32 x; }
     struct box<T> {
         T value;
@@ -35,30 +35,30 @@ static constexpr const char * definitions = R"(
 )";
 
 /// The AST and the type of the first statement in a function, or the only error.
-static std::string describe(const std::string & statement, const std::string & generics = "") {
-    const std::string function = "func test" + generics + "(i32 a, i32 b, i32 c, i32 d, f64 e, box<i32> q, point p) { " + statement + "; }";
+static std::string describe(const std::string_view statement, const std::string_view generics = "") {
+    const std::string function = std::string("func test") + generics + "(i32 a, i32 b, i32 c, i32 d, f64 e, box<i32> q, point p) { " + statement + "; }";
     parsed_source source(shade::cstring((definitions + function).c_str()));
+
     if (!source.context.get_errors().empty()) {
-        EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
-        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
-        return source.context.get_errors().front().message.to_c_string();
+        return get_only_error_message(source);
     }
 
-    const auto & node = source.get_function("test")->ast->at(0);
-    return describe_node(node) + " : " + (node.related_type_expression == nullptr ? "<unknown>" : describe_type(*node.related_type_expression));
+    const auto &node = source.get_function("test")->ast->at(0);
+
+    return describe_node(node) + " : " + describe_type_of(node);
 }
 
-static void expect(const std::vector<std::pair<const char *, const char *>> & cases, const std::string & generics = "") {
-    for (const auto & [statement, expected] : cases) {
+static void expect(const std::vector<std::pair<std::string_view, std::string_view>> &cases, const std::string_view generics = "") {
+    for (const auto &[statement, expected] : cases) {
         SCOPED_TRACE(statement);
         EXPECT_EQ(describe(statement, generics), expected);
     }
 }
 
-static constexpr const char * no_function = "Only a function or method can have generic arguments. Put a comparison that looks like them between parentheses.";
-static constexpr const char * no_generic_parameters = "This function has no generic parameters, so it cannot have generic arguments.";
-static constexpr const char * wrong_count = "The number of generic arguments is not equal to the number of generic parameters of this function.";
-static constexpr const char * empty_list = "The list of generic arguments is empty. Leave out the brackets.";
+static constexpr std::string_view no_function = "Only a function or method can have generic arguments. Put a comparison that looks like them between parentheses.";
+static constexpr std::string_view no_generic_parameters = "This function has no generic parameters, so it cannot have generic arguments.";
+static constexpr std::string_view wrong_count = "The number of generic arguments is not equal to the number of generic parameters of this function.";
+static constexpr std::string_view empty_list = "The list of generic arguments is empty. Leave out the brackets.";
 
 //see /docs/language/generics/calls.md#calling-a-generic-function
 TEST(generic_arguments, written_in_a_call) {
@@ -120,30 +120,30 @@ TEST(generic_arguments, in_generic_code) {
     expect({{"max<V>(null, null)", "Invalid type. Could not determine which type this is."}});
 
     //the members of `V` are not known, but the types in the arguments are
-    parsed_source source("func test<V>(V v) { v.map<i32>(1); v.map<missing>(1); }");
+    const parsed_source source("func test<V>(V v) { v.map<i32>(1); v.map<missing>(1); }");
     EXPECT_EQ(source.describe_errors(), "1:42 Invalid type. Could not determine which type this is.\n");
 }
 
 //see /docs/language/generics/calls.md#overloading
 TEST(generic_arguments, choose_an_overload) {
     const std::string overloads = "func show(string s) { } func show<T>(T x) -> T { } func show<T, U>(T x, U y) -> U { } func print<T>(T x) -> i32 { } func print<T>(T[] x) -> u8 { } ";
-    const char * overloaded = "Several functions have this name, so it cannot be used as a value. Use a lambda that calls the right one.";
-    const char * no_match = "None of the functions with this name accepts these arguments.";
+    const std::string_view overloaded = "Several functions have this name, so it cannot be used as a value. Use a lambda that calls the right one.";
+    const std::string_view no_match = "None of the functions with this name accepts these arguments.";
 
-    for (const auto & [expression, expected] : std::vector<std::pair<const char *, const char *>>{
+    for (const auto &[expression, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
         {"show(s)", "(string s)"}, {"show<string>(s)", "<T>(T x) -> T"}, {"show<string, i32>(s, a)", "<T, U>(T x, U y) -> U"}, {"show<i32, i32, i32>(s)", no_match}, {"show<i32[]>(s)", no_match},
         {"print<i32>(a)", "<T>(T x) -> i32"}, {"print<i32>(n)", "<T>(T[] x) -> u8"}, {"print<i32[]>(n)", "<T>(T x) -> i32"}, {"print<string>(a)", "<T>(T x) -> i32"},
         {"show<i32>", "<T>(T x) -> T"}, {"show", overloaded}, {"print<i32>", overloaded}, {"show<i32, i32, i32>", wrong_count}
     }) {
         SCOPED_TRACE(expression);
         parsed_source source(shade::cstring((overloads + "func test(string s, i32 a, i32[] n) { " + expression + "; }").c_str()));
-        const auto & errors = source.context.get_errors();
+        const auto &errors = source.context.get_errors();
         ASSERT_LE(errors.size(), 1) << source.describe_errors();
         EXPECT_EQ(errors.empty() ? describe_declaration(source.get_function("test")->ast->at(0).related_function_definition) : std::string(errors.front().message.to_c_string()), expected);
     }
 }
 
 TEST(generic_arguments, position_of_an_error) {
-    parsed_source source("func f<T>(T x) -> T { }\nfunc g(i32 a) {\n  f<>(a);\n  f<i32, u8>(a);\n  a<i32>(a);\n  f<u8, missing>(a);\n}");
+    const parsed_source source("func f<T>(T x) -> T { }\nfunc g(i32 a) {\n  f<>(a);\n  f<i32, u8>(a);\n  a<i32>(a);\n  f<u8, missing>(a);\n}");
     EXPECT_EQ(source.describe_errors(), std::string("3:4 ") + empty_list + "\n4:3 " + wrong_count + "\n5:3 " + no_function + "\n6:9 Invalid type. Could not determine which type this is.\n");
 }

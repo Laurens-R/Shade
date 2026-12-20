@@ -8,7 +8,7 @@ These rules win over the style of existing code. Apply them to the lines you cha
 ## Naming conventions
 
 - all names (functions, classes, namespaces, variable names, methods, etc) are named in a lower case mannner. seperate words are seperated by underscore. For example: logic_parser, apply_type_check)
-- Never abbreviate names: `program_structure`, not `ps`. The only exception is `func`.
+- Never abbreviate names: `program_structure`, not `ps`. Established technical terms are allowed, such as `ast` in `ast_node`.
 - always use descriptive names that actually tell us what symbols contain, mean or do. for example:
     - a function/method-name: apply_typechecks_after_first_parse_pass
     - a variable-name: all_types_in_struct
@@ -20,7 +20,9 @@ These rules win over the style of existing code. Apply them to the lines you cha
 
 ### Indentation and line length
 - Indent with 4 spaces, never with tabs. The content of a namespace is indented as well.
-- There is no maximum line length. Function signatures, calls, conditions and ternaries stay on a single line and are not wrapped.
+- There is no maximum line length. Function signatures, normal calls and ternaries stay on a single line and are not wrapped.
+- Only these may span several lines: lists of values or test cases, chains of calls, and long conditions with `&&` or `||`, with one part per line.
+- `private:` and `public:` are indented by 4 spaces inside the class, and the members by 8.
 
 ### Curly braces
 - if-then-else/conditional blocks are always within curly braces. No single line statements like if(condition) continue;
@@ -32,7 +34,7 @@ These rules win over the style of existing code. Apply them to the lines you cha
 
 ### Spaces
 - One space between a keyword and its parenthesis: `if (`, `for (`, `while (`. No space between a function name and its parenthesis, and no spaces on the inside of parentheses.
-- `&` and `*` are attached to the name, not to the type: `const token_part &part`, `const char *spelling`, `auto &field`.
+- `&` and `*` are attached to the name, not to the type: `const token_part &part`, `type_definition *type`, `auto &field`.
 - Spaces on both sides of the colon in a range-based for loop: `for (const auto &field : fields)`.
 - No spaces on the inside of the braces of an initializer: `{from_token_index, end_token_index}`, `{.name = name, .type = type}`.
 - One space after a C-style cast to void: `(void) some_call();`.
@@ -61,7 +63,7 @@ bool function_parser::parse_generic_parameters(const std::vector<language_token>
 ## Comments
 - Only comment where the code is ambiguous, and explain the WHY. The WHAT can be read from the code itself. Not `//validate the name`, but `//a destructor name is a keyword, so it cannot conflict`.
 - Comments inside a function are on their own line, directly above the code they belong to. They start with `//`, without a space after it, and a lower case letter.
-- Comments that document a function are directly above it and start with `///`, followed by a space and a full sentence.
+- Comments that document a function, class, struct or field are directly above it and start with `///`, followed by a space and normal sentences. Do not use `/** */` blocks or tags such as `@brief` and `@param`.
 
 ## Code structure
 
@@ -71,10 +73,10 @@ bool function_parser::parse_generic_parameters(const std::vector<language_token>
 
 ### Code files
 
-- classes are always defined in both a .cpp and .hpp file. The only exceptions are templated classes, which may only have a .hpp file.
-- always put seperate structs/classes into seperate source files
+- classes are always defined in both a .cpp and .hpp file. The only exceptions are templated classes and structs that only hold data, which may only have a .hpp file.
+- Put every class or struct with logic into its own source files. Enums, private nested types and small structs that only hold data may stay with the type they belong to.
 - The layout of a class is first `private:`, then `public:`. Within each: fields, then methods.
-- Includes are always defined in the following logical order:
+- A .cpp file first includes its own header, and does not repeat the includes of that header. The other includes are always defined in the following logical order:
     - STL includes
     - Vendor includes
     - Other subsystem includes
@@ -83,6 +85,7 @@ bool function_parser::parse_generic_parameters(const std::vector<language_token>
 - Always avoid indirect inclusion of classes and types. If type is directly needed, always directly include it's corresponding header. Never assume that types are included indirectly through some other header for a specific type. (exceptions are instances where for example the STL recommends against including a specific type header, because it is subject to change)
 - Make everything `const` unless it must change.
 - Pass by const reference. Use a raw pointer only if the value can be absent (`nullptr`) or for working with memory directly.
+- Use `std::string_view` for fixed texts, such as error messages and keys, not `const char *`.
 - Store owned objects in a `unique_ptr`, or in a `shared_ptr` if ownership is shared. A raw pointer never owns anything.
 
 ## Performance

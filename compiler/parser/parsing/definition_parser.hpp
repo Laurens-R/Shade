@@ -7,9 +7,9 @@
 
 #include <vector>
 
-#include "../../compilecontext.hpp"
+#include "../../compile_context.hpp"
 #include "../../lexer/language_token.hpp"
-#include "../scanning/parsedranges.hpp"
+#include "../scanning/parsed_ranges.hpp"
 
 namespace shade {
     /// Pass 2 of the parser: parses the details of the ranges in the code map.

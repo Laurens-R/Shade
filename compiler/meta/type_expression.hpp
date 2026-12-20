@@ -4,6 +4,7 @@
 
 #ifndef SHADE_TYPE_EXPRESSION_HPP
 #define SHADE_TYPE_EXPRESSION_HPP
+
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -42,11 +43,9 @@ namespace shade {
         return (offset + alignment - 1) / alignment * alignment;
     }
 
-    /**
-     * A type_expression represents every type of type indicator in the language.
-     * No matter if it's related to a funtion argument, a variable declaration, a struct field
-     * or any other place where a type is defined on one shape or the other.
-     */
+    /// A type_expression represents every type of type indicator in the language.
+    /// No matter if it's related to a function argument, a variable declaration, a struct field
+    /// or any other place where a type is defined in one shape or the other.
     struct type_expression {
         /// The type that the name refers to: a placeholder for a generic parameter, and nullptr for the type of a function.
         type_definition *type = nullptr;
@@ -93,6 +92,9 @@ namespace shade {
         /// Replaces generic parameters by the arguments at the same index. An error if the modifiers cannot be combined, or if the number of arguments is wrong.
         [[nodiscard]] std::expected<type_expression, type_error> fill_in_generics(const std::vector<cstring> &parameter_names, const std::vector<type_expression> &arguments) const;
 
+        /// Becomes the type that is the result of filling in generic arguments, or becomes invalid if the result is an error.
+        void replace_with(const std::expected<type_expression, type_error> &filled_in_type);
+
         /// Whether a generic parameter is used anywhere in the type, so that it is only complete after monomorphizing.
         [[nodiscard]] bool has_generic_parameter() const;
 
@@ -116,6 +118,6 @@ namespace shade {
         /// The offset of a value of this type is always a multiple of its alignment, which is at least 1. Throws if there is no type.
         [[nodiscard]] size_t get_alignment() const;
     };
-}
+} // shade
 
 #endif //SHADE_TYPE_EXPRESSION_HPP

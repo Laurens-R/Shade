@@ -11,6 +11,6 @@ namespace shade {
         type,
         function
     };
-}
+} // shade
 
 #endif //SHADE_PARENT_TYPE_HPP

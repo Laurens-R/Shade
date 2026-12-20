@@ -5,202 +5,203 @@
 #ifndef SHADE_KNOWNTOKENS_HPP
 #define SHADE_KNOWNTOKENS_HPP
 
+#include <string_view>
+
 namespace shade {
     namespace spelling {
         namespace compiler {
-            inline constexpr const char *source_ext = ".shade";
-            inline constexpr const char *directive_indicator = "#";
-        }
+            inline constexpr std::string_view source_ext = ".shade";
+            inline constexpr std::string_view directive_indicator = "#";
+        } // compiler
 
         namespace comments {
-            inline constexpr const char *begin_line_comment = "//";
-            inline constexpr const char *begin_block_comment = "/*";
-            inline constexpr const char *end_block_comment = "*/";
-        }
+            inline constexpr std::string_view begin_line_comment = "//";
+            inline constexpr std::string_view begin_block_comment = "/*";
+            inline constexpr std::string_view end_block_comment = "*/";
+        } // comments
 
         namespace actions {
-            inline constexpr const char *end_of_statement = ";";
-            inline constexpr const char *keyword_return = "return";
-            inline constexpr const char *keyword_exit = "exit";
-        }
+            inline constexpr std::string_view end_of_statement = ";";
+            inline constexpr std::string_view keyword_return = "return";
+            inline constexpr std::string_view keyword_exit = "exit";
+        } // actions
 
         namespace variables {
-            inline constexpr const char *assignment = "=";
-            inline constexpr const char *reference_assignment = ":=";
-            inline constexpr const char *move_assignment = "<-";
-            inline constexpr const char *literal_null = "null";
-            inline constexpr const char *keyword_auto_type = "var";
-        }
+            inline constexpr std::string_view assignment = "=";
+            inline constexpr std::string_view reference_assignment = ":=";
+            inline constexpr std::string_view move_assignment = "<-";
+            inline constexpr std::string_view literal_null = "null";
+            inline constexpr std::string_view keyword_auto_type = "var";
+        } // variables
 
         namespace scopes {
-            inline constexpr const char *begin_body = "{";
-            inline constexpr const char *end_body = "}";
-        }
+            inline constexpr std::string_view begin_body = "{";
+            inline constexpr std::string_view end_body = "}";
+        } // scopes
 
         namespace groups {
-            inline constexpr const char *begin_group = "(";
-            inline constexpr const char *end_group = ")";
-            inline constexpr const char *group_seperator_arguments = ",";
-            inline constexpr const char *group_seperator_directives = ";";
-        }
+            inline constexpr std::string_view begin_group = "(";
+            inline constexpr std::string_view end_group = ")";
+            inline constexpr std::string_view group_separator_arguments = ",";
+            inline constexpr std::string_view group_separator_directives = ";";
+        } // groups
 
         namespace attributes {
-            inline constexpr const char *attr_indicator = "@";
-            inline constexpr const char *attr_begin_arguments = groups::begin_group;
-            inline constexpr const char *attr_end_arguments = groups::end_group;
-            inline constexpr const char *attr_argument_seperator = groups::group_seperator_arguments;
-        }
+            inline constexpr std::string_view attr_indicator = "@";
+            inline constexpr std::string_view attr_begin_arguments = groups::begin_group;
+            inline constexpr std::string_view attr_end_arguments = groups::end_group;
+            inline constexpr std::string_view attr_argument_separator = groups::group_separator_arguments;
+        } // attributes
 
         namespace visibility {
-            inline constexpr const char *keyword_private = "private";
-        }
+            inline constexpr std::string_view keyword_private = "private";
+        } // visibility
 
         namespace modules {
-            inline constexpr const char *keyword_module = "module";
-            inline constexpr const char *keyword_import = "import";
-            inline constexpr const char *module_seperator = "::";
-            inline constexpr const char *begin_body = scopes::begin_body;
-            inline constexpr const char *end_body = scopes::end_body;
-        }
+            inline constexpr std::string_view keyword_module = "module";
+            inline constexpr std::string_view keyword_import = "import";
+            inline constexpr std::string_view module_separator = "::";
+            inline constexpr std::string_view begin_body = scopes::begin_body;
+            inline constexpr std::string_view end_body = scopes::end_body;
+        } // modules
 
         namespace structs {
-            inline constexpr const char *keyword_struct = "struct";
-            inline constexpr const char *keyword_constructor = "constructor";
-            inline constexpr const char *keyword_destructor = "destructor";
-            inline constexpr const char *keyword_new = "new";
-            inline constexpr const char *keyword_this = "this";
-            inline constexpr const char *member_access = ".";
-            inline constexpr const char *begin_body = scopes::begin_body;
-            inline constexpr const char *end_body = scopes::end_body;
-        }
+            inline constexpr std::string_view keyword_struct = "struct";
+            inline constexpr std::string_view keyword_constructor = "constructor";
+            inline constexpr std::string_view keyword_destructor = "destructor";
+            inline constexpr std::string_view keyword_new = "new";
+            inline constexpr std::string_view keyword_this = "this";
+            inline constexpr std::string_view member_access = ".";
+            inline constexpr std::string_view begin_body = scopes::begin_body;
+            inline constexpr std::string_view end_body = scopes::end_body;
+        } // structs
 
         namespace enums {
-            inline constexpr const char *keyword_enum = "enum";
-            inline constexpr const char *begin_body = scopes::begin_body;
-            inline constexpr const char *end_body = scopes::end_body;
-        }
+            inline constexpr std::string_view keyword_enum = "enum";
+            inline constexpr std::string_view begin_body = scopes::begin_body;
+            inline constexpr std::string_view end_body = scopes::end_body;
+        } // enums
 
         namespace functions {
-            inline constexpr const char *keyword_func = "func";
-            inline constexpr const char *func_return_statement = "return";
-            inline constexpr const char *func_return_type = "->";
-            inline constexpr const char *begin_arguments = groups::begin_group;
-            inline constexpr const char *end_arguments = groups::end_group;
-            inline constexpr const char *func_argument_seperator = groups::group_seperator_arguments;
-            inline constexpr const char *keyword_length = "length";
-            inline constexpr const char *keyword_sizeof = "sizeof";
-            inline constexpr const char *lambda_begin_capture = "[";
-            inline constexpr const char *labda_end_capture = "]";
-            inline constexpr const char *begin_body = scopes::begin_body;
-            inline constexpr const char *end_body = scopes::end_body;
-        }
+            inline constexpr std::string_view keyword_func = "func";
+            inline constexpr std::string_view func_return_statement = "return";
+            inline constexpr std::string_view func_return_type = "->";
+            inline constexpr std::string_view begin_arguments = groups::begin_group;
+            inline constexpr std::string_view end_arguments = groups::end_group;
+            inline constexpr std::string_view func_argument_separator = groups::group_separator_arguments;
+            inline constexpr std::string_view keyword_length = "length";
+            inline constexpr std::string_view keyword_sizeof = "sizeof";
+            inline constexpr std::string_view lambda_begin_capture = "[";
+            inline constexpr std::string_view lambda_end_capture = "]";
+            inline constexpr std::string_view begin_body = scopes::begin_body;
+            inline constexpr std::string_view end_body = scopes::end_body;
+        } // functions
 
         namespace generics {
-            inline constexpr const char *generic_begin = "<";
-            inline constexpr const char *generic_end = ">";
-        }
-
+            inline constexpr std::string_view generic_begin = "<";
+            inline constexpr std::string_view generic_end = ">";
+        } // generics
 
         namespace conditional {
-            inline constexpr const char *keyword_if = "if";
-            inline constexpr const char *keyword_else = "else";
-            inline constexpr const char *begin_condition_group = groups::begin_group;
-            inline constexpr const char *end_condition_group = groups::end_group;
-            inline constexpr const char *begin_body = scopes::begin_body;
-            inline constexpr const char *end_body = scopes::end_body;
-            inline constexpr const char *inline_conditional_symbol = "?";
-            inline constexpr const char *inline_if_else_symbol = ":";
-        }
+            inline constexpr std::string_view keyword_if = "if";
+            inline constexpr std::string_view keyword_else = "else";
+            inline constexpr std::string_view begin_condition_group = groups::begin_group;
+            inline constexpr std::string_view end_condition_group = groups::end_group;
+            inline constexpr std::string_view begin_body = scopes::begin_body;
+            inline constexpr std::string_view end_body = scopes::end_body;
+            inline constexpr std::string_view inline_conditional_symbol = "?";
+            inline constexpr std::string_view inline_if_else_symbol = ":";
+        } // conditional
 
         namespace loops {
-            inline constexpr const char *keyword_for = "for";
-            inline constexpr const char *keyword_foreach = "foreach";
-            inline constexpr const char *keyword_while = "while";
-            inline constexpr const char *keyword_in = "in";
-            inline constexpr const char *keyword_break = "break";
-            inline constexpr const char *keyword_continue = "continue";
-            inline constexpr const char *begin_conditions = groups::begin_group;
-            inline constexpr const char *end_conditions = groups::end_group;
-            inline constexpr const char *condition_seperator = groups::group_seperator_directives;
-            inline constexpr const char *begin_body = scopes::begin_body;
-            inline constexpr const char *end_body = scopes::end_body;
-        }
+            inline constexpr std::string_view keyword_for = "for";
+            inline constexpr std::string_view keyword_foreach = "foreach";
+            inline constexpr std::string_view keyword_while = "while";
+            inline constexpr std::string_view keyword_in = "in";
+            inline constexpr std::string_view keyword_break = "break";
+            inline constexpr std::string_view keyword_continue = "continue";
+            inline constexpr std::string_view begin_conditions = groups::begin_group;
+            inline constexpr std::string_view end_conditions = groups::end_group;
+            inline constexpr std::string_view condition_separator = groups::group_separator_directives;
+            inline constexpr std::string_view begin_body = scopes::begin_body;
+            inline constexpr std::string_view end_body = scopes::end_body;
+        } // loops
 
         namespace operators {
-            inline constexpr const char *operator_add = "+";
-            inline constexpr const char *operator_sub = "-";
-            inline constexpr const char *operator_mul = "*";
-            inline constexpr const char *operator_div = "/";
-            inline constexpr const char *operator_mod = "%";
-            inline constexpr const char *operator_lshift = "<<";
-            inline constexpr const char *operator_rshift = ">>";
-            inline constexpr const char *operator_bitwise_and = "&";
-            inline constexpr const char *operator_bitwise_or = "|";
-            inline constexpr const char *operator_bitwise_xor = "^";
-            inline constexpr const char *operator_bitwise_not = "~";
-            inline constexpr const char *operator_increment = "++";
-            inline constexpr const char *operator_decrement = "--";
-            inline constexpr const char *operator_add_assign = "+=";
-            inline constexpr const char *operator_sub_assign = "-=";
-            inline constexpr const char *operator_mul_assign = "*=";
-            inline constexpr const char *operator_div_assign = "/=";
-            inline constexpr const char *operator_mod_assign = "%=";
-            inline constexpr const char *operator_lshift_assign = "<<=";
-            inline constexpr const char *operator_rshift_assign = ">>=";
-            inline constexpr const char *operator_bitwise_or_assign = "|=";
-            inline constexpr const char *operator_bitwise_xor_assign = "^=";
-            inline constexpr const char *operator_bitwise_and_assign = "&=";
-        }
+            inline constexpr std::string_view operator_add = "+";
+            inline constexpr std::string_view operator_sub = "-";
+            inline constexpr std::string_view operator_mul = "*";
+            inline constexpr std::string_view operator_div = "/";
+            inline constexpr std::string_view operator_mod = "%";
+            inline constexpr std::string_view operator_lshift = "<<";
+            inline constexpr std::string_view operator_rshift = ">>";
+            inline constexpr std::string_view operator_bitwise_and = "&";
+            inline constexpr std::string_view operator_bitwise_or = "|";
+            inline constexpr std::string_view operator_bitwise_xor = "^";
+            inline constexpr std::string_view operator_bitwise_not = "~";
+            inline constexpr std::string_view operator_increment = "++";
+            inline constexpr std::string_view operator_decrement = "--";
+            inline constexpr std::string_view operator_add_assign = "+=";
+            inline constexpr std::string_view operator_sub_assign = "-=";
+            inline constexpr std::string_view operator_mul_assign = "*=";
+            inline constexpr std::string_view operator_div_assign = "/=";
+            inline constexpr std::string_view operator_mod_assign = "%=";
+            inline constexpr std::string_view operator_lshift_assign = "<<=";
+            inline constexpr std::string_view operator_rshift_assign = ">>=";
+            inline constexpr std::string_view operator_bitwise_or_assign = "|=";
+            inline constexpr std::string_view operator_bitwise_xor_assign = "^=";
+            inline constexpr std::string_view operator_bitwise_and_assign = "&=";
+        } // operators
 
         namespace comparisons {
-            inline constexpr const char *comparison_equal = "==";
-            inline constexpr const char *comparison_not_equal = "!=";
-            inline constexpr const char *comparison_reference_equal = ":==";
-            inline constexpr const char *comparison_reference_not_equal = "!==";
-            inline constexpr const char *comparison_greater = ">";
-            inline constexpr const char *comparison_less = "<";
-            inline constexpr const char *comparison_greater_equal = ">=";
-            inline constexpr const char *comparison_less_equal = "<=";
-        }
+            inline constexpr std::string_view comparison_equal = "==";
+            inline constexpr std::string_view comparison_not_equal = "!=";
+            inline constexpr std::string_view comparison_reference_equal = ":==";
+            inline constexpr std::string_view comparison_reference_not_equal = "!==";
+            inline constexpr std::string_view comparison_greater = ">";
+            inline constexpr std::string_view comparison_less = "<";
+            inline constexpr std::string_view comparison_greater_equal = ">=";
+            inline constexpr std::string_view comparison_less_equal = "<=";
+        } // comparisons
 
         namespace logic {
-            inline constexpr const char *logic_not = "!";
-            inline constexpr const char *logic_and = "&&";
-            inline constexpr const char *logic_or = "||";
-        }
+            inline constexpr std::string_view logic_not = "!";
+            inline constexpr std::string_view logic_and = "&&";
+            inline constexpr std::string_view logic_or = "||";
+        } // logic
 
         namespace literals {
-            inline constexpr const char *literal_string_indicator = "\"";
-            inline constexpr const char *litaral_negative_number = operators::operator_sub;
-            inline constexpr const char *literal_decimal_symbol = ".";
-            inline constexpr const char *literal_character_indicator = "'";
-            inline constexpr const char *literal_hexadecimal_prefix = "0x";
-            inline constexpr const char *literal_digit_seperator = "_";
-            inline constexpr const char *literal_escape_indicator = "\\";
-        }
+            inline constexpr std::string_view literal_string_indicator = "\"";
+            inline constexpr std::string_view literal_negative_number = operators::operator_sub;
+            inline constexpr std::string_view literal_decimal_symbol = ".";
+            inline constexpr std::string_view literal_character_indicator = "'";
+            inline constexpr std::string_view literal_hexadecimal_prefix = "0x";
+            inline constexpr std::string_view literal_digit_separator = "_";
+            inline constexpr std::string_view literal_escape_indicator = "\\";
+        } // literals
 
         namespace types {
-            inline constexpr const char *keyword_owning = "owned";
-            inline constexpr const char *keyword_constant = "const";
-            inline constexpr const char *keyword_reference = "ref";
-            inline constexpr const char *keyword_pointer = "ptr";
-            inline constexpr const char *keyword_string = "string";
-            inline constexpr const char *boolean = "bool";
-            inline constexpr const char *unsigned_int_8 = "u8";
-            inline constexpr const char *unsigned_int_16 = "u16";
-            inline constexpr const char *unsigned_int_32 = "u32";
-            inline constexpr const char *unsigned_int_64 = "u64";
-            inline constexpr const char *signed_int_8 = "i8";
-            inline constexpr const char *signed_int_16 = "i16";
-            inline constexpr const char *signed_int_32 = "i32";
-            inline constexpr const char *signed_int_64 = "i64";
-            inline constexpr const char *float_32 = "f32";
-            inline constexpr const char *float_64 = "f64";
-            inline constexpr const char *array_index_begin = "[";
-            inline constexpr const char *array_index_end = "]";
-            inline constexpr const char *dynamic_array = "[]";
-        }
-    }
-}
+            inline constexpr std::string_view keyword_owning = "owned";
+            inline constexpr std::string_view keyword_constant = "const";
+            inline constexpr std::string_view keyword_reference = "ref";
+            inline constexpr std::string_view keyword_pointer = "ptr";
+            inline constexpr std::string_view keyword_string = "string";
+            inline constexpr std::string_view boolean = "bool";
+            inline constexpr std::string_view unsigned_int_8 = "u8";
+            inline constexpr std::string_view unsigned_int_16 = "u16";
+            inline constexpr std::string_view unsigned_int_32 = "u32";
+            inline constexpr std::string_view unsigned_int_64 = "u64";
+            inline constexpr std::string_view signed_int_8 = "i8";
+            inline constexpr std::string_view signed_int_16 = "i16";
+            inline constexpr std::string_view signed_int_32 = "i32";
+            inline constexpr std::string_view signed_int_64 = "i64";
+            inline constexpr std::string_view float_32 = "f32";
+            inline constexpr std::string_view float_64 = "f64";
+            inline constexpr std::string_view array_index_begin = "[";
+            inline constexpr std::string_view array_index_end = "]";
+            inline constexpr std::string_view dynamic_array = "[]";
+        } // types
+    } // spelling
+} // shade
 
 #endif //SHADE_KNOWNTOKENS_HPP

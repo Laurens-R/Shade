@@ -4,44 +4,60 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include <compiler/ast/ast_node.hpp>
+#include <compiler/compile_context.hpp>
+#include <compiler/meta/function_definition.hpp>
+#include <compiler/meta/function_kind.hpp>
+#include <compiler/meta/program_structure.hpp>
+#include <compiler/meta/type_definition.hpp>
+#include <compiler/meta/type_expression.hpp>
+#include <compiler/parser/parser.hpp>
+#include <shared/utils/cstring.hpp>
+
 #include "parsed_source.hpp"
 
 namespace {
-    constexpr const char * unknown_token = "Could not parse expression. Unknown token found.";
+    constexpr std::string_view unknown_token = "Could not parse expression. Unknown token found.";
 
     /// The statements of `f`, or all errors.
-    std::string describe(const std::string & declarations, const std::string & body, const std::string & parameters = "") {
-        parsed_source source(shade::cstring((declarations + "\nfunc f(" + parameters + ") { " + body + " }").c_str()));
+    std::string describe(const std::string_view declarations, const std::string_view body, const std::string_view parameters = "") {
+        parsed_source source(shade::cstring((std::string(declarations) + "\nfunc f(" + parameters + ") { " + body + " }").c_str()));
         return source.context.get_errors().empty() ? describe_function(source.get_function("f")) : source.describe_errors();
     }
 
     /// The signature of the constructor that the only statement of `f` calls, or all errors.
-    std::string describe_choice(const std::string & declarations, const std::string & call, const std::string & parameters = "") {
-        parsed_source source(shade::cstring((declarations + "\nfunc f(" + parameters + ") { " + call + "; }").c_str()));
-        if (!source.context.get_errors().empty()) return source.describe_errors();
-        const auto & node = source.get_function("f")->ast->at(0);
-        return describe_signature(node.related_function_definition) + " : " + (node.related_type_expression == nullptr ? "<unknown>" : describe_type(*node.related_type_expression));
+    std::string describe_choice(const std::string_view declarations, const std::string_view call, const std::string_view parameters = "") {
+        parsed_source source(shade::cstring((std::string(declarations) + "\nfunc f(" + parameters + ") { " + call + "; }").c_str()));
+
+        if (!source.context.get_errors().empty()) {
+            return source.describe_errors();
+        }
+
+        const auto &node = source.get_function("f")->ast->at(0);
+
+        return describe_signature(node.related_function_definition) + " : " + describe_type_of(node);
     }
 
-    std::string no_zero_value(const std::string & type) {
+    std::string no_zero_value(const std::string &type) {
         return "The type `" + type + "` has no constructor that can be called without values, so a value is required here.";
     }
 
-    std::string no_constructor(const std::string & type) {
+    std::string no_constructor(const std::string &type) {
         return "The type `" + type + "` has no constructor, so it cannot be created from values between parentheses.";
     }
 
     /// How the message of an error is written inside the message for an instance.
-    std::string without_full_stop(const std::string & message) {
+    std::string without_full_stop(const std::string &message) {
         return message.substr(0, message.size() - 1);
     }
 
-    std::string private_constructor(const std::string & type) {
+    std::string private_constructor(const std::string &type) {
         return "This constructor of `" + type + "` is private, so it can only be used inside that struct.";
     }
 }
@@ -63,7 +79,7 @@ TEST(constructors, definition) {
     )");
     ASSERT_EQ(source.describe_errors(), "");
 
-    auto * const type = source.context.get_program_structure().get_type_definition("io::file");
+    auto *const type = source.context.get_program_structure().get_type_definition("io::file");
     const auto constructors = type->find_constructors();
     ASSERT_EQ(constructors.size(), 2);
     EXPECT_EQ(describe_signature(constructors.at(0)), "(string path, i32 mode = 1)");
@@ -72,17 +88,18 @@ TEST(constructors, definition) {
     EXPECT_FALSE(constructors.at(0)->is_private);
     EXPECT_TRUE(constructors.at(1)->is_private);
 
-    const auto * destructor = type->find_destructor();
+    const auto *destructor = type->find_destructor();
     ASSERT_NE(destructor, nullptr);
     EXPECT_EQ(describe_function(destructor), "(define old (= old handle)) close[old]");
     EXPECT_EQ(source.get_function("io::file::destructor"), destructor);
 
-    for (const auto * function : std::vector<const shade::function_definition *>{constructors.at(0), constructors.at(1), destructor}) {
+    for (const auto *function : std::vector<const shade::function_definition *>{constructors.at(0), constructors.at(1), destructor}) {
         EXPECT_TRUE(function->is_method);
         EXPECT_FALSE(function->has_return_type);
         EXPECT_EQ(function->related_type, type);
         EXPECT_EQ(describe_type(function->this_type), "ref io::file");
     }
+
     EXPECT_EQ(constructors.at(0)->kind, shade::function_kind::constructor);
     EXPECT_EQ(destructor->kind, shade::function_kind::destructor);
     EXPECT_EQ(source.get_function("io::open")->kind, shade::function_kind::function);
@@ -93,7 +110,7 @@ TEST(constructors, definition) {
 }
 
 TEST(constructors, invalid_definitions) {
-    for (const auto & [source_text, expected] : std::vector<std::pair<const char *, const char *>>{
+    for (const auto &[source_text, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
         {"struct a { constructor(i32 x) { } constructor(i32 y) { } }", "1:35 A constructor with the same parameter types already exists in this struct.\n"},
         {"struct a { constructor() { } constructor() { } }", "1:30 A constructor with the same parameter types already exists in this struct.\n"},
         {"struct a { destructor() { } destructor() { } }", "1:29 This struct already has a destructor.\n"},
@@ -106,38 +123,43 @@ TEST(constructors, invalid_definitions) {
         EXPECT_EQ(parsed_source(source_text).describe_errors(), expected);
     }
 
-    for (const auto * source_text : {
+    for (const std::string_view source_text : {
         "struct a { func constructor() { } }", "struct a { func destructor() { } }", "struct a { constructor name() { } }", "struct a { constructor() -> i32 { } }", "struct a { constructor<T>(T x) { } }",
         "struct a { private destructor() { } }", "struct a { destructor() -> i32 { } }", "constructor() { }", "destructor() { }", "module m { constructor(i32 x) { } }", "func f() { constructor() { } }"
     }) {
         SCOPED_TRACE(source_text);
-        parsed_source source(source_text);
+        const parsed_source source(source_text);
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
     }
 }
 
 TEST(constructors, cannot_be_called_by_name) {
     const std::string declarations = "struct a { i32 x; constructor(i32 y) { } destructor() { } ";
+
     for (const std::string body : {"this.destructor();", "this.constructor(1);"}) {
         SCOPED_TRACE(body);
         EXPECT_EQ(parsed_source(shade::cstring((declarations + "func g() { " + body + " } }").c_str())).describe_errors(), "1:" + std::to_string(declarations.size() + 16) + " Expected the name of a field or method after `.`.\n");
     }
+
     for (const std::string body : {"destructor();", "constructor(1);"}) {
         SCOPED_TRACE(body);
         EXPECT_EQ(parsed_source(shade::cstring((declarations + "func g() { " + body + " } }").c_str())).describe_errors(), "1:" + std::to_string(declarations.size() + 12) + " " + unknown_token + "\n");
     }
+
     EXPECT_EQ(describe(declarations + "}", "a::destructor();"), std::string("2:12 ") + unknown_token + "\n");
 }
 
 TEST(constructors, calls) {
     const std::string file = "module io { struct file { i32 handle; constructor(string path) { } func read() -> string { return null; } } } struct point { i32 x; constructor(i32 x, i32 y) { this.x = x; } }";
-    for (const auto & [body, expected] : std::vector<std::pair<const char *, const char *>>{
+
+    for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
         {"point(1, 2);", "point[1 2]"}, {"io::file(s);", "file[s]"}, {"io::file f = io::file(\"a\");", "(define f (= f file[\"a\"]))"}, {"p = point(a + 1, 2);", "(= p point[(+ a 1) 2])"},
         {"point(1, 2).x + a;", "(+ point[1 2].x a)"}, {"io::file(s).read();", "file[s].read[]"}, {"g(point(a, a));", "g[point[a a]]"}, {"point(point(1, 2).x, 3);", "point[point[1 2].x 3]"}
     }) {
         SCOPED_TRACE(body);
         EXPECT_EQ(describe(file + " func g(ref point p) { } func g(i32 x) { }", body, "i32 a, string s, point p"), expected);
     }
+
     EXPECT_EQ(describe_choice(file, "io::file(s)", "string s"), "(string path) : io::file");
 
     //it can be used before its definition, and inside the struct itself
@@ -150,13 +172,15 @@ TEST(constructors, calls) {
 //see /docs/language/functions.md#overloading
 TEST(constructors, overloading) {
     const std::string declarations = "struct a { constructor(i32 x) { } constructor(string x) { } constructor(i32 x, i32 y = 2) { } constructor(ref a other) { } constructor() { } }";
-    for (const auto & [call, expected] : std::vector<std::pair<const char *, const char *>>{
+
+    for (const auto &[call, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
         {"a(1)", "(i32 x) : a"}, {"a(\"b\")", "(string x) : a"}, {"a(1, 3)", "(i32 x, i32 y = 2) : a"}, {"a(o)", "(ref a other) : a"}, {"a(a())", "(ref a other) : a"}, {"a()", "() : a"},
         {"a(1, 2, 3)", "2:15 None of the functions with this name accepts these arguments.\n"}
     }) {
         SCOPED_TRACE(call);
         EXPECT_EQ(describe_choice(declarations, call, "a o"), expected);
     }
+
     EXPECT_EQ(describe_choice("struct a { constructor(i32 x) { } constructor(i64 x) { } }", "a(i16(1))"), "2:12 Several functions with this name match these arguments equally well.\n");
 }
 
@@ -174,14 +198,16 @@ TEST(constructors, zero_values) {
     const std::string declarations = "struct none { constructor(i32 x) { } } struct empty { constructor() { } constructor(i32 x) { } } struct all { constructor(i32 x = 1, i32 y = 2) { } }"
                                      "struct with_none { i32 y; none x; } struct with_empty { empty x; all y; } struct far { i32 x; with_none[2] y; }"
                                      "struct by_address { ref none a; owned ref none b; ptr none c; none[] d; by_address[] e; }";
-    for (const auto & [body, expected] : std::vector<std::pair<const char *, const char *>>{
+
+    for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
         {"empty x;", "(define x)"}, {"empty();", "empty[]"}, {"all x;", "(define x)"}, {"all();", "all[]"}, {"empty[3] x;", "(define x)"}, {"with_empty x;", "(define x)"}, {"with_empty();", "with_empty()"},
         {"ref none x;", "(define x)"}, {"none[] x;", "(define x)"}, {"by_address x;", "(define x)"}, {"none x = none(1);", "(define x (= x none[1]))"}
     }) {
         SCOPED_TRACE(body);
         EXPECT_EQ(describe(declarations, body), expected);
     }
-    for (const auto & [body, column] : std::vector<std::pair<const char *, const char *>>{
+
+    for (const auto &[body, column] : std::vector<std::pair<std::string_view, std::string_view>>{
         {"none x;", "17"}, {"none();", "12"}, {"none[3] x;", "20"}, {"with_none x;", "22"}, {"with_none();", "12"}, {"far x;", "16"}, {"far[2] x;", "19"}
     }) {
         SCOPED_TRACE(body);
@@ -206,13 +232,15 @@ TEST(constructors, zero_values) {
 //see /docs/language/generics/creating-structs.md
 TEST(constructors, generic_structs) {
     const std::string declarations = "struct box<T> { T value; constructor(T v) { value = v; } func get() -> T { return value; } } struct pair<A, B> { constructor(A a, B[] b) { } constructor(A a) { } } struct empty<T> { constructor() { } }";
-    for (const auto & [call, expected] : std::vector<std::pair<const char *, const char *>>{
+
+    for (const auto &[call, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
         {"box(5)", "(i64 v) : box<i64>"}, {"box(a)", "(i32 v) : box<i32>"}, {"box<i32>(5)", "(i32 v) : box<i32>"}, {"box(box(a))", "(box<i32> v) : box<box<i32>>"}, {"box<string>(\"a\")", "(string v) : box<string>"},
         {"pair(a, n)", "(i32 a, string[] b) : pair<i32, string>"}, {"pair<i32, u8>(a)", "(i32 a) : pair<i32, u8>"}, {"empty<i32>()", "() : empty<i32>"}
     }) {
         SCOPED_TRACE(call);
         EXPECT_EQ(describe_choice(declarations, call, "i32 a, string[] n"), expected);
     }
+
     EXPECT_EQ(describe(declarations, "box(a).get() + a;", "i32 a"), "(+ box<i32>[a].get[] a)");
     EXPECT_EQ(describe(declarations, "box<i32> b = box(a);", "i32 a"), "(define b (= b box<i32>[a]))");
     EXPECT_EQ(describe(declarations, "empty();"), "2:12 The generic argument `T` cannot be derived from this call.\n");
@@ -236,7 +264,7 @@ TEST(constructors, bodies_of_instances) {
         func g() { empty<bool> unused = empty<f32>(); }
     )");
     ASSERT_EQ(source.describe_errors(), "");
-    const auto describe_body = [&source](const char * type) {
+    const auto describe_body = [&source](const std::string_view type) {
         return describe_function(source.context.get_program_structure().get_type_definition(type)->find_constructors().at(0));
     };
     //used by a declaration, the fields of a struct with a constructor, and the fields of a struct without one
@@ -269,7 +297,8 @@ TEST(constructors, destructors_of_instances) {
 //see /docs/language/generics/using-parameters.md#what-a-generic-parameter-supports
 TEST(constructors, values_of_a_generic_parameter) {
     const std::string declarations = "struct a { constructor(i32 x) { } } struct b { } struct c { constructor() { } } func make<T>() -> T { return T(5); } func zero<T>() { T x; T(); }";
-    for (const auto & [type, expected] : std::vector<std::pair<std::string, std::string>>{
+
+    for (const auto &[type, expected] : std::vector<std::pair<std::string, std::string>>{
         {"a", "(return a[5])"}, {"i32", "(return i32(5))"}, {"u8", "(return u8(5))"}, {"string", "(return string(5))"}, {"bool", "(return bool(5))"}
     }) {
         SCOPED_TRACE(type);
@@ -277,14 +306,17 @@ TEST(constructors, values_of_a_generic_parameter) {
         EXPECT_EQ(source.describe_errors(), "");
         EXPECT_EQ(describe_function(source.get_function(("make<" + type + ">").c_str())), expected);
     }
+
     for (const std::string type : {"b", "ref a", "i32[]", "i32[2]"}) {
         SCOPED_TRACE(type);
         EXPECT_EQ(describe(declarations, "make<" + type + ">();"), "2:12 `make<" + type + ">` cannot be used: " + without_full_stop(no_constructor(type)) + " (1:110).\n");
     }
-    for (const auto * type : {"b", "c", "ref a", "a[]", "i32"}) {
+
+    for (const std::string_view type : {"b", "c", "ref a", "a[]", "i32"}) {
         SCOPED_TRACE(type);
         EXPECT_EQ(describe(declarations, std::string("zero<") + type + ">();"), "zero[]");
     }
+
     EXPECT_EQ(describe(declarations, "zero<a>();"), "2:12 `zero<a>` cannot be used: " + without_full_stop(no_zero_value("a")) + " (1:137).\n2:12 `zero<a>` cannot be used: " + without_full_stop(no_zero_value("a")) + " (1:140).\n");
     EXPECT_EQ(describe("func two<T>() { T(1, 2); }", "two<i32>();"), "2:12 `two<i32>` cannot be used: A conversion needs exactly one value between the parentheses (1:17).\n");
 }

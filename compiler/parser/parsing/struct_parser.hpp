@@ -5,19 +5,20 @@
 #ifndef SHADE_STRUCTPARSER_HPP
 #define SHADE_STRUCTPARSER_HPP
 
+#include <string_view>
 #include <vector>
 
-#include "../../compilecontext.hpp"
+#include "../../compile_context.hpp"
 #include "../../lexer/language_token.hpp"
 #include "../../meta/type_definition.hpp"
-#include "../scanning/parsedranges.hpp"
+#include "../scanning/parsed_ranges.hpp"
 
 namespace shade {
     class struct_parser {
         private:
             static void parse_field(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type);
         public:
-            static constexpr const char *contains_itself = "A struct cannot contain itself, because its size would be infinite. Use a reference, a pointer or a dynamic array instead.";
+            static constexpr std::string_view contains_itself_message = "A struct cannot contain itself, because its size would be infinite. Use a reference, a pointer or a dynamic array instead.";
 
             /// Adds the fields to the type. All types and their generic parameters must be known before this.
             /// An invalid field is left out, after an error has been logged.

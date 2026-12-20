@@ -7,9 +7,10 @@
 
 #include <vector>
 
-#include "../../compilecontext.hpp"
+#include "../../compile_context.hpp"
 #include "../../lexer/language_token.hpp"
-#include "parsedranges.hpp"
+
+#include "parsed_ranges.hpp"
 
 namespace shade {
     /// Pass 1 of the parser: divides the tokens into the ranges of all constructs, without looking at what they mean.

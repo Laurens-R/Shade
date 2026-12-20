@@ -4,6 +4,10 @@
 
 #include "parse_methods.hpp"
 
+#include "../../lang/spelling.hpp"
+
+#include "range_keys.hpp"
+
 namespace shade {
     parse_methods::parse_methods() {
         init();
@@ -40,7 +44,8 @@ namespace shade {
              .optional_match_and_capture_any_token({
                  spelling::types::unsigned_int_8, spelling::types::unsigned_int_16, spelling::types::unsigned_int_32, spelling::types::unsigned_int_64,
                  spelling::types::signed_int_8, spelling::types::signed_int_16, spelling::types::signed_int_32, spelling::types::signed_int_64
-             }, range_keys::enum_value_type)
+             },
+                range_keys::enum_value_type)
              .capture_tokens_by_count(1, range_keys::enum_name)
              .capture_range(spelling::enums::begin_body, spelling::enums::end_body, range_keys::enum_body)
              .set_type(range_keys::enum_type_key);
@@ -56,25 +61,30 @@ namespace shade {
                    .capture_range(spelling::functions::begin_body, spelling::functions::end_body, range_keys::destructor_body)
                    .set_type(range_keys::destructor_type_key);
 
+        const auto with_return_type = [](range_parser &rule) -> range_parser & {
+            return rule.optional_match_and_capture_token(spelling::functions::func_return_type, range_keys::function_return_type_indicator)
+                       .optional_take_until_if_previous_key(range_keys::function_return_type_indicator, {spelling::functions::begin_body, spelling::actions::end_of_statement}, range_keys::function_return_type);
+        };
+
         functions.optional_match_and_capture_token(spelling::visibility::keyword_private, range_keys::private_keyword)
                  .match_and_capture_token(spelling::functions::keyword_func, range_keys::function_keyword)
                  .capture_tokens_by_count(1, range_keys::function_name)
                  .optional_capture_range(spelling::generics::generic_begin, spelling::generics::generic_end, range_keys::function_generic_arguments)
-                 .capture_range(spelling::functions::begin_arguments, spelling::functions::end_arguments, range_keys::function_arguments)
-                 .optional_match_and_capture_token(spelling::functions::func_return_type, range_keys::function_return_type_indicator)
-                 .optional_take_until_if_previous_key(range_keys::function_return_type_indicator, {spelling::functions::begin_body, spelling::actions::end_of_statement}, range_keys::function_return_type)
-                 .capture_range(spelling::functions::begin_body, spelling::functions::end_body, range_keys::function_body)
-                 .set_type(range_keys::function_type_key);
+                 .capture_range(spelling::functions::begin_arguments, spelling::functions::end_arguments, range_keys::function_arguments);
+
+        with_return_type(functions)
+            .capture_range(spelling::functions::begin_body, spelling::functions::end_body, range_keys::function_body)
+            .set_type(range_keys::function_type_key);
 
         external_functions.optional_match_and_capture_token(spelling::visibility::keyword_private, range_keys::private_keyword)
                           .optional_match_and_capture_token(spelling::types::keyword_reference, range_keys::external_function_reference)
                           .match_and_capture_token(spelling::functions::keyword_func, range_keys::function_keyword)
                           .capture_tokens_by_count(1, range_keys::function_name)
-                          .capture_range(spelling::functions::begin_arguments, spelling::functions::end_arguments, range_keys::function_arguments)
-                          .optional_match_and_capture_token(spelling::functions::func_return_type, range_keys::function_return_type_indicator)
-                          .optional_take_until_if_previous_key(range_keys::function_return_type_indicator, {spelling::functions::begin_body, spelling::actions::end_of_statement}, range_keys::function_return_type)
-                          .match_and_capture_token(spelling::actions::end_of_statement, range_keys::external_function_end)
-                          .set_type(range_keys::external_function_type_key);
+                          .capture_range(spelling::functions::begin_arguments, spelling::functions::end_arguments, range_keys::function_arguments);
+
+        with_return_type(external_functions)
+            .match_and_capture_token(spelling::actions::end_of_statement, range_keys::external_function_end)
+            .set_type(range_keys::external_function_type_key);
 
         if_conditional.match_and_capture_token(spelling::conditional::keyword_if, range_keys::if_keyword)
                       .capture_range(spelling::conditional::begin_condition_group, spelling::conditional::end_condition_group, range_keys::if_condition)
@@ -122,7 +132,7 @@ namespace shade {
         };
 
         with_type_modifiers(type_expressions)
-            .capture_joined_tokens(spelling::modules::module_seperator, range_keys::type_expression_typename)
+            .capture_joined_tokens(spelling::modules::module_separator, range_keys::type_expression_typename)
             .optional_capture_range_outside_range(spelling::generics::generic_begin, spelling::generics::generic_end, spelling::types::array_index_begin, spelling::types::array_index_end, range_keys::type_expression_generic_range);
 
         //the return type is a type expression of its own
@@ -135,7 +145,7 @@ namespace shade {
         array_parts.optional_match_and_capture_token(spelling::types::dynamic_array, range_keys::type_expression_dynamic_array_range)
                    .optional_capture_range(spelling::types::array_index_begin, spelling::types::array_index_end, range_keys::type_expression_fixed_array_range);
 
-        paths.capture_joined_tokens(spelling::modules::module_seperator, range_keys::path);
+        paths.capture_joined_tokens(spelling::modules::module_separator, range_keys::path);
 
         function_arguments.capture_range(spelling::functions::begin_arguments, spelling::functions::end_arguments, range_keys::function_arguments);
 
@@ -144,7 +154,7 @@ namespace shade {
         are_parsers_initialized = true;
     }
 
-    parse_methods & parse_methods::get_instance() {
+    parse_methods &parse_methods::get_instance() {
         static parse_methods instance;
         return instance;
     }

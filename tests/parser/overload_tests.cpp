@@ -2,7 +2,9 @@
 // Created by Laurens Ruijtenberg on 19/12/2026.
 //
 
+#include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -10,43 +12,38 @@
 #include <compiler/ast/ast_node.hpp>
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/meta/program_structure.hpp>
+#include <compiler/meta/type_expression.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "parsed_source.hpp"
 
-static constexpr const char * no_match = "None of the functions with this name accepts these arguments.";
-static constexpr const char * ambiguous = "Several functions with this name match these arguments equally well.";
+static constexpr std::string_view no_match = "None of the functions with this name accepts these arguments.";
+static constexpr std::string_view ambiguous = "Several functions with this name match these arguments equally well.";
 
 struct overload_case {
-    const char * expression;
+    std::string_view expression;
     /// The declaration of the function that must be chosen, or the message of the only error.
-    const char * expected;
+    std::string_view expected;
 };
 
 /// The declaration of the function that the first statement of `test` calls, or the only error in the source.
-static std::string describe_choice(const std::string & definitions, const std::string & parameters, const std::string & expression) {
-    parsed_source source(shade::cstring((definitions + " func test" + parameters + " { " + expression + "; }").c_str()));
+static std::string describe_choice(const std::string_view definitions, const std::string_view parameters, const std::string_view expression) {
+    parsed_source source(shade::cstring((std::string(definitions) + " func test" + parameters + " { " + expression + "; }").c_str()));
+
     if (!source.context.get_errors().empty()) {
-        EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
-        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
-        return source.context.get_errors().front().message.to_c_string();
+        return get_only_error_message(source);
     }
 
-    const auto & node = source.get_function("test")->ast->at(0);
+    const auto &node = source.get_function("test")->ast->at(0);
+
     return node.related_function_definition == nullptr ? "<unknown>" : describe_declaration(node.related_function_definition);
 }
 
-static void expect_choices(const std::string & definitions, const std::string & parameters, const std::vector<overload_case> & cases) {
-    for (const auto & [expression, expected] : cases) {
-        SCOPED_TRACE(definitions + " " + expression);
+static void expect_choices(const std::string_view definitions, const std::string_view parameters, const std::vector<overload_case> &cases) {
+    for (const auto &[expression, expected] : cases) {
+        SCOPED_TRACE(std::string(definitions) + " " + expression);
         EXPECT_EQ(describe_choice(definitions, parameters, expression), expected);
     }
-}
-
-static void expect_errors(const char * code, const std::string & errors) {
-    SCOPED_TRACE(code);
-    parsed_source source(code);
-    EXPECT_EQ(source.describe_errors(), errors);
 }
 
 //the examples in /docs/language/functions.md#overloading
@@ -142,6 +139,7 @@ TEST(overloads, temporary_value_for_a_reference) {
 //a literal is a raw address, see /docs/language/functions.md#passing-arguments
 TEST(overloads, literal_for_a_pointer) {
     expect_choices("func g(ptr i64 x) { } func g(ref i64 x) { }", "()", {{"g(5)", "(ptr i64 x)"}, {"g(0xFF)", "(ptr i64 x)"}});
+
     for (const std::string type : {"ptr i32", "ptr f64", "ptr string", "ptr point", "const ptr i32", "const ptr point"}) {
         expect_choices("struct point { } func g(" + type + " x) { } func g(ref i64 x) { }", "()", {
             {"g(5)", ("(" + type + " x)").c_str()}, {"g(0xFFFFFFFFFFFFFFFF)", ("(" + type + " x)").c_str()}, {"g('a')", ("(" + type + " x)").c_str()}, {"g(18446744073709551616)", no_match}
@@ -154,6 +152,7 @@ TEST(overloads, level_of_an_address) {
     for (const std::string type : {"i64", "i32", "f32", "bool", "string"}) {
         expect_choices("struct point { } func g(" + type + " x) { } func g(ptr point x) { } func g(ptr i64 x) { }", "(ptr point p)", {{"g(5)", ("(" + type + " x)").c_str()}, {"g(p)", "(ptr point x)"}});
     }
+
     expect_choices("func g(ptr i32 x) { } func g(ptr i64 x) { }", "()", {{"g(5)", ambiguous}});
 }
 
@@ -174,9 +173,11 @@ TEST(overloads, zero_values) {
 //see /docs/language/types/references.md#raw-addresses
 TEST(overloads, raw_addresses) {
     const std::string parameters = "(i64 a, ptr i64 p)";
+
     for (const std::string type : {"ptr i64", "ptr point", "ptr string", "const ptr i32"}) {
         expect_choices("struct point { } func g(" + type + " x) { } func g(i64 x) { } func g(bool x) { } func g(string x) { }", parameters, {{"g(ptr(a + 1))", ("(" + type + " x)").c_str()}, {"g(ptr(5))", ("(" + type + " x)").c_str()}});
     }
+
     expect_choices("func g(ptr i32 x) { } func g(ptr i64 x) { }", parameters, {{"g(ptr(a))", ambiguous}, {"g(p)", "(ptr i64 x)"}});
     expect_choices("func g(i64 x) { } func g(ref i64 x) { }", parameters, {{"g(ptr(a))", no_match}});
     expect_choices("func g(i64 x) { } func g(bool x) { }", parameters, {{"g(ptr(a))", "(bool x)"}});
@@ -186,6 +187,7 @@ TEST(overloads, raw_addresses) {
 //a calculated address needs `ptr(...)`, see /docs/language/functions.md#passing-arguments
 TEST(overloads, temporary_value_for_a_pointer) {
     const std::string functions = "struct point { i64 x; } func number() -> i64 { } func make() -> point { } func find() -> ref i64 { } ";
+
     for (const std::string modifiers : {"ptr", "const ptr"}) {
         expect_choices(functions + "func g(" + modifiers + " i64 x) { } func g(ref bool x) { }", "(i64 a, ptr i64 p, point s)", {
             {"g(a + 1)", no_match}, {"g(1 + 1)", no_match}, {"g(-1)", no_match}, {"g(number())", no_match}, {"g(make().x)", no_match},
@@ -261,7 +263,7 @@ TEST(overloads, methods_that_become_the_same_in_an_instance) {
 
 //a body is only parsed for the overload that is used
 TEST(overloads, used_method_of_an_instance) {
-    parsed_source source("struct box<T> { T value; func g(i32 x) -> T { return value + 1; } func g(string x) -> T { return value - 1; } } struct p { } func f(box<p> b, string s) { b.g(s); }");
+    const parsed_source source("struct box<T> { T value; func g(i32 x) -> T { return value + 1; } func g(string x) -> T { return value - 1; } } struct p { } func f(box<p> b, string s) { b.g(s); }");
     EXPECT_EQ(source.describe_errors(), "1:157 `box<p>::g` cannot be used: This operator cannot be used with the type `p` (1:98).\n");
 }
 
@@ -274,7 +276,7 @@ TEST(overloads, functions_of_different_modules_are_not_combined) {
 
 //see /docs/language/functions.md#functions-as-values
 TEST(overloads, function_value) {
-    const char * message = "Several functions have this name, so it cannot be used as a value. Use a lambda that calls the right one.";
+    const std::string_view message = "Several functions have this name, so it cannot be used as a value. Use a lambda that calls the right one.";
     expect_choices("func g(i32 x) { } func g(string x) { } func apply(ref func(i32) f) { }", "()", {{"apply(g)", message}, {"g", message}});
 }
 
@@ -296,7 +298,7 @@ TEST(overloads, same_parameter_types) {
     //the call uses the first one, so it gives no second error
     expect_errors("func g(i32 a) { }\nfunc g(i32 b) { }\nfunc f(i32 x) { g(x); }", "2:6" + message);
 
-    for (const char * code : {
+    for (const std::string_view code : {
         "func g(i32 a) { } func g(i64 a) { }", "func g(i32 a) { } func g(ref i32 a) { }", "func g<A, B>(A a, B b) { } func g<A, B>(B a, A b) { }",
         "func g<T>(T a, T b) { } func g<A, T>(A a, T b) { }", "func g() { } module m { func g() { } }", "struct c { func g() { } } func g() { }",
         "struct box<T> { func g(T x) { } func g(i32 x) { } } func f(box<i32> a) { }"

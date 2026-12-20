@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "../lexer/language_token.hpp"
+
 #include "source_position.hpp"
 
 namespace shade {

@@ -2,9 +2,13 @@
 // Created by Laurens Ruijtenberg on 19/12/2026.
 //
 
+#include <array>
+#include <cstddef>
+#include <string_view>
+
 #include <gtest/gtest.h>
 
-#include <compiler/exceptions.hpp>
+#include <compiler/compiler_exception.hpp>
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/meta/module_definition.hpp>
 #include <compiler/meta/type_definition.hpp>
@@ -14,19 +18,19 @@
 using shade::primitive_types;
 using shade::type_definition;
 
-static void add_variable(auto & owner, const char * name, const shade::type_expression & type) {
-    shade::variable_definition variable{.name = name, .type_declaration = type};
+static void add_variable(auto &owner, const std::string_view name, const shade::type_expression &type) {
+    const shade::variable_definition variable{.name = name, .type_declaration = type};
     owner.add_variable(variable);
 }
 
 /// Adds variables of different sizes to a function or module, and checks that none of them share memory.
-static void expect_variables_without_overlap(auto & owner) {
+static void expect_variables_without_overlap(auto &owner) {
     auto u8_type = type_definition::get_for_primitive_type(primitive_types::u8);
     auto i64_type = type_definition::get_for_primitive_type(primitive_types::i64);
     auto string_type = type_definition::get_for_primitive_type(primitive_types::string);
 
     //the size of each variable, in the order in which they are added
-    const size_t expected_sizes[] = {8, 1, 16, 1, 16, 40, 16, 8, 1};
+    constexpr std::array<size_t, 9> expected_sizes = {8, 1, 16, 1, 16, 40, 16, 8, 1};
     add_variable(owner, "number", {.type = &i64_type});
     add_variable(owner, "small", {.type = &u8_type});
     add_variable(owner, "text", {.type = &string_type});
@@ -37,10 +41,11 @@ static void expect_variables_without_overlap(auto & owner) {
     add_variable(owner, "pointer", {.type = &u8_type, .is_ptr = true});
     add_variable(owner, "last", {.type = &u8_type});
 
-    ASSERT_EQ(owner.variables.size(), std::size(expected_sizes));
+    ASSERT_EQ(owner.variables.size(), expected_sizes.size());
     EXPECT_EQ(owner.variables[0].offset, 0);
+
     for (size_t index = 1; index < owner.variables.size(); ++index) {
-        const auto & previous = owner.variables[index - 1];
+        const auto &previous = owner.variables[index - 1];
         EXPECT_GE(owner.variables[index].offset, previous.offset + expected_sizes[index - 1]) << owner.variables[index].name.to_c_string();
     }
 }

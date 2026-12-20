@@ -9,14 +9,14 @@
 
 namespace shade {
     parser::parser(compile_context &context, const std::vector<language_token> &tokens)
-        : _context(context), _tokens(tokens) {}
+        : p_context(context), p_tokens(tokens) {}
 
     std::vector<parsed_ranges> &parser::first_mapping_pass() {
-        _code_map = range_scanner::scan(_tokens, _context);
-        return _code_map;
+        p_code_map = range_scanner::scan(p_tokens, p_context);
+        return p_code_map;
     }
 
     void parser::second_parsing_pass() {
-        definition_parser::parse(_tokens, _code_map, _context);
+        definition_parser::parse(p_tokens, p_code_map, p_context);
     }
 } // shade

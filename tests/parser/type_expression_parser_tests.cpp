@@ -1,41 +1,46 @@
 //
 // Created by Laurens Ruijtenberg on 15/09/2026.
 //
+#include <cstddef>
 #include <expected>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include <compiler/compile_context.hpp>
+#include <compiler/lexer/language_token.hpp>
 #include <compiler/lexer/lexer.hpp>
+#include <compiler/meta/function_definition.hpp>
 #include <compiler/meta/generic_scope.hpp>
+#include <compiler/meta/program_structure.hpp>
 #include <compiler/meta/type_definition.hpp>
 #include <compiler/meta/type_expression.hpp>
 #include <compiler/parser/parser.hpp>
-#include <compiler/parser/parsing/typeexpressionparser.hpp>
+#include <compiler/parser/parsing/type_expression_parser.hpp>
+#include <shared/utils/cstring.hpp>
 
 #include "parsed_source.hpp"
 
 using parsed_type = std::expected<shade::type_expression, shade::type_expression_errors>;
 
-static std::string describe_type(const parsed_type & parsed) {
+static std::string describe_type(const parsed_type &parsed) {
     return parsed.has_value() ? describe_type(*parsed) : "<no type>";
 }
 
 TEST(type_expression_parser, basic_expression) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         i32
     )";
 
-    shade::compile_context contex;
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
-
-    auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
+    const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
     ASSERT_EQ(describe_type(detected_type), "i32");
     ASSERT_TRUE(detected_type->array_parts.empty());
@@ -44,21 +49,18 @@ TEST(type_expression_parser, basic_expression) {
     ASSERT_EQ(detected_type->is_ptr, false);
     ASSERT_EQ(detected_type->is_ref, false);
     ASSERT_NE(detected_type->type, nullptr);
-
 }
 
 TEST(type_expression_parser, const_expression) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         const i32
     )";
 
-    shade::compile_context contex;
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
-
-    auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
+    const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
     ASSERT_EQ(describe_type(detected_type), "const i32");
     ASSERT_TRUE(detected_type->array_parts.empty());
@@ -67,21 +69,18 @@ TEST(type_expression_parser, const_expression) {
     ASSERT_EQ(detected_type->is_ptr, false);
     ASSERT_EQ(detected_type->is_ref, false);
     ASSERT_NE(detected_type->type, nullptr);
-
 }
 
 TEST(type_expression_parser, ref_expression) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         ref i32
     )";
 
-    shade::compile_context contex;
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
-
-    auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
+    const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
     ASSERT_EQ(describe_type(detected_type), "ref i32");
     ASSERT_TRUE(detected_type->array_parts.empty());
@@ -90,21 +89,18 @@ TEST(type_expression_parser, ref_expression) {
     ASSERT_EQ(detected_type->is_ptr, false);
     ASSERT_EQ(detected_type->is_ref, true);
     ASSERT_NE(detected_type->type, nullptr);
-
 }
 
 TEST(type_expression_parser, ptr_expression) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         ptr i32
     )";
 
-    shade::compile_context contex;
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
-
-    auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
+    const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
     ASSERT_EQ(describe_type(detected_type), "ptr i32");
     ASSERT_TRUE(detected_type->array_parts.empty());
@@ -116,16 +112,14 @@ TEST(type_expression_parser, ptr_expression) {
 
 TEST(type_expression_parser, const_ptr_expression) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         const ptr i32
     )";
 
-    shade::compile_context contex;
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
-
-    auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
+    const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
     ASSERT_EQ(describe_type(detected_type), "const ptr i32");
     ASSERT_TRUE(detected_type->array_parts.empty());
@@ -138,16 +132,14 @@ TEST(type_expression_parser, const_ptr_expression) {
 
 TEST(type_expression_parser, const_ref_expression) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         const ref i32
     )";
 
-    shade::compile_context contex;
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
-
-    auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
+    const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
     ASSERT_EQ(describe_type(detected_type), "const ref i32");
     ASSERT_TRUE(detected_type->array_parts.empty());
@@ -159,16 +151,14 @@ TEST(type_expression_parser, const_ref_expression) {
 
 TEST(type_expression_parser, owning_ref_expression) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         owned ref i32
     )";
 
-    shade::compile_context contex;
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
-
-    auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
+    const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
     ASSERT_EQ(describe_type(detected_type), "owned ref i32");
     ASSERT_TRUE(detected_type->array_parts.empty());
@@ -180,16 +170,14 @@ TEST(type_expression_parser, owning_ref_expression) {
 
 TEST(type_expression_parser, basic_static_array) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         i32[5]
     )";
 
-    shade::compile_context contex;
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
-
-    auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
+    const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
     ASSERT_EQ(describe_type(detected_type), "i32[5]");
     ASSERT_EQ(detected_type->array_parts.size(), 1);
@@ -203,16 +191,14 @@ TEST(type_expression_parser, basic_static_array) {
 
 TEST(type_expression_parser, basic_dynamic_array) {
     shade::compile_context context;
-    constexpr const char * source = R"(
+    constexpr std::string_view source = R"(
         i32[]
     )";
 
-    shade::compile_context contex;
+    auto lexer = shade::lexer(source, context);
+    const auto tokens = lexer.tokenize();
 
-    auto lex = shade::lexer(source, context);
-    const auto tokens = lex.tokenize();
-
-    auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
+    const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
     ASSERT_EQ(describe_type(detected_type), "i32[]");
     ASSERT_EQ(detected_type->array_parts.size(), 1);
@@ -243,20 +229,20 @@ TEST(type_expression_parser, type_in_module) {
     ASSERT_EQ(type_tokens[detected_type->token_index_to].text, "x");
 }
 
-static parsed_type parse_type(const char * type, parsed_source & source, const char * module_path = "") {
+static parsed_type parse_type(const std::string_view type, parsed_source &source, const std::string_view module_path = "") {
     const auto tokens = shade::lexer(type, source.context).tokenize();
     return shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, source.context, module_path);
 }
 
 TEST(type_expression_parser, combinations_of_modifiers) {
-    for (const auto * type : {"i32", "const i32", "ref i32", "ptr i32", "const ref i32", "const ptr i32", "owned ref i32"}) {
+    for (const std::string_view type : {"i32", "const i32", "ref i32", "ptr i32", "const ref i32", "const ptr i32", "owned ref i32"}) {
         SCOPED_TRACE(type);
         parsed_source source("");
         EXPECT_EQ(describe_type(parse_type(type, source)), type);
         EXPECT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
     }
 
-    for (const auto * type : {"owned i32", "owned ptr i32", "owned const ref i32", "owned const i32", "ref ptr i32", "const ref ptr i32"}) {
+    for (const std::string_view type : {"owned i32", "owned ptr i32", "owned const ref i32", "owned const i32", "ref ptr i32", "const ref ptr i32"}) {
         SCOPED_TRACE(type);
         parsed_source source("");
         EXPECT_EQ(describe_type(parse_type(type, source)), "<invalid type>");
@@ -264,7 +250,7 @@ TEST(type_expression_parser, combinations_of_modifiers) {
     }
 
     //the order of the modifiers is part of the grammar, so these are not types at all.
-    for (const auto * type : {"ref const i32", "const owned ref i32", "ref ref i32"}) {
+    for (const std::string_view type : {"ref const i32", "const owned ref i32", "ref ref i32"}) {
         SCOPED_TRACE(type);
         parsed_source source("");
         EXPECT_EQ(describe_type(parse_type(type, source)), "<no type>");
@@ -272,8 +258,9 @@ TEST(type_expression_parser, combinations_of_modifiers) {
 }
 
 TEST(type_expression_parser, array_size) {
-    const std::vector<std::pair<const char *, size_t>> types = {{"i32[1]", 1}, {"i32[0x10]", 16}, {"i32[0b11]", 3}, {"i32[1_000]", 1000}, {"i32['b']", 98}};
-    for (const auto & [type, expected_size] : types) {
+    const std::vector<std::pair<std::string_view, size_t>> types = {{"i32[1]", 1}, {"i32[0x10]", 16}, {"i32[0b11]", 3}, {"i32[1_000]", 1000}, {"i32['b']", 98}};
+
+    for (const auto &[type, expected_size] : types) {
         SCOPED_TRACE(type);
         parsed_source source("");
         const auto result = parse_type(type, source);
@@ -284,7 +271,7 @@ TEST(type_expression_parser, array_size) {
         EXPECT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
     }
 
-    for (const auto * type : {"i32[0]", "i32[ ]", "i32[-1]", "i32[1.5]", "i32[true]", "i32[\"5\"]", "i32[2 3]", "i32[99999999999999999999999]"}) {
+    for (const std::string_view type : {"i32[0]", "i32[ ]", "i32[-1]", "i32[1.5]", "i32[true]", "i32[\"5\"]", "i32[2 3]", "i32[99999999999999999999999]"}) {
         SCOPED_TRACE(type);
         parsed_source source("");
         EXPECT_EQ(describe_type(parse_type(type, source)), "<invalid type>");
@@ -293,7 +280,7 @@ TEST(type_expression_parser, array_size) {
 }
 
 TEST(type_expression_parser, no_type) {
-    for (const auto * type : {"const", "owned ref", "::", "unknown", "(", "5", "unknown[x]", "\"i32\"", "a::i32"}) {
+    for (const std::string_view type : {"const", "owned ref", "::", "unknown", "(", "5", "unknown[x]", "\"i32\"", "a::i32"}) {
         SCOPED_TRACE(type);
         parsed_source source("");
         EXPECT_FALSE(parse_type(type, source).has_value());
@@ -303,13 +290,14 @@ TEST(type_expression_parser, no_type) {
 
 TEST(type_expression_parser, name_lookup) {
     parsed_source source("struct a { } struct b { } module m { struct a { } module n { struct c { } } module o { } }");
-    auto & program = source.context.get_program_structure();
+    const auto &program = source.context.get_program_structure();
 
-    const std::vector<std::tuple<const char *, const char *, const char *>> lookups = {
+    const std::vector<std::tuple<std::string_view, std::string_view, std::string_view>> lookups = {
         {"a", "", "a"}, {"m::a", "", "m::a"}, {"a", "m", "m::a"}, {"::a", "m", "a"}, {"b", "m::n", "b"}, {"a", "m::n", "m::a"},
         {"n::c", "m", "m::n::c"}, {"n::c", "m::o", "m::n::c"}, {"m::n::c", "m::o", "m::n::c"}, {"::m::n::c", "m::n", "m::n::c"}, {"i32", "m::n", "i32"}
     };
-    for (const auto & [path, module_path, expected] : lookups) {
+
+    for (const auto &[path, module_path, expected] : lookups) {
         SCOPED_TRACE(std::string(path) + " in " + module_path);
         const auto result = parse_type(path, source, module_path);
         ASSERT_TRUE(result.has_value());
@@ -317,17 +305,17 @@ TEST(type_expression_parser, name_lookup) {
         EXPECT_EQ(describe_type(result), expected);
     }
 
-    for (const auto & [path, module_path] : std::vector<std::pair<const char *, const char *>>{{"c", "m"}, {"::c", "m::n"}, {"n::c", ""}, {"m::x::a", ""}, {"x::m::a", ""}}) {
+    for (const auto &[path, module_path] : std::vector<std::pair<std::string_view, std::string_view>>{{"c", "m"}, {"::c", "m::n"}, {"n::c", ""}, {"m::x::a", ""}, {"x::m::a", ""}}) {
         SCOPED_TRACE(std::string(path) + " in " + module_path);
         EXPECT_FALSE(parse_type(path, source, module_path).has_value());
     }
 }
 
 /// Definitions that the types in the tests below refer to.
-static constexpr const char * definitions = "struct point { } struct box<T> { } struct pair<K, V> { } module m { struct point { } struct box<T> { } }";
+static constexpr std::string_view definitions = "struct point { } struct box<T> { } struct pair<K, V> { } module m { struct point { } struct box<T> { } }";
 
-static void expect_valid_types(const std::vector<std::pair<const char *, const char *>> & types) {
-    for (const auto & [type, expected] : types) {
+static void expect_valid_types(const std::vector<std::pair<std::string_view, std::string_view>> &types) {
+    for (const auto &[type, expected] : types) {
         SCOPED_TRACE(type);
         parsed_source source(definitions);
         const auto tokens = shade::lexer(type, source.context).tokenize();
@@ -341,8 +329,8 @@ static void expect_valid_types(const std::vector<std::pair<const char *, const c
     }
 }
 
-static void expect_invalid_types(const std::vector<const char *> & types) {
-    for (const auto * type : types) {
+static void expect_invalid_types(const std::vector<std::string_view> &types) {
+    for (const std::string_view type : types) {
         SCOPED_TRACE(type);
         parsed_source source(definitions);
         EXPECT_EQ(describe_type(parse_type(type, source)), "<invalid type>");
@@ -402,7 +390,7 @@ TEST(type_expression_parser, function_types) {
     EXPECT_EQ(source_without_types.context.get_errors().size(), 2) << source_without_types.describe_errors();
 
     //a function type always has parentheses
-    for (const auto * type : {"ref func", "ref func i32", "ref func(i32", "func"}) {
+    for (const std::string_view type : {"ref func", "ref func i32", "ref func(i32", "func"}) {
         SCOPED_TRACE(type);
         parsed_source source(definitions);
         EXPECT_EQ(describe_type(parse_type(type, source)), "<no type>");
@@ -411,7 +399,8 @@ TEST(type_expression_parser, function_types) {
 
 TEST(type_expression_parser, function_type_is_stored_as_a_reference) {
     parsed_source source("");
-    for (const auto * type : {"ref func(i32) -> i32", "owned ref func()", "func()"}) {
+
+    for (const std::string_view type : {"ref func(i32) -> i32", "owned ref func()", "func()"}) {
         SCOPED_TRACE(type);
         const auto result = parse_type(type, source);
         ASSERT_TRUE(result.has_value());
@@ -439,7 +428,7 @@ TEST(type_expression_parser, generic_parameter_as_type) {
     parsed_source source("struct box<T> { func f<U>(T a, U b) { } }");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    const auto * function = source.get_function("box::f");
+    const auto *function = source.get_function("box::f");
     ASSERT_NE(function, nullptr);
     const auto tokens = shade::lexer("const ref box<U[2]>[]", source.context).tokenize();
     const auto result = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, source.context, "", shade::generic_scope::create(*function));

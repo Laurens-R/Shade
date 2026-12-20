@@ -8,15 +8,17 @@
 #include <cstddef>
 #include <expected>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include <shared/utils/cstring.hpp>
 
-#include "../../compilecontext.hpp"
+#include "../../compile_context.hpp"
 #include "../../lexer/language_token.hpp"
 #include "../../meta/generic_scope.hpp"
 #include "../../meta/type_expression.hpp"
-#include "../scanning/parsedranges.hpp"
+#include "../scanning/parsed_ranges.hpp"
+
 #include "token_utils.hpp"
 
 namespace shade {
@@ -36,7 +38,7 @@ namespace shade {
             };
 
             /// Logs an error, and marks the type as invalid.
-            static void reject(type_expression &type, size_t token_index, const char *message, const source_scope &scope);
+            static void reject(type_expression &type, size_t token_index, std::string_view message, const source_scope &scope);
             static std::expected<type_expression, type_expression_errors> parse_named_type(size_t from_token_index, size_t to_token_index, const source_scope &scope);
             /// Parses the type of a function. Empty if the tokens do not start with one.
             static std::optional<type_expression> parse_function_type(size_t from_token_index, size_t to_token_index, const source_scope &scope);
@@ -48,6 +50,8 @@ namespace shade {
             static std::vector<type_expression> parse_type_list(type_expression &owner, const token_part &list, const source_scope &scope);
             static std::optional<type_expression> parse_complete_type(const token_part &part, const source_scope &scope);
         public:
+            static constexpr std::string_view array_too_large_message = "This array is too large.";
+
             /// Parses the type at the start of the tokens, which can be followed by other tokens. An unknown type is not logged as an error.
             static std::expected<type_expression, type_expression_errors> parse(const std::vector<language_token> &tokens, size_t from_token_index, size_t to_token_index, compile_context &context, const cstring &current_namespace, const generic_scope &generics = {});
 
@@ -64,6 +68,6 @@ namespace shade {
             /// Parses the types between `<` and `>`, separated by commas. Returns nothing if one of them is invalid; the error has then been logged.
             static std::optional<std::vector<type_expression>> parse_list(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &current_namespace, const generic_scope &generics = {});
     };
-}
+} // shade
 
 #endif //SHADE_TYPEEXPRESSIONPARSER_HPP

@@ -8,9 +8,11 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include "../lang/ops_and_actions.hpp"
+
 #include "chosen_function.hpp"
 #include "operation_types.hpp"
 #include "type_error.hpp"
@@ -22,10 +24,8 @@ namespace shade {
     class program_structure;
     struct type_definition;
 
-    /**
-     * The only place with type rules. See /docs/compiler/type-checker.md.
-     * It never logs and never changes anything: it answers questions, and the caller decides what to do with the answer.
-     */
+    /// The only place with type rules. See /docs/compiler/type-checker.md.
+    /// It never logs and never changes anything: it answers questions, and the caller decides what to do with the answer.
     class type_checker {
         private:
             program_structure &p_program_structure;
@@ -33,7 +33,7 @@ namespace shade {
             /// Whether the type of a value is a generic parameter, or follows from one. Also true after an error in the type that has been logged.
             static bool is_type_unknown(const ast_node &value);
 
-            [[nodiscard]] type_expression get_primitive_type(const char *name) const;
+            [[nodiscard]] type_expression get_primitive_type(std::string_view name) const;
             [[nodiscard]] std::expected<operation_types, type_error> get_arithmetic_types(ops_and_actions operation, const ast_node &left, const ast_node &right) const;
             [[nodiscard]] std::expected<operation_types, type_error> get_comparison_types(ops_and_actions operation, const ast_node &left, const ast_node &right) const;
             [[nodiscard]] std::expected<operation_types, type_error> get_unary_types(ops_and_actions operation, const ast_node &operand) const;

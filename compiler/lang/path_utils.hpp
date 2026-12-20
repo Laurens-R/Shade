@@ -5,10 +5,12 @@
 #ifndef SHADE_NAMESPACE_H
 #define SHADE_NAMESPACE_H
 
+#include <cstddef>
 #include <vector>
 
 #include "../../shared/utils/cstring.hpp"
 #include "../lexer/language_token.hpp"
+
 #include "spelling.hpp"
 
 namespace shade {
@@ -30,10 +32,10 @@ namespace shade {
 
             static cstring get_object_from_path(const cstring &full_path);
 
-            static cstring get_parent_namespace_from_path(const cstring & full_path);
+            static cstring get_parent_namespace_from_path(const cstring &full_path);
 
             static cstring get_global_path();
     };
-}
+} // shade
 
 #endif //SHADE_NAMESPACE_H

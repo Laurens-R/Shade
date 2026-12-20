@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -31,8 +32,8 @@ using shade::type_expression;
 
 struct type_checker_tests : testing::Test {
     shade::program_structure program;
-    type_definition * i32_type = program.get_type_definition("i32");
-    type_definition * string_type = program.get_type_definition("string");
+    type_definition *i32_type = program.get_type_definition("i32");
+    type_definition *string_type = program.get_type_definition("string");
     type_definition point_type = type_definition::create("point");
     type_definition parameter_type = type_definition::create_generic_parameter("T");
 
@@ -43,17 +44,19 @@ struct type_checker_tests : testing::Test {
     type_expression no_value;
     type_expression function_value = {.function = std::make_shared<const shade::function_type>(std::vector<type_expression>{}, type_expression{.type = &point_type}), .is_ref = true};
 
-    static ast_node create_node(type_expression & type, const ast_node_types node_type = ast_node_types::variable_reference) {
+    static ast_node create_node(type_expression &type, const ast_node_types node_type = ast_node_types::variable_reference) {
         ast_node node;
         node.type = node_type;
         node.related_type_expression = &type;
         node.related_type = type.type;
+
         return node;
     }
 
-    static ast_node create_member(const ast_node & value, type_expression & type) {
+    static ast_node create_member(const ast_node &value, type_expression &type) {
         auto node = create_node(type, ast_node_types::member_access);
         node.add_child_node(value);
+
         return node;
     }
 };
@@ -64,7 +67,7 @@ TEST_F(type_checker_tests, member_owner) {
     EXPECT_EQ(type_checker::get_member_owner(create_node(point_value)), &point_type);
     EXPECT_EQ(type_checker::get_member_owner(create_node(pointer)), &point_type);
 
-    for (const auto & [type, reason] : std::vector<std::pair<type_expression *, type_error_reason>>{
+    for (const auto &[type, reason] : std::vector<std::pair<type_expression *, type_error_reason>>{
         {&i32_value, type_error_reason::no_members}, {&array_value, type_error_reason::array_has_no_members}, {&function_value, type_error_reason::function_has_no_members},
         {&no_value, type_error_reason::result_has_no_members}, {&generic_value, type_error_reason::depends_on_generic}
     }) {
@@ -87,7 +90,8 @@ TEST_F(type_checker_tests, element_type) {
 
     type_expression reference = array_value;
     reference.is_ref = true;
-    for (auto * type : {&array_value, &reference}) {
+
+    for (auto *type : {&array_value, &reference}) {
         const auto element_type = checker.get_element_type(create_node(*type));
         ASSERT_TRUE(element_type.has_value());
         EXPECT_EQ(element_type->type, i32_type);
@@ -108,7 +112,7 @@ TEST_F(type_checker_tests, element_type) {
 }
 
 TEST_F(type_checker_tests, index) {
-    shade::language_token token("3", shade::token_kind::number, 1, 1);
+    const shade::language_token token("3", shade::token_kind::number, 1, 1);
     ast_node three;
     three.type = ast_node_types::constant_value;
     three.value = "3";
@@ -156,7 +160,7 @@ TEST_F(type_checker_tests, private_members) {
 TEST_F(type_checker_tests, assignment_target) {
     type_expression reference = {.type = &point_type, .is_ref = true};
     type_expression owner = {.type = &point_type, .is_owned = true, .is_ref = true};
-    const auto create_call = [](type_expression & type) { return create_node(type, ast_node_types::function_call); };
+    const auto create_call = [](type_expression &type) { return create_node(type, ast_node_types::function_call); };
 
     EXPECT_TRUE(type_checker::can_assign_to(create_node(i32_value)));
     EXPECT_TRUE(type_checker::can_assign_to(create_member(create_node(point_value), i32_value)));
@@ -174,13 +178,13 @@ TEST_F(type_checker_tests, assignment_target) {
 //see /docs/language/types/type-expressions.md#modifiers
 TEST_F(type_checker_tests, valid_modifiers) {
     //owned, const, ref, ptr
-    for (const auto & [is_owned, is_const, is_ref, is_ptr] : std::vector<std::tuple<bool, bool, bool, bool>>{
+    for (const auto &[is_owned, is_const, is_ref, is_ptr] : std::vector<std::tuple<bool, bool, bool, bool>>{
         {false, false, false, false}, {false, true, false, false}, {false, false, true, false}, {false, false, false, true}, {false, true, true, false}, {false, true, false, true}, {true, false, true, false}
     }) {
         EXPECT_TRUE(type_checker::has_valid_modifiers({.type = i32_type, .is_owned = is_owned, .is_const = is_const, .is_ptr = is_ptr, .is_ref = is_ref}));
     }
 
-    for (const auto & [is_owned, is_const, is_ref, is_ptr] : std::vector<std::tuple<bool, bool, bool, bool>>{
+    for (const auto &[is_owned, is_const, is_ref, is_ptr] : std::vector<std::tuple<bool, bool, bool, bool>>{
         {true, false, false, false}, {true, false, false, true}, {true, true, true, false}, {false, false, true, true}, {true, true, false, false}, {false, true, true, true}, {true, false, true, true}
     }) {
         EXPECT_FALSE(type_checker::has_valid_modifiers({.type = i32_type, .is_owned = is_owned, .is_const = is_const, .is_ptr = is_ptr, .is_ref = is_ref}));
@@ -198,7 +202,7 @@ TEST_F(type_checker_tests, combine_modifiers) {
     const type_expression point_constant = {.type = &point_type, .is_const = true};
     const type_expression point_pointer = {.type = &point_type, .is_ptr = true};
 
-    for (const auto & argument : std::vector<type_expression>{point_value, point_reference, point_owner}) {
+    for (const auto &argument : std::vector<type_expression>{point_value, point_reference, point_owner}) {
         const auto result = type_checker::combine_modifiers(reference, argument);
         ASSERT_TRUE(result.has_value());
         EXPECT_EQ(result->type, &point_type);
@@ -206,7 +210,7 @@ TEST_F(type_checker_tests, combine_modifiers) {
         EXPECT_FALSE(result->is_owned || result->is_const || result->is_ptr);
     }
 
-    for (const auto & [parameter, argument] : std::vector<std::pair<type_expression, type_expression>>{{reference, point_constant}, {constant, point_reference}}) {
+    for (const auto &[parameter, argument] : std::vector<std::pair<type_expression, type_expression>>{{reference, point_constant}, {constant, point_reference}}) {
         const auto result = type_checker::combine_modifiers(parameter, argument);
         ASSERT_TRUE(result.has_value());
         EXPECT_TRUE(result->is_ref && result->is_const);
@@ -227,23 +231,25 @@ TEST_F(type_checker_tests, combine_modifiers) {
 
 //see /docs/language/types/conversions.md#automatic-conversions
 TEST_F(type_checker_tests, automatic_conversions) {
-    const std::vector<const char *> type_names = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "bool", "string"};
-    const std::vector<std::pair<const char *, std::vector<const char *>>> integer_targets = {
+    const std::vector<std::string_view> type_names = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "bool", "string"};
+    const std::vector<std::pair<std::string_view, std::vector<std::string_view>>> integer_targets = {
         {"u8", {"u16", "u32", "u64", "i16", "i32", "i64"}}, {"u16", {"u32", "u64", "i32", "i64"}}, {"u32", {"u64", "i64"}}, {"u64", {}},
         {"i8", {"i16", "i32", "i64"}}, {"i16", {"i32", "i64"}}, {"i32", {"i64"}}, {"i64", {}}
     };
-    const auto is_integer = [](const std::string & name) { return name[0] == 'u' || name[0] == 'i'; };
+    const auto is_integer = [](const std::string_view name) { return name[0] == 'u' || name[0] == 'i'; };
 
-    for (const auto * from : type_names) {
-        for (const auto * target : type_names) {
+    for (const std::string_view from : type_names) {
+        for (const std::string_view target : type_names) {
             SCOPED_TRACE(std::string(from) + " to " + target);
             type_expression from_type = {.type = program.get_type_definition(from)};
 
-            bool expected = std::string(from) != "string" || std::string(target) == "string" || std::string(target) == "bool";
-            if (is_integer(from) && is_integer(target) && std::string(from) != target) {
-                const auto & targets = std::ranges::find(integer_targets, std::string(from), [](const auto & item) { return std::string(item.first); })->second;
-                expected = std::ranges::contains(targets, std::string(target));
+            bool expected = from != "string" || target == "string" || target == "bool";
+
+            if (is_integer(from) && is_integer(target) && from != target) {
+                const auto &targets = std::ranges::find(integer_targets, from, [](const auto &item) { return item.first; })->second;
+                expected = std::ranges::contains(targets, target);
             }
+
             EXPECT_EQ(type_checker::can_convert(create_node(from_type), {.type = program.get_type_definition(target)}), expected);
         }
     }
@@ -251,17 +257,18 @@ TEST_F(type_checker_tests, automatic_conversions) {
 
 //see /docs/language/types/conversions.md#explicit-conversions
 TEST_F(type_checker_tests, explicit_conversions) {
-    const std::vector<const char *> type_names = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "bool", "string"};
-    for (const auto * from : type_names) {
-        for (const auto * target : type_names) {
+    const std::vector<std::string_view> type_names = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "bool", "string"};
+
+    for (const std::string_view from : type_names) {
+        for (const std::string_view target : type_names) {
             SCOPED_TRACE(std::string(from) + " to " + target);
             type_expression from_type = {.type = program.get_type_definition(from)};
-            const bool expected = std::string(from) != "string" || std::string(target) == "string" || std::string(target) == "bool";
+            const bool expected = from != "string" || target == "string" || target == "bool";
             EXPECT_EQ(type_checker::check_explicit_conversion(create_node(from_type), {.type = program.get_type_definition(target)}).has_value(), expected);
         }
 
         type_expression from_type = {.type = program.get_type_definition(from)};
-        const bool is_integer = std::string(from)[0] == 'u' || std::string(from)[0] == 'i';
+        const bool is_integer = from[0] == 'u' || from[0] == 'i';
         EXPECT_EQ(type_checker::check_explicit_conversion(create_node(from_type), {.is_ptr = true}).has_value(), is_integer);
     }
 
@@ -279,10 +286,11 @@ TEST_F(type_checker_tests, conversions_to_bool) {
     type_expression pointer = {.type = &point_type, .is_ptr = true};
     type_expression dynamic_array = {.type = i32_type, .array_parts = {{.is_dynamic = true}}};
 
-    for (auto * type : {&reference, &pointer, &dynamic_array}) {
+    for (auto *type : {&reference, &pointer, &dynamic_array}) {
         EXPECT_TRUE(type_checker::can_convert(create_node(*type), bool_type));
     }
-    for (auto * type : {&point_value, &array_value}) {
+
+    for (auto *type : {&point_value, &array_value}) {
         EXPECT_FALSE(type_checker::can_convert(create_node(*type), bool_type));
     }
 }
@@ -290,23 +298,35 @@ TEST_F(type_checker_tests, conversions_to_bool) {
 //see /docs/language/generics/calls.md#calling-a-generic-function
 TEST_F(type_checker_tests, common_type_does_not_depend_on_the_order) {
     const type_checker checker(program);
-    std::vector<std::pair<std::vector<const char *>, std::string>> cases = {
+    std::vector<std::pair<std::vector<std::string_view>, std::string>> cases = {
         {{"i8", "u8", "i16"}, "i16"}, {{"u8", "u16", "u32", "i64"}, "i64"}, {{"i32", "u32", "f32"}, "f32"}, {{"bool", "i32", "i64"}, "i64"}, {{"f32", "f64", "i64"}, "f64"}, {{"i32", "u32", "u8"}, "<error>"}, {{"bool", "bool", "bool"}, "bool"}
     };
 
-    for (auto & [names, expected] : cases) {
-        std::ranges::sort(names, {}, [](const char * name) { return std::string(name); });
+    for (auto &[names, expected] : cases) {
+        std::ranges::sort(names, {}, [](const std::string_view name) { return std::string(name); });
+
         do {
             std::vector<type_expression> types;
-            for (const auto * name : names) types.push_back({.type = program.get_type_definition(name)});
+
+            for (const std::string_view name : names) {
+                types.push_back({.type = program.get_type_definition(name)});
+            }
+
             std::vector<ast_node> nodes;
-            for (auto & type : types) nodes.push_back(create_node(type));
+
+            for (auto &type : types) {
+                nodes.push_back(create_node(type));
+            }
+
             std::vector<const ast_node *> values;
-            for (const auto & node : nodes) values.push_back(&node);
+
+            for (const auto &node : nodes) {
+                values.push_back(&node);
+            }
 
             const auto common_type = checker.get_common_type(values);
             EXPECT_EQ(common_type ? common_type->get_name().to_c_string() : std::string("<error>"), expected);
-        } while (std::ranges::next_permutation(names, {}, [](const char * name) { return std::string(name); }).found);
+        } while (std::ranges::next_permutation(names, {}, [](const std::string_view name) { return std::string(name); }).found);
     }
 }
 

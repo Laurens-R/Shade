@@ -8,18 +8,18 @@
 #include <string_view>
 #include <unordered_map>
 
-#include "../lexer/lexer.hpp"
+#include "../../shared/utils/cstring.hpp"
+#include "../lexer/language_token.hpp"
+
 #include "spelling.hpp"
 
-namespace shade
-{
-    enum class ops_and_actions
-    {
+namespace shade {
+    enum class ops_and_actions {
         assignment,
 
         //math
         add,
-        substract,
+        subtract,
         multiply,
         divide,
         modulo,
@@ -69,14 +69,13 @@ namespace shade
     };
 
     /// Only for a keyword or symbol. A `-` is always a subtraction, because only its place shows that it negates.
-    inline ops_and_actions get_operation_from_spelling(const cstring& text)
-    {
+    inline ops_and_actions get_operation_from_spelling(const cstring &text) {
         static const std::unordered_map<std::string_view, ops_and_actions> action_map = {
             {spelling::variables::assignment, ops_and_actions::assignment},
 
             //math
             {spelling::operators::operator_add, ops_and_actions::add},
-            {spelling::operators::operator_sub, ops_and_actions::substract},
+            {spelling::operators::operator_sub, ops_and_actions::subtract},
             {spelling::operators::operator_mul, ops_and_actions::multiply},
             {spelling::operators::operator_div, ops_and_actions::divide},
             {spelling::operators::operator_mod, ops_and_actions::modulo},
@@ -116,19 +115,16 @@ namespace shade
             {spelling::loops::keyword_while, ops_and_actions::start_while_loop}
         };
 
-        if (const auto result = action_map.find(text.to_std_string_view()); result != action_map.end())
-        {
+        if (const auto result = action_map.find(text.to_std_string_view()); result != action_map.end()) {
             return result->second;
         }
 
         return ops_and_actions::unknown;
-
     }
 
-    inline ops_and_actions get_operation_from_token(const language_token& token)
-    {
+    inline ops_and_actions get_operation_from_token(const language_token &token) {
         return get_operation_from_spelling(token.text);
     }
-}
+} // shade
 
 #endif //SHADE_OPERATIONS_HPP

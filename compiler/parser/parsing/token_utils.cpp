@@ -5,6 +5,8 @@
 #include "token_utils.hpp"
 
 #include "../../lang/spelling.hpp"
+#include "../../lang/symbol_utils.hpp"
+#include "../../lexer/token_kind.hpp"
 
 namespace shade {
     static bool is_opening_bracket(const language_token &token) {
@@ -47,16 +49,25 @@ namespace shade {
     }
 
     std::vector<token_part> token_utils::split_outside_brackets(const std::vector<language_token> &tokens, const token_part part, const cstring &separator, const bracket_kinds kinds) {
+        return split_at(part, find_outside_brackets(tokens, part, separator, kinds));
+    }
+
+    std::vector<token_part> token_utils::split_at(const token_part part, const std::vector<size_t> &separator_indexes) {
         std::vector<token_part> parts;
         size_t from_token_index = part.from_token_index;
 
-        for (const size_t separator_index : find_outside_brackets(tokens, part, separator, kinds)) {
+        for (const size_t separator_index : separator_indexes) {
             parts.push_back({from_token_index, separator_index});
             from_token_index = separator_index + 1;
         }
 
         parts.push_back({from_token_index, part.end_token_index});
+
         return parts;
+    }
+
+    bool token_utils::is_identifier(const language_token &token) {
+        return token.kind == token_kind::name && symbol_utils::is_valid_identifier(token.text);
     }
 
     bool token_utils::are_adjacent_symbols(const language_token &first, const language_token &second) {

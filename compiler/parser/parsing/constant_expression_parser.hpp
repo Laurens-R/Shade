@@ -8,8 +8,9 @@
 #include <vector>
 
 #include "../../ast/ast_node.hpp"
-#include "../../compilecontext.hpp"
+#include "../../compile_context.hpp"
 #include "../../lexer/language_token.hpp"
+
 #include "token_utils.hpp"
 
 namespace shade {

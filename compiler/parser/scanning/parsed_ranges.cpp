@@ -2,40 +2,41 @@
 // Created by Laurens Ruijtenberg on 08/11/2026.
 //
 
-#include "parsedranges.hpp"
+#include "parsed_ranges.hpp"
 
 #include <ranges>
 
 namespace shade {
     void parsed_ranges::reset() {
-        _captured_ranges.clear();
+        p_captured_ranges.clear();
     }
 
-    void parsed_ranges::add_captured_range(size_t from, size_t to, const cstring &key) {
-        _captured_ranges.emplace_back(key, from, to);
+    void parsed_ranges::add_captured_range(const size_t from, const size_t to, const cstring &key) {
+        p_captured_ranges.emplace_back(key, from, to);
     }
 
     std::optional<parsed_range> parsed_ranges::get_captured_range(const cstring &key) const {
         //a rule captures only a few ranges. The last one counts if a key is used more than once.
-        for (const auto &range : _captured_ranges | std::views::reverse) {
-            if (range.key == key) return range;
+        for (const auto &range : p_captured_ranges | std::views::reverse) {
+            if (range.key == key) {
+                return range;
+            }
         }
         return std::nullopt;
     }
 
-    bool parsed_ranges::contains_key(const cstring &key) const  {
+    bool parsed_ranges::contains_key(const cstring &key) const {
         return get_captured_range(key).has_value();
     }
 
     size_t parsed_ranges::get_size() const {
-        return _captured_ranges.size();
+        return p_captured_ranges.size();
     }
 
     std::optional<parsed_range> parsed_ranges::get_captured_range_at(const size_t index) const {
-        if (index >= _captured_ranges.size()) {
+        if (index >= p_captured_ranges.size()) {
             return std::nullopt;
         }
-        return _captured_ranges[index];
+        return p_captured_ranges[index];
     }
-
 } // shade

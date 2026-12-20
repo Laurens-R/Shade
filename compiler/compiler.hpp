@@ -9,13 +9,11 @@
 
 namespace shade {
     class compiler {
-    public:
-            void compile_from_source(cstring source);
+        public:
+            void compile_from_source(const cstring &source);
 
-        void compile_from_path(const cstring& source_path);
+            void compile_from_path(const cstring &source_path);
     };
-}
-
-
+} // shade
 
 #endif //SHADE_PIPELINE_H

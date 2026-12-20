@@ -5,8 +5,9 @@
 #ifndef SHADE_PARSEDRANGES_HPP
 #define SHADE_PARSEDRANGES_HPP
 
-#include <vector>
+#include <cstddef>
 #include <optional>
+#include <vector>
 
 #include "shared/utils/cstring.hpp"
 
@@ -19,7 +20,7 @@ namespace shade {
 
     struct parsed_ranges {
         private:
-            std::vector<parsed_range> _captured_ranges;
+            std::vector<parsed_range> p_captured_ranges;
 
         public:
             std::vector<parsed_ranges> child_results;

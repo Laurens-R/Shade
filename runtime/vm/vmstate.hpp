@@ -18,6 +18,6 @@ namespace shade {
         vm_register regs[8];
         alignas(16) __m128 simd128[4];
     };
-}
+} // shade
 
 #endif //SHADE_REGISTERS_HPP

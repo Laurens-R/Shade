@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -18,27 +19,22 @@
 
 #include "parsed_source.hpp"
 
-static constexpr const char * invalid_modifiers = "Invalid combination of type modifiers";
+static constexpr std::string_view invalid_modifiers = "Invalid combination of type modifiers";
 
-static const shade::function_definition * get_called_function(parsed_source & source, const char * caller, const size_t statement) {
+static const shade::function_definition *get_called_function(parsed_source &source, const std::string_view caller, const size_t statement) {
     return source.get_function(caller)->ast->at(statement).related_function_definition;
 }
 
 /// The position of a part of code that consists of one line. The part must occur only once.
-static std::string position_of(const std::string & code, const std::string & part, const size_t offset = 0) {
+static std::string position_of(const std::string &code, const std::string &part, const size_t offset = 0) {
     EXPECT_NE(code.find(part), std::string::npos) << part;
     EXPECT_EQ(code.find(part), code.rfind(part)) << part;
+
     return "1:" + std::to_string(code.find(part) + offset + 1);
 }
 
-static std::string cannot_use(const std::string & use_position, const std::string & name, const std::string & reason, const std::string & position) {
-    return use_position + " `" + name + "` cannot be used: " + reason + " (" + position + ").\n";
-}
-
-static void expect_errors(const std::string & code, const std::string & errors) {
-    SCOPED_TRACE(code);
-    parsed_source source(code.c_str());
-    EXPECT_EQ(source.describe_errors(), errors);
+static std::string cannot_use(const std::string_view use_position, const std::string_view name, const std::string_view reason, const std::string_view position) {
+    return std::string(use_position) + " `" + name + "` cannot be used: " + reason + " (" + position + ").\n";
 }
 
 //see /docs/compiler/parser/function-instances.md#instances-of-generic-functions
@@ -46,8 +42,8 @@ TEST(function_instances, are_ordinary_functions) {
     parsed_source source("module m { private func max<T>(T a, T b = 1) -> T[] { T c; return null; } } func f() { m::max<u8>(1, 2); m::max<u8>(3); m::max(1, 2); }");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    const auto * const generic_function = source.get_function("m::max");
-    const auto * const instance = source.get_function("m::max<u8>");
+    const auto *const generic_function = source.get_function("m::max");
+    const auto *const instance = source.get_function("m::max<u8>");
     ASSERT_NE(instance, nullptr);
     EXPECT_EQ(std::string(instance->name.to_c_string()), "max<u8>");
     EXPECT_EQ(describe_signature(instance), "(u8 a, u8 b = 1) -> u8[]");
@@ -73,7 +69,7 @@ TEST(function_instances, are_ordinary_functions) {
 }
 
 TEST(function_instances, names) {
-    for (const auto & [arguments, name] : std::vector<std::pair<const char *, const char *>>{
+    for (const auto &[arguments, name] : std::vector<std::pair<std::string_view, std::string_view>>{
         {"<ref a::x,i32[3]>", "f<ref a::x, i32[3]>"}, {"<box<box<u8>>, owned  ref a::x>", "f<box<box<u8>>, owned ref a::x>"}, {"<ref func(a::x) -> u8, string[]>", "f<ref func(a::x) -> u8, string[]>"}
     }) {
         SCOPED_TRACE(arguments);
@@ -110,7 +106,8 @@ TEST(function_instances, bodies) {
 
     EXPECT_EQ(describe_function(source.get_function("add<i32>")), "(+ i64(a) b) (define c) c.value (define d) (at d 0) (return a)");
     EXPECT_EQ(describe_function(source.get_function("add<f64>")), "(+ a f64(b)) (define c) c.value (define d) (at d 0) (return a)");
-    for (const auto & [name, type] : std::vector<std::pair<const char *, const char *>>{{"add<i32>", "i32"}, {"add<f64>", "f64"}}) {
+
+    for (const auto &[name, type] : std::vector<std::pair<std::string_view, std::string_view>>{{"add<i32>", "i32"}, {"add<f64>", "f64"}}) {
         EXPECT_EQ(describe_type(*source.get_function(name)->ast->at(2).related_type_expression), type);
         EXPECT_EQ(describe_type(*source.get_function(name)->ast->at(4).related_type_expression), type);
         EXPECT_EQ(describe_type(source.get_function(name)->variables[0].type_declaration), std::string("box<") + type + ">");
@@ -121,7 +118,7 @@ TEST(function_instances, that_use_each_other) {
     parsed_source source("func a<T>(T x) { a(x); b(x); } func b<T>(T x) { a(x); c<T[]>(); } func c<T>() { } func f(i32 x) { a(x); }");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    const auto * const first = source.get_function("a<i32>");
+    const auto *const first = source.get_function("a<i32>");
     EXPECT_EQ(get_called_function(source, "a<i32>", 0), first);
     EXPECT_EQ(get_called_function(source, "a<i32>", 1), source.get_function("b<i32>"));
     EXPECT_EQ(get_called_function(source, "b<i32>", 0), first);
@@ -165,7 +162,7 @@ TEST(function_instances, of_methods) {
     )");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    const auto * const instance = source.get_function("box<i32>::map<string>");
+    const auto *const instance = source.get_function("box<i32>::map<string>");
     ASSERT_NE(instance, nullptr);
     EXPECT_EQ(describe_signature(instance), "(ref func(i32) -> string f, string other) -> box<string>");
     EXPECT_EQ(describe_type(instance->this_type), "ref box<i32>");
@@ -175,7 +172,11 @@ TEST(function_instances, of_methods) {
     EXPECT_EQ(instance->generic_function->ast, nullptr);
 
     std::string types;
-    for (size_t index = 2; index < instance->ast->size(); ++index) types += describe_type(*instance->ast->at(index).related_type_expression) + "; ";
+
+    for (size_t index = 2; index < instance->ast->size(); ++index) {
+        types += describe_type(*instance->ast->at(index).related_type_expression) + "; ";
+    }
+
     EXPECT_EQ(types, "i32; string; string; ref box<i32>; box<i32>; ");
     EXPECT_EQ(describe_type(instance->variables[0].type_declaration) + " " + describe_type(instance->variables[1].type_declaration), "i32 string");
 
@@ -198,7 +199,7 @@ TEST(function_instances, names_are_looked_up_where_the_function_is_defined) {
 TEST(function_instances, errors_are_reported_at_the_first_use_for_each_type) {
     const std::string definitions = "struct point { } struct line { } func max<T>(T a, T b) -> T { a > b; return a; } func outer<T>(T x) { max(x, x); } ";
     const std::string operand = position_of(definitions, "a > b");
-    const auto reason = [](const std::string & type) { return "This operator cannot be used with the type `" + type + "`"; };
+    const auto reason = [](const std::string &type) { return "This operator cannot be used with the type `" + type + "`"; };
 
     expect_errors(definitions, "");
     expect_errors(definitions + "func f() { max(1, 2); }", "");
@@ -243,7 +244,7 @@ TEST(function_instances, modifiers_that_cannot_be_combined) {
 
 //see /docs/language/generics/declarations.md#limits
 TEST(function_instances, too_many_levels) {
-    const auto describe_error = [](const std::string & position, const std::string & first, const std::string & second, const std::string & kind) {
+    const auto describe_error = [](const std::string &position, const std::string &first, const std::string &second, const std::string &kind) {
         return position + " `" + first + "` keeps needing new " + kind + ", such as `" + second + "`. Generic " + kind + " can need each other up to 64 levels deep.\n";
     };
 
