@@ -51,13 +51,15 @@ struct grid {
 }
 ```
 
-A default value cannot need itself again, because it would be infinite. This happens if a list in it creates a struct and leaves out the same field, directly or through the default values of other fields:
+A default value cannot need itself again, because it would be infinite. This happens if a list in it creates a struct and leaves out the same field, or if a new array in it creates elements with that field, directly or through other fields:
 
 ```shade
 struct node {
     i32 value = 0;
     node[] next = { { } };              // error: the node in the list needs the default value of next
     node[] other = { { other = { } } }; // ok
+    node[] more = node[1];              // error: the new node needs the default value of more
+    node[] rows = node[0];              // ok: no node is created
 }
 ```
 
@@ -270,7 +272,7 @@ Struct values cannot be compared with `==` or `!=`. This is a compile error; use
 | Field already exists | Two fields of a struct have the same name | compile |
 | Method with the name of a field | A method and a field of the same struct have the same name | compile |
 | Field without a type | The type of a field is `var` | compile |
-| Infinite default value | The default value of a field needs itself again, directly or through the default values of other fields | compile |
+| Infinite default value | The default value of a field needs itself again, directly or through other fields | compile |
 | Default value is not constant | The default value of a field is not a [constant expression](functions.md#default-values) | compile |
 | Method without a value | A method is called by its path, as in `m::c::f2()`, where there is no value that it works on | compile |
 | `this` in the wrong place | `this` is used outside a method, constructor or destructor | compile |

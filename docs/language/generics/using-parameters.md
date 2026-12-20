@@ -27,6 +27,43 @@ func f<T>(u64 n) {
 
 `T()` gives the [zero value](../variables.md#zero-value) of every type.
 
+## Sizes that depend on a generic parameter
+
+The size of a fixed array can depend on a generic parameter through [`sizeof`](../expressions.md#size-of-a-type). This is allowed wherever a type can be written, also for a field, a parameter or a return type.
+
+```shade
+struct buffer<T> {
+    u8[sizeof(T) * 2] data;
+}
+
+buffer<i32> a;          // data is a u8[8]
+buffer<f64> b;          // data is a u8[16]
+```
+
+When the actual type is known, the size is calculated, and the result is an ordinary fixed array. A `u8[sizeof(T)]` is then the same type as a `u8[4]` if `T` is an `i32`. It is a compile error if the size is less than 1 for that type.
+
+Before that, two such sizes are only the same if the same calculation is written. The name of the generic parameter plays no part. This decides whether two functions can exist next to each other:
+
+```shade
+func f<T>(T x, u8[sizeof(T)] y) { }
+func f<U>(U x, u8[sizeof(U)] y) { }         // error: the same parameters
+func f<T>(T x, u8[sizeof(T) * 2] y) { }     // ok
+```
+
+A generic argument is never [derived](calls.md#calling-a-generic-function) from a size, because several types can have the same size.
+
+```shade
+func g<T>(u8[sizeof(T)] x) { }
+func h<T>(T[sizeof(T)] x) { }
+
+u8[4] a;
+g(a);                   // error: T cannot be derived
+g<i32>(a);              // ok
+
+i32[4] b;
+h(b);                   // ok: T is i32, from the elements
+```
+
 ## Name lookup
 
 Names inside a generic function or struct are looked up where it is defined, as for every other function. The module that uses it, and the module of the type that is filled in, play no part.
@@ -113,6 +150,7 @@ struct box<T> {
 | Unknown member | Generic code uses a field or method that the actual type does not have, as in `x.foo()` | compile |
 | Private member | Generic code uses a private field or method of the actual type | compile |
 | No match where the code is defined | A call in generic code has no version for the actual type in the module where that code is defined, as in `lib::run(p)` | compile |
+| Invalid size | The size of a fixed array depends on a generic parameter, and is less than 1 or cannot be calculated for the actual type | compile |
 | No zero value | `T a;`, `T()` or `T[n]` is used, and the actual type has no [zero value](../variables.md#zero-value) | compile |
 | `=` in the declaration of a reference | Generic code declares a variable, field or parameter with `=`, as in `T a = b;`, and the actual type is a `ref`, `ptr` or `owned ref` | compile |
 

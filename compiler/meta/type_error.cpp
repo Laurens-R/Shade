@@ -57,6 +57,8 @@ namespace shade {
                 return "A generic function can only be used as a value if its generic arguments are written after the name.";
             case type_error_reason::index_out_of_bounds:
                 return "This index is out of bounds.";
+            case type_error_reason::invalid_element_size:
+                return "The size of an array must be at least 1.";
             case type_error_reason::invalid_modifiers:
                 return "Invalid combination of type modifiers.";
             case type_error_reason::invalid_operand:
@@ -75,8 +77,12 @@ namespace shade {
                 return cstring(std::format("The type `{}` needs `:=` for `null` and `new`, and `<-` for every other value.", type));
             case type_error_reason::needs_reference_operator:
                 return cstring(std::format("A declaration with the type `{}` needs an address. Use `:=` instead of `=`.", type));
+            case type_error_reason::negative_size:
+                return "The size of an array cannot be negative.";
             case type_error_reason::new_without_owner:
                 return "An object that is created with `new` needs an owner, so it can only go to an `owned ref`, with `:=` or `<-`.";
+            case type_error_reason::no_array:
+                return "A `foreach` can only go through the elements of an array.";
             case type_error_reason::no_common_type:
                 return cstring(std::format("`{}` and `{}` cannot be converted to the same type.", type, other_type));
             case type_error_reason::no_constructor:
@@ -87,6 +93,8 @@ namespace shade {
                 return "This function has no generic parameters, so it cannot have generic arguments.";
             case type_error_reason::no_matching_function:
                 return "None of the functions with this name accepts these arguments.";
+            case type_error_reason::no_length:
+                return "`length` can only be used for an array or a string.";
             case type_error_reason::no_members:
                 return "This value has no members. Only structs have them.";
             case type_error_reason::no_value:
@@ -97,6 +105,8 @@ namespace shade {
                 return "This value is not a function, so it cannot be called.";
             case type_error_reason::not_an_integer:
                 return "Expected an integer.";
+            case type_error_reason::not_assignable:
+                return "`++` and `--` can only change a variable, field or element, or the result of a call that returns a `ref` or `ptr`.";
             case type_error_reason::not_nullable:
                 return other_type_name.is_empty()
                            ? cstring(std::format("A value of the type `{}` cannot be null.", type))
@@ -121,6 +131,8 @@ namespace shade {
                 return cstring(std::format("The address of a `{}` cannot change. Use `=` to change the value.", type));
             case type_error_reason::unknown_field:
                 return cstring(std::format("The struct `{}` has no field `{}`.", other_type, type));
+            case type_error_reason::unused_size:
+                return "This size would not be used, because the arrays before it are null. Only `[]` or a size that is known during compilation can follow a `[]`.";
             case type_error_reason::value_without_address:
                 return "This value has no address, because it is not stored anywhere. Only a variable, field, element or reference can be compared with `:==` and `!==`.";
             case type_error_reason::wrong_element_count:

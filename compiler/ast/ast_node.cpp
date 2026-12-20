@@ -5,6 +5,29 @@
 #include "ast_node.hpp"
 
 namespace shade {
+    ast_node ast_node::create_deep_copy() const {
+        ast_node copy = *this;
+        const auto copy_nodes = [](const std::shared_ptr<std::vector<ast_node>> &nodes) {
+            auto copied_nodes = std::make_shared<std::vector<ast_node>>();
+
+            for (const auto &node : *nodes) {
+                copied_nodes->push_back(node.create_deep_copy());
+            }
+
+            return copied_nodes;
+        };
+
+        if (p_children != nullptr) {
+            copy.p_children = copy_nodes(p_children);
+        }
+
+        if (p_argument_nodes != nullptr) {
+            copy.p_argument_nodes = copy_nodes(p_argument_nodes);
+        }
+
+        return copy;
+    }
+
     bool ast_node::has_arguments() const {
         return p_argument_nodes != nullptr;
     }

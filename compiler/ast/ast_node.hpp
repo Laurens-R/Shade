@@ -24,10 +24,12 @@ namespace shade {
         assignment,
         begin_precedence,
         binary_logic,
+        block,
         break_statement,
         conditional,
         conditional_else_if,
         conditional_else,
+        conditional_expression,
         constant_reference,
         constant_value,
         continue_statement,
@@ -40,9 +42,11 @@ namespace shade {
         free_statement,
         function_call,
         function_definition,
+        increment,
         initializer_list,
         length_of_statement,
         loop_for,
+        loop_foreach,
         loop_while,
         member_access,
         module_definition,
@@ -85,13 +89,20 @@ namespace shade {
             type_expression *related_type_expression = nullptr;
             /// Only set if `related_type_expression` is not stored in a definition, such as the type of an element.
             std::shared_ptr<type_expression> owned_type_expression;
+            /// Only for a `sizeof_statement`: the type of which the size is asked. Empty if it is only known after monomorphizing.
+            std::shared_ptr<type_expression> measured_type;
             function_definition *related_function_definition = nullptr;
             cstring value;
             bool is_unary_operation = false;
             /// For a `function_call`: the function itself is the value, as in `apply(twice, 5)`, so it is not called.
             bool is_function_value = false;
             bool is_binary_node = false;
+            /// For an `increment`: the operator comes after the operand, so the value of the node is the old one.
+            bool is_postfix = false;
             ast_node_state node_state = ast_node_state::ok;
+
+            /// A copy that shares no child or argument nodes with this node, so that changing the copy does not change this node.
+            [[nodiscard]] ast_node create_deep_copy() const;
 
             bool has_arguments() const;
 

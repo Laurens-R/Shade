@@ -166,7 +166,7 @@ b.set(x);                       // 2: both take an i32, and 2 is written without
 
 | Error state | Raised when | Reported |
 |---|---|---|
-| Argument cannot be derived | A generic parameter does not follow from the arguments of the call, because no parameter has it in its type, or because its only arguments are `null` or a list in braces without a name | compile |
+| Argument cannot be derived | A generic parameter does not follow from the arguments of the call, because no parameter has it in its type, or only in the [size of an array](using-parameters.md#sizes-that-depend-on-a-generic-parameter), or because its only arguments are `null` or a list in braces without a name | compile |
 | Not all arguments are written | A call writes some of the generic arguments, but not all | compile |
 | Empty list | A call contains `<>`, as in `max<>(1, 2)` | compile |
 | Arguments for a function that is not generic | A call writes generic arguments, and no function with that name has that number of generic parameters | compile |

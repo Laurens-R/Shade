@@ -104,7 +104,7 @@ TEST(definition_errors, local_variables) {
     expect_marks("func f() { i32 a; a = missing; }", "f");
     expect_marks("func f() { for (i32 i = missing; i < 1; i = i + 1) { } }", "f f.i");
     expect_marks("func f() { for (i32 i = 0; missing; i = i + 1) { } }", "f");
-    expect_marks("func f() { i32 a; { i32 b; } }", "f");
+    expect_marks("func f() { i32 a; { missing b; } }", "f");
 }
 
 TEST(definition_errors, structs) {

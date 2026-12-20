@@ -45,6 +45,13 @@ namespace shade {
         cstring value = cstring::empty();
     };
 
+    /// Whether the size of a struct can be used. See /docs/compiler/parser/definitions.md#sizes-that-are-needed-early.
+    enum class layout_state {
+        unknown,
+        in_progress,
+        known
+    };
+
     enum class generics_error {
         not_a_generic_type,
         target_type_does_not_exist,
@@ -72,6 +79,12 @@ namespace shade {
 
             /// All the fields that belong to the type.
             std::vector<variable_definition> fields;
+
+            /// Whether `fields` is complete. Only used for a struct.
+            bool are_fields_known = false;
+
+            /// Only used for a struct.
+            layout_state layout = layout_state::unknown;
 
             /// All the methods that belong to the type. A deque, because the program structure keeps pointers to them.
             std::deque<function_definition> methods;

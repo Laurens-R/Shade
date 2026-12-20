@@ -5,13 +5,31 @@
 #ifndef SHADE_PARENT_TYPE_HPP
 #define SHADE_PARENT_TYPE_HPP
 
+#include "../../meta/generic_scope.hpp"
+
 namespace shade {
+    struct module_definition;
+
     enum class host_type {
         module,
         /// The body of a module-level statement, or the header of a `for` there. A new variable only exists in that block.
         module_block,
         type,
-        function
+        function,
+        /// The type of a field, parameter, return value or module variable. The types of variables are not all known there.
+        declaration
+    };
+
+    /// The code that an expression belongs to. The environment is the definition of the host, or a `declaration_scope`.
+    struct code_host {
+        host_type type;
+        void *environment;
+    };
+
+    /// Where the names in the type of a declaration are looked up.
+    struct declaration_scope {
+        module_definition *module;
+        generic_scope generics;
     };
 
     /// The host for the code in a block that belongs to a statement of the given host.

@@ -223,10 +223,51 @@ A conditional expression chooses one of two values.
 i32 largest = a > b ? a : b;
 ```
 
-- If the branches have different types, both are converted to one type with the same rules as [operands of different types](#operands-of-different-types). If that is not possible, it is a compile error.
 - The condition is the operand to the left of `?`.
 - Exactly one of the two branches is evaluated.
 - Each branch is a complete expression, independent of the operators around the conditional expression.
+- Both branches must have a value. A function that returns nothing cannot be called in a branch: use an `if` to choose between two actions.
+
+The type of the result depends on both branches:
+
+| Branches | Result |
+|---|---|
+| the same kind of reference to the same type: both a `ref`, both a `ptr` or both an `owned ref` | that reference. It is `const` if one of the two is. |
+| one of those, and `null` | that reference |
+| every other combination | a value. Different types are converted to one type with the same rules as the operands of `+`, see [operands of different types](#operands-of-different-types). If that is not possible, it is a compile error. |
+
+```shade
+point p;
+ref point a := p;
+ref point b := null;
+
+ref point r := c ? a : b;       // r refers to what a or b refers to
+ref point s := c ? a : null;
+point q = c ? a : p;            // a copy of a value
+ref point t := c ? a : p;       // error: the result is a value, and not a reference
+string u = c ? 5 : "none";      // "5" or "none"
+```
+
+A branch can have no type of its own: a number literal, `null`, or a [list](structs.md#creating-a-struct-value) without a name. It gets its type from the other branch. If that has none either, the place where the result is used determines the type of both. It is a compile error if that does not require a type.
+
+```shade
+i32 x = c ? 1 : 2;              // both are an i32
+u8 y = c ? 1 : 300;             // error: 300 does not fit in a u8
+string v = c ? "text" : null;
+point w = c ? { x = 1 } : p;
+point z = c ? { x = 1 } : { y = 2 };
+
+var n = c ? 1 : 2;              // i64, the default type
+var o = c ? { x = 1 } : { };    // error: the type is not known
+i32 i = c ? x : null;           // error: a number cannot be null
+```
+
+With `<-`, the value of the chosen branch is [moved](types/references.md#moving). A variable in either branch counts as moved afterwards, because it may have been. A branch can also be a `new` object, if the result is an `owned ref`.
+
+```shade
+owned ref node d <- c ? e : f;                  // e and f cannot be used anymore
+owned ref node g := c ? new node(1) : null;
+```
 
 ## Assignment operators
 
@@ -255,7 +296,30 @@ b = (a += 1);   // error: an assignment has no value
 | `++i` `--i` | the new value |
 | `i++` `i--` | the old value |
 
-The operand must be something that can be [assigned to](variables.md#assignment).
+The operand must be a number, and something that can be [assigned to](variables.md#assignment): a variable, field or element, or the result of a call that returns a `ref` or `ptr`. It can have any integer or floating-point type. A `bool` is a compile error.
+
+```shade
+i32 i = 1;
+i32 a = i++;        // a is 1, i is 2
+i32 b = ++i;        // b is 3, i is 3
+items[next()]++;    // next is called once
+
+5++;                // error: a literal cannot be assigned to
+i++ ++;             // error: neither can the result of ++
+
+bool c = true;
+c++;                // error: not a number
+```
+
+- The result is a value with the type of the operand, without `ref`, `ptr` or `const`.
+- Through a `ref` or `ptr`, the value that it refers to changes. The address stays the same.
+- If the new value does not fit in the type, it wraps around, as for every other [overflow](#overflow) at runtime.
+- The postfix form binds more tightly than an operator before the operand: `-i++` is `-(i++)`.
+
+```shade
+ptr i32 p := i;
+p++;                // i is one higher, and p still refers to i
+```
 
 ## Function calls
 
@@ -303,6 +367,56 @@ sizeof(s);          // 16: the size of the type string
 length(s);          // 5: the length of the text
 ```
 
+For an expression, the complete type counts, including `ref`, `ptr` and `owned`. A variable therefore has the same size as the type in its declaration. A number literal has its [default type](types/conversions.md#types-of-literals).
+
+```shade
+struct point { i32 x; i32 y; }
+
+point p;
+ref point r := p;
+
+sizeof(p);          // 8
+sizeof(r);          // 16: the reference
+sizeof(point);      // 8
+sizeof(5);          // 8: an i64
+```
+
+The part between the parentheses is read as follows:
+
+- A name is looked up in the same order as everywhere else in an expression: a variable comes before a type.
+- The name of a type with brackets after it is always a type, and never a [new array](types/arrays.md#arrays). Its sizes must therefore be known during compilation.
+
+```shade
+owned ref node node := new node(5);
+sizeof(node);       // 16: the variable
+
+sizeof(i32[3]);     // 12: 3 elements
+sizeof(i32[]);      // 16: a dynamic array
+sizeof(i32[n]);     // error, if n is not a constant
+```
+
+The result is a constant, so it can be used in the [size of a fixed array](types/arrays.md#arrays) and in a [default value](functions.md#default-values). It is not a literal: it stays a `u64`, and follows the rules for [conversions between integers](types/conversions.md#automatic-conversions).
+
+```shade
+u8[sizeof(point)] bytes;            // a u8[8]
+
+i32 a = sizeof(point);              // error: a u64 may not fit in an i32
+i32 b = i32(sizeof(point));         // ok
+```
+
+A struct cannot need its own size to determine that size, directly or through other structs. A default value is not a part of the size, and neither is what a reference refers to.
+
+```shade
+struct a {
+    u8[sizeof(a)] data;             // error: the size of a depends on itself
+}
+
+struct b {
+    u8[sizeof(ref b)] data;         // ok: always 16
+    u64 size = sizeof(b);           // ok
+}
+```
+
 ## Errors
 
 | Error state | Raised when | Reported |
@@ -320,9 +434,15 @@ length(s);          // 5: the length of the text
 | Invalid number of positions | The right operand of a shift is not an integer, or a `bool` next to an integer | compile |
 | Values that cannot be compared | Arrays, functions or structs are compared with each other, also through a reference | compile |
 | Operand is not a condition | An operand of `&&`, `\|\|` or `!`, or the condition of `? :`, cannot be converted to `bool` | compile |
-| Branches without a common type | The two branches of `? :` cannot be converted to one type | compile |
+| Branches without a common type | The two branches of `? :` cannot be converted to one type, or one is `null` and the other cannot be null | compile |
+| Type of the branches is not known | Neither branch of `? :` has a type of its own, and the place where the result is used does not require one, as in `var a = c ? { } : { };` | compile |
+| Branch without a value | A branch of `? :` calls a function that returns nothing | compile |
+| Missing `:` | A `?` has no `:` with a second branch | compile |
 | Assignment as a value | An assignment operator is used inside an expression, as in `b = (a += 1)` | compile |
-| Invalid operand of `++` or `--` | The operand cannot be assigned to, as in `5++` | compile |
+| Invalid operand of `++` or `--` | The operand cannot be assigned to, as in `5++`, or is not a number, such as a `bool` | compile |
+| Wrong number of values in `sizeof` | There is not exactly one type or expression between the parentheses | compile |
+| Size is not known | The expression in `sizeof` has no type of its own, such as `null` or a list without a name, or is a call that returns nothing | compile |
+| Size depends on itself | The size of a struct is needed to determine that same size, as in `struct a { u8[sizeof(a)] data; }` | compile |
 | Value cannot be indexed | `[ ]` follows a value that is not an array or a string | compile |
 | Value cannot be called | `( )` follows a value that does not have a function type | compile |
 | Chain is too long | A chain has more than 128 parts after its first value | compile |

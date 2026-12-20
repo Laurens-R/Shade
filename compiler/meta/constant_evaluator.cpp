@@ -18,6 +18,7 @@
 #include "../lexer/token_kind.hpp"
 
 #include "type_definition.hpp"
+#include "type_expression.hpp"
 
 namespace shade {
     namespace {
@@ -97,17 +98,33 @@ namespace shade {
         bool is_number_literal(const ast_node &node) {
             return node.type == ast_node_types::constant_value && (node.token->kind == token_kind::number || node.token->kind == token_kind::character);
         }
+
+        /// Whether the node is a `sizeof` of a type of which the size is known. That of a reference does not depend on what it refers to.
+        bool has_known_size(const ast_node &node) {
+            const auto *const type = node.measured_type.get();
+            return node.type == ast_node_types::sizeof_statement && type != nullptr && (type->is_stored_by_address() || !type->has_generic_parameter());
+        }
+
+        /// Whether the condition is true for every value in a calculation, or for the node itself if it is not a calculation.
+        bool is_true_for_operands(const ast_node &node, const auto &condition) {
+            if (node.type != ast_node_types::operation) {
+                return condition(node);
+            }
+
+            return (node.is_unary_operation || is_true_for_operands(node.get_child_node(0), condition)) && is_true_for_operands(node.get_child_node(1), condition);
+        }
+    }
+
+    bool constant_evaluator::is_literal(const ast_node &node) {
+        return is_true_for_operands(node, [](const ast_node &operand) { return operand.type == ast_node_types::constant_value || operand.type == ast_node_types::null_value; });
     }
 
     bool constant_evaluator::is_constant(const ast_node &node) {
-        if (node.type != ast_node_types::operation) {
-            return node.type == ast_node_types::constant_value || node.type == ast_node_types::null_value;
-        }
+        return is_true_for_operands(node, [](const ast_node &operand) { return is_literal(operand) || has_known_size(operand); });
+    }
 
-        const auto &left = node.get_child_node(0);
-        const auto &right = node.get_child_node(1);
-
-        return (node.is_unary_operation || is_constant(left)) && is_constant(right);
+    bool constant_evaluator::is_generic_constant(const ast_node &node) {
+        return is_true_for_operands(node, [](const ast_node &operand) { return is_literal(operand) || operand.type == ast_node_types::sizeof_statement; });
     }
 
     template <std::integral integer>
@@ -128,6 +145,11 @@ namespace shade {
             }
 
             return static_cast<integer>(*value);
+        }
+
+        //a size is always less than `largest_size`, so it also fits in an `i64`
+        if (has_known_size(node)) {
+            return static_cast<integer>(node.measured_type->get_size());
         }
 
         if (node.type != ast_node_types::operation) {
@@ -254,7 +276,24 @@ namespace shade {
     }
 
     std::expected<int64_t, type_error> constant_evaluator::evaluate_integer(const ast_node &node) {
-        return calculator<int64_t>::evaluate(node, spelling::types::signed_int_64);
+        const auto *const type = node.related_type;
+
+        //a `sizeof` cannot take another type, so no step of the calculation can be negative
+        if (is_literal(node) || type == nullptr || type->primitive_type != primitive_types::u64) {
+            return calculator<int64_t>::evaluate(node, spelling::types::signed_int_64);
+        }
+
+        const auto value = calculator<uint64_t>::evaluate(node, spelling::types::unsigned_int_64);
+
+        if (!value) {
+            return std::unexpected(value.error());
+        }
+
+        if (*value > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+            return std::unexpected(type_error{type_error_reason::number_overflow, &node, spelling::types::signed_int_64});
+        }
+
+        return static_cast<int64_t>(*value);
     }
 
     std::expected<void, type_error> constant_evaluator::check_fits(const ast_node &node, const primitive_types integer_type) {

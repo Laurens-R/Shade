@@ -19,16 +19,20 @@
 
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
+#include "../../meta/constant_evaluator.hpp"
 #include "../../meta/function_type.hpp"
 #include "../../meta/instance_queue.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_error.hpp"
 
+#include "constant_expression_parser.hpp"
 #include "error_marker.hpp"
 #include "expression_parser.hpp"
 #include "function_parser.hpp"
+#include "generic_use_scope.hpp"
 #include "struct_parser.hpp"
+#include "type_expression_parser.hpp"
 #include "typed_declaration_parser.hpp"
 
 namespace shade {
@@ -38,30 +42,6 @@ namespace shade {
 
         /// A name that doubles at each level, as in `pair<T, T>`, would use all memory long before the maximum level.
         constexpr size_t maximum_name_length = 65'536;
-
-        /// Reports all errors at the place of use, for as long as this object exists.
-        class generic_use_scope {
-            private:
-                compile_context &p_context;
-                std::optional<generic_use> p_previous_use;
-
-            public:
-                generic_use_scope(compile_context &context, const std::optional<generic_use> &use)
-                    : p_context(context), p_previous_use(context.get_generic_use()) {
-                    p_context.set_generic_use(use);
-                }
-
-                ~generic_use_scope() {
-                    p_context.set_generic_use(p_previous_use);
-                }
-
-                generic_use_scope(const generic_use_scope &) = delete;
-                generic_use_scope &operator=(const generic_use_scope &) = delete;
-        };
-
-        generic_use create_use(type_definition &instance) {
-            return {.position = instance.origin.first_use, .name = instance.full_path, .instance = &instance.origin, .definition = &instance};
-        }
 
         const std::vector<language_token> &get_tokens(compile_context &context) {
             const auto *const tokens = context.get_program_structure().get_instance_queue().tokens;
@@ -181,6 +161,7 @@ namespace shade {
         }
 
         std::ranges::for_each(type.generic_arguments, use_in_part);
+        calculate_sizes(type, token, context);
 
         const bool is_complete = type.is_valid && !type.generic_arguments.empty() && type.type->is_generic_type
                                  && type.generic_arguments.size() == type.type->generics.size()
@@ -202,6 +183,44 @@ namespace shade {
         fill_instances(context);
     }
 
+    void instance_parser::calculate_sizes(type_expression &type, const language_token &token, compile_context &context) {
+        bool is_calculated = false;
+
+        for (auto &part : type.array_parts) {
+            if (part.calculation == nullptr || !type.is_valid) {
+                continue;
+            }
+
+            //the instances of the types in it are needed first
+            auto calculation = part.calculation->create_deep_copy();
+            constant_evaluator::for_each_size(calculation, [&type, &token, &context](ast_node &size) {
+                auto measured_type = *size.measured_type;
+                use_instances(measured_type, token, context);
+                type.is_valid = type.is_valid && measured_type.is_valid;
+                size.measured_type = std::make_shared<type_expression>(measured_type);
+            });
+
+            if (!type.is_valid) {
+                return;
+            }
+
+            if (!constant_evaluator::is_constant(calculation)) {
+                part.calculation = std::make_shared<const ast_node>(std::move(calculation));
+                continue;
+            }
+
+            const auto size = constant_expression_parser::calculate_array_size(get_tokens(context), calculation, token, context);
+            part = array_part{.size = size.value_or(0)};
+            type.is_valid = size.has_value();
+            is_calculated = true;
+        }
+
+        if (is_calculated && type.is_valid && !type.has_valid_array_size()) {
+            context.log_error(token.line, token.column, type_expression_parser::array_too_large_message);
+            type.is_valid = false;
+        }
+    }
+
     bool instance_parser::validate_type(const type_expression &type, const type_expression &generic_type, const auto &fill_in, compile_context &context) {
         if (type.is_valid || !generic_type.is_valid) {
             return true;
@@ -221,7 +240,6 @@ namespace shade {
     }
 
     void instance_parser::fill_fields(type_definition &instance, compile_context &context) {
-        const generic_use_scope use_scope(context, create_use(instance));
         const auto &tokens = get_tokens(context);
 
         auto contents = instance.generic_type->monomorphize(instance.generic_arguments);
@@ -254,11 +272,6 @@ namespace shade {
         }
     }
 
-    void instance_parser::finish_layout(type_definition &instance, compile_context &context) {
-        const generic_use_scope use_scope(context, create_use(instance));
-        struct_parser::finish_layout(get_tokens(context), *instance.related_token_capture, context, instance);
-    }
-
     void instance_parser::fill_methods(type_definition &instance, compile_context &context) {
         const auto contents = instance.generic_type->monomorphize(instance.generic_arguments);
 
@@ -272,7 +285,7 @@ namespace shade {
 
         //nothing in the source calls a destructor, so it is checked for every instance
         if (auto *const destructor = instance.find_destructor()) {
-            const generic_use_scope use_scope(context, create_use(instance));
+            const generic_use_scope use_scope(context, generic_use_scope::create_use(instance));
             use_function({.function = destructor, .generic_arguments = std::nullopt}, get_tokens(context)[destructor->related_token_capture->range_from_index], nullptr, context);
         }
     }
@@ -285,7 +298,7 @@ namespace shade {
             }
         }
 
-        const generic_use_scope use_scope(context, create_use(instance));
+        const generic_use_scope use_scope(context, generic_use_scope::create_use(instance));
         struct_parser::parse_default_lists(get_tokens(context), context, instance);
     }
 
@@ -303,10 +316,9 @@ namespace shade {
             if (auto *const instance = take_last(queue.without_fields)) {
                 queue.without_layout.push_back(instance);
                 queue.without_default_lists.push_back(instance);
-                fill_fields(*instance, context);
+                struct_parser::complete_fields(get_tokens(context), *instance, context);
             } else if (auto *const instance_without_layout = take_last(queue.without_layout)) {
-                //the size depends on the fields of other instances, so these must all be known
-                finish_layout(*instance_without_layout, context);
+                struct_parser::complete_layout(get_tokens(context), *instance_without_layout, context);
             } else if (auto *const instance_without_methods = queue.are_signatures_known ? take_last(queue.without_methods) : nullptr) {
                 fill_methods(*instance_without_methods, context);
             } else if (auto *const instance_without_default_lists = queue.are_default_values_known ? take_last(queue.without_default_lists) : nullptr) {

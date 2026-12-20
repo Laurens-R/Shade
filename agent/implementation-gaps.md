@@ -24,9 +24,9 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 
 | Gap | Location | Source |
 |---|---|---|
-| `import` and `length` have no parse rules. `import` gives the error "not supported yet" (Q96). | `compiler/parser/parsing/expression_parser.cpp` | read |
+| `import` has no parse rule. It gives the error "not supported yet" (Q96). | `compiler/parser/parsing/expression_parser.cpp` | read |
 | Lambdas are not parsed | `compiler/parser/parsing/expression_parser.cpp` | read |
-| Names in a constant expression (array size, default value) give the error "not supported yet": constants, enum values and `sizeof`. The parser does not know module variables and enums before the types are parsed. An array size also does not accept `bool`s and comparisons, such as `i32[5 + true]`. | `compiler/parser/parsing/constant_expression_parser.cpp` | run |
+| Names in a constant expression (array size, default value) give the error "not supported yet": constants, enum values and `length`, as in `u64 a = length("abc")` for a field. `sizeof` is accepted. The parser does not know module variables and enums before the types are parsed. An array size also does not accept `bool`s and comparisons, such as `i32[5 + true]`. | `compiler/parser/parsing/constant_expression_parser.cpp` | run |
 | Structs with the same name and a different number of generic parameters give the error "Struct with name already exists" | `compiler/parser/parsing/definition_parser.cpp` | read |
 | An enum with the path of another declaration is not reported, because enums are not registered yet (Q137) | `compiler/parser/parsing/definition_parser.cpp` | read |
 | A default value is not checked with the rules for passing an argument to its parameter (Q165): its type is not compared, and `ref i64 x = 5` is accepted. This belongs to the later code-checking subsystem. | `compiler/parser/parsing/function_parser.cpp` | read |
@@ -49,7 +49,7 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 | A copy with `=` of a struct with a destructor or an `owned ref` field is not reported. The type of an assigned value is not checked at all yet, which belongs to the later code-checking subsystem. | `compiler/parser/parsing/expression_parser.cpp` | read |
 | `constructor<T>()`, `private destructor()`, a return type after a constructor, and a constructor outside a struct are errors, but with a general message. | `compiler/parser/scanning/range_scanner.cpp` | run |
 | The value of an explicit conversion or a zero value is not calculated during compilation. `items[i32(10)]` is therefore not checked against the bounds, and neither can be used in a constant expression, such as an array size or default value. | `compiler/meta/constant_evaluator.cpp`, `compiler/parser/parsing/constant_expression_parser.cpp` | read |
-| `? :`, `++` and `--` are not handled | `compiler/parser/parsing/expression_parser.cpp` | read |
+| The value of a `? :` is not calculated during compilation. It can be a default value, but not the size in a type, such as `i32[true ? 4 : 5]`, and `items[true ? 9 : 8]` is not checked against the bounds. `(c ? 1 : 2) * 2` next to an `i32` becomes an `i64`, because only a `? :` itself counts as a literal. | `compiler/meta/constant_evaluator.cpp` | read |
 | A type expression cannot represent an array of references. For `T[2]` in a `box<ref point>`, the rest of a chain is therefore not checked. See Q104 in [open-questions.md](open-questions.md). | `compiler/meta/type_definition.cpp` | run |
 | The number and types of the arguments of a call, and the type of an index that is not constant, are not checked. These belong to the later code-checking subsystem. | `compiler/parser/parsing/expression_parser.cpp` | read |
 | Whether the value after `:=` can be referred to, as in `ref i32 r := 5;`, whether a `const` is moved, and whether a variable is used after a move, is not checked. These belong to the later code-checking subsystem. | `compiler/parser/parsing/expression_parser.cpp` | read |
@@ -57,10 +57,11 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 | Whether an element of an array list can be converted to the type of the elements, as in `i32[] a = { "x" };`, is only checked when choosing between several functions. This belongs to the later code-checking subsystem. | `compiler/parser/parsing/expression_parser.cpp` | read |
 | An object from `new` without an owner is only reported in an assignment, a declaration, a field in an initializer list, an element of an array list, and when choosing between several functions. As a statement, before a `.`, as an operand, after `return` and as an argument for the only function with a name, it is not. This belongs to the later code-checking subsystem. | `compiler/meta/type_checker.cpp` | read |
 | A list without a name as an argument for which the function has no parameter keeps an unknown type, without an error. The wrong number of arguments must be reported by the later code-checking subsystem. | `compiler/parser/parsing/expression_parser.cpp` | read |
-| The AST has node types for freeing (`free_statement`) and for `array_alloc`, but the specification has no `free`, and nothing uses them | `compiler/ast/ast_node.hpp` | read |
-| `exit` and `sizeof` have an AST node, but are not parsed | `compiler/ast/ast_node.hpp` | read |
-| `break` and `continue` have AST nodes, but are not parsed | `compiler/parser/parsing/body_parser.cpp` | read |
-| `foreach` is not parsed | `compiler/parser/parsing/body_parser.cpp` | read |
+| The parser does not know the value of a `const` variable, an explicit conversion or a `? :`, so `i32[n][m]` with `const i32 m = 4` would get the type `i32[][]` instead of `i32[][4]`. All three give an error in a size after the first one, see `is_unsupported_constant`. That includes a `const` variable with a value that is only known at runtime, as in `const i32 m = n;`, although the specification allows it. A `const` parameter or field is accepted. | `compiler/parser/parsing/expression_parser.cpp` | run |
+| Whether the variable of a `foreach` fits the elements is checked as little as for every other `=` and `:=`: `foreach (string x in numbers)` and `foreach (ref i32 x in constants)` give no error. This belongs to the later code-checking subsystem. | `compiler/parser/parsing/expression_parser.cpp` | run |
+| `foreach (ref func() g in { f })` is an error, because the list would be an array of functions (Q106). | `compiler/parser/parsing/expression_parser.cpp` | run |
+| The AST has a node type for freeing (`free_statement`), but the specification has no `free`, and nothing uses it | `compiler/ast/ast_node.hpp` | read |
+| `exit` has an AST node, but is not parsed. In the type of a field, parameter, return value or module variable, only a type can be used in a [`sizeof`](../docs/compiler/parser/expressions.md#size-of-a-type), and no expression. A module variable that hides a type with the same name is not noticed there. In the signature of an instance of a generic function that is used outside generic code, such as `g<none>(a)`, an error in the [calculation of a size](../docs/compiler/parser/type-expressions.md#sizes-with-a-generic-parameter) is logged at the place in the template, and not at the call. Only the error that the size is less than 1 is logged at the call. | `compiler/ast/ast_node.hpp` | read |
 
 ## Parser design
 
@@ -78,13 +79,7 @@ Closed on 2026-12-19, with tests in `tests/parser/code_map_tests.cpp`. What rema
 
 | Gap | Location |
 |---|---|
-| Attributes, enums and external functions are in the code map, but pass 2 reports them as "not supported yet". `foreach` and blocks in a function or module give the same error. `private` is therefore not checked for enums and external functions. | `compiler/parser/parsing/definition_parser.cpp`, `compiler/parser/parsing/body_parser.cpp` |
-
-### Expressions
-
-| Gap | Location |
-|---|---|
-| `? :` has no node type of its own: `conditional_expression` does not exist, and the tree builder expects the type `conditional`, with the condition as the left child | `compiler/ast/ast_node.hpp:27`, `compiler/parser/parsing/expression_parser.cpp:113` |
+| Attributes, enums and external functions are in the code map, but pass 2 reports them as "not supported yet". `private` is therefore not checked for enums and external functions. | `compiler/parser/parsing/definition_parser.cpp` |
 
 ## Tests
 

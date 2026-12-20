@@ -65,19 +65,35 @@ A field with an error stays in the struct if it has a valid name, so that using 
 
 A struct can be used as the type of a field before its own fields are known. `struct_parser::finish_layout` therefore calculates the offsets again when the fields of all structs are known. It also reports fields and structs that are too large. Sizes never overflow: they stop at `largest_size`.
 
+### Sizes that are needed early
+
+The type of a field can contain the size of another struct, as in `u8[sizeof(header)]`. That size must be known while the fields are still being parsed. `struct_parser::complete_layout` therefore determines the layout of one struct earlier than the others. `layout_state` of the `type_definition` is `unknown`, `in_progress` or `known`:
+
+1. If the state is `known`, nothing is left to do. If it is `in_progress`, the size depends on itself, and the answer is `false`.
+2. `complete_fields` parses the fields, if `are_fields_known` is not set yet. The state is `in_progress` while it does, so a `sizeof` of the struct in one of its own fields gives `false`. For an [instance](struct-instances.md#fields-and-signatures), the fields of the template are completed first, and then filled in. The errors in an instance are reported at the place where it is used, also if it is completed early.
+3. The state becomes `in_progress`.
+4. The same is done for the struct of every field that is stored in place, also in a fixed array. If one of them gives `false`, the state becomes `unknown` again, and the answer is `false`.
+5. `finish_layout` calculates the offsets, and the state becomes `known`.
+
+- `constant_expression_parser` calls it for every `sizeof` in the size of an array, and only if the size of the struct plays a part. `sizeof(ref s)` and `sizeof(s[])` do not need the layout of `s`, so they are allowed in `s` itself. Outside the fields, the layout is nearly always known already. Only a new instance can still need it.
+- If the answer is `false`, the error that the size depends on itself is logged at the `sizeof`. The type of that field is then unknown, as for every other wrong type, so the layout can still be determined afterwards.
+- Pass 2 calls `complete_fields` for every struct in the normal order, and then `complete_layout`. Both skip what has already been done, so every error is still reported once.
+- If a field of the struct, at any depth, has a type with an error, or if the struct is too large, the size is not known: `type_expression::has_valid_size` is `false`. The array then has an unknown type, without a second error.
+
+
 ### Default values with a list
 
-A default value that contains a `{`, such as `{ 1, 2 }` or `{ x = 1 }`, can need the fields and constructors of any struct. Steps 2 and 3 therefore only store an empty node for it, which shows that there is a default value. When the fields and signatures of all definitions and instances are known, `parse_default_lists` of `struct_parser` and `function_parser` replace the contents of that node:
+A default value that contains a `{`, such as `{ 1, 2 }` or `{ x = 1 }`, a new array, such as `point[5]`, or a `sizeof`, can need the fields, sizes and constructors of any struct. Steps 2 and 3 therefore only store an empty node for it, which shows that there is a default value. When the fields and signatures of all definitions and instances are known, `parse_default_lists` of `struct_parser` and `function_parser` replace the contents of that node:
 
-1. `constant_expression_parser::parse_default_value` checks the names. Besides literals, it accepts the name of a field before an assignment operator in a list, and the name of a struct before a `{`.
+1. `constant_expression_parser::parse_default_value` checks the names. Besides literals, it accepts the name of a field before an assignment operator in a list, the name of a struct before a `{`, and the name of a type before a `[`. The elements of a new array cannot need a constructor, so `get_zero_value_constructors` must give none.
 2. The type of the field or parameter determines the type of the list, see [Initializer lists](expressions.md#initializer-lists) and [Array lists](expressions.md#array-lists).
 3. `check_default_value` checks the operator.
 
-Names are looked up in the module of the struct or function. A list in a default value of a struct can use the private fields of that struct.
+Names are looked up in the module of the struct or function. In a `sizeof`, the parameters of the function and the fields of the struct can be used as well, because only their types count. A list in a default value of a struct can use the private fields of that struct.
 
 An instance parses such a default value again from the same tokens, because the type of the list can contain a generic parameter. For a struct this is done when the default values of all templates are known, and for a function before its body is parsed. An error in the template is not repeated.
 
-After each default value of a field, `struct_parser` checks whether it needs itself again. Every `initializer_list` in it needs the default values of the fields that are left out, and those can contain lists as well. A default value that has not been parsed yet needs nothing. The last one of a circle therefore gives the error, at the start of its value, and becomes an invalid node, so each circle is reported once. A default value of a parameter can never be part of a circle.
+After each default value of a field, `struct_parser` checks whether it needs itself again. Every `initializer_list` in it needs the default values of the fields that are left out, and those can contain lists as well. Every `array_alloc` that creates elements needs the default values of all fields of their struct. A field without one needs those of its own type, if that is a struct or a fixed array of structs. If one of the sizes is 0, no elements are created. A default value that has not been parsed yet needs nothing. The last one of a circle therefore gives the error, at the start of its value, and becomes an invalid node, so each circle is reported once. A default value of a parameter can never be part of a circle.
 
 ## Variables of a module
 

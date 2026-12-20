@@ -5,16 +5,19 @@
 #include "typed_declaration_parser.hpp"
 
 #include <algorithm>
+#include <array>
 #include <ranges>
 #include <string_view>
 
 #include "../../lang/ops_and_actions.hpp"
 #include "../../lang/spelling.hpp"
+#include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_error.hpp"
 
 #include "constant_expression_parser.hpp"
 #include "expression_parser.hpp"
+#include "host_type.hpp"
 #include "type_expression_parser.hpp"
 
 namespace shade {
@@ -25,9 +28,12 @@ namespace shade {
                || (kind != declaration_kinds::parameter && token.has_spelling(spelling::variables::move_assignment));
     }
 
-    static bool contains_list(const std::vector<language_token> &tokens, const token_part &value) {
+    /// Whether a default value can contain a list, a new array or a `sizeof`, so that it needs the contents of other structs.
+    static bool needs_other_structs(const std::vector<language_token> &tokens, const token_part &value) {
         return std::ranges::any_of(std::views::iota(value.from_token_index, value.end_token_index), [&tokens](const size_t token_index) {
-            return tokens[token_index].has_spelling(spelling::scopes::begin_body);
+            return std::ranges::any_of(std::array{spelling::scopes::begin_body, spelling::types::array_index_begin, spelling::types::dynamic_array, spelling::functions::keyword_sizeof}, [&tokens, token_index](const std::string_view spelling) {
+                return tokens[token_index].has_spelling(spelling);
+            });
         });
     }
 
@@ -85,7 +91,7 @@ namespace shade {
         //the name and the operator are between the type and the value
         const token_part value_part = {type.token_index_to + 2, declaration_end_token_index};
 
-        if (!contains_list(tokens, value_part)) {
+        if (!needs_other_structs(tokens, value_part)) {
             return std::nullopt;
         }
 
@@ -136,12 +142,13 @@ namespace shade {
 
         const token_part value_part = {next_index + 1, part.end_token_index};
 
-        if (contains_list(tokens, value_part)) {
+        if (needs_other_structs(tokens, value_part)) {
             declaration.default_value = std::make_shared<ast_node>();
             return declaration;
         }
 
-        const auto value = constant_expression_parser::parse(tokens, value_part, context);
+        //there are no names in this value, so it does not matter where they would be looked up
+        const auto value = constant_expression_parser::parse(tokens, value_part, {.type = host_type::module, .environment = context.get_program_structure().get_global_module()}, context);
         declaration.default_value = std::make_shared<ast_node>(value);
 
         if (!check_default_value(tokens, declaration.type, declaration.default_value, context)) {

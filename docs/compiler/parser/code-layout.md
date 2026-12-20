@@ -25,12 +25,13 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `typeexpressionparser` | Type expressions, such as `const ref i32` |
 | `generic_parameter_parser` | The generic parameters of a struct or function, such as `<T, U>` |
 | `error_marker` | Marks the [definitions with an error](ast.md#definitions-with-an-error) |
+| `generic_use_scope` | Reports the errors in an instance at the place where it is used, for as long as it exists |
 | `instance_parser` | Creates the instances of [generic structs](struct-instances.md#instances-of-generic-structs) and [generic functions](function-instances.md#instances-of-generic-functions), and fills them in |
 | `constant_expression_parser` | Expressions that the compiler can calculate: array sizes and default values |
-| `body_parser` | A list of statements; passes each one to the correct parser |
+| `body_parser` | A list of statements; passes each one to the correct parser, and handles `break` and `continue` |
 | `block_scope` | Ends the visibility of the variables that were declared in a block |
 | `conditional_parser` | `if`, `else if` and `else` |
-| `loopparser` | `for` and `while` |
+| `loopparser` | `for`, `foreach` and `while` |
 | `expressionparser` | Expressions, assignments and variable declarations |
 | `token_utils` | Finds or divides at a symbol in a range of tokens, without looking between nested brackets |
 | `host_type.hpp` | The kind of definition that contains an expression |
@@ -77,6 +78,10 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `assignment_tests.cpp` | `=`, `:=`, `<-` and the compound operators, their targets, and moved arguments |
 | `inferred_type_tests.cpp` | Variables that are declared with `var` |
 | `initializer_list_tests.cpp` | Initializer lists, with and without a name, and lists with the elements of an array |
+| `new_array_tests.cpp`, `length_tests.cpp` | New arrays such as `i32[n]`, and `length` |
+| `increment_tests.cpp`, `sizeof_tests.cpp` | `++` and `--`, and `sizeof` in values, array sizes, fields and generic code |
+| `conditional_expression_tests.cpp` | `? :` |
+| `foreach_tests.cpp` | `foreach` |
 | `allocation_tests.cpp` | `new`, with a constructor, an initializer list and a zero value |
 | `member_access_tests.cpp` | Chains of `.`, `[ ]` and `( )`, `this` and `private` |
 | `overload_tests.cpp` | Choosing between functions with the same name |

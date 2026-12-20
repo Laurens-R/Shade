@@ -177,7 +177,7 @@ inline std::string describe_type(const shade::type_expression &type) {
     }
 
     for (const auto &part : type.array_parts) {
-        result += part.is_dynamic ? "[]" : "[" + std::to_string(part.size) + "]";
+        result += part.get_name().to_std_string();
     }
 
     return result;
@@ -203,12 +203,16 @@ std::string describe_nodes(const size_t node_count, const auto &get_node) {
 
 /// Writes a node in prefix notation, together with everything in it:
 /// - `a + g(1)` becomes `(+ a g[1])`, and `i32 a = 1` becomes `(define a (= a 1))`
-/// - `if (a) { g(); }` becomes `(if a {g[]})`, and loops are written in the same way
+/// - `if (a) { g(); }` becomes `(if a {g[]})`, and loops and blocks are written in the same way
 /// - `p.x` and `p.g(1)` become `p.x` and `p.g[1]`, also if `p` is a larger expression
 /// - `a[0]` becomes `(at a 0)`, and `p.action(1)` becomes `(call p.action 1)` if `action` is a field
 /// - a zero value becomes `i32()`
 /// - `point { x = 1 }` becomes `point{(= x 1)}`, also if the name is not written in the source, and `new node(5)` becomes `(new node[5])`
 /// - `{ 1, 2 }` becomes `i32[]{1 2}`, or `{1 2}` if its type is unknown
+/// - `i32[n][4]` becomes `(new i32[][4] n 4)`
+/// - `++a` becomes `(++ a)`, and `a++` becomes `(a ++)`
+/// - `sizeof(a)` becomes `(sizeof i32)`, with the type of `a`
+/// - `length(a)` becomes `(length a)`, and `a ? b : c` becomes `(? a b c)`
 /// - a function that is used as a value becomes its name, without `[]`
 /// - a conversion becomes `i64(a)`, also if it is not written in the source
 /// - a node that could not be parsed becomes `<error>`
@@ -232,7 +236,9 @@ inline std::string describe_node(const shade::ast_node &node) {
         case ast_node_types::conditional: return with_body("if");
         case ast_node_types::conditional_else_if: return with_body("else-if");
         case ast_node_types::conditional_else: return with_body("else");
+        case ast_node_types::block: return with_body("block");
         case ast_node_types::loop_for: return with_body("for");
+        case ast_node_types::loop_foreach: return with_body("foreach");
         case ast_node_types::loop_while: return with_body("while");
         case ast_node_types::empty: return "<empty>";
         case ast_node_types::unknown: return "<unknown>";
@@ -240,6 +246,11 @@ inline std::string describe_node(const shade::ast_node &node) {
         case ast_node_types::zero_value: return describe_type(*node.related_type_expression) + "()";
         case ast_node_types::initializer_list: return value + "{" + arguments() + "}";
         case ast_node_types::array_list: return (node.related_type_expression == nullptr ? "" : describe_type_of(node)) + "{" + arguments() + "}";
+        case ast_node_types::increment: return node.is_postfix ? "(" + children() + " " + value + ")" : "(" + value + " " + children() + ")";
+        case ast_node_types::length_of_statement: return "(length " + children() + ")";
+        case ast_node_types::sizeof_statement: return "(sizeof " + (node.measured_type == nullptr ? "<unknown>" : describe_type(*node.measured_type)) + ")";
+        case ast_node_types::conditional_expression: return "(? " + arguments() + ")";
+        case ast_node_types::array_alloc: return "(new " + describe_type_of(node) + " " + arguments() + ")";
         case ast_node_types::subscript: return "(at " + children() + " " + arguments() + ")";
         case ast_node_types::function_call:
             if (node.is_function_value) {

@@ -168,7 +168,7 @@ struct_value        = [ path [ generic_arguments ] ]
 field_value         = identifier ( "=" | ":=" | "<-" ) expression ;
 
 array_value         = "{" [ expression { "," expression } ] "}"
-                    | type_name [ generic_arguments ] "[" expression "]" { "[" expression "]" } ;
+                    | type_name [ generic_arguments ] "[" expression "]" { "[" expression "]" | "[]" } ;
 
 function_call       = path [ generic_arguments ] arguments ;
 arguments           = "(" [ argument { "," argument } ] ")" ;

@@ -97,8 +97,9 @@ open("a.txt", true);
 ```
 
 - After a parameter with a default value, every following parameter needs one too.
-- A default value is a constant expression, the same as an argument of an [attribute](attributes.md): anything that the compiler can calculate. It cannot use other parameters, fields or function calls.
+- A default value is a constant expression, the same as an argument of an [attribute](attributes.md): anything that the compiler can calculate. It cannot use other parameters, fields or function calls. A [`sizeof`](expressions.md#size-of-a-type) can name another parameter or field, because it only uses the type, and never the value.
 - An [initializer list](structs.md#creating-a-struct-value) and a [list with the elements of an array](types/arrays.md#arrays) are constant expressions if every value in them is one. The type of the parameter determines the type of the list.
+- A [new array](types/arrays.md#arrays) such as `i32[10]` is a constant expression if every size is one, and no constructor is needed for its elements.
 - A default value follows the same rules as an argument that is [passed](#passing-arguments) to that parameter, also for a `ref` or `ptr`.
 - The operator is the same as in every other [declaration](types/references.md#in-a-declaration): `=` for a value, and `:=` for a `ref` or `ptr`.
 - If a call matches an overload without missing arguments and also one with default values, the overload without missing arguments is chosen.
@@ -111,6 +112,8 @@ func write(ptr i64 target := 0xFFFF0000) { } // ok: a raw address
 func clear(ref point p = null) { }          // error: use :=
 func sum(i32[] values = { 1, 2 }) { }       // ok
 func draw(point p = { x = 1, y = 2 }) { }   // ok
+func read(u8[] buffer = u8[1024]) { }       // ok
+func pad(i32 x, u64 width = sizeof(x)) { }  // ok: only the type of x is used
 func fill(i32[] values = { next() }) { }    // error: the result of a call is not constant
 ```
 

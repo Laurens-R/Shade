@@ -39,6 +39,10 @@ namespace shade {
                 bool is_in_module_block = false;
                 /// Only for the default value of a field.
                 const type_definition *type = nullptr;
+                /// Only for the type of a declaration outside a body. No variables and functions can be used there.
+                const declaration_scope *declaration = nullptr;
+                /// Whether the code is between the parentheses of a `sizeof`, which only uses the type of a value. A default value of a field can then name another field.
+                bool is_measured = false;
             };
 
             /// A local variable, parameter, field or variable of a module.
@@ -70,6 +74,8 @@ namespace shade {
             static constexpr size_t p_maximum_chain_length = 128;
 
             static name_scope get_name_scope(host_type host_environment_type, void *host_environment);
+            /// The host of a scope in a body. Empty outside a body.
+            static std::optional<code_host> get_body_host(const name_scope &scope);
             static module_definition *get_module(const name_scope &scope, compile_context &context);
             static auto describe_operand(const ast_node &operand) -> cstring;
             static bool is_right_associative(const ast_node &node);
@@ -119,6 +125,20 @@ namespace shade {
             static std::optional<size_t> parse_call(ast_node &call_node, const std::vector<language_token> &tokens, size_t from_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Whether an explicit conversion, such as `i32(a)` or `ptr(a)`, starts at the given token.
             static bool is_conversion(const std::vector<language_token> &tokens, size_t token_index, size_t last_token_index, compile_context &context);
+            /// Gives a `++` or `--` the node that it changes, and its type. Returns false after logging an error.
+            static bool apply_increment(ast_node &increment_node, const ast_node &operand, compile_context &context);
+            /// Parses a `? :`. The nodes before the `?` form its condition, except for the target and operator of an assignment, and are replaced by the result. The branches are the tokens after the `?`. Returns false after logging an error.
+            static bool parse_conditional(ast_node &node, std::vector<ast_node> &nodes, const std::vector<language_token> &tokens, const token_part &branches, const name_scope &scope, compile_context &context);
+            /// Converts the condition of a `? :` to a `bool`. Returns false after logging an error.
+            static bool apply_condition_type(ast_node &condition, compile_context &context);
+            /// Determines the type of a `? :`, and converts its branches to it. Does nothing if both branches get their type from the place where the result is used. Returns false after logging an error.
+            static bool apply_conditional_type(ast_node &node, const name_scope &scope, compile_context &context);
+            /// Determines the type of which a `sizeof` gives the size. The tokens are those between the parentheses. Returns false after logging an error.
+            static bool apply_measured_type(ast_node &node, const std::vector<language_token> &tokens, const token_part &value, const name_scope &scope, compile_context &context);
+            /// Parses the `sizeof(…)` that starts at the given token, and returns the first token after it. Returns nothing after logging an error.
+            static std::optional<size_t> parse_sizeof(ast_node &node, const std::vector<language_token> &tokens, size_t sizeof_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// Parses the `length(…)` that starts at the given token. Returns the first token after it, or nothing after logging an error.
+            static std::optional<size_t> parse_length(ast_node &node, const std::vector<language_token> &tokens, size_t length_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Parses the explicit conversion or zero value that starts at the given name of a primitive type or `ptr`. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_conversion(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Lets the node represent the zero value of a type.
@@ -129,6 +149,12 @@ namespace shade {
             static std::optional<type_expression> find_new_type(const ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, const name_scope &scope, compile_context &context);
             /// Parses the new value of a struct or generic parameter, such as `file("a")`, `box<i32>()`, `T()` or `point { x = 1 }`. The `(` or `{` follows the generic arguments. After `new`, the type must be a struct. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_new_value(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, size_t last_token_index, bool is_allocated, const name_scope &scope, compile_context &context);
+            /// Whether the value of a size is known during compilation according to the specification, but cannot be calculated yet: it contains a `const` variable or a conversion.
+            static bool is_unsupported_constant(const ast_node &size, const name_scope &scope);
+            /// Whether the value only consists of parts that are known during compilation according to the specification.
+            static bool can_be_constant(const ast_node &value, const name_scope &scope);
+            /// Parses the new array that starts at the given name of a type, such as `i32[n]` or `box<i32>[2][]`. The first `[` follows the generic arguments. Returns the first token after it, or nothing after logging an error.
+            static std::optional<size_t> parse_new_array(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Parses the struct value after the given `new`. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_allocation(ast_node &node, const std::vector<language_token> &tokens, size_t new_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Gives a `new` its type, if that of the value after it is known.
@@ -174,6 +200,10 @@ namespace shade {
             static std::optional<size_t> parse_chain(ast_node &value, const std::vector<language_token> &tokens, size_t from_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Converts tokens into a flat list of operands and operators. Returns false after logging an error.
             static bool parse_nodes(const std::vector<language_token> &tokens, const token_part &expression, const name_scope &scope, compile_context &context, std::vector<ast_node> &nodes);
+            /// Declares the variable of a `foreach`, of which the array has been parsed, and adds its definition to the node. Returns false after logging an error.
+            static bool parse_foreach_variable(ast_node &foreach_node, ast_node &array_node, const std::vector<language_token> &tokens, const token_part &declaration, const language_token &array_token, const name_scope &scope, compile_context &context);
+            /// Lets the array of a `foreach` determine or check the type of its variable. Returns false after logging an error.
+            static bool apply_foreach_type(variable_definition &variable, ast_node &array_node, const language_token &name_token, const language_token &array_token, const name_scope &scope, compile_context &context);
             /// Parses the statement that starts with the given `return`. The value is everything after it.
             static ast_node parse_return(const std::vector<language_token> &tokens, const token_part &statement, const name_scope &scope, compile_context &context);
             /// Parses a sub-expression. The type of an initializer list without a name must still be determined with `apply_expected_type`.
@@ -195,7 +225,10 @@ namespace shade {
             /// Parses an expression that must have a value, such as a condition. Assignments and declarations are errors.
             static ast_node parse_sub_expression(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type host_environment_type, void *host_environment, compile_context &context);
 
-            /// Does the same in a place that determines the type of a list. Does not check whether the value fits the type. If the type is unknown, so is that of the list.
+            /// Parses the header of a `foreach`: the declaration before the `in`, and the array after it. Adds both to the node. Returns false after logging an error.
+            static bool parse_foreach_header(ast_node &foreach_node, const std::vector<language_token> &tokens, const token_part &declaration, const token_part &array, host_type host_environment_type, void *host_environment, compile_context &context);
+
+            /// Does the same as `parse_sub_expression` in a place that determines the type of a list. Does not check whether the value fits the type. If the type is unknown, so is that of the list.
             static ast_node parse_for_type(const std::vector<language_token> &tokens, const token_part &expression, const type_expression &type, host_type host_environment_type, void *host_environment, compile_context &context);
     };
 } // shade

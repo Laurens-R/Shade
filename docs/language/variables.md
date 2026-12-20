@@ -66,11 +66,11 @@ A variable can be declared in:
 
 - a function body
 - a module, or the global module
-- the header of a `for` statement
+- the header of a `for` or `foreach` statement
 
 See [Name lookup](modules.md#name-lookup) for the order in which names are found.
 
-A local variable is visible from its declaration to the end of its block. A variable in the header of a `for` statement is visible in that statement.
+A local variable is visible from its declaration to the end of its block. A variable in the header of a `for` statement is visible in that statement, and that of a `foreach` only in its body.
 
 Inside a function, a name that is still visible as a parameter or local variable cannot be declared again, also not in an inner block. After the end of the block, the name can be used again.
 
@@ -112,7 +112,7 @@ A parameter or local variable can have the same name as a field or a module vari
 |---|---|---|
 | Several variables in one declaration | A declaration contains more than one name, as in `i32 a, b;` | compile |
 | Name is already in use | A parameter or local variable is declared with the name of a parameter or local variable that is still visible, also in an inner block. In a block of a module-level statement, this includes the variables of the same module that are declared before it. | compile |
-| Variable is not visible | A local variable is used before its declaration, or after the end of its block or `for` statement | compile |
+| Variable is not visible | A local variable is used before its declaration, or after the end of its block, `for` or `foreach` statement | compile |
 | Variable has no value yet | A variable is used in its own initial value, as in `i32 a = a;` | compile |
 | Missing initial value | A variable has no initial value, and its type has no zero value, because it is or contains a struct with constructors, but none that can be called without values | compile |
 | No zero value | `T()` or an array value `T[n]` is used, and `T` has no zero value for the same reason | compile |

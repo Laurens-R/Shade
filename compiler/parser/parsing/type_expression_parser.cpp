@@ -8,12 +8,10 @@
 #include <memory>
 #include <utility>
 
-#include "../../ast/ast_node.hpp"
 #include "../../lang/path_utils.hpp"
 #include "../../lang/spelling.hpp"
 #include "../../lang/symbol_utils.hpp"
 #include "../../lexer/token_kind.hpp"
-#include "../../meta/constant_evaluator.hpp"
 #include "../../meta/function_type.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
@@ -90,7 +88,7 @@ namespace shade {
     }
 
     std::optional<type_expression> type_expression_parser::parse_complete_type(const token_part &part, const source_scope &scope) {
-        return parse_complete(scope.tokens, part, scope.context, scope.module_path, scope.generics);
+        return parse_complete(scope.tokens, part, scope.context, scope.module_path, scope.generics, scope.host);
     }
 
     std::vector<type_expression> type_expression_parser::parse_type_list(type_expression &owner, const token_part &list, const source_scope &scope) {
@@ -137,6 +135,8 @@ namespace shade {
     void type_expression_parser::parse_array_parts(type_expression &type, const size_t to_token_index, const source_scope &scope) {
         const auto [ranges, end_token_index] = capture_array_parts(scope.tokens, type.token_index_to, to_token_index);
         type.token_index_to = end_token_index;
+        declaration_scope declaration = {.module = scope.context.get_program_structure().get_module_definition(scope.module_path), .generics = scope.generics};
+        const auto host = scope.host.value_or(code_host{.type = host_type::declaration, .environment = &declaration});
         bool are_sizes_valid = true;
 
         for (const auto &range : ranges) {
@@ -145,27 +145,10 @@ namespace shade {
                 continue;
             }
 
-            const auto size_node = constant_expression_parser::parse(scope.tokens, {range.from_token_index + 1, range.to_token_index}, scope.context);
-
-            if (size_node.node_state == ast_node_state::ok) {
-                const auto size = constant_evaluator::evaluate_integer(size_node);
-
-                if (size && *size >= 1) {
-                    type.array_parts.push_back({.size = static_cast<uint64_t>(*size)});
-                    continue;
-                }
-
-                if (size) {
-                    reject(type, range.from_token_index + 1, "The size of an array must be at least 1.", scope);
-                } else {
-                    const auto &token = *size.error().node->token;
-                    scope.context.log_error(token.line, token.column, size.error().get_message());
-                }
-            }
-
-            type.array_parts.push_back({});
-            type.is_valid = false;
-            are_sizes_valid = false;
+            const auto size = constant_expression_parser::parse_array_size(scope.tokens, {range.from_token_index + 1, range.to_token_index}, host, scope.context);
+            type.array_parts.push_back(size.value_or(array_part{}));
+            type.is_valid = type.is_valid && size;
+            are_sizes_valid = are_sizes_valid && size;
         }
 
         if (are_sizes_valid && !ranges.empty()) {
@@ -260,7 +243,7 @@ namespace shade {
         if (const auto return_indicator = parse_result.get_captured_range(range_keys::function_return_type_indicator)) {
             const size_t return_type_index = return_indicator->to_token_index + 1;
             const auto return_type = return_type_index <= to_token_index
-                                         ? parse(scope.tokens, return_type_index, to_token_index, scope.context, scope.module_path, scope.generics)
+                                         ? parse(scope.tokens, return_type_index, to_token_index, scope.context, scope.module_path, scope.generics, scope.host)
                                          : std::unexpected(type_expression_errors::core_type_not_in_expression);
 
             if (return_type) {
@@ -287,8 +270,8 @@ namespace shade {
         return result;
     }
 
-    std::expected<type_expression, type_expression_errors> type_expression_parser::parse(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index, compile_context &context, const cstring &current_namespace, const generic_scope &generics) {
-        const source_scope scope = {.tokens = tokens, .context = context, .module_path = current_namespace, .generics = generics};
+    std::expected<type_expression, type_expression_errors> type_expression_parser::parse(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index, compile_context &context, const cstring &current_namespace, const generic_scope &generics, const std::optional<code_host> &host) {
+        const source_scope scope = {.tokens = tokens, .context = context, .module_path = current_namespace, .generics = generics, .host = host};
 
         if (const auto function = parse_function_type(from_token_index, to_token_index, scope)) {
             return *function;
@@ -297,7 +280,7 @@ namespace shade {
         return parse_named_type(from_token_index, to_token_index, scope);
     }
 
-    std::optional<type_expression> type_expression_parser::parse_complete(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &current_namespace, const generic_scope &generics) {
+    std::optional<type_expression> type_expression_parser::parse_complete(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &current_namespace, const generic_scope &generics, const std::optional<code_host> &host) {
         const auto log_error = [&tokens, &context](const size_t token_index, const std::string_view message) {
             context.log_error(tokens[token_index].line, tokens[token_index].column, message);
             return std::nullopt;
@@ -307,7 +290,7 @@ namespace shade {
             return log_error(part.end_token_index, "Expected a type.");
         }
 
-        const auto type = parse(tokens, part.from_token_index, part.end_token_index - 1, context, current_namespace, generics);
+        const auto type = parse(tokens, part.from_token_index, part.end_token_index - 1, context, current_namespace, generics, host);
 
         if (!type) {
             return log_error(part.from_token_index, "Invalid type. Could not determine which type this is.");
@@ -393,9 +376,9 @@ namespace shade {
         return std::nullopt;
     }
 
-    std::optional<std::vector<type_expression>> type_expression_parser::parse_list(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &current_namespace, const generic_scope &generics) {
+    std::optional<std::vector<type_expression>> type_expression_parser::parse_list(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &current_namespace, const generic_scope &generics, const std::optional<code_host> &host) {
         type_expression owner;
-        const auto types = parse_type_list(owner, part, {.tokens = tokens, .context = context, .module_path = current_namespace, .generics = generics});
+        const auto types = parse_type_list(owner, part, {.tokens = tokens, .context = context, .module_path = current_namespace, .generics = generics, .host = host});
 
         return owner.is_valid ? std::optional(types) : std::nullopt;
     }

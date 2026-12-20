@@ -12,7 +12,7 @@
 namespace shade {
     static constexpr std::string_view missing_if_condition_message = "Missing condition in if statement";
 
-    ast_node conditional_parser::parse_conditional_block(const ast_node_types type, const std::string_view condition_key, const std::string_view missing_condition_message, const std::vector<language_token> &tokens, const parsed_ranges &block_ranges, const host_type host_environment_type, void *host_environment, compile_context &context) {
+    ast_node conditional_parser::parse_conditional_block(const ast_node_types type, const std::string_view condition_key, const std::string_view missing_condition_message, const std::vector<language_token> &tokens, const parsed_ranges &block_ranges, const host_type host_environment_type, void *host_environment, compile_context &context, const bool is_in_loop) {
         ast_node block_node;
         block_node.type = type;
         block_node.token = &tokens[block_ranges.range_from_index];
@@ -32,20 +32,20 @@ namespace shade {
             block_node.add_argument_node(condition_node);
         }
 
-        block_node.append_child_nodes(body_parser::parse_body(block_ranges.child_results, tokens, context, get_block_host(host_environment_type), host_environment));
+        block_node.append_child_nodes(body_parser::parse_body(block_ranges.child_results, tokens, context, get_block_host(host_environment_type), host_environment, is_in_loop));
 
         return block_node;
     }
 
-    ast_node conditional_parser::parse_if(const std::vector<language_token> &tokens, const parsed_ranges &if_ranges, const host_type host_environment_type, void *host_environment, compile_context &context) {
-        return parse_conditional_block(ast_node_types::conditional, range_keys::if_condition, missing_if_condition_message, tokens, if_ranges, host_environment_type, host_environment, context);
+    ast_node conditional_parser::parse_if(const std::vector<language_token> &tokens, const parsed_ranges &if_ranges, const host_type host_environment_type, void *host_environment, compile_context &context, const bool is_in_loop) {
+        return parse_conditional_block(ast_node_types::conditional, range_keys::if_condition, missing_if_condition_message, tokens, if_ranges, host_environment_type, host_environment, context, is_in_loop);
     }
 
-    ast_node conditional_parser::parse_if_else(const std::vector<language_token> &tokens, const parsed_ranges &if_else_ranges, const host_type host_environment_type, void *host_environment, compile_context &context) {
-        return parse_conditional_block(ast_node_types::conditional_else_if, range_keys::if_else_condition, missing_if_condition_message, tokens, if_else_ranges, host_environment_type, host_environment, context);
+    ast_node conditional_parser::parse_if_else(const std::vector<language_token> &tokens, const parsed_ranges &if_else_ranges, const host_type host_environment_type, void *host_environment, compile_context &context, const bool is_in_loop) {
+        return parse_conditional_block(ast_node_types::conditional_else_if, range_keys::if_else_condition, missing_if_condition_message, tokens, if_else_ranges, host_environment_type, host_environment, context, is_in_loop);
     }
 
-    ast_node conditional_parser::parse_else(const std::vector<language_token> &tokens, const parsed_ranges &else_ranges, const host_type host_environment_type, void *host_environment, compile_context &context) {
-        return parse_conditional_block(ast_node_types::conditional_else, {}, {}, tokens, else_ranges, host_environment_type, host_environment, context);
+    ast_node conditional_parser::parse_else(const std::vector<language_token> &tokens, const parsed_ranges &else_ranges, const host_type host_environment_type, void *host_environment, compile_context &context, const bool is_in_loop) {
+        return parse_conditional_block(ast_node_types::conditional_else, {}, {}, tokens, else_ranges, host_environment_type, host_environment, context, is_in_loop);
     }
 } // shade

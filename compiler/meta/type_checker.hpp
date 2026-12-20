@@ -25,6 +25,15 @@ namespace shade {
     class program_structure;
     struct type_definition;
 
+    /// Where a size is in a new array, such as `i32[n][4]`.
+    enum class array_size_place {
+        first,
+        /// After the first size, so it belongs to the type of the elements.
+        element,
+        /// After an empty `[]`, so nothing is created with this size.
+        after_null
+    };
+
     /// The only place with type rules. See /docs/compiler/type-checker.md.
     /// It never logs and never changes anything: it answers questions, and the caller decides what to do with the answer.
     class type_checker {
@@ -32,6 +41,8 @@ namespace shade {
             program_structure &p_program_structure;
 
             [[nodiscard]] type_expression get_primitive_type(std::string_view name) const;
+            /// The type of a `? :` of which the branches have a type or are `null`. Does not check whether a `new` object gets an owner.
+            [[nodiscard]] std::expected<type_expression, type_error> get_type_of_branches(const ast_node &first, const ast_node &second) const;
             [[nodiscard]] std::expected<operation_types, type_error> get_arithmetic_types(ops_and_actions operation, const ast_node &left, const ast_node &right) const;
             [[nodiscard]] std::expected<operation_types, type_error> get_comparison_types(ops_and_actions operation, const ast_node &left, const ast_node &right) const;
             [[nodiscard]] std::expected<operation_types, type_error> get_unary_types(ops_and_actions operation, const ast_node &operand) const;
@@ -75,7 +86,19 @@ namespace shade {
             /// The constructor that creates a value of the type from these values. The generic arguments are those of the struct: the written ones, or derived from the values if a generic struct has none.
             [[nodiscard]] std::expected<chosen_function, type_error> choose_constructor(const type_expression &type, const std::vector<const ast_node *> &values) const;
 
-            /// Whether the value is an initializer list without a name or an array list, of which the place where it is used must still determine the type. Also if `new` or `<-` comes before it.
+            /// The type of `++` and `--` for this operand, if they can change it. See /docs/compiler/type-checker.md#increment-and-decrement.
+            static std::expected<type_expression, type_error> get_increment_type(const ast_node &operand);
+
+            /// The type of which `sizeof` gives the size for a value. See /docs/compiler/type-checker.md#size-of-a-type.
+            static std::expected<type_expression, type_error> get_measured_type(const ast_node &value);
+
+            /// The type of a `? :` with these branches. One of them must have a type of its own. See /docs/compiler/type-checker.md#conditional-expressions.
+            [[nodiscard]] std::expected<type_expression, type_error> get_conditional_type(const ast_node &first, const ast_node &second) const;
+
+            /// Whether something around the value must still determine its type: a list without a type or `null`.
+            static bool has_no_type(const ast_node &value);
+
+            /// Whether the value is an initializer list without a name or an array list, of which the place where it is used must still determine the type. Also if `new` or `<-` comes before it, or if it is a branch of a `? :` without a type.
             static bool is_list_without_type(const ast_node &value);
 
             /// An error if the place where a list is used must still determine its type.
@@ -108,8 +131,20 @@ namespace shade {
             /// The type of `value[i]`.
             [[nodiscard]] std::expected<type_expression, type_error> get_element_type(const ast_node &value) const;
 
+            /// Whether `length` can be used for a value.
+            static std::expected<void, type_error> check_length(const ast_node &value);
+
+            /// The type of the elements that a `foreach` goes through. Unlike an index, it cannot be used for a string.
+            [[nodiscard]] std::expected<type_expression, type_error> get_foreach_type(const ast_node &value) const;
+
             /// Checks an index of which the value is known during compilation. Every other index is valid.
             static std::expected<void, type_error> check_index(const ast_node &value, const ast_node &index);
+
+            /// Checks a size in a new array, such as the `5` in `i32[5]`, if its value is known during compilation. Every other size is valid, except if it would not be used.
+            static std::expected<void, type_error> check_array_size(const ast_node &size, array_size_place place);
+
+            /// The type of the elements in a new array that get their zero value: `i32` for `i32[n][4]`, and `i32[]` for `i32[n][]`.
+            static type_expression get_created_element_type(const ast_node &new_array);
 
             /// The struct that has the members of a value.
             static std::expected<type_definition *, type_error> get_member_owner(const ast_node &value);

@@ -19,6 +19,7 @@
 #include "../../meta/type_expression.hpp"
 #include "../scanning/parsed_ranges.hpp"
 
+#include "host_type.hpp"
 #include "token_utils.hpp"
 
 namespace shade {
@@ -35,6 +36,8 @@ namespace shade {
                 compile_context &context;
                 const cstring &module_path;
                 const generic_scope &generics;
+                /// Empty outside a body.
+                const std::optional<code_host> &host;
             };
 
             /// Logs an error, and marks the type as invalid.
@@ -53,10 +56,11 @@ namespace shade {
             static constexpr std::string_view array_too_large_message = "This array is too large.";
 
             /// Parses the type at the start of the tokens, which can be followed by other tokens. An unknown type is not logged as an error.
-            static std::expected<type_expression, type_expression_errors> parse(const std::vector<language_token> &tokens, size_t from_token_index, size_t to_token_index, compile_context &context, const cstring &current_namespace, const generic_scope &generics = {});
+            /// The host is the body that the type is written in. An array size can use its variables in a `sizeof`.
+            static std::expected<type_expression, type_expression_errors> parse(const std::vector<language_token> &tokens, size_t from_token_index, size_t to_token_index, compile_context &context, const cstring &current_namespace, const generic_scope &generics = {}, const std::optional<code_host> &host = {});
 
             /// Parses tokens that must be exactly one type. Returns nothing if the type is invalid; the error has then been logged.
-            static std::optional<type_expression> parse_complete(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &current_namespace, const generic_scope &generics = {});
+            static std::optional<type_expression> parse_complete(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &current_namespace, const generic_scope &generics = {}, const std::optional<code_host> &host = {});
 
             /// The first token after the type at the start of the tokens, or nothing if they cannot be a type. Does not look up names or log errors.
             static std::optional<size_t> find_end(const std::vector<language_token> &tokens, size_t from_token_index, size_t to_token_index);
@@ -66,7 +70,7 @@ namespace shade {
             static std::optional<size_t> find_generic_arguments_end(const std::vector<language_token> &tokens, size_t from_token_index, size_t to_token_index);
 
             /// Parses the types between `<` and `>`, separated by commas. Returns nothing if one of them is invalid; the error has then been logged.
-            static std::optional<std::vector<type_expression>> parse_list(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &current_namespace, const generic_scope &generics = {});
+            static std::optional<std::vector<type_expression>> parse_list(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &current_namespace, const generic_scope &generics = {}, const std::optional<code_host> &host = {});
     };
 } // shade
 

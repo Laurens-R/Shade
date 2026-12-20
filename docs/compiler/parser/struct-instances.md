@@ -2,7 +2,7 @@
 
 A generic struct is only a template. Each combination of arguments that is used gives an *instance*: a separate `type_definition` in which every generic parameter has been replaced, with its own fields, methods, size and layout. Creating one is called monomorphizing.
 
-Arguments are *complete* if they contain no placeholder at any level. `box<i32>` gives an instance. `box<T>` in a generic struct does not: it keeps referring to the template, with `T` in `generic_arguments`, until `T` is known.
+Arguments are *complete* if they contain no placeholder at any level, also not in the [size of an array](type-expressions.md#sizes-with-a-generic-parameter). `box<i32>` gives an instance. `box<T>` in a generic struct does not: it keeps referring to the template, with `T` in `generic_arguments`, until `T` is known.
 
 ## Finding or creating an instance
 
@@ -21,11 +21,11 @@ The name of an instance is written as in the source, with the full path of every
 
 ## Fields and signatures
 
-`type_definition::monomorphize` makes the instance from the template. It uses `fill_in_generics` for the types of the fields, and for the parameters and return types of the methods. `fill_in_generics` also combines the modifiers, see [Generics](../../language/generics/arguments.md#combining-modifiers). A combination without a meaning is an error.
+`type_definition::monomorphize` makes the instance from the template. It uses `fill_in_generics` for the types of the fields, and for the parameters and return types of the methods. `fill_in_generics` also combines the modifiers, see [Generics](../../language/generics/arguments.md#combining-modifiers). A combination without a meaning is an error. The size of an array that depends on a generic parameter is calculated afterwards, see [Sizes with a generic parameter](type-expressions.md#sizes-with-a-generic-parameter).
 
 An instance can be needed before its template is complete, because a field can use any struct. The work is therefore divided over pass 2:
 
-1. While the fields of all structs are parsed, an instance is only registered, without contents.
+1. While the fields of all structs are parsed, an instance is only registered, without contents. The only exception is an instance of which the [size is needed early](definitions.md#sizes-that-are-needed-early).
 2. When the fields of all templates are known, the fields of these instances are filled in. Only then is the layout of all structs calculated.
 3. When the signatures of all functions are known, those of the methods of these instances are filled in.
 4. When the default values of all templates are known, the [default values with a list](definitions.md#default-values-with-a-list) of these instances are parsed.

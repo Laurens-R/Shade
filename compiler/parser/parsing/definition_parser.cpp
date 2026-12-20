@@ -352,7 +352,7 @@ namespace shade {
         for (const auto &part : statements | std::views::chunk_by([](const module_statement &first, const module_statement &second) { return first.module == second.module; })) {
             auto *const module = part.front().module;
             const std::span<const parsed_ranges> body = {part.front().ranges, part.size()};
-            module->ast->append_range(body_parser::parse_body(body, tokens, context, host_type::module, module));
+            module->ast->append_range(body_parser::parse_body(body, tokens, context, host_type::module, module, false));
         }
 
         for (auto *const module : modules) {
@@ -371,17 +371,18 @@ namespace shade {
             parse_generic_parameters(type, tokens, context);
         }
 
-        for (const auto &type : definitions.types) {
-            struct_parser::parse_fields(tokens, *type.ranges, context, *type.definition);
-        }
-
         auto &instances = context.get_program_structure().get_instance_queue();
         instances.tokens = &tokens;
+
+        for (const auto &type : definitions.types) {
+            struct_parser::complete_fields(tokens, *type.definition, context);
+        }
+
         instances.are_fields_known = true;
         instance_parser::fill_instances(context);
 
         for (const auto &type : definitions.types) {
-            struct_parser::finish_layout(tokens, *type.ranges, context, *type.definition);
+            struct_parser::complete_layout(tokens, *type.definition, context);
         }
 
         std::vector<module_definition *> modules = {context.get_program_structure().get_global_module()};

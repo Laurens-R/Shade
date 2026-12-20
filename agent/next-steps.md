@@ -4,9 +4,10 @@ Handover for a new session, last changed on 2026-12-20. Start here, and only ope
 
 ## Where things stand
 
-- The user committed all code up to `7ed9d27`. `new` and initializer lists were committed after that. Array lists such as `{ 1, 2, 3 }` are designed and built, but **uncommitted**: see Q179 to Q182.
-- The full build has no errors or warnings, and all 542 tests pass.
-- Built last: array lists, and lists as default values. Before that: `new` and initializer lists. Before that: assignments with `:=`, `<-`, `var` and the compound operators, moved arguments and errors for a `const`. Before that: `has_errors` on every definition, fields and parameters with an error stay in the program structure, module-level statements, the rule for `=` in the declaration of a `ref` or `ptr`, and `private` for modules, structs, functions and variables. See the last entries under "Parser" in [progress.md](progress.md).
+- The user committed all code up to `bc9d921`, including array lists such as `{ 1, 2, 3 }`: see Q179 to Q182.
+- New arrays such as `i32[n]`, `foreach`, `break`, `continue`, `length`, `? :`, blocks, `++`, `--` and `sizeof` are built, but **uncommitted**: see [New arrays](../docs/compiler/parser/expressions.md#new-arrays), [foreach](../docs/compiler/parser/bodies.md#foreach), [Size of a type](../docs/compiler/parser/expressions.md#size-of-a-type) and Q183 to Q200.
+- The full build has no errors or warnings, and all 605 tests pass.
+- Built last: blocks, `++` and `--`, and `sizeof`, also in array sizes, with [early layouts](../docs/compiler/parser/definitions.md#sizes-that-are-needed-early) and [sizes that depend on `T`](../docs/compiler/parser/type-expressions.md#sizes-with-a-generic-parameter). Before that: `length` and `? :`. Before that: new arrays, `foreach`, `break` and `continue`. Before that: array lists, and lists as default values. Before that: `new` and initializer lists. Before that: assignments with `:=`, `<-`, `var` and the compound operators, moved arguments and errors for a `const`. Before that: `has_errors` on every definition, fields and parameters with an error stay in the program structure, module-level statements, the rule for `=` in the declaration of a `ref` or `ptr`, and `private` for modules, structs, functions and variables. See the last entries under "Parser" in [progress.md](progress.md).
 - Built before that: chains such as `a.items[0].next().x`, the type checker, overloads, and instances of generic structs and functions such as `box<i32>` and `max<u8>`.
 
 | Subject | Design | Code |
@@ -23,7 +24,7 @@ Built on 2026-12-19 and 2026-12-20: choosing between overloads, written generic 
 
 ## Step 2: questions for the user
 
-There are no open questions, except the three that the user deferred. Q137 to Q161, about missing error states, explicit conversions, zero values, constructors and destructors, Q162 to Q166, about module-level statements, default values of parameters and private modules, Q167 to Q174, about assignments and `const` fields, and Q175 to Q178, about `new` and initializer lists, and Q179 to Q182, about array lists and lists as default values, were closed on 2026-12-20. Q96 (`import`), Q104 (arrays of references) and Q106 (arrays of functions) were deferred by the user. Do not raise them again until the user does.
+There are no open questions, except the three that the user deferred. Q137 to Q161, about missing error states, explicit conversions, zero values, constructors and destructors, Q162 to Q166, about module-level statements, default values of parameters and private modules, Q167 to Q174, about assignments and `const` fields, and Q175 to Q178, about `new` and initializer lists, Q179 to Q182, about array lists and lists as default values, Q183 to Q190, about new arrays and `foreach`, Q191 to Q194, about `? :`, and Q195 to Q200, about `++`, `--` and `sizeof`, were closed on 2026-12-20. Q96 (`import`), Q104 (arrays of references) and Q106 (arrays of functions) were deferred by the user. Do not raise them again until the user does.
 
 ## Step 3: what is still missing for generics
 
@@ -31,8 +32,6 @@ Generic code can be declared, used, resolved and type-checked, up to the AST. A 
 
 For every part, check whether `/docs/compiler` has a design. If not, discuss one before building. Missing, without a proposed order:
 
-- **`sizeof(T)`** is not parsed.
-- **`? :`** is not parsed, so the example `max<T>` in [generics/using-parameters.md](../docs/language/generics/using-parameters.md#what-a-generic-parameter-supports) does not compile as written.
 - **Lambdas** are not parsed, so `map(items, (i32 x) -> string { ... })` does not work. A named function does.
 - **Structs with the same name** and a different number of generic parameters, such as `result<T>` and `result<T, E>`, give an error, although the language allows them.
 - **Arrays of references** wait for Q104. Until then, the `T[]` field in `list<ref point>` has no known type, and the size of that struct is wrong, without an error.
@@ -73,6 +72,9 @@ Leave out `--target tests` to build everything, and `--gtest_filter` to run the 
 | `tests/parser/expression_types_tests.cpp` | Types of operators, literals and generic calls |
 | `tests/parser/assignment_tests.cpp`, `tests/parser/inferred_type_tests.cpp` | Assignment operators, moved arguments and `var` |
 | `tests/parser/initializer_list_tests.cpp`, `tests/parser/allocation_tests.cpp` | Initializer lists, array lists and `new` |
+| `tests/parser/new_array_tests.cpp`, `tests/parser/foreach_tests.cpp` | New arrays such as `i32[n]`, and `foreach` |
+| `tests/parser/length_tests.cpp`, `tests/parser/conditional_expression_tests.cpp` | `length` and `? :` |
+| `tests/parser/increment_tests.cpp`, `tests/parser/sizeof_tests.cpp` | `++`, `--` and `sizeof` |
 | `tests/parser/member_access_tests.cpp` | Chains |
 | `tests/parser/overload_tests.cpp` | Choosing between functions with the same name |
 | `tests/parser/generic_arguments_tests.cpp` | Generic arguments in an expression, and the difference with a comparison |

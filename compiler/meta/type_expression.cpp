@@ -16,6 +16,7 @@
 #include "function_type.hpp"
 #include "type_checker.hpp"
 #include "type_definition.hpp"
+#include "variable_definition.hpp"
 
 namespace shade {
     /// The size of an array in which every element has the given size.
@@ -77,7 +78,7 @@ namespace shade {
         }
 
         for (const auto &part : array_parts) {
-            name += part.is_dynamic ? "[]" : "[" + std::to_string(part.size) + "]";
+            name += part.get_name().to_std_string();
         }
 
         return cstring(name.c_str());
@@ -97,7 +98,9 @@ namespace shade {
         if (is_function()) {
             return function->return_type.has_generic_parameter() || std::ranges::any_of(function->parameter_types, &type_expression::has_generic_parameter);
         }
-        return (type != nullptr && type->is_generic_parameter()) || std::ranges::any_of(generic_arguments, &type_expression::has_generic_parameter);
+        const auto is_calculation = [](const array_part &part) { return part.calculation != nullptr; };
+
+        return (type != nullptr && type->is_generic_parameter()) || std::ranges::any_of(generic_arguments, &type_expression::has_generic_parameter) || std::ranges::any_of(array_parts, is_calculation);
     }
 
     const std::vector<type_expression> &type_expression::get_generic_arguments() const {
@@ -109,18 +112,29 @@ namespace shade {
             return std::unexpected(type_error{type_error_reason::generic_argument_unknown});
         }
 
+        type_expression result = *this;
+
+        for (auto &part : result.array_parts) {
+            const auto filled_in_part = part.fill_in_generics(parameter_names, arguments);
+
+            if (!filled_in_part) {
+                return std::unexpected(filled_in_part.error());
+            }
+
+            part = *filled_in_part;
+        }
+
         if (type != nullptr && type->is_generic_parameter()) {
             const auto found_parameter = std::ranges::find(parameter_names, type->name);
 
             if (found_parameter == parameter_names.end()) {
                 //it belongs to the surrounding struct or function
-                return *this;
+                return result;
             }
 
-            return type_checker::combine_modifiers(*this, arguments.at(std::ranges::distance(parameter_names.begin(), found_parameter)));
+            return type_checker::combine_modifiers(result, arguments.at(std::ranges::distance(parameter_names.begin(), found_parameter)));
         }
 
-        type_expression result = *this;
         type_error error = {type_error_reason::generic_argument_unknown};
         const auto fill_in = [&parameter_names, &arguments, &error](type_expression &part) {
             const auto filled_in_part = part.fill_in_generics(parameter_names, arguments);
@@ -226,6 +240,16 @@ namespace shade {
         }
 
         return size;
+    }
+
+    bool type_expression::has_valid_size() const {
+        if (is_stored_by_address()) {
+            return true;
+        }
+
+        const bool are_fields_valid = is_valid && std::ranges::all_of(type->fields, [](const variable_definition &field) { return field.type_declaration.has_valid_size(); });
+
+        return are_fields_valid && get_size() < largest_size;
     }
 
     size_t type_expression::get_alignment() const {

@@ -353,7 +353,7 @@ TEST(type_expression_parser, calculated_array_size) {
         {"i32[4 * 1024]", "i32[4096]"}, {"i32[2 + 3 * 4]", "i32[14]"}, {"i32[(2 + 3) * 4]", "i32[20]"}, {"i32[10 - 2 - 3]", "i32[5]"},
         {"i32[7 / 2]", "i32[3]"}, {"i32[7 % 4]", "i32[3]"}, {"i32[-3 + 5]", "i32[2]"}, {"i32[-7 / -2]", "i32[3]"}, {"i32[-3 * -4]", "i32[12]"},
         {"i32[1 << 4]", "i32[16]"}, {"i32[1 << 64]", "i32[1]"}, {"i32[0x40 >> 2]", "i32[16]"}, {"i32[6 & 3]", "i32[2]"}, {"i32[6 | 3]", "i32[7]"},
-        {"i32[6 ^ 3]", "i32[5]"}, {"i32[~-5]", "i32[4]"}, {"u8['a' + 1]", "u8[98]"}, {"i32[2 * 2][1 + 1]", "i32[4][2]"}
+        {"i32[6 ^ 3]", "i32[5]"}, {"i32[~-5]", "i32[4]"}, {"u8['a' + 1]", "u8[98]"}, {"i32[2 * 2][1 + 1]", "i32[4][2]"}, {"i32[sizeof(i32)]", "i32[4]"}
     });
     expect_invalid_types({
         "i32[3 - 3]", "i32[3 - 5]", "i32[4 / 0]", "i32[4 % 0]", "i32[2 * 1.5]", "i32[4 / 2.0]", "i32[\"a\" + 5]", "i32[null]", "i32[2 < 3]", "i32[!0]",
@@ -362,7 +362,7 @@ TEST(type_expression_parser, calculated_array_size) {
         "i32[4 *]", "i32[* 4]", "i32[(4]", "i32[a = 5]"
     });
     //names are part of the language, but the parser does not know their values yet
-    expect_invalid_types({"i32[limit]", "i32[limit * 2]", "i32[f(1)]", "i32[sizeof(i32)]"});
+    expect_invalid_types({"i32[limit]", "i32[limit * 2]", "i32[f(1)]"});
 }
 
 TEST(type_expression_parser, array_that_is_too_large) {

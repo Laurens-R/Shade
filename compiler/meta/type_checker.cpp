@@ -5,6 +5,7 @@
 #include "type_checker.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -85,6 +86,11 @@ namespace shade {
             return definition != nullptr && definition->is_enum;
         }
 
+        /// A size that depends on a generic parameter matches every fixed size, and derives nothing.
+        bool is_same_size(const array_part &parameter, const array_part &value) {
+            return parameter.calculation != nullptr ? !value.is_dynamic : parameter == value;
+        }
+
         bool is_same_type(const type_expression &first, const type_expression &second) {
             return first.get_name() == second.get_name();
         }
@@ -114,6 +120,34 @@ namespace shade {
             return value.type == ast_node_types::move ? value.get_child_node(0) : value;
         }
 
+        /// The values of a `? :` between which its condition chooses.
+        std::array<const ast_node *, 2> get_branches(const ast_node &conditional) {
+            return {&conditional.get_argument_node(1), &conditional.get_argument_node(2)};
+        }
+
+        bool is_true_for_branches(const ast_node &conditional, const auto &condition) {
+            return std::ranges::all_of(get_branches(conditional), [&condition](const ast_node *branch) { return condition(*branch); });
+        }
+
+        /// Whether the value is `null`, whichever branch of a `? :` is chosen.
+        bool is_null(const ast_node &value) {
+            return value.type == ast_node_types::null_value || (value.type == ast_node_types::conditional_expression && is_true_for_branches(value, is_null));
+        }
+
+        /// Whether the value can be an object from `new` that has no owner yet.
+        bool can_be_allocated(const ast_node &value) {
+            return value.type == ast_node_types::alloc || (value.type == ast_node_types::conditional_expression && std::ranges::any_of(get_branches(value), [](const ast_node *branch) { return can_be_allocated(*branch); }));
+        }
+
+        /// Whether the value is an object from `new`, or `null` in a branch of a `? :`.
+        bool has_only_allocated_branches(const ast_node &value) {
+            if (value.type == ast_node_types::conditional_expression) {
+                return is_true_for_branches(value, [](const ast_node &branch) { return is_null(branch) || has_only_allocated_branches(branch); });
+            }
+
+            return value.type == ast_node_types::alloc;
+        }
+
         /// Whether the type of a value is a generic parameter, or follows from one. Also true after an error in the type that has been logged.
         bool is_type_unknown(const ast_node &value) {
             const auto &moved_value = get_moved_value(value);
@@ -122,7 +156,7 @@ namespace shade {
                 return !type->is_valid || (type->type != nullptr && type->type->is_generic_parameter() && type->array_parts.empty());
             }
 
-            return moved_value.type != ast_node_types::null_value && !type_checker::is_list_without_type(moved_value);
+            return !type_checker::has_no_type(moved_value);
         }
 
         /// Whether every value of an integer type is also a value of the other one.
@@ -144,7 +178,7 @@ namespace shade {
 
         /// The type without references, or an error if there is no value.
         std::expected<type_expression, type_error> get_value_type(const ast_node &value) {
-            if (value.type == ast_node_types::null_value) {
+            if (is_null(value)) {
                 return fail(type_error_reason::null_without_type, &value);
             }
 
@@ -234,20 +268,27 @@ namespace shade {
             return value.type == ast_node_types::variable_reference || value.type == ast_node_types::this_reference || is_type_unknown(value);
         }
 
+        /// Whether the value is created here, so that nothing else uses it.
+        bool is_new_value(const ast_node &value) {
+            if (value.type == ast_node_types::conditional_expression) {
+                return is_true_for_branches(value, [](const ast_node &branch) { return is_null(branch) || is_new_value(branch); });
+            }
+
+            return value.type == ast_node_types::function_call
+                   || value.type == ast_node_types::zero_value
+                   || value.type == ast_node_types::initializer_list
+                   || value.type == ast_node_types::alloc;
+        }
+
         /// Whether a `ref` or `ptr` can refer to a value of the same type. See /docs/language/functions.md#passing-arguments.
         bool can_be_referred_to(const ast_node &value, const type_expression &target) {
             if (!target.is_const && is_constant_variable(value)) {
                 return false;
             }
 
-            const bool is_new_value = value.type == ast_node_types::function_call
-                                      || value.type == ast_node_types::zero_value
-                                      || value.type == ast_node_types::initializer_list
-                                      || value.type == ast_node_types::alloc;
-
             //an object that already has an owner must be moved
             if (target.is_owned) {
-                return is_new_value && value.related_type_expression->is_owned;
+                return is_new_value(value) && value.related_type_expression->is_owned;
             }
 
             if (target.is_function()) {
@@ -255,7 +296,7 @@ namespace shade {
             }
 
             const auto *definition = get_single_type(*value.related_type_expression);
-            const bool is_new_struct = is_new_value && definition != nullptr && definition->is_struct;
+            const bool is_new_struct = is_new_value(value) && definition != nullptr && definition->is_struct;
 
             return is_new_struct || value.related_type_expression->is_ref || exists_after_statement(value);
         }
@@ -265,8 +306,28 @@ namespace shade {
             return !is_reference(target) || (target.is_ref && target.is_const && value.type != ast_node_types::move);
         }
 
+        /// Whether the value is a number literal or a calculation with only literals, whichever branch of a `? :` is chosen.
         bool is_number_calculation(const ast_node &value) {
-            return value.related_type_expression != nullptr && is_number(*value.related_type_expression) && constant_evaluator::is_constant(value);
+            if (value.type == ast_node_types::conditional_expression) {
+                return is_true_for_branches(value, is_number_calculation);
+            }
+
+            return value.related_type_expression != nullptr && is_number(*value.related_type_expression) && constant_evaluator::is_literal(value);
+        }
+
+        /// Checks whether a calculation with only literals fits in an integer type.
+        std::expected<void, type_error> check_literal_fits(const ast_node &value, const primitive_types integer_type) {
+            if (value.type != ast_node_types::conditional_expression) {
+                return constant_evaluator::check_fits(value, integer_type);
+            }
+
+            for (const auto *branch : get_branches(value)) {
+                if (const auto result = check_literal_fits(*branch, integer_type); !result) {
+                    return result;
+                }
+            }
+
+            return {};
         }
 
         /// Whether the calculation has the same meaning for floating-point numbers.
@@ -302,7 +363,17 @@ namespace shade {
                 const auto has_parameter_in = [this](const type_expression &part) {
                     return has_parameter(part);
                 };
-                return find_parameter(type) || std::ranges::any_of(type.generic_arguments, has_parameter_in)
+                const auto has_parameter_in_size = [&has_parameter_in](const array_part &part) {
+                    bool is_found = false;
+
+                    if (part.calculation != nullptr) {
+                        constant_evaluator::for_each_size(*part.calculation, [&has_parameter_in, &is_found](const ast_node &size) { is_found = is_found || has_parameter_in(*size.measured_type); });
+                    }
+
+                    return is_found;
+                };
+
+                return find_parameter(type) || std::ranges::any_of(type.generic_arguments, has_parameter_in) || std::ranges::any_of(type.array_parts, has_parameter_in_size)
                        || (type.is_function() && (std::ranges::any_of(type.function->parameter_types, has_parameter_in) || has_parameter(type.function->return_type)));
             }
 
@@ -348,7 +419,7 @@ namespace shade {
                 const bool has_same_modifiers = parameter.is_owned == value.is_owned && parameter.is_const == value.is_const
                                                 && parameter.is_ref == value.is_ref && parameter.is_ptr == value.is_ptr;
 
-                if (!has_same_modifiers || parameter.is_function() != value.is_function() || !std::ranges::equal(parameter.array_parts, value.array_parts)) {
+                if (!has_same_modifiers || parameter.is_function() != value.is_function() || !std::ranges::equal(parameter.array_parts, value.array_parts, is_same_size)) {
                     return mismatch;
                 }
 
@@ -380,7 +451,7 @@ namespace shade {
                 const bool has_address = is_reference(parameter);
                 const bool is_address_same = !has_address || is_same_kind(parameter, value);
                 const size_t part_count = parameter.array_parts.size();
-                const bool are_parts_same = part_count <= value.array_parts.size() && std::ranges::equal(parameter.array_parts, value.array_parts | std::views::take(part_count));
+                const bool are_parts_same = part_count <= value.array_parts.size() && std::ranges::equal(parameter.array_parts, value.array_parts | std::views::take(part_count), is_same_size);
 
                 if (!is_address_same || !are_parts_same || (parameter.is_const && !value.is_const)) {
                     return create_mismatch(parameter, value, node);
@@ -425,7 +496,7 @@ namespace shade {
 
         /// Whether a value can be used where this type is needed. Unlike `can_convert`, this also accepts `null`.
         bool can_use_value(const ast_node &value, const type_expression &target) {
-            if (get_moved_value(value).type == ast_node_types::null_value) {
+            if (is_null(get_moved_value(value))) {
                 return can_be_null(target);
             }
 
@@ -447,12 +518,18 @@ namespace shade {
 
             const auto &moved_value = get_moved_value(value);
 
-            if (moved_value.type == ast_node_types::null_value) {
+            if (is_null(moved_value)) {
                 return false;
             }
 
             if (!type_checker::is_list_without_type(moved_value)) {
                 return is_type_unknown(moved_value) || moved_value.related_type_expression->has_generic_parameter();
+            }
+
+            if (moved_value.type == ast_node_types::conditional_expression) {
+                return is_true_for_branches(moved_value, [&target](const ast_node &branch) {
+                    return can_use_value(branch, target) || depends_on_generic(branch, target);
+                });
             }
 
             const auto target_type = target.get_underlying_type();
@@ -472,6 +549,11 @@ namespace shade {
         conversion_level get_conversion_level(const ast_node &value, const type_expression &target) {
             if (value.type == ast_node_types::move) {
                 return get_conversion_level(get_moved_value(value), target);
+            }
+
+            if (value.type == ast_node_types::conditional_expression && type_checker::is_list_without_type(value)) {
+                const auto [first, second] = get_branches(value);
+                return std::max(get_conversion_level(*first, target), get_conversion_level(*second, target));
             }
 
             if (value.type == ast_node_types::array_list && type_checker::is_list_without_type(value)) {
@@ -604,6 +686,10 @@ namespace shade {
     }
 
     bool type_checker::takes_type(const ast_node &value, const type_expression &target) {
+        if (value.type == ast_node_types::conditional_expression) {
+            return is_true_for_branches(value, [&target](const ast_node &branch) { return takes_type(branch, target); });
+        }
+
         //a character literal next to a string is the character itself, and not its number
         if (is_string(target) && value.type == ast_node_types::constant_value && value.token->kind == token_kind::character) {
             return true;
@@ -647,9 +733,9 @@ namespace shade {
 
         //a literal that does not take the target type gets its default type, and must fit in that
         const bool is_integer_literal = is_integer(*value_type) && is_number_calculation(value);
-        const bool takes_target = is_integer_literal && (target.is_raw_address() ? constant_evaluator::check_fits(value, primitive_types::u64).has_value() : takes_type(value, target));
+        const bool takes_target = is_integer_literal && (target.is_raw_address() ? check_literal_fits(value, primitive_types::u64).has_value() : takes_type(value, target));
 
-        return is_integer_literal && !takes_target ? constant_evaluator::check_fits(value, primitive_types::i64) : std::expected<void, type_error>{};
+        return is_integer_literal && !takes_target ? check_literal_fits(value, primitive_types::i64) : std::expected<void, type_error>{};
     }
 
     bool type_checker::can_convert(const ast_node &value, const type_expression &target) {
@@ -658,6 +744,12 @@ namespace shade {
             const auto &created_value = get_moved_value(value);
             const bool is_allocated = created_value.type == ast_node_types::alloc;
             const auto created_type = target.get_underlying_type();
+
+            if (created_value.type == ast_node_types::conditional_expression) {
+                const bool is_kind_valid = !is_moved || !is_reference(target) || target.is_owned;
+
+                return is_kind_valid && is_true_for_branches(created_value, [&target](const ast_node &branch) { return can_use_value(branch, target); });
+            }
 
             if (is_array_list(created_value, created_type)) {
                 if (!can_refer_to_list(value, target) || !check_list_elements(created_type, created_value)) {
@@ -676,7 +768,7 @@ namespace shade {
         }
 
         //nothing else would release the object
-        if (value.type == ast_node_types::alloc && !target.is_owned) {
+        if (can_be_allocated(value) && !target.is_owned) {
             return false;
         }
 
@@ -816,12 +908,122 @@ namespace shade {
         }
 
         for (const auto *literal : literals) {
-            if (const auto result = constant_evaluator::check_fits(*literal, common_type->type->primitive_type); !result) {
+            if (const auto result = check_literal_fits(*literal, common_type->type->primitive_type); !result) {
                 return std::unexpected(result.error());
             }
         }
 
         return *common_type;
+    }
+
+    std::expected<type_expression, type_error> type_checker::get_increment_type(const ast_node &operand) {
+        const auto *first_value = &operand;
+
+        while (is_part(*first_value)) {
+            first_value = &first_value->get_child_node(0);
+        }
+
+        const bool is_call = first_value->type == ast_node_types::function_call && !first_value->is_function_value;
+        const bool can_be_target = is_call || first_value->type == ast_node_types::variable_reference || first_value->type == ast_node_types::this_reference;
+
+        if (!can_be_target) {
+            return fail(type_error_reason::not_assignable);
+        }
+
+        //the function only matters for an operator that gives a constant field its first value
+        if (const auto result = check_target(ops_and_actions::add_assign, operand, nullptr); !result) {
+            return std::unexpected(result.error());
+        }
+
+        if (is_type_unknown(operand)) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        const auto type = get_value_type(operand);
+
+        if (!type) {
+            return type;
+        }
+
+        return is_number(*type) ? type : fail(type_error_reason::invalid_operand, nullptr, type->get_name());
+    }
+
+    std::expected<type_expression, type_error> type_checker::get_conditional_type(const ast_node &first, const ast_node &second) const {
+        const ast_node *list = nullptr;
+        bool has_unknown_type = false;
+
+        for (const auto *branch : {&first, &second}) {
+            if (is_list_without_type(*branch)) {
+                list = branch;
+            } else if (is_type_unknown(*branch)) {
+                has_unknown_type = true;
+            } else if (const auto type = get_value_type(*branch); !type && !is_null(*branch) && !has_raw_address(*branch)) {
+                return std::unexpected(type.error());
+            }
+        }
+
+        if (has_unknown_type) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        if (list != nullptr) {
+            return std::unexpected(check_list_has_type(*list).error());
+        }
+
+        const auto type = get_type_of_branches(first, second);
+
+        if (!type || type->is_owned) {
+            return type;
+        }
+
+        //nothing would release the object
+        for (const auto *branch : {&first, &second}) {
+            if (can_be_allocated(*branch)) {
+                return fail(type_error_reason::new_without_owner, branch);
+            }
+        }
+
+        return type;
+    }
+
+    std::expected<type_expression, type_error> type_checker::get_type_of_branches(const ast_node &first, const ast_node &second) const {
+        if (is_null(first) || is_null(second)) {
+            const auto &value = is_null(first) ? second : first;
+            const auto &type = *value.related_type_expression;
+
+            if (is_reference(type)) {
+                return type;
+            }
+
+            return can_value_be_null(type) ? std::expected<type_expression, type_error>(type.get_underlying_type()) : fail(type_error_reason::not_nullable, &value, type.get_name());
+        }
+
+        const auto &first_type = *first.related_type_expression;
+        const auto &second_type = *second.related_type_expression;
+        const auto first_value_type = first_type.get_underlying_type();
+        const auto second_value_type = second_type.get_underlying_type();
+        const bool has_same_address = has_raw_address(first) == has_raw_address(second) && is_same_type(first_value_type, second_value_type);
+
+        if (is_reference(first_type) && is_same_kind(first_type, second_type) && has_same_address) {
+            auto type = first_type;
+            type.is_const = first_type.is_const || second_type.is_const;
+
+            return type;
+        }
+
+        if (has_raw_address(first) || has_raw_address(second)) {
+            return fail(type_error_reason::address_without_type, has_raw_address(first) ? &first : &second);
+        }
+
+        if (is_string(first_value_type) || is_string(second_value_type)) {
+            const bool is_text = std::ranges::all_of(std::array{first_value_type, second_value_type}, [](const type_expression &type) {
+                return is_string(type) || is_number(type) || is_bool(type);
+            });
+
+            return is_text ? std::expected<type_expression, type_error>(get_primitive_type(spelling::types::keyword_string)) : fail_for_types(type_error_reason::no_common_type, nullptr, first_value_type, second_value_type);
+        }
+
+        return get_common_type({&first, &second});
     }
 
     std::expected<operation_types, type_error> type_checker::get_arithmetic_types(const ops_and_actions operation, const ast_node &left, const ast_node &right) const {
@@ -898,8 +1100,8 @@ namespace shade {
 
         const bool is_reference_comparison = operation == ops_and_actions::compare_reference_equal || operation == ops_and_actions::compare_reference_not_equal;
         const bool is_equality = operation == ops_and_actions::compare_equal || operation == ops_and_actions::compare_not_equal;
-        const bool is_left_null = left.type == ast_node_types::null_value;
-        const bool is_right_null = right.type == ast_node_types::null_value;
+        const bool is_left_null = is_null(left);
+        const bool is_right_null = is_null(right);
 
         if ((is_equality || is_reference_comparison) && is_left_null != is_right_null) {
             const auto &value = is_left_null ? right : left;
@@ -1068,7 +1270,7 @@ namespace shade {
         for (const auto &[parameter_type, written_value] : std::views::zip(parameter_types, values)) {
             const auto *const value = &get_moved_value(*written_value);
 
-            if (value->type == ast_node_types::null_value || is_list_without_type(*value) || has_raw_address(*value) || !matcher.has_parameter(parameter_type)) {
+            if (has_no_type(*value) || has_raw_address(*value) || !matcher.has_parameter(parameter_type)) {
                 continue;
             }
 
@@ -1352,7 +1554,15 @@ namespace shade {
         return choice;
     }
 
+    bool type_checker::has_no_type(const ast_node &value) {
+        return is_null(value) || is_list_without_type(value);
+    }
+
     bool type_checker::is_list_without_type(const ast_node &value) {
+        if (value.type == ast_node_types::conditional_expression) {
+            return is_true_for_branches(value, has_no_type) && !is_null(value);
+        }
+
         if (value.type == ast_node_types::move || value.type == ast_node_types::alloc) {
             return is_list_without_type(value.get_child_node(0));
         }
@@ -1370,7 +1580,14 @@ namespace shade {
             return {};
         }
 
-        const bool has_elements = get_moved_value(value).type == ast_node_types::array_list;
+        const auto &list = get_moved_value(value);
+
+        if (list.type == ast_node_types::conditional_expression) {
+            const auto [first, second] = get_branches(list);
+            return check_list_has_type(is_list_without_type(*first) ? *first : *second);
+        }
+
+        const bool has_elements = list.type == ast_node_types::array_list;
 
         return fail(has_elements ? type_error_reason::elements_without_type : type_error_reason::list_without_type, &value);
     }
@@ -1452,7 +1669,7 @@ namespace shade {
             field_types.push_back(field_type);
             values.push_back(&value);
 
-            const bool has_type = value.type != ast_node_types::null_value && !is_list_without_type(value) && !has_raw_address(value);
+            const bool has_type = !has_no_type(value) && !has_raw_address(value);
             const bool takes_complete_type = operation != ops_and_actions::assignment && is_generic_parameter(field_type) && !is_reference(field_type);
 
             if (!has_type || !takes_complete_type) {
@@ -1638,6 +1855,38 @@ namespace shade {
         return fail(is_type_unknown(value) ? type_error_reason::depends_on_generic : type_error_reason::no_elements);
     }
 
+    std::expected<void, type_error> type_checker::check_length(const ast_node &value) {
+        if (is_type_unknown(value)) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        const auto type = get_value_type(value);
+        const bool has_length = type && (is_string(*type) || !type->array_parts.empty());
+
+        return has_length ? std::expected<void, type_error>{} : fail(type_error_reason::no_length);
+    }
+
+    std::expected<type_expression, type_error> type_checker::get_measured_type(const ast_node &value) {
+        const auto type = get_value_type(value);
+
+        //the size of an address is known, also if the type of the value that is stored there is not
+        if (!type && type.error().reason != type_error_reason::address_without_type) {
+            return type;
+        }
+
+        return value.related_type_expression->is_valid ? *value.related_type_expression : std::expected<type_expression, type_error>(fail(type_error_reason::depends_on_generic));
+    }
+
+    std::expected<type_expression, type_error> type_checker::get_foreach_type(const ast_node &value) const {
+        const auto *type = value.related_type_expression;
+
+        if (type != nullptr && !type->array_parts.empty()) {
+            return get_element_type(value);
+        }
+
+        return fail(is_type_unknown(value) ? type_error_reason::depends_on_generic : type_error_reason::no_array);
+    }
+
     std::expected<void, type_error> type_checker::check_index(const ast_node &value, const ast_node &index) {
         if (!constant_evaluator::is_constant(index)) {
             return {};
@@ -1663,6 +1912,39 @@ namespace shade {
         }
 
         return {};
+    }
+
+    std::expected<void, type_error> type_checker::check_array_size(const ast_node &size, const array_size_place place) {
+        if (!constant_evaluator::is_constant(size)) {
+            return place == array_size_place::after_null ? fail(type_error_reason::unused_size) : std::expected<void, type_error>{};
+        }
+
+        const auto value = constant_evaluator::evaluate_integer(size);
+
+        if (!value) {
+            return std::unexpected(value.error());
+        }
+
+        if (place == array_size_place::first && *value < 0) {
+            return fail(type_error_reason::negative_size);
+        }
+
+        if (place != array_size_place::first && *value < 1) {
+            return fail(type_error_reason::invalid_element_size);
+        }
+
+        return {};
+    }
+
+    type_expression type_checker::get_created_element_type(const ast_node &new_array) {
+        auto type = *new_array.related_type_expression;
+
+        //an array that is null is a dynamic array without a size, so it is never removed here
+        for (size_t index = 0; index < new_array.get_argument_node_count(); ++index) {
+            type = type.get_element_type();
+        }
+
+        return type;
     }
 
     std::expected<type_definition *, type_error> type_checker::get_member_owner(const ast_node &value) {
@@ -1750,8 +2032,10 @@ namespace shade {
             return fail(type_error_reason::depends_on_generic);
         }
 
-        const bool is_null = value.type == ast_node_types::null_value;
-        const bool is_allocated = value.type == ast_node_types::alloc;
+        const bool is_null_value = is_null(value);
+        const bool is_allocated = can_be_allocated(value);
+        //with `:=`, nothing can be taken from another owner, whichever branch of a `? :` is chosen
+        const bool has_no_other_owner = is_null_value || (is_allocated && has_only_allocated_branches(value));
         const bool changes_variable = operation == ops_and_actions::reference_assignment || operation == ops_and_actions::move_assignment;
 
         //a declaration with the wrong operator gets the error that tells which one to use
@@ -1764,11 +2048,11 @@ namespace shade {
                 return fail(type_error_reason::target_without_address, nullptr, target.get_name());
             }
 
-            return target.is_owned && !is_null && !is_allocated ? fail(type_error_reason::needs_move_operator, nullptr, target.get_name()) : std::expected<void, type_error>{};
+            return target.is_owned && !has_no_other_owner ? fail(type_error_reason::needs_move_operator, nullptr, target.get_name()) : std::expected<void, type_error>{};
         }
 
         if (operation == ops_and_actions::move_assignment) {
-            if (is_null) {
+            if (is_null_value) {
                 return {};
             }
 
@@ -1834,7 +2118,7 @@ namespace shade {
 
         //nothing around the literal gives it another type, so it must fit in its default type
         if (is_integer(*value_type) && is_number_calculation(value)) {
-            if (const auto result = constant_evaluator::check_fits(value, primitive_types::i64); !result) {
+            if (const auto result = check_literal_fits(value, primitive_types::i64); !result) {
                 return std::unexpected(result.error());
             }
         }
@@ -1844,7 +2128,7 @@ namespace shade {
         }
 
         //a new object needs an owner, so the variable cannot be an ordinary `ref` to it
-        const bool refers_to_value = operation == ops_and_actions::reference_assignment && value.type != ast_node_types::alloc;
+        const bool refers_to_value = operation == ops_and_actions::reference_assignment && !has_only_allocated_branches(value);
 
         return refers_to_value ? combine_modifiers({.is_ref = true}, *value.related_type_expression) : *value.related_type_expression;
     }

@@ -204,3 +204,99 @@ TEST(body_parser, variable_in_its_own_initial_value) {
     //this does not depend on the argument, so it is only reported in the generic code
     expect_errors("func f<T>() {\nT a = a; } func g() { f<i32>(); f<u8>(); }", "2:7" + message);
 }
+
+//see /docs/language/statements.md#break-and-continue
+TEST(body_parser, break_and_continue) {
+    for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
+        {"while (a) { break; }", "(while a {break})"},
+        {"while (a) { continue; g(); }", "(while a {continue g[]})"},
+        {"for (a = 0; a < 1; a = 1) { break; }", "(for (= a 0) (< a 1) (= a 1) {break})"},
+        {"i32[] c = { 1 }; foreach (i32 x in c) { continue; }", "(define c (= c i32[]{1})) (foreach (define x) c {continue})"},
+        {"while (a) { if (b) { break; } else if (a) { continue; } else { if (a) { break; } } }", "(while a {(if b {break}) (else-if a {continue}) (else {(if a {break})})})"},
+        {"while (a) { while (b) { break; } continue; }", "(while a {(while b {break}) continue})"}
+    }) {
+        SCOPED_TRACE(body);
+        parsed_source source(in_function(body));
+        EXPECT_EQ(source.describe_errors(), "");
+        EXPECT_EQ(describe_function(source.get_function("f")), expected);
+    }
+
+    parsed_source source("while (1) { break; } if (1) { while (1) { if (1) { continue; } } }");
+    EXPECT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_module(source.get_module("")), "(while 1 {break}) (if 1 {(while 1 {(if 1 {continue})})})");
+
+    const auto &loop = source.get_module("")->ast->at(0);
+    EXPECT_EQ(loop.get_child_node(0).type, ast_node_types::break_statement);
+    EXPECT_EQ(loop.get_child_node(0).get_child_node_count(), 0);
+}
+
+TEST(body_parser, invalid_break_and_continue) {
+    const std::string outside_loop = " This can only be used in the body of a `for`, `foreach` or `while`.\n";
+    const std::string not_at_end = " Only a `;` can follow `break` or `continue`.\n";
+    const std::string unknown_token = " Could not parse expression. Unknown token found.\n";
+
+    for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string>>{
+        {"break;", "2:1" + outside_loop},
+        {"continue;", "2:1" + outside_loop},
+        {"if (a) { break; }", "2:10" + outside_loop},
+        {"while (a) { } break;", "2:15" + outside_loop},
+        {"while (a) { break 2; }", "2:19" + not_at_end},
+        {"while (a) { continue g(); }", "2:22" + not_at_end},
+        {"while (a) { a = break; }", "2:17" + unknown_token},
+        {"while (break) { }", "2:8" + unknown_token},
+        {"for (a = 0; a < 1; break) { }", "2:20" + unknown_token}
+    }) {
+        SCOPED_TRACE(body);
+        expect_errors("func g() { } func f(i32 a, i32 b) {\n" + std::string(body) + " }", expected);
+    }
+
+    expect_errors("break; module m { if (1) { continue; } }", "1:1" + outside_loop + "1:28" + outside_loop);
+}
+
+//see /docs/compiler/parser/bodies.md#blocks
+TEST(body_parser, blocks) {
+    for (const auto &[body, nodes] : std::vector<std::pair<std::string_view, std::string_view>>{
+        {"{ }", "(block {})"},
+        {"{ g(); { a = b; } } g();", "(block {g[] (block {(= a b)})}) g[]"},
+        {"if (a) { { g(); } } { }", "(if a {(block {g[]})}) (block {})"},
+        {"{ i32 c = 1; a = c; } i32 c = 2;", "(block {(define c (= c 1)) (= a c)}) (define c (= c 2))"},
+        {"{ };", "(block {})"},
+        {"while (a) { { break; } { { continue; } } }", "(while a {(block {break}) (block {(block {continue})})})"},
+        {"{ return; }", "(block {return})"}
+    }) {
+        SCOPED_TRACE(body);
+        parsed_source source(in_function(body));
+        EXPECT_EQ(source.describe_errors(), "");
+        EXPECT_EQ(describe_function(source.get_function("f")), nodes);
+    }
+}
+
+TEST(body_parser, invalid_blocks) {
+    for (const auto &[body, errors] : std::vector<std::pair<std::string_view, std::string_view>>{
+        {"{ i32 c; }\nc = 1;", "2:1 Variable not found. Make sure to declare it at a valid scope.\n"},
+        {"\n{ i32 a; }", "2:7 A variable or parameter with this name already exists in this scope.\n"},
+        {"\n{ break; }", "2:3 This can only be used in the body of a `for`, `foreach` or `while`.\n"}
+    }) {
+        SCOPED_TRACE(body);
+        const parsed_source source(in_function(body));
+        EXPECT_EQ(source.describe_errors(), errors);
+    }
+
+    expect_errors("struct a { { } }", "1:12 Statements are not allowed in a struct: use a method instead.\n");
+}
+
+TEST(body_parser, blocks_in_a_module) {
+    parsed_source source("i32 a; { i32 b = a; { b = 2; } } i32 b = 3; module m { { a = 1; } }");
+    EXPECT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_module(source.get_module("")), "(define a) (block {(define b (= b a)) (block {(= b 2)})}) (define b (= b 3))");
+    EXPECT_EQ(describe_module(source.get_module("m")), "(block {(= a 1)})");
+
+    expect_errors("i32 a;\n{ i32 a; }", "2:7 A variable or parameter with this name already exists in this scope.\n");
+    expect_errors("{ i32 b; }\nfunc f() { b = 1; }", "2:12 Variable not found. Make sure to declare it at a valid scope.\n");
+}
+
+TEST(body_parser, blocks_in_generic_code) {
+    parsed_source source("func f<T>(T x) { { T y = x; } } func g() { f(1); }");
+    EXPECT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_function(source.get_function("f<i64>")), "(block {(define y (= y x))})");
+}

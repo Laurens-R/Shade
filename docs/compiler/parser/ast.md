@@ -8,11 +8,15 @@ An `ast_node` has two lists of nodes: *children* and *arguments*. Their meaning 
 |---|---|---|
 | `operation` | | 0: left operand, 1: right operand |
 | `alloc` | | 0: the struct value that is created in its own memory: a `function_call` to a constructor, an `initializer_list` or a `zero_value`. See [Objects with their own memory](expressions.md#objects-with-their-own-memory). |
+| `array_alloc` | the size of each dimension that is created, in the order of the source, see [New arrays](expressions.md#new-arrays) | |
 | `array_list` | the value of each element, in the order of the source | |
 | `assignment` | | 0: variable, 1: value |
+| `block` | | the body |
+| `break_statement`, `continue_statement` | | |
 | `conversion` | | 0: the value that is converted |
 | `move` | | 0: the value that is moved. Only used for an argument, see [Moved arguments](expressions.md#moved-arguments). |
 | `constant_value` | | |
+| `increment` | | 0: the variable, field or element that changes. Used for `++` and `--`, see [Increment and decrement](expressions.md#increment-and-decrement). |
 | `initializer_list` | an `assignment` for each field in the list, in the order of the source | |
 | `null_value` | | |
 | `variable_definition` | | 0: the assignment of the initial value, if there is one |
@@ -24,14 +28,17 @@ An `ast_node` has two lists of nodes: *children* and *arguments*. Their meaning 
 | `conditional`, `conditional_else_if` | 0: condition | the body |
 | `conditional_else` | | the body |
 | `conditional_expression` | 0: condition, 1: value if true, 2: value if false | |
+| `length_of_statement` | | 0: the array or string |
 | `loop_for` | 0: initializer, 1: condition, 2: update | the body |
+| `loop_foreach` | 0: the `variable_definition` of the variable, 1: the array | the body |
 | `loop_while` | 0: condition | the body |
 | `return_statement` | | 1: the value, if there is one |
+| `sizeof_statement` | | |
 | `zero_value` | | |
 | `empty` | | |
 
 - An operator with a single operand, such as a unary operator or `return`, stores it as the right operand. Child 0 is then a node of type `unknown`.
-- `conditional` is an `if` statement and `conditional_expression` is the operator `? :`. Only the second one has a value.
+- `conditional` is an `if` statement and `conditional_expression` is the operator `? :`. Only the second one has a value. Its type is empty if neither branch has one, see [Conditional expressions](expressions.md#conditional-expressions).
 - As in the code map, `conditional_else_if` and `conditional_else` follow the `conditional` node in the same list.
 - In an `initializer_list`, child 0 of each `assignment` is a `variable_reference` with the name and type of the field. A field that is left out is not in the AST: a later step uses its default value.
 - The `value` of an `assignment` is its operator: `=`, `:=`, `<-` or a compound one such as `+=`. See [Expressions](expressions.md#1-declaration-or-assignment).
@@ -41,11 +48,13 @@ The other fields:
 
 | Field | Contents |
 |---|---|
-| `value` | The text of the literal or operator, or the name of the variable, field or function. For a constructor or an `initializer_list`, the name of the struct. For an `alloc`, `new`. |
+| `value` | The text of the literal or operator, or the name of the variable, field or function. For a constructor or an `initializer_list`, the name of the struct. For an `array_alloc`, the name of the type before the first `[`. For an `alloc`, `new`. |
 | `token` | The token from which the node was made, for the position in an error message |
-| `related_type`, `related_type_expression` | The type of a constant, a variable, a field, an element, or the result of a call. `owned_type_expression` keeps the type alive if it is not stored in a definition, such as that of an element. Also that of an operator, conversion, `move`, `initializer_list`, `array_list` or `alloc`, which is an `owned ref`. For a [compound assignment](expressions.md#compound-operators), the type of the calculation; every other assignment has none. For `ptr(...)`, it has no `type`, see [Explicit conversions](expressions.md#explicit-conversions). Empty for `null_value`, because its type follows from the context. |
+| `related_type`, `related_type_expression` | The type of a constant, a variable, a field, an element, or the result of a call. `owned_type_expression` keeps the type alive if it is not stored in a definition, such as that of an element. Also that of an operator, conversion, `move`, `initializer_list`, `array_list`, `array_alloc` or `alloc`, which is an `owned ref`. For a [compound assignment](expressions.md#compound-operators), the type of the calculation; every other assignment has none. For `ptr(...)`, it has no `type`, see [Explicit conversions](expressions.md#explicit-conversions). Empty for `null_value`, because its type follows from the context. |
 | `related_function_definition` | The function or constructor that is called, or the function that is used as a value. For a generic function, this is the [instance](function-instances.md#instances-of-generic-functions). Empty for a call to a value with a function type. |
 | `is_unary_operation`, `is_binary_node` | Whether the operator has one operand, and whether children 0 and 1 are a left and a right operand |
+| `is_postfix` | For an `increment`: whether the operator comes after the operand, so that the value of the node is the old one |
+| `measured_type` | For a `sizeof_statement`: the type of which the size is asked, see [Size of a type](expressions.md#size-of-a-type) |
 | `is_function_value` | For a `function_call`: whether the function itself is used as a value, so that it is not called |
 | `node_state` | `compiler_error` if the node could not be parsed completely |
 

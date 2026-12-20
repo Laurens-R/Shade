@@ -18,6 +18,7 @@ namespace shade {
     class loop_parser {
         public:
             static ast_node parse_for(const std::vector<language_token> &tokens, const parsed_ranges &for_ranges, host_type host_environment_type, void *host_environment, compile_context &context);
+            static ast_node parse_foreach(const std::vector<language_token> &tokens, const parsed_ranges &foreach_ranges, host_type host_environment_type, void *host_environment, compile_context &context);
             static ast_node parse_while(const std::vector<language_token> &tokens, const parsed_ranges &while_ranges, host_type host_environment_type, void *host_environment, compile_context &context);
     };
 } // shade

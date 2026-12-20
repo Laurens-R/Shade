@@ -83,6 +83,7 @@ SET( LIB_SHADE_COMPILER
        compiler/compiler.hpp
        compiler/meta/type_definition.cpp
        compiler/meta/type_definition.hpp
+       compiler/meta/array_part.cpp
        compiler/meta/array_part.hpp
        compiler/meta/function_type.hpp
        compiler/meta/generic_scope.cpp
@@ -110,6 +111,7 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/type_expression_parser.hpp
         compiler/parser/parsing/generic_parameter_parser.cpp
         compiler/parser/parsing/generic_parameter_parser.hpp
+        compiler/parser/parsing/generic_use_scope.hpp
         compiler/parser/parsing/instance_parser.cpp
         compiler/parser/parsing/instance_parser.hpp
         compiler/parser/parsing/constant_expression_parser.cpp
@@ -209,6 +211,11 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/constructor_tests.cpp
         tests/parser/initializer_list_tests.cpp
         tests/parser/allocation_tests.cpp
+        tests/parser/new_array_tests.cpp
+        tests/parser/length_tests.cpp
+        tests/parser/conditional_expression_tests.cpp
+        tests/parser/increment_tests.cpp
+        tests/parser/sizeof_tests.cpp
         tests/parser/member_access_tests.cpp
         tests/parser/instance_parser_tests.cpp
         tests/parser/expression_types_tests.cpp
@@ -216,6 +223,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/generic_arguments_tests.cpp
         tests/parser/function_instance_tests.cpp
         tests/parser/body_parser_tests.cpp
+        tests/parser/foreach_tests.cpp
         tests/parser/module_statement_tests.cpp
         tests/parser/private_declaration_tests.cpp
         tests/parser/assignment_tests.cpp

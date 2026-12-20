@@ -26,6 +26,7 @@
 #include <compiler/meta/type_error.hpp>
 #include <compiler/meta/type_expression.hpp>
 
+using shade::array_size_place;
 using shade::ast_node;
 using shade::ast_node_types;
 using shade::ops_and_actions;
@@ -667,6 +668,137 @@ TEST_F(type_checker_tests, array_lists) {
     EXPECT_FALSE(type_checker::is_list_without_type(create_node(dynamic_array, ast_node_types::array_list)));
 }
 
+//see /docs/compiler/type-checker.md#length
+TEST_F(type_checker_tests, length) {
+    type_expression text = {.type = string_type};
+    auto reference = array_value;
+    reference.is_ref = true;
+
+    for (auto *const type : {&array_value, &reference, &text}) {
+        EXPECT_TRUE(type_checker::check_length(create_node(*type)).has_value());
+    }
+
+    ast_node null;
+    null.type = ast_node_types::null_value;
+    EXPECT_EQ(type_checker::check_length(null).error().reason, type_error_reason::no_length);
+    EXPECT_EQ(type_checker::check_length(create_node(i32_value)).error().reason, type_error_reason::no_length);
+    EXPECT_EQ(type_checker::check_length(create_node(point_value)).error().reason, type_error_reason::no_length);
+    EXPECT_EQ(type_checker::check_length(create_node(generic_value)).error().reason, type_error_reason::depends_on_generic);
+}
+
+//see /docs/compiler/type-checker.md#conditional-expressions
+TEST_F(type_checker_tests, conditional_types) {
+    const type_checker checker(program);
+    auto reference = point_value;
+    reference.is_ref = true;
+    auto constant_reference = reference;
+    constant_reference.is_const = true;
+    auto owned_reference = reference;
+    owned_reference.is_owned = true;
+    ast_node null;
+    null.type = ast_node_types::null_value;
+
+    const auto get_name = [&checker](const ast_node &first, const ast_node &second) {
+        const auto type = checker.get_conditional_type(first, second);
+        return type ? std::string(type->get_name().to_c_string()) : "<error>";
+    };
+
+    const auto get_reason = [&checker](const ast_node &first, const ast_node &second) {
+        const auto type = checker.get_conditional_type(first, second);
+        return type ? std::nullopt : std::optional(type.error().reason);
+    };
+
+    EXPECT_EQ(get_name(create_node(reference), create_node(reference)), "ref point");
+    EXPECT_EQ(get_name(create_node(reference), create_node(constant_reference)), "const ref point");
+    EXPECT_EQ(get_name(create_node(owned_reference), null), "owned ref point");
+    EXPECT_EQ(get_name(create_node(owned_reference), create_node(reference)), "point");
+    EXPECT_EQ(get_name(create_node(reference), create_node(point_value)), "point");
+    EXPECT_EQ(get_name(create_node(i32_value), create_node(i32_value)), "i32");
+
+    EXPECT_EQ(get_reason(create_node(point_value), null), type_error_reason::not_nullable);
+    EXPECT_EQ(get_reason(create_node(point_value), create_node(i32_value)), type_error_reason::no_common_type);
+    EXPECT_EQ(get_reason(create_node(generic_value), create_node(i32_value)), type_error_reason::depends_on_generic);
+    EXPECT_EQ(get_reason(create_node(generic_value), null), type_error_reason::depends_on_generic);
+}
+
+//see /docs/compiler/type-checker.md#elements-in-a-foreach
+TEST_F(type_checker_tests, foreach_elements) {
+    const type_checker checker(program);
+    type_expression dynamic_array = {.type = i32_type, .array_parts = {{.is_dynamic = true}}};
+    auto reference = dynamic_array;
+    reference.is_ref = true;
+    auto pointer = dynamic_array;
+    pointer.is_ptr = true;
+    type_expression text = {.type = string_type};
+
+    for (auto *const array : {&dynamic_array, &reference, &pointer}) {
+        const auto element = checker.get_foreach_type(create_node(*array));
+        ASSERT_TRUE(element.has_value());
+        EXPECT_EQ(element->type, i32_type);
+        EXPECT_TRUE(element->array_parts.empty());
+        EXPECT_FALSE(element->is_ref);
+        EXPECT_FALSE(element->is_ptr);
+    }
+
+    EXPECT_EQ(checker.get_foreach_type(create_node(i32_value)).error().reason, type_error_reason::no_array);
+    //an index can be used for a string, but not a `foreach`
+    EXPECT_EQ(checker.get_foreach_type(create_node(text)).error().reason, type_error_reason::no_array);
+    EXPECT_EQ(checker.get_foreach_type(create_node(point_value)).error().reason, type_error_reason::no_array);
+    EXPECT_EQ(checker.get_foreach_type(create_node(generic_value)).error().reason, type_error_reason::depends_on_generic);
+}
+
+//see /docs/compiler/type-checker.md#new-arrays
+TEST_F(type_checker_tests, new_arrays) {
+    const shade::language_token zero_token("0", shade::token_kind::number, 1, 1);
+    const shade::language_token one_token("1", shade::token_kind::number, 1, 1);
+    const auto create_number = [](const shade::language_token &token) {
+        ast_node number;
+        number.type = ast_node_types::constant_value;
+        number.value = token.text;
+        number.token = &token;
+
+        return number;
+    };
+
+    ast_node negative;
+    negative.type = ast_node_types::operation;
+    negative.value = "-";
+    negative.is_unary_operation = true;
+    negative.set_right_node(create_number(one_token));
+
+    const auto get_reason = [](const ast_node &size, const array_size_place place) {
+        const auto result = type_checker::check_array_size(size, place);
+        return result ? std::nullopt : std::optional(result.error().reason);
+    };
+
+    const auto zero = create_number(zero_token);
+    const auto one = create_number(one_token);
+    const auto variable = create_node(i32_value);
+
+    EXPECT_EQ(get_reason(zero, array_size_place::first), std::nullopt);
+    EXPECT_EQ(get_reason(variable, array_size_place::first), std::nullopt);
+    EXPECT_EQ(get_reason(negative, array_size_place::first), type_error_reason::negative_size);
+    EXPECT_EQ(get_reason(one, array_size_place::element), std::nullopt);
+    EXPECT_EQ(get_reason(variable, array_size_place::element), std::nullopt);
+    EXPECT_EQ(get_reason(zero, array_size_place::element), type_error_reason::invalid_element_size);
+    EXPECT_EQ(get_reason(negative, array_size_place::element), type_error_reason::invalid_element_size);
+    EXPECT_EQ(get_reason(one, array_size_place::after_null), std::nullopt);
+    EXPECT_EQ(get_reason(zero, array_size_place::after_null), type_error_reason::invalid_element_size);
+    EXPECT_EQ(get_reason(variable, array_size_place::after_null), type_error_reason::unused_size);
+
+    //a temporary value that is not a struct
+    type_expression dynamic_array = {.type = i32_type, .array_parts = {{.is_dynamic = true}}};
+    auto reference = dynamic_array;
+    reference.is_ref = true;
+    auto constant_reference = reference;
+    constant_reference.is_const = true;
+    const auto new_array = create_node(dynamic_array, ast_node_types::array_alloc);
+    EXPECT_TRUE(type_checker::can_convert(new_array, dynamic_array));
+    EXPECT_TRUE(type_checker::can_convert(new_array, constant_reference));
+    EXPECT_FALSE(type_checker::can_convert(new_array, reference));
+    EXPECT_FALSE(type_checker::can_convert(new_array, array_value));
+}
+
 //see /docs/language/structs.md#objects-with-their-own-memory
 TEST_F(type_checker_tests, allocations) {
     type_expression owned_reference = {.type = &point_type, .is_owned = true, .is_ref = true};
@@ -716,4 +848,53 @@ TEST_F(type_checker_tests, type_names) {
     EXPECT_EQ(std::string(reference.get_name().to_c_string()), "const ref i32[3][]");
     EXPECT_EQ(std::string(generic_struct.get_name().to_c_string()), "point<const ref i32[3][], i32>");
     EXPECT_EQ(std::string(function_value.get_name().to_c_string()), "ref func() -> point");
+}
+
+//see /docs/compiler/type-checker.md#increment-and-decrement
+TEST_F(type_checker_tests, increment_types) {
+    auto bool_value = type_expression{.type = program.get_type_definition("bool")};
+    auto reference = i32_value;
+    reference.is_ref = true;
+
+    for (auto *const type : {&i32_value, &reference}) {
+        const auto result = type_checker::get_increment_type(create_node(*type));
+        ASSERT_TRUE(result.has_value());
+        EXPECT_EQ(result->type, i32_type);
+    }
+
+    EXPECT_EQ(type_checker::get_increment_type(create_node(bool_value)).error().reason, type_error_reason::invalid_operand);
+    EXPECT_EQ(type_checker::get_increment_type(create_node(point_value)).error().reason, type_error_reason::invalid_operand);
+    EXPECT_EQ(type_checker::get_increment_type(create_node(generic_value)).error().reason, type_error_reason::depends_on_generic);
+    EXPECT_EQ(type_checker::get_increment_type(create_node(i32_value, ast_node_types::constant_value)).error().reason, type_error_reason::not_assignable);
+
+    auto function = create_node(function_value, ast_node_types::function_call);
+    function.is_function_value = true;
+    EXPECT_EQ(type_checker::get_increment_type(function).error().reason, type_error_reason::not_assignable);
+}
+
+//see /docs/compiler/type-checker.md#size-of-a-type
+TEST_F(type_checker_tests, measured_types) {
+    auto reference = point_value;
+    reference.is_ref = true;
+    type_expression raw_address = {.is_ptr = true};
+
+    //a variable with a generic parameter as its type gives that parameter
+    for (auto *const type : {&i32_value, &reference, &array_value, &function_value, &generic_value}) {
+        const auto result = type_checker::get_measured_type(create_node(*type));
+        ASSERT_TRUE(result.has_value());
+        EXPECT_EQ(result->get_name(), type->get_name());
+    }
+
+    const auto address = type_checker::get_measured_type(create_node(raw_address, ast_node_types::constant_value));
+    ASSERT_TRUE(address.has_value());
+    EXPECT_EQ(address->get_size(), 8);
+
+    ast_node null;
+    null.type = ast_node_types::null_value;
+    EXPECT_EQ(type_checker::get_measured_type(null).error().reason, type_error_reason::null_without_type);
+    EXPECT_EQ(type_checker::get_measured_type(create_node(no_value, ast_node_types::function_call)).error().reason, type_error_reason::no_value);
+    //a part of a value of which the type depends on a generic parameter has no type
+    ast_node element;
+    element.type = ast_node_types::subscript;
+    EXPECT_EQ(type_checker::get_measured_type(element).error().reason, type_error_reason::depends_on_generic);
 }

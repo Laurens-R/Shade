@@ -122,6 +122,9 @@ namespace shade {
         /// The number of bytes that a value of this type takes, including modifiers and arrays. At most `largest_size`, and 0 if the type is unknown. Throws if there is no type.
         [[nodiscard]] size_t get_size() const;
 
+        /// Whether `get_size` gives the actual size. It does not if the type is too large, or if an error has been logged for the type of a field in it. Throws if there is no type.
+        [[nodiscard]] bool has_valid_size() const;
+
         /// The offset of a value of this type is always a multiple of its alignment, which is at least 1. Throws if there is no type, unless it is unknown.
         [[nodiscard]] size_t get_alignment() const;
     };

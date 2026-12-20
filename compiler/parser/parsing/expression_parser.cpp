@@ -17,6 +17,8 @@
 #include "../../lang/spelling.hpp"
 #include "../../lang/symbol_utils.hpp"
 #include "../../lexer/token_kind.hpp"
+#include "../../meta/array_part.hpp"
+#include "../../meta/constant_evaluator.hpp"
 #include "../../meta/function_type.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
@@ -32,13 +34,18 @@
 namespace shade {
     namespace {
         constexpr std::string_view assignment_in_expression_message = "An assignment has no value, so it cannot be used inside an expression.";
+        constexpr std::string_view measured_value_count_message = "`sizeof` needs exactly one type or value between the parentheses.";
+        constexpr size_t first_branch_index = 1;
+        constexpr size_t second_branch_index = 2;
         constexpr std::string_view conversion_value_count_message = "A conversion needs exactly one value between the parentheses.";
         constexpr std::string_view invalid_allocation_message = "`new` must be followed by a constructor call, an initializer list or the zero value of a struct.";
         constexpr std::string_view invalid_list_field_message = "Expected the name of a field, followed by `=`, `:=` or `<-` and a value.";
+        constexpr std::string_view missing_size_message = "A new array needs a size between its first brackets.";
         constexpr std::string_view method_without_call_message = "A method can only be called. Add parentheses with its arguments.";
         constexpr std::string_view no_function_message = "Only a function or method can have generic arguments. Put a comparison that looks like them between parentheses.";
         constexpr std::string_view private_member_message = "This member is private, so it can only be used in the methods of its struct.";
         constexpr std::string_view unknown_token_message = "Could not parse expression. Unknown token found.";
+        constexpr std::string_view unsupported_constant_message = "The value of a `const` variable, a conversion or a `? :` cannot be used after the first size yet. Write the number itself, or use a variable that is not `const`.";
 
         struct path_in_source {
             cstring path;
@@ -69,7 +76,24 @@ namespace shade {
             return {.function = nullptr, .module = static_cast<module_definition *>(host_environment), .is_in_module_block = host_environment_type == host_type::module_block};
         }
 
+        if (host_environment_type == host_type::declaration) {
+            const auto *const declaration = static_cast<const declaration_scope *>(host_environment);
+            return {.function = nullptr, .module = declaration->module, .declaration = declaration};
+        }
+
         return {.function = nullptr, .module = nullptr, .type = static_cast<const type_definition *>(host_environment)};
+    }
+
+    std::optional<code_host> expression_parser::get_body_host(const name_scope &scope) {
+        if (scope.function != nullptr) {
+            return code_host{.type = host_type::function, .environment = scope.function};
+        }
+
+        if (scope.module == nullptr || scope.declaration != nullptr) {
+            return std::nullopt;
+        }
+
+        return code_host{.type = scope.is_in_module_block ? host_type::module_block : host_type::module, .environment = scope.module};
     }
 
     ast_node expression_parser::create_error_node() {
@@ -80,8 +104,12 @@ namespace shade {
     }
 
     auto expression_parser::describe_operand(const ast_node &operand) -> cstring {
-        if (operand.type == ast_node_types::operation) {
+        if (operand.type == ast_node_types::operation || operand.type == ast_node_types::conditional_expression) {
             return "the parenthesised value";
+        }
+
+        if (operand.type == ast_node_types::increment) {
+            return cstring("the result of `") + operand.value + cstring("`");
         }
 
         if (!operand.value.is_empty()) {
@@ -93,7 +121,6 @@ namespace shade {
 
     bool expression_parser::is_right_associative(const ast_node &node) {
         return node.type == ast_node_types::assignment
-               || node.type == ast_node_types::conditional
                || node.is_unary_operation;
     }
 
@@ -105,7 +132,7 @@ namespace shade {
         return node.type == ast_node_types::operation
                || node.type == ast_node_types::assignment
                || node.type == ast_node_types::binary_logic
-               || node.type == ast_node_types::conditional;
+               || node.type == ast_node_types::increment;
     }
 
     uint8_t expression_parser::get_precedence(const ast_node &node) {
@@ -115,10 +142,6 @@ namespace shade {
 
         if (node.type == ast_node_types::assignment) {
             return 1;
-        }
-
-        if (node.type == ast_node_types::conditional) {
-            return 2;
         }
 
         if (node.value == spelling::logic::logic_or) {
@@ -209,6 +232,12 @@ namespace shade {
 
     void expression_parser::set_literal_type(ast_node &value, const type_expression &type) {
         set_type(value, type);
+
+        if (value.type == ast_node_types::conditional_expression) {
+            set_literal_type(value.get_argument_node(first_branch_index), type);
+            set_literal_type(value.get_argument_node(second_branch_index), type);
+            return;
+        }
 
         if (value.type != ast_node_types::operation) {
             return;
@@ -323,7 +352,14 @@ namespace shade {
                     //a unary operator is always in front of its operand
                     const auto operand = evaluation_stack.back();
                     evaluation_stack.pop_back();
-                    operation_node.set_right_node(operand);
+
+                    if (node.type == ast_node_types::increment) {
+                        if (!apply_increment(operation_node, operand, context)) {
+                            return create_error_node();
+                        }
+                    } else {
+                        operation_node.set_right_node(operand);
+                    }
                 } else {
                     const auto right = evaluation_stack.back();
                     evaluation_stack.pop_back();
@@ -408,6 +444,13 @@ namespace shade {
             if (auto *const variable = scope.module->find_variable_in_block(path)) {
                 return found_variable::create(*variable);
             }
+        } else if (scope.type != nullptr && scope.is_measured) {
+            //only its type is used, see /docs/language/functions.md#default-values
+            auto *const type = context.get_program_structure().get_type_definition(scope.type->full_path);
+
+            if (auto *const field = type != nullptr ? type->find_field(path) : nullptr) {
+                return found_variable{.name = field->name, .type = get_known_type(field->type_declaration)};
+            }
         }
 
         if (auto *const variable = get_module(scope, context)->find_variable_by_relative_path(path)) {
@@ -472,7 +515,7 @@ namespace shade {
             return std::nullopt;
         }
 
-        const auto types = type_expression_parser::parse_list(tokens, list, context, get_module(scope, context)->full_path, get_generic_scope(scope));
+        const auto types = type_expression_parser::parse_list(tokens, list, context, get_module(scope, context)->full_path, get_generic_scope(scope), get_body_host(scope));
 
         return types ? std::optional(written_generic_arguments{.types = types, .next_token_index = *end_token_index}) : std::nullopt;
     }
@@ -574,7 +617,7 @@ namespace shade {
             return type_expression::create_unknown(target.from_token_index, *name_index);
         }
 
-        const auto type = type_expression_parser::parse(tokens, target.from_token_index, target.end_token_index - 1, context, get_module(scope, context)->full_path, get_generic_scope(scope));
+        const auto type = type_expression_parser::parse(tokens, target.from_token_index, target.end_token_index - 1, context, get_module(scope, context)->full_path, get_generic_scope(scope), get_body_host(scope));
 
         return type ? std::optional(*type) : std::nullopt;
     }
@@ -783,6 +826,262 @@ namespace shade {
         return type_token.has_spelling(spelling::types::keyword_pointer) || (type != nullptr && type->is_primitive);
     }
 
+    bool expression_parser::apply_increment(ast_node &increment_node, const ast_node &operand, compile_context &context) {
+        increment_node.add_child_node(operand);
+
+        const auto type = type_checker::get_increment_type(operand);
+
+        if (!type) {
+            if (type.error().reason == type_error_reason::depends_on_generic) {
+                return true;
+            }
+
+            log_type_error(type.error(), *increment_node.token, context);
+            return false;
+        }
+
+        set_type(increment_node, *type);
+
+        return true;
+    }
+
+    bool expression_parser::apply_condition_type(ast_node &condition, compile_context &context) {
+        const auto types = type_checker(context.get_program_structure()).get_operation_type(ops_and_actions::logical_not, nullptr, condition);
+
+        if (!types) {
+            if (types.error().reason == type_error_reason::depends_on_generic) {
+                return true;
+            }
+
+            log_type_error(types.error(), *condition.token, context);
+            return false;
+        }
+
+        //an unknown type cannot be converted yet
+        if (!types->right.is_void()) {
+            condition = convert_to_type(condition, types->right);
+        }
+
+        return true;
+    }
+
+    bool expression_parser::apply_conditional_type(ast_node &node, const name_scope &scope, compile_context &context) {
+        auto &first = node.get_argument_node(first_branch_index);
+        auto &second = node.get_argument_node(second_branch_index);
+
+        if (type_checker::has_no_type(first) && type_checker::has_no_type(second)) {
+            return true;
+        }
+
+        if (!apply_expected_type(first, second.related_type_expression, scope, context) || !apply_expected_type(second, first.related_type_expression, scope, context)) {
+            return false;
+        }
+
+        const auto type = type_checker(context.get_program_structure()).get_conditional_type(first, second);
+
+        if (!type) {
+            if (type.error().reason == type_error_reason::depends_on_generic) {
+                return true;
+            }
+
+            log_type_error(type.error(), *node.token, context);
+            return false;
+        }
+
+        set_type(node, *type);
+
+        if (type->is_ref || type->is_ptr) {
+            return true;
+        }
+
+        for (auto *const branch : {&first, &second}) {
+            //`null` has no type that can be converted
+            if (branch->related_type_expression != nullptr) {
+                *branch = convert_to_type(*branch, *type);
+            }
+        }
+
+        return true;
+    }
+
+    bool expression_parser::parse_conditional(ast_node &node, std::vector<ast_node> &nodes, const std::vector<language_token> &tokens, const token_part &branches, const name_scope &scope, compile_context &context) {
+        const auto &token = *node.token;
+
+        //the target of an assignment and its operator are in the same list, and do not belong to the condition
+        const auto condition_nodes = std::ranges::find_last(nodes, ast_node_types::assignment, &ast_node::type);
+        const auto condition_begin = condition_nodes.empty() ? nodes.begin() : std::next(condition_nodes.begin());
+
+        if (condition_begin == nodes.end()) {
+            context.log_error(token.line, token.column, "`?` has no value to its left.");
+            return false;
+        }
+
+        auto condition = build_expression_tree({condition_begin, nodes.end()}, context);
+
+        if (condition.node_state != ast_node_state::ok) {
+            return false;
+        }
+
+        const auto nested_conditionals = token_utils::find_outside_brackets(tokens, branches, spelling::conditional::inline_conditional_symbol);
+        const auto separators = token_utils::find_outside_brackets(tokens, branches, spelling::conditional::inline_if_else_symbol);
+
+        std::optional<size_t> separator;
+
+        for (size_t index = 0; index < separators.size() && !separator; ++index) {
+            const size_t nested_count = std::ranges::count_if(nested_conditionals, [&separators, index](const size_t token_index) { return token_index < separators.at(index); });
+
+            //every other `?` before the `:` needs one of its own
+            if (nested_count == index) {
+                separator = separators.at(index);
+            }
+        }
+
+        if (!separator) {
+            context.log_error(token.line, token.column, "Expected a `:` and a second value after this `?`.");
+            return false;
+        }
+
+        const bool is_condition_valid = apply_condition_type(condition, context);
+        const auto first = parse_value(tokens, {branches.from_token_index, *separator}, scope, context);
+        const auto second = parse_value(tokens, {*separator + 1, branches.end_token_index}, scope, context);
+
+        if (!is_condition_valid || first.node_state != ast_node_state::ok || second.node_state != ast_node_state::ok) {
+            return false;
+        }
+
+        node.type = ast_node_types::conditional_expression;
+        node.add_argument_node(condition);
+        node.add_argument_node(first);
+        node.add_argument_node(second);
+
+        if (!apply_conditional_type(node, scope, context)) {
+            return false;
+        }
+
+        nodes.erase(condition_begin, nodes.end());
+        nodes.push_back(node);
+
+        return true;
+    }
+
+    bool expression_parser::apply_measured_type(ast_node &node, const std::vector<language_token> &tokens, const token_part &value, const name_scope &scope, compile_context &context) {
+        const size_t last_token_index = value.end_token_index - 1;
+        const auto [path, path_to_token_index] = read_path(tokens, value.from_token_index, last_token_index);
+        auto measured_scope = scope;
+        measured_scope.is_measured = true;
+        const bool is_generic_parameter = get_generic_scope(scope).find_parameter(path) != nullptr;
+        const bool is_declaration = scope.declaration != nullptr;
+        const bool is_other_name = !is_declaration && (find_variable(path, false, measured_scope, context).has_value() || (!is_generic_parameter && !find_functions(path, scope, context).empty()));
+
+        if (!is_other_name && type_expression_parser::find_end(tokens, value.from_token_index, last_token_index) == value.end_token_index) {
+            const auto type = type_expression_parser::parse(tokens, value.from_token_index, last_token_index, context, get_module(scope, context)->full_path, get_generic_scope(scope), get_body_host(scope));
+
+            if (type) {
+                node.measured_type = std::make_shared<type_expression>(*type);
+                return type->is_valid;
+            }
+        }
+
+        if (split_call_arguments(tokens, value).size() != 1) {
+            context.log_error(node.token->line, node.token->column, measured_value_count_message);
+            return false;
+        }
+
+        if (is_declaration) {
+            const auto &value_token = tokens[value.from_token_index];
+            context.log_error(value_token.line, value_token.column, "Only a type can be used in this `sizeof`. The types of variables are not all known here, so an expression is not supported yet.");
+            return false;
+        }
+
+        const auto value_node = parse_value_with_type(tokens, value, measured_scope, context);
+
+        if (value_node.node_state != ast_node_state::ok) {
+            return false;
+        }
+
+        const auto type = type_checker::get_measured_type(value_node);
+
+        if (type) {
+            node.measured_type = std::make_shared<type_expression>(*type);
+            return true;
+        }
+
+        if (type.error().reason == type_error_reason::depends_on_generic) {
+            return true;
+        }
+
+        log_type_error(type.error(), tokens[value.from_token_index], context);
+
+        return false;
+    }
+
+    std::optional<size_t> expression_parser::parse_sizeof(ast_node &node, const std::vector<language_token> &tokens, const size_t sizeof_token_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
+        const auto &sizeof_token = tokens[sizeof_token_index];
+        const auto value_result = parse_methods::get_instance().sub_expressions.try_capture(tokens, sizeof_token_index + 1, last_token_index);
+        const auto value_range = value_result.get_captured_range(range_keys::statement_expression);
+
+        if (!value_result.matched || !value_range) {
+            context.log_error(sizeof_token.line, sizeof_token.column, "The value of this `sizeof` is never closed. Check for a missing `)`.");
+            return std::nullopt;
+        }
+
+        const token_part value_part = {value_range->from_token_index + 1, value_range->to_token_index};
+
+        if (value_part.is_empty()) {
+            context.log_error(sizeof_token.line, sizeof_token.column, measured_value_count_message);
+            return std::nullopt;
+        }
+
+        if (!apply_measured_type(node, tokens, value_part, scope, context)) {
+            return std::nullopt;
+        }
+
+        node.type = ast_node_types::sizeof_statement;
+        set_type(node, type_expression{.type = context.get_program_structure().get_type_definition(spelling::types::unsigned_int_64)});
+
+        return value_range->to_token_index + 1;
+    }
+
+    std::optional<size_t> expression_parser::parse_length(ast_node &node, const std::vector<language_token> &tokens, const size_t length_token_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
+        const auto &length_token = tokens[length_token_index];
+        const auto log_error = [&length_token, &context](const std::string_view message) {
+            context.log_error(length_token.line, length_token.column, message);
+            return std::nullopt;
+        };
+
+        const auto value_result = parse_methods::get_instance().sub_expressions.try_capture(tokens, length_token_index + 1, last_token_index);
+        const auto value_range = value_result.get_captured_range(range_keys::statement_expression);
+
+        if (!value_result.matched || !value_range) {
+            return log_error("The value of this `length` is never closed. Check for a missing `)`.");
+        }
+
+        const token_part value_part = {value_range->from_token_index + 1, value_range->to_token_index};
+
+        if (value_part.is_empty() || split_call_arguments(tokens, value_part).size() != 1) {
+            return log_error("`length` needs exactly one value between the parentheses.");
+        }
+
+        const auto value = parse_value_with_type(tokens, value_part, scope, context);
+
+        if (value.node_state != ast_node_state::ok) {
+            return std::nullopt;
+        }
+
+        const auto result = type_checker::check_length(value);
+
+        if (!result && result.error().reason != type_error_reason::depends_on_generic) {
+            log_type_error(result.error(), tokens[value_part.from_token_index], context);
+            return std::nullopt;
+        }
+
+        node.type = ast_node_types::length_of_statement;
+        node.add_child_node(value);
+        set_type(node, type_expression{.type = context.get_program_structure().get_type_definition(spelling::types::unsigned_int_64)});
+
+        return value_range->to_token_index + 1;
+    }
+
     std::optional<size_t> expression_parser::parse_conversion(ast_node &node, const std::vector<language_token> &tokens, const size_t type_token_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
         const auto &type_token = tokens[type_token_index];
         const auto log_error = [&type_token, &context](const std::string_view message) {
@@ -849,6 +1148,10 @@ namespace shade {
     }
 
     generic_scope expression_parser::get_generic_scope(const name_scope &scope) {
+        if (scope.declaration != nullptr) {
+            return scope.declaration->generics;
+        }
+
         return scope.function != nullptr ? generic_scope::create(*scope.function) : generic_scope{.type = scope.type};
     }
 
@@ -861,10 +1164,12 @@ namespace shade {
     std::optional<type_expression> expression_parser::find_new_type(const ast_node &node, const std::vector<language_token> &tokens, const size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, const name_scope &scope, compile_context &context) {
         const auto &module_path = get_module(scope, context)->full_path;
         const auto generics = get_generic_scope(scope);
-        const bool is_list = tokens[generic_arguments.next_token_index].has_spelling(spelling::scopes::begin_body);
+        const auto &next_token = tokens[generic_arguments.next_token_index];
+        const bool is_list = next_token.has_spelling(spelling::scopes::begin_body);
+        const bool has_values = is_list || next_token.has_spelling(spelling::functions::begin_arguments);
 
         //without written arguments, the values between the parentheses or braces determine them
-        const bool can_derive_arguments = !generic_arguments.types && generics.find_parameter(type_path) == nullptr;
+        const bool can_derive_arguments = has_values && !generic_arguments.types && generics.find_parameter(type_path) == nullptr;
         auto *const generic_type = can_derive_arguments ? context.get_program_structure().find_type_definition(type_path, module_path) : nullptr;
         const bool has_derived_arguments = generic_type != nullptr && generic_type->is_generic_type && (is_list || !generic_type->find_constructors().empty());
 
@@ -872,7 +1177,7 @@ namespace shade {
             return std::nullopt;
         }
 
-        const auto type = has_derived_arguments ? type_expression{.type = generic_type} : type_expression_parser::parse(tokens, type_token_index, generic_arguments.next_token_index - 1, context, module_path, generics);
+        const auto type = has_derived_arguments ? type_expression{.type = generic_type} : type_expression_parser::parse(tokens, type_token_index, generic_arguments.next_token_index - 1, context, module_path, generics, get_body_host(scope));
 
         if (!type) {
             context.log_error(node.token->line, node.token->column, unknown_token_message);
@@ -905,6 +1210,140 @@ namespace shade {
         const auto end_token_index = parse_call(node, tokens, generic_arguments.next_token_index, last_token_index, scope, context);
 
         return end_token_index && apply_new_value(node, *type, scope, context) ? end_token_index : std::nullopt;
+    }
+
+    bool expression_parser::can_be_constant(const ast_node &value, const name_scope &scope) {
+        if (value.type == ast_node_types::conversion) {
+            return can_be_constant(value.get_child_node(0), scope);
+        }
+
+        if (value.type == ast_node_types::conditional_expression) {
+            return can_be_constant(value.get_argument_node(0), scope) && can_be_constant(value.get_argument_node(first_branch_index), scope) && can_be_constant(value.get_argument_node(second_branch_index), scope);
+        }
+
+        if (value.type == ast_node_types::operation) {
+            return (value.is_unary_operation || can_be_constant(value.get_child_node(0), scope)) && can_be_constant(value.get_child_node(1), scope);
+        }
+
+        if (value.type != ast_node_types::variable_reference) {
+            return constant_evaluator::is_constant(value);
+        }
+
+        const auto *const type = value.related_type_expression;
+
+        if (type == nullptr || !type->is_const || type->is_ref || type->is_ptr) {
+            return false;
+        }
+
+        //a parameter or field gets its value at runtime, also if it is `const`
+        auto *const function = scope.function;
+        const bool is_declared_variable = function == nullptr || function->find_variable(value.value) != nullptr;
+        const bool is_parameter_or_field = !is_declared_variable && (function->find_argument(value.value) != nullptr || (function->related_type != nullptr && function->related_type->find_field(value.value) != nullptr));
+
+        return !is_parameter_or_field;
+    }
+
+    bool expression_parser::is_unsupported_constant(const ast_node &size, const name_scope &scope) {
+        return !constant_evaluator::is_constant(size) && can_be_constant(size, scope);
+    }
+
+    std::optional<size_t> expression_parser::parse_new_array(ast_node &node, const std::vector<language_token> &tokens, const size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, const size_t last_token_index, const name_scope &scope, compile_context &context) {
+        const size_t first_bracket_index = generic_arguments.next_token_index;
+        const auto log_error = [&tokens, &context](const size_t token_index, const std::string_view message) {
+            context.log_error(tokens[token_index].line, tokens[token_index].column, message);
+            return std::nullopt;
+        };
+
+        if (tokens[first_bracket_index].has_spelling(spelling::types::dynamic_array)) {
+            return log_error(first_bracket_index, missing_size_message);
+        }
+
+        const auto element_type = find_new_type(node, tokens, type_token_index, type_path, generic_arguments, scope, context);
+
+        if (!element_type) {
+            return std::nullopt;
+        }
+
+        node.type = ast_node_types::array_alloc;
+        node.value = element_type->type != nullptr ? element_type->type->name : cstring::empty();
+
+        type_expression brackets = {.type = element_type->type};
+        size_t token_index = first_bracket_index;
+        auto place = array_size_place::first;
+
+        while (token_index <= last_token_index) {
+            if (tokens[token_index].has_spelling(spelling::types::dynamic_array)) {
+                brackets.array_parts.push_back({.is_dynamic = true});
+                place = array_size_place::after_null;
+                ++token_index;
+                continue;
+            }
+
+            if (!tokens[token_index].has_spelling(spelling::types::array_index_begin)) {
+                break;
+            }
+
+            const auto size_range = parse_methods::get_instance().array_parts.try_capture(tokens, token_index, last_token_index).get_captured_range(range_keys::type_expression_fixed_array_range);
+
+            if (!size_range) {
+                return log_error(token_index, "Expected a size between `[` and `]`.");
+            }
+
+            const token_part size_part = {size_range->from_token_index + 1, size_range->to_token_index};
+            const auto size_node = parse_value_with_type(tokens, size_part, scope, context);
+
+            if (size_node.node_state != ast_node_state::ok) {
+                return std::nullopt;
+            }
+
+            //the type would silently be wrong if the value were ignored
+            if (place != array_size_place::first && is_unsupported_constant(size_node, scope)) {
+                return log_error(size_part.from_token_index, unsupported_constant_message);
+            }
+
+            if (const auto result = type_checker::check_array_size(size_node, place); !result) {
+                log_type_error(result.error(), tokens[size_part.from_token_index], context);
+                return std::nullopt;
+            }
+
+            const bool has_fixed_size = place != array_size_place::first && constant_evaluator::is_constant(size_node);
+            const bool has_calculation = place != array_size_place::first && !has_fixed_size && constant_evaluator::is_generic_constant(size_node);
+
+            if (has_fixed_size) {
+                brackets.array_parts.push_back({.size = static_cast<uint64_t>(*constant_evaluator::evaluate_integer(size_node))});
+            } else {
+                //in generic code, the size of an element can depend on a generic parameter
+                brackets.array_parts.push_back(has_calculation ? array_part{.calculation = std::make_shared<const ast_node>(size_node)} : array_part{.is_dynamic = true});
+            }
+
+            if (place != array_size_place::after_null) {
+                node.add_argument_node(size_node);
+                place = array_size_place::element;
+            }
+
+            token_index = size_range->to_token_index + 1;
+        }
+
+        //the argument of a generic parameter can have modifiers and brackets of its own
+        const auto type = type_checker::combine_modifiers(brackets, *element_type);
+
+        if (!type) {
+            log_type_error(type.error(), *node.token, context);
+            return std::nullopt;
+        }
+
+        if (!type->has_valid_array_size()) {
+            return log_error(first_bracket_index, type_expression_parser::array_too_large_message);
+        }
+
+        set_type(node, *type);
+
+        if (const auto result = instance_parser::use_zero_value(type_checker::get_created_element_type(node), *node.token, scope.function, context); !result) {
+            log_type_error(result.error(), *node.token, context);
+            return std::nullopt;
+        }
+
+        return token_index;
     }
 
     std::optional<size_t> expression_parser::parse_allocation(ast_node &node, const std::vector<language_token> &tokens, const size_t new_token_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
@@ -1166,6 +1605,13 @@ namespace shade {
             value.related_type_expression = moved_value.related_type_expression;
             value.owned_type_expression = moved_value.owned_type_expression;
             return is_valid;
+        }
+
+        if (value.type == ast_node_types::conditional_expression) {
+            const bool is_first_valid = apply_expected_type(value.get_argument_node(first_branch_index), type, scope, context);
+            const bool is_second_valid = apply_expected_type(value.get_argument_node(second_branch_index), type, scope, context);
+
+            return is_first_valid && is_second_valid && apply_conditional_type(value, scope, context);
         }
 
         //the argument of the parameter determines the type
@@ -1705,19 +2151,40 @@ namespace shade {
                 }
             }
 
-            if (current_token.kind == token_kind::symbol && symbol_utils::is_operator(current_token.text)) {
-                const bool is_at_operand = nodes.empty() || is_operator(nodes.back());
+            if (current_token.has_spelling(spelling::conditional::inline_conditional_symbol)) {
+                return parse_conditional(node, nodes, tokens, {current_token_index + 1, expression.end_token_index}, scope, context);
+            }
 
-                node.type = ast_node_types::operation;
-                node.is_unary_operation = symbol_utils::is_unary_only_operator(current_token.text)
-                                          || (is_at_operand && current_token.has_spelling(spelling::operators::operator_sub));
+            //a chain belongs to the value before it, so it binds more tightly than every operator
+            const bool has_value_before = !nodes.empty() && !is_operator(nodes.back());
+
+            if (current_token.has_spelling(spelling::operators::operator_increment) || current_token.has_spelling(spelling::operators::operator_decrement)) {
+                node.type = ast_node_types::increment;
+                node.is_postfix = has_value_before;
+                node.is_unary_operation = !has_value_before;
+
+                //just like a chain, the postfix form belongs to the value before it
+                if (has_value_before) {
+                    if (!apply_increment(node, nodes.back(), context)) {
+                        return false;
+                    }
+
+                    nodes.pop_back();
+                }
+
                 nodes.push_back(node);
                 current_token_index++;
                 continue;
             }
 
-            //a chain belongs to the value before it, so it binds more tightly than every operator
-            const bool has_value_before = !nodes.empty() && !is_operator(nodes.back());
+            if (current_token.kind == token_kind::symbol && symbol_utils::is_operator(current_token.text)) {
+                node.type = ast_node_types::operation;
+                node.is_unary_operation = symbol_utils::is_unary_only_operator(current_token.text)
+                                          || (!has_value_before && current_token.has_spelling(spelling::operators::operator_sub));
+                nodes.push_back(node);
+                current_token_index++;
+                continue;
+            }
 
             if (has_value_before && is_chain_part(current_token)) {
                 const auto end_token_index = parse_chain(nodes.back(), tokens, current_token_index, last_token_index, scope, context);
@@ -1807,6 +2274,21 @@ namespace shade {
                 continue;
             }
 
+            const bool is_before_parenthesis = current_token_index < last_token_index && tokens[current_token_index + 1].has_spelling(spelling::functions::begin_arguments);
+            const bool is_length = current_token.has_spelling(spelling::functions::keyword_length);
+
+            if (is_before_parenthesis && (is_length || current_token.has_spelling(spelling::functions::keyword_sizeof))) {
+                const auto end_token_index = is_length ? parse_length(node, tokens, current_token_index, last_token_index, scope, context) : parse_sizeof(node, tokens, current_token_index, last_token_index, scope, context);
+
+                if (!end_token_index) {
+                    return false;
+                }
+
+                nodes.push_back(node);
+                current_token_index = *end_token_index;
+                continue;
+            }
+
             const auto [symbol_path, symbol_to_token_index] = read_path(tokens, current_token_index, last_token_index);
 
             const auto generic_arguments = parse_generic_arguments(tokens, symbol_to_token_index + 1, last_token_index, scope, context);
@@ -1858,8 +2340,12 @@ namespace shade {
             const bool is_generic_parameter = get_generic_scope(scope).find_parameter(symbol_path) != nullptr;
             const auto functions = is_generic_parameter ? std::vector<function_definition *>{} : find_functions(symbol_path, scope, context);
 
-            if (functions.empty() && is_followed_by_call) {
-                const auto end_token_index = parse_new_value(node, tokens, current_token_index, symbol_path, *generic_arguments, last_token_index, false, scope, context);
+            const bool is_followed_by_brackets = generic_arguments->next_token_index <= last_token_index && (tokens[generic_arguments->next_token_index].has_spelling(spelling::types::array_index_begin) || tokens[generic_arguments->next_token_index].has_spelling(spelling::types::dynamic_array));
+
+            if (functions.empty() && (is_followed_by_call || is_followed_by_brackets)) {
+                const auto end_token_index = is_followed_by_call
+                                                 ? parse_new_value(node, tokens, current_token_index, symbol_path, *generic_arguments, last_token_index, false, scope, context)
+                                                 : parse_new_array(node, tokens, current_token_index, symbol_path, *generic_arguments, last_token_index, scope, context);
 
                 if (!end_token_index) {
                     return false;
@@ -1961,6 +2447,116 @@ namespace shade {
         const auto value = parse_value(tokens, expression, scope, context);
 
         return check_has_type(value, context) ? value : create_error_node();
+    }
+
+    bool expression_parser::apply_foreach_type(variable_definition &variable, ast_node &array_node, const language_token &name_token, const language_token &array_token, const name_scope &scope, compile_context &context) {
+        const auto &type = variable.type_declaration;
+
+        if (variable.is_type_inferred && !check_has_type(array_node, context)) {
+            return false;
+        }
+
+        if (type.is_valid && !type.is_void() && type_checker::is_list_without_type(array_node)) {
+            const auto list_type = type_checker::combine_modifiers({.array_parts = {{.is_dynamic = true}}}, type.get_underlying_type());
+
+            if (!list_type) {
+                log_type_error(list_type.error(), array_token, context);
+                return false;
+            }
+
+            if (!apply_expected_type(array_node, &*list_type, scope, context)) {
+                return false;
+            }
+        }
+
+        const auto element_type = type_checker(context.get_program_structure()).get_foreach_type(array_node);
+
+        if (!element_type) {
+            if (element_type.error().reason == type_error_reason::depends_on_generic) {
+                return true;
+            }
+
+            log_type_error(element_type.error(), array_token, context);
+            return false;
+        }
+
+        //the variable gets its value in the same way as from `items[i]`
+        ast_node element_node;
+        element_node.type = ast_node_types::subscript;
+        element_node.token = &array_token;
+        element_node.add_child_node(array_node);
+        set_type(element_node, *element_type);
+
+        if (variable.is_type_inferred) {
+            ast_node assignment_node;
+            assignment_node.type = ast_node_types::assignment;
+            assignment_node.token = &name_token;
+            assignment_node.value = spelling::variables::reference_assignment;
+            assignment_node.set_left_node(ast_node{});
+            assignment_node.set_right_node(element_node);
+
+            return infer_type(variable, assignment_node, scope, context);
+        }
+
+        const auto operation = type.is_ref || type.is_ptr ? ops_and_actions::reference_assignment : ops_and_actions::assignment;
+        const auto result = type_checker::check_assignment(operation, type, element_node, true);
+
+        if (result || result.error().reason == type_error_reason::depends_on_generic) {
+            return true;
+        }
+
+        //the normal message tells which operator to use, but a `foreach` has none
+        if (result.error().reason == type_error_reason::needs_move_operator) {
+            context.log_error(name_token.line, name_token.column, "The variable of a `foreach` cannot be an `owned ref`, because the array still owns its elements.");
+        } else {
+            log_type_error(result.error(), name_token, context);
+        }
+
+        return false;
+    }
+
+    bool expression_parser::parse_foreach_variable(ast_node &foreach_node, ast_node &array_node, const std::vector<language_token> &tokens, const token_part &declaration, const language_token &array_token, const name_scope &scope, compile_context &context) {
+        const auto type = declaration.is_empty() ? std::nullopt : find_declared_type(tokens, declaration, true, scope, context);
+
+        if (!type) {
+            const auto &token = tokens[declaration.from_token_index];
+            context.log_error(token.line, token.column, "Expected a type and a name before the `in`.");
+            return false;
+        }
+
+        const size_t name_index = type->token_index_to;
+        const size_t end_of_name = name_index + 1;
+        const bool is_followed_by_in = end_of_name >= declaration.end_token_index;
+
+        if (!is_followed_by_in && token_utils::is_identifier(tokens[name_index])) {
+            context.log_error(tokens[end_of_name].line, tokens[end_of_name].column, "Only `in` can follow the name of the variable in a `foreach`.");
+        }
+
+        //the variable still exists after an error, so that using it does not give more errors
+        auto *const variable = declare_variable(tokens, *type, {declaration.from_token_index, std::min(end_of_name, declaration.end_token_index)}, scope, context);
+
+        if (variable == nullptr) {
+            return false;
+        }
+
+        const bool is_type_valid = array_node.node_state != ast_node_state::ok || apply_foreach_type(*variable, array_node, tokens[name_index], array_token, scope, context);
+
+        ast_node definition_node;
+        set_variable(definition_node, found_variable::create(*variable), tokens[name_index]);
+        definition_node.type = ast_node_types::variable_definition;
+        foreach_node.add_argument_node(definition_node);
+
+        return is_followed_by_in && is_type_valid && (variable->is_type_inferred || type->is_valid);
+    }
+
+    bool expression_parser::parse_foreach_header(ast_node &foreach_node, const std::vector<language_token> &tokens, const token_part &declaration, const token_part &array, const host_type host_environment_type, void *host_environment, compile_context &context) {
+        const auto scope = get_name_scope(host_environment_type, host_environment);
+        //the variable is only visible in the body, so it must not exist yet
+        auto array_node = parse_value(tokens, array, scope, context);
+        const bool is_variable_valid = parse_foreach_variable(foreach_node, array_node, tokens, declaration, tokens[array.from_token_index], scope, context);
+        foreach_node.add_argument_node(array_node);
+
+        return is_variable_valid && array_node.node_state == ast_node_state::ok;
     }
 
     ast_node expression_parser::parse_return(const std::vector<language_token> &tokens, const token_part &statement, const name_scope &scope, compile_context &context) {

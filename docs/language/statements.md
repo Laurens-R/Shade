@@ -89,11 +89,29 @@ foreach (ref i32 x in items) {
 }
 ```
 
-The type of the variable decides what it gets: a plain type gets a copy of the element, as with `=`, and a `ref` refers to the element, as with `:=`. `var` also gives a `ref`: `var x` is the same as `ref i32 x` here.
+The type of the variable decides what it gets: a plain type gets a copy of the element, as with `=`, and a `ref` or `ptr` refers to the element, as with `:=`. `var` also gives a `ref`: `var x` is the same as `ref i32 x` here.
 
 The variable is only visible in the body.
 
-`foreach` works on arrays, both `T[]` and `T[n]`. It does not work on strings, because a byte is not always a whole character in UTF-8, nor on structs.
+`foreach` works on arrays, both `T[]` and `T[n]`, also through a `ref` or `ptr` to the array. It does not work on strings, because a byte is not always a whole character in UTF-8, nor on structs.
+
+The expression after `in` is calculated once, before the first pass. If it gives a temporary array, such as the result of a call, that array exists until the loop ends, so a reference can refer to its elements. A [list](types/arrays.md#arrays) becomes a dynamic array with the type of the variable, without its modifiers. With `var`, a list is an error, because nothing determines its type.
+
+```shade
+foreach (var x in make()) { }           // ok: x refers to an element of the result
+foreach (i32 x in { 1, 2, 3 }) { }      // ok: an i32[]
+foreach (var x in { 1, 2, 3 }) { }      // error: the type is not known
+```
+
+The length of the array is read again before each pass. If the body replaces the array, the loop continues at the next position in the new one, and ends when that has no more elements. A reference to an element of the old array follows the rules for a [released object](structs.md#using-a-released-object).
+
+```shade
+i32[] items = { 1, 2, 3, 4 };
+
+foreach (i32 x in items) {
+    items = i32[2];                     // passes: 1 and 0
+}
+```
 
 `foreach` does not give the index of an element. Use a `for` if you need it.
 
@@ -156,7 +174,7 @@ Destructors no longer run after `exit`. Release an object first if it must still
 | `else` without an `if` | An `else` or `else if` does not directly follow the block of an `if` or `else if`. This includes every branch after an `else`. | compile |
 | Invalid header of a `for` | The header does not have exactly three parts, or one of them is empty | compile |
 | `foreach` over something else | The value after `in` is not an array | compile |
-| Invalid variable of a `foreach` | The type of the variable does not fit the elements, with the rules for `=`, or for a `ref` those for `:=` | compile |
+| Invalid variable of a `foreach` | The type of the variable does not fit the elements, with the rules for `=`, or for a `ref` or `ptr` those for `:=` | compile |
 | `return` outside a function | A `return` is a module-level statement | compile |
 | `return` with a value | A function without a return type, a constructor or a destructor returns a value | compile |
 | `return` without a value | `return;` is used in a function with a return type | compile |

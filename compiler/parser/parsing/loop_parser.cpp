@@ -97,12 +97,44 @@ namespace shade {
             for_node.node_state = ast_node_state::compiler_error;
         }
 
-        for_node.append_child_nodes(body_parser::parse_body(for_ranges.child_results, tokens, context, block_host, host_environment));
+        for_node.append_child_nodes(body_parser::parse_body(for_ranges.child_results, tokens, context, block_host, host_environment, true));
 
         return for_node;
     }
 
+    ast_node loop_parser::parse_foreach(const std::vector<language_token> &tokens, const parsed_ranges &foreach_ranges, const host_type host_environment_type, void *host_environment, compile_context &context) {
+        ast_node foreach_node;
+        foreach_node.type = ast_node_types::loop_foreach;
+        foreach_node.token = &tokens[foreach_ranges.range_from_index];
+
+        const auto header_range = foreach_ranges.get_captured_range(range_keys::foreach_loop_header);
+
+        if (!header_range) {
+            context.log_error(foreach_node.token->line, foreach_node.token->column, "Missing header of the foreach loop.");
+            foreach_node.node_state = ast_node_state::compiler_error;
+            return foreach_node;
+        }
+
+        const auto block_host = get_block_host(host_environment_type);
+        const block_scope scope(block_host, host_environment);
+        const token_part header = {header_range->from_token_index + 1, header_range->to_token_index};
+        const auto separators = token_utils::find_outside_brackets(tokens, header, spelling::loops::keyword_in);
+        bool is_valid = false;
+
+        if (separators.empty()) {
+            const auto &header_token = tokens[header_range->from_token_index];
+            context.log_error(header_token.line, header_token.column, "Expected `in` between the variable and the array of a `foreach`.");
+        } else {
+            is_valid = expression_parser::parse_foreach_header(foreach_node, tokens, {header.from_token_index, separators.front()}, {separators.front() + 1, header.end_token_index}, block_host, host_environment, context);
+        }
+
+        foreach_node.node_state = is_valid ? ast_node_state::ok : ast_node_state::compiler_error;
+        foreach_node.append_child_nodes(body_parser::parse_body(foreach_ranges.child_results, tokens, context, block_host, host_environment, true));
+
+        return foreach_node;
+    }
+
     ast_node loop_parser::parse_while(const std::vector<language_token> &tokens, const parsed_ranges &while_ranges, const host_type host_environment_type, void *host_environment, compile_context &context) {
-        return conditional_parser::parse_conditional_block(ast_node_types::loop_while, range_keys::while_loop_condition, "Missing while-loop condition", tokens, while_ranges, host_environment_type, host_environment, context);
+        return conditional_parser::parse_conditional_block(ast_node_types::loop_while, range_keys::while_loop_condition, "Missing while-loop condition", tokens, while_ranges, host_environment_type, host_environment, context, true);
     }
 } // shade

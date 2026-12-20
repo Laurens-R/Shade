@@ -31,6 +31,12 @@ The type checker answers the questions that the parser needs to give every expre
 | `choose_constructor` | Which constructor creates this value, and what are the generic arguments of the struct? | [Constructors](../language/structs.md#constructors-and-destructors), [Creating a generic struct](../language/generics/creating-structs.md#creating-a-generic-struct) |
 | `check_list_fields` | Can an initializer list with these fields create this struct? | [Creating a struct value](../language/structs.md#creating-a-struct-value) |
 | `check_list_elements` | Can a list with this number of elements create this array? | [Arrays](../language/types/arrays.md#arrays) |
+| `check_array_size` | Can a new array have this size? | [Arrays](../language/types/arrays.md#arrays) |
+| `check_length` | Can `length` be used for this value? | [Arrays](../language/types/arrays.md#arrays) |
+| `get_increment_type` | Can `++` or `--` change this value, and which type does that give? | [Increment and decrement](../language/expressions.md#increment-and-decrement) |
+| `get_measured_type` | Of which type does `sizeof` give the size for this value? | [Size of a type](../language/expressions.md#size-of-a-type) |
+| `get_conditional_type` | Which type does a `? :` with these branches have? | [Conditional expression](../language/expressions.md#conditional-expression) |
+| `get_foreach_type` | Which type do the elements have that a `foreach` goes through? | [foreach](../language/statements.md#foreach) |
 | `derive_list_arguments` | Which generic arguments does a struct get from an initializer list? | [Creating a generic struct](../language/generics/creating-structs.md#creating-a-generic-struct) |
 | `get_zero_value_constructors` | Does this type have a zero value, and which constructors give it? | [Zero value](../language/variables.md#zero-value) |
 | `choose_function_value` | Which function is meant if its name is used without a call, and with which generic arguments? | [Functions as values](../language/functions.md#functions-as-values), [Generic functions as values](../language/generics/calls.md#generic-functions-as-values) |
@@ -143,6 +149,47 @@ An `array_list` has no type of its own either, see [Array lists](parser/expressi
 
 When a [function is chosen](#choosing-a-function), the list has the worst level of its elements, and the best level if it is empty. If the type of an element depends on a generic parameter, the function is only left out if the list cannot match for another reason. Every question that needs the type of the list gives `elements_without_type`.
 
+### New arrays
+
+`check_array_size` receives the node of the size, and its place in the brackets. Only a size of which the value is known is checked, in the same way as an index in `check_index`. It must be an integer, and:
+
+| Place | Rule | `reason` |
+|---|---|---|
+| the first size | at least 0 | `negative_size` |
+| every other size | at least 1, as in the type of a fixed array | `invalid_element_size` |
+| after an empty `[]` | the value must be known | `unused_size` |
+
+Whether any other size is an integer belongs to the checks of complete code.
+
+An `array_alloc` has a type of its own, so it follows the normal rules for every other question. It is a temporary value that is not a struct: a `const ref` can refer to it, and another reference cannot.
+
+### Elements in a foreach
+
+`get_foreach_type` receives the node of the value after `in`:
+
+| Value | Result |
+|---|---|
+| an array, also through a `ref` or `ptr` | The type of the element, the same as that of `get_element_type` |
+| every other value, including a `string` | `no_array` |
+| a value of which the type depends on a generic parameter | `depends_on_generic` |
+
+### Length
+
+`check_length` accepts an array and a `string`, also through a `ref` or `ptr`. Every other value gives `no_length`, including `null`. If the type is a generic parameter, it gives `depends_on_generic`.
+
+### Size of a type
+
+`get_measured_type` gives the complete type of the value, with its modifiers. An address from `ptr(...)` has the type that it is stored as, so its size is that of every `ptr`.
+
+| Value | `reason` |
+|---|---|
+| `null` | `null_without_type` |
+| a list without a type | the same as for every other place that does not determine its type |
+| a call that returns nothing | `no_value` |
+| its type is not known until there is an instance, such as `x.y` if `x` is a `T` | `depends_on_generic` |
+
+A variable that is declared as `T x` does have a known type: `T`. With `depends_on_generic`, the node has no `measured_type`. The size of an array with it is then a [calculation](parser/type-expressions.md#sizes-with-a-generic-parameter), in which the type is written as `sizeof(?)`, until the body is parsed for an instance.
+
 ### Moved values
 
 A `move` node has the complete type of its value. It makes a difference in two places:
@@ -181,6 +228,49 @@ For a comparison with `null`, the operator decides what must be able to be null:
 
 The value at an address from `ptr(...)` has no type, so `ptr(a) == null` gives `address_without_type`.
 
+### Increment and decrement
+
+`get_increment_type` receives the operand. The first row that applies gives the `reason`:
+
+| Operand | `reason` |
+|---|---|
+| does not start with a variable, `this` or a call, such as a literal, a calculation, a `? :` or the name of a function that is not called | `not_assignable` |
+| cannot be changed with a compound operator, according to [`check_target`](#targets) | that of `check_target`, such as `constant_target` or `released_target` |
+| its type depends on a generic parameter | `depends_on_generic` |
+| its underlying type is not a number, such as a `bool` or `string` | `invalid_operand` |
+
+The result is the underlying type of the operand, without `const`. The node is a temporary value: it has no address, and cannot be assigned to.
+
+### Conditional expressions
+
+`get_conditional_type` receives both branches. The condition is not a part of the question: it follows the rules of `!`. The first row that applies is used:
+
+| Branches | Result | `reason` if it is not possible |
+|---|---|---|
+| one has no value | | `no_value` |
+| the type of one depends on a generic parameter | | `depends_on_generic` |
+| one is `null` | the complete type of the other, if its address can be null. Otherwise its value type, if that can be null. | `not_nullable` |
+| the same kind of reference to the same type | that reference, `const` if one of them is | |
+| two addresses from `ptr(...)` | such an address | |
+| the same type, without references | that type | |
+| one is a `string` | `string`, if the other is a number or `bool` | `no_common_type` |
+| anything else | the common type | `no_common_type` |
+
+- A `new` in a branch needs an owner, so any result that is not an `owned ref` gives `new_without_owner`.
+- The question is not asked if neither branch has a type of its own.
+
+A conditional expression is a value like the result of an operator, with these exceptions, which follow from its branches:
+
+| Its branches are | It counts as |
+|---|---|
+| both a number literal, or a calculation with only literals | a literal, so it takes another type if both branches fit in it. It is not a constant: its value is not calculated during compilation. |
+| both `null` | `null` |
+| both without a type, and not both `null` | a list without a type. `can_convert` is true if it is for both branches. |
+| `new`, or `new` and `null` | a `new` object. `:=` then gives an `owned ref` its value. |
+| both a new value | a new value, to which a `ref` can refer if it is a struct |
+
+A literal that is a part of a larger calculation, such as `(c ? 1 : 2) * 2`, gets its default type if no other operand has one.
+
 ## Conversions
 
 If an operand must get another type, the parser puts a node of the type `conversion` around it:
@@ -210,9 +300,14 @@ A character literal next to a string gets the type `string`, because it is joine
 
 | Method | Result |
 |---|---|
-| `is_constant` | Whether the compiler can calculate the value of a node |
-| `evaluate_integer` | The value as an `i64`, or an error, such as an overflow or a division by zero |
+| `is_literal` | Whether the node is a literal, or a calculation with only literals. Only these can take another type. |
+| `is_constant` | Whether the compiler can calculate the value of a node: a literal, a `sizeof` of a type without a generic parameter, or a calculation with only these. The size of a `ref`, `ptr`, function or dynamic array never depends on a generic parameter, so `sizeof(ref T)` is a constant as well. |
+| `is_generic_constant` | The same, but a `sizeof` can depend on a generic parameter: the value is known as soon as the generic arguments are |
+| `for_each_size` | Calls a function for every `sizeof` in a constant expression |
+| `evaluate_integer` | The value as an `i64`, or an error, such as an overflow or a division by zero. A calculation of the type `u64` is calculated as a `u64`. |
 | `check_fits` | Whether every step of the calculation fits in a given integer type |
+
+A `sizeof` is a constant with the fixed type `u64`. In `sizeof(p) * 2`, the 2 therefore becomes a `u64`, and every step must fit in a `u64`: `sizeof(p) - 100` is an overflow if `p` is smaller. An index and the size of an array are checked with `is_constant`, so `items[sizeof(p)]` is checked against the bounds.
 
 It does not log either. The parser also uses it for the size of an array. `constant_expression_parser` only parses constant expressions.
 
@@ -244,7 +339,9 @@ If the type of an argument depends on a generic parameter, steps 2 and 4 only le
 
 For a `ref` or `ptr` parameter that is not `const`, `can_convert` is false for a constant or a part of one. For such a `ref`, and for every `ptr`, it is also false for a temporary value that is not a new struct value. The exception is an integer literal for a `ptr`, which is a raw address, whatever the type of the `ptr` is. A reference in a constant struct refers to something that is not a part of that constant. See [Passing arguments](../language/functions.md#passing-arguments).
 
-`has_same_parameters` compares generic parameters by their position, not by their name: `f<T>(T x)` and `f<U>(U x)` have the same parameters.
+`has_same_parameters` compares generic parameters by their position, not by their name: `f<T>(T x)` and `f<U>(U x)` have the same parameters. This includes the [calculation of a size](parser/type-expressions.md#sizes-with-a-generic-parameter).
+
+`derive_generic_arguments` derives nothing from such a size. `T[sizeof(T)]` matches every fixed array, and gives `T` from the elements. After the arguments have been filled in, the size is known, and the type is compared like every other.
 
 ## Generic code
 
@@ -267,6 +364,7 @@ The expression parser asks for the type of a node as soon as that node is comple
 | `operation_types` | The types of the operands and the result of an operator |
 | `chosen_function` | The function that a call refers to, and its generic arguments |
 | `constant_evaluator` | The value of a constant expression |
+| `array_part` | One pair of brackets after a type, and the [calculation](parser/type-expressions.md#sizes-with-a-generic-parameter) of a size that depends on a generic parameter |
 
 They do not depend on the parser.
 
