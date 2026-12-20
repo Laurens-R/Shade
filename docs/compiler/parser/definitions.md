@@ -57,7 +57,11 @@ The module of the code decides. For generic code, that is the module of the temp
 
 `check_default_value` asks the type checker whether the field can be declared with `=` and its default value, just as for a [variable](expressions.md#1-declaration-or-assignment). If not, the error is logged at the `=`. The field remains, with an invalid node as its default value. For a field such as `T x = 5`, this is done again in every [instance](struct-instances.md#fields-and-signatures), unless the template already has the error. A parameter only allows `=`, so it is not checked.
 
-A field that cannot be used is reported and left out. This includes a field that would make the struct contain itself, which is found with `contains_by_value`: the last field of the circle gives the error.
+A field with an error stays in the struct if it has a valid name, so that using it gives no further errors, and its name can still conflict with another one:
+
+- If its type is wrong, the type becomes unknown: `is_valid` is `false`, and there is no `type`. It takes no space in the struct. This includes a field that would make the struct contain itself, which is found with `contains_by_value`: the last field of the circle gives the error.
+- If its default value is wrong, `variable_expression` is an invalid node.
+- A field without a valid name, or with the name of an earlier field, is left out.
 
 A struct can be used as the type of a field before its own fields are known. `struct_parser::finish_layout` therefore calculates the offsets again when the fields of all structs are known. It also reports fields and structs that are too large. Sizes never overflow: they stop at `largest_size`.
 
@@ -98,7 +102,14 @@ Each module has its own list, although the statements of all modules [run in the
 
 `parse_signature` does steps 1 to 4, and `parse_body` does step 5. Pass 2 first parses the signatures of all functions and then the bodies, so a body can call any function. `parse` does both for a single function.
 
-`parse_signature` and `parse` return `false` if the name, a parameter or the return type is invalid. The error has then already been logged, and the body is not parsed.
+An error in the signature is logged once, and `is_signature_valid` becomes `false`. What is known is still stored, so that the rest of the function can be checked and calls give no further errors:
+
+- A wrong type of a parameter, or a wrong return type, becomes unknown, as for a [field](#fields). A wrong default value is an invalid node.
+- Every parameter keeps its position, also without a valid name. Its name is then empty.
+- The other parameters, the return type and the body are still parsed.
+- Only an invalid function name or an error in the generic parameters ends the function: it has no parameters and no body then, and a written return type is unknown. `parse_signature` returns `false` in that case. Without the generic parameters, every use of them would be an error as well.
+
+How a call to such a function is handled is described in [Choosing a function](../type-checker.md#choosing-a-function). The body is not parsed again for [instances](struct-instances.md#method-bodies).
 
 A default value is a [constant expression](type-expressions.md#constant-expressions). Its AST node is stored in `default_value` of the parameter, which is empty if there is none. The parser does not check whether the value fits the type of the parameter; that belongs to the checks of complete code, see [Type checker](../type-checker.md#scope).
 

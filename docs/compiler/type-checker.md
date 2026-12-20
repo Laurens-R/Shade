@@ -136,7 +136,7 @@ Exactly one function must remain. Otherwise the `reason` is `no_matching_functio
 
 Function A is more specific than B if the generic arguments of B can be derived from the types of the parameters of A, but not the other way around. The generic parameters of A then count as ordinary types. This uses the same comparison of types as `derive_generic_arguments`.
 
-A function with an error in its signature does not take part. If no other function matches, there is no second error, because that function may be the one that was meant. If two functions are left with the same parameters, the first one is used: the other one has already been reported.
+If one of several functions has an error in its signature, it is not certain which function is meant. None is chosen then, also if another one matches: the `reason` is `depends_on_generic`, so the result of the call is unknown and there is no second error. If such a function is the only one, it is chosen, but a problem with its generic arguments is not reported. If two functions are left with the same parameters, the first one is used: the other one has already been reported.
 
 If the type of an argument depends on a generic parameter, steps 2 and 4 only leave out a function if it is certain that it cannot match. If none remains, that is an error in the template itself. If several remain, the `reason` is `depends_on_generic`.
 
