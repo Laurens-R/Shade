@@ -22,7 +22,7 @@ namespace shade {
             static constexpr std::string_view contains_itself_message = "A struct cannot contain itself, because its size would be infinite. Use a reference, a pointer or a dynamic array instead.";
 
             /// Adds the fields to the type. All types and their generic parameters must be known before this.
-            /// An invalid field is left out, after an error has been logged.
+            /// After an error, a field with a wrong type or default value is still added. One without a valid name, or with the name of another field, is left out.
             static void parse_fields(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type);
 
             /// Checks whether the field can be declared with `=` and its default value. After an error, the default value is an invalid node.

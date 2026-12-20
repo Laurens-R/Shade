@@ -25,19 +25,21 @@ namespace shade {
             static bool parse_generic_parameters(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
             /// Divides the tokens between the parentheses into arguments.
             static std::vector<token_part> split_arguments(const std::vector<language_token> &tokens, const token_part &arguments);
+            /// Adds the argument, also if it has an error, so that the others keep their position. Returns false after logging an error.
             static bool parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func);
             static bool parse_return_type(const std::vector<language_token> &tokens, const parsed_range &return_type_range, compile_context &context, function_definition &func);
         public:
             /// The key of the range with the name. For a constructor or destructor, that is its keyword.
             static std::string_view get_name_key(function_kind kind);
 
-            /// Parses the name, arguments and return type. All types must be registered before this.
+            /// Parses the name, arguments and return type, and stores whether they are valid in `is_signature_valid`. All types must be registered before this.
+            /// Returns false if the body cannot be parsed, because the name or the generic parameters are invalid.
             static bool parse_signature(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
 
             /// Parses the body. The signatures of all functions must be parsed before this.
             static void parse_body(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
 
-            /// Parses the signature and the body.
+            /// Parses the signature and the body. Returns whether the signature is valid.
             static bool parse(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
     };
 } // shade

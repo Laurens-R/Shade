@@ -62,8 +62,11 @@ namespace shade {
         bool is_ptr = false;
         bool is_ref = false;
         /// False if something in the expression is wrong, such as its modifiers or an array size. The error has then already been logged.
-        /// Only for a variable of a module, the type itself can be unknown as well. `type` is then nullptr.
+        /// For a declaration, the type itself can be unknown as well, see `create_unknown`.
         bool is_valid = true;
+
+        /// The type of a declaration in which the type is wrong. It takes no space. The error must have been logged.
+        static type_expression create_unknown(size_t token_index_from, size_t token_index_to);
 
         [[nodiscard]] bool is_void() const {
             return type == nullptr && !is_function() && !is_ptr;
@@ -110,13 +113,16 @@ namespace shade {
             return is_ref || is_ptr || is_function() || has_dynamic_array_part();
         }
 
+        /// Whether a value of this type has a value of the struct in it, at any depth. A struct for which that is true for itself would be infinitely large.
+        [[nodiscard]] bool contains_by_value(const type_definition &other) const;
+
         /// Whether the arrays, without `ref` or `ptr`, are smaller than the limit. Also true if the type of the elements is too large itself. Throws if there is no type.
         [[nodiscard]] bool has_valid_array_size() const;
 
-        /// The number of bytes that a value of this type takes, including modifiers and arrays. At most `largest_size`. Throws if there is no type.
+        /// The number of bytes that a value of this type takes, including modifiers and arrays. At most `largest_size`, and 0 if the type is unknown. Throws if there is no type.
         [[nodiscard]] size_t get_size() const;
 
-        /// The offset of a value of this type is always a multiple of its alignment, which is at least 1. Throws if there is no type.
+        /// The offset of a value of this type is always a multiple of its alignment, which is at least 1. Throws if there is no type, unless it is unknown.
         [[nodiscard]] size_t get_alignment() const;
     };
 } // shade

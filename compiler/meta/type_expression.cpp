@@ -23,6 +23,15 @@ namespace shade {
         return part.is_dynamic ? address_with_length_size : multiply_size(element_size, part.size);
     }
 
+    type_expression type_expression::create_unknown(const size_t token_index_from, const size_t token_index_to) {
+        type_expression type;
+        type.token_index_from = token_index_from;
+        type.token_index_to = token_index_to;
+        type.is_valid = false;
+
+        return type;
+    }
+
     std::string type_expression::get_names(const std::vector<type_expression> &types) {
         std::string names;
 
@@ -170,6 +179,10 @@ namespace shade {
         return std::ranges::any_of(array_parts, &array_part::is_dynamic);
     }
 
+    bool type_expression::contains_by_value(const type_definition &other) const {
+        return !is_void() && !is_stored_by_address() && type->contains_by_value(other);
+    }
+
     bool type_expression::has_valid_array_size() const {
         if (is_void()) {
             throw compiler_exception("has_valid_array_size: the type expression has no type.");
@@ -189,6 +202,10 @@ namespace shade {
     }
 
     size_t type_expression::get_size() const {
+        if (is_void() && !is_valid) {
+            return 0;
+        }
+
         if (is_void()) {
             throw compiler_exception("get_size: the type expression has no type.");
         }
@@ -212,9 +229,14 @@ namespace shade {
     }
 
     size_t type_expression::get_alignment() const {
+        if (is_void() && !is_valid) {
+            return 1;
+        }
+
         if (is_void()) {
             throw compiler_exception("get_alignment: the type expression has no type.");
         }
+
         return is_stored_by_address() ? address_size : type->get_alignment();
     }
 } // shade

@@ -34,27 +34,28 @@ namespace shade {
             return;
         }
 
-        const auto field = typed_declaration_parser::parse(tokens, field_part, context, type.module_path, {.type = &type, .function = nullptr});
+        auto field = typed_declaration_parser::parse(tokens, field_part, context, type.module_path, {.type = &type, .function = nullptr});
 
-        if (!field) {
+        if (field.name.is_empty()) {
             return;
         }
 
-        const auto &name_token = tokens[field->name_token_index];
+        const auto &name_token = tokens[field.name_token_index];
 
-        if (type.find_field(field->name) != nullptr) {
+        if (type.find_field(field.name) != nullptr) {
             context.log_error(name_token.line, name_token.column, "A field with this name already exists in this struct.");
             return;
         }
 
-        if (!field->type.is_stored_by_address() && field->type.type->contains_by_value(type)) {
+        if (field.type.contains_by_value(type)) {
             context.log_error(name_token.line, name_token.column, contains_itself_message);
-            return;
+            field.type = type_expression::create_unknown(field.type.token_index_from, field.type.token_index_to);
         }
 
-        type.add_field(field->name, field->type);
-        type.fields.back().variable_expression = field->default_value;
+        type.add_field(field.name, field.type);
+        type.fields.back().variable_expression = field.default_value;
         type.fields.back().is_private = is_private;
+        type.fields.back().declaration_end_token_index = field_part.end_token_index;
         check_default_value(tokens, context, type.fields.back());
     }
 

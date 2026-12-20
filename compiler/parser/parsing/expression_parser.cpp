@@ -355,10 +355,9 @@ namespace shade {
             return found_variable{.name = variable.name, .type = &variable.type_declaration, .declaration_end_token_index = variable.type_declaration.is_valid ? variable.declaration_end_token_index : 0};
         };
 
-        //a type in an instance that could not be filled in stays unknown
-        const bool is_in_instance = scope.function != nullptr && scope.function->generic_function != nullptr;
-        const auto get_known_type = [is_in_instance](type_expression &type) {
-            return is_in_instance && !type.is_valid ? nullptr : &type;
+        //what is wrong with the type has already been logged
+        const auto get_known_type = [](type_expression &type) {
+            return type.is_valid ? &type : nullptr;
         };
 
         if (scope.function != nullptr) {
@@ -918,8 +917,8 @@ namespace shade {
 
         call_node.related_function_definition = function;
 
-        //a type in an instance that could not be filled in stays unknown
-        if (function->generic_function != nullptr && !function->return_type.is_valid) {
+        //what is wrong with the type has already been logged
+        if (!function->return_type.is_valid) {
             return true;
         }
 
@@ -957,6 +956,11 @@ namespace shade {
     bool expression_parser::apply_function_value(ast_node &value_node, const std::vector<function_definition *> &functions, const written_generic_arguments &generic_arguments, const name_scope &scope, compile_context &context) {
         const auto choice = type_checker::choose_function_value(functions, generic_arguments.types);
 
+        if (!choice && choice.error().reason == type_error_reason::depends_on_generic) {
+            value_node.is_function_value = true;
+            return true;
+        }
+
         if (!choice) {
             log_type_error(choice.error(), *value_node.token, context);
             return false;
@@ -975,9 +979,14 @@ namespace shade {
         value_node.related_function_definition = function;
         value_node.is_function_value = true;
 
+        const bool is_type_known = function->is_signature_valid && function->return_type.is_valid && std::ranges::all_of(function->arguments, [](const function_argument &argument) { return argument.type.is_valid; });
+
+        if (!is_type_known) {
+            return true;
+        }
+
         if (function->generic_parameters.empty()) {
-            const bool is_valid = function->return_type.is_valid && std::ranges::all_of(function->arguments, [](const function_argument &argument) { return argument.type.is_valid; });
-            set_type(value_node, is_valid ? std::optional(function->get_type()) : std::nullopt);
+            set_type(value_node, function->get_type());
             return true;
         }
 
@@ -1068,12 +1077,12 @@ namespace shade {
 
         auto &declared_type = field->type_declaration;
 
-        if (type->is_generic_type) {
+        //what is wrong with an invalid type has already been logged, so the type of the member stays unknown
+        if (declared_type.is_valid && type->is_generic_type) {
             if (const auto filled_in_type = type->fill_in_generics(declared_type, value.related_type_expression->generic_arguments)) {
                 set_type(node, *filled_in_type);
             }
-        } else if (type->generic_type == nullptr || declared_type.is_valid) {
-            //a type in an instance that could not be filled in stays unknown
+        } else if (declared_type.is_valid) {
             node.related_type_expression = &declared_type;
             node.related_type = declared_type.type;
         }

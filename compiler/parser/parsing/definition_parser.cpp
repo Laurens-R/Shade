@@ -27,6 +27,7 @@
 #include "../scanning/range_keys.hpp"
 
 #include "body_parser.hpp"
+#include "error_marker.hpp"
 #include "expression_parser.hpp"
 #include "function_parser.hpp"
 #include "generic_parameter_parser.hpp"
@@ -53,6 +54,8 @@ namespace shade {
     struct registered_definitions {
         std::vector<registered_type> types;
         std::vector<registered_function> functions;
+        /// Everything that has been registered, in the order of the source, including each part of a module.
+        std::vector<error_marker::located_definition> all;
     };
 
     static cstring get_full_path(const cstring &parent_path, const cstring &name) {
@@ -149,6 +152,7 @@ namespace shade {
                 added_type->related_token_capture = &construct;
                 added_type->is_private = construct.contains_key(range_keys::private_keyword);
                 definitions.types.push_back({&construct, added_type, &parent_module});
+                definitions.all.push_back({&construct, added_type});
                 register_definitions(construct.child_results, tokens, context, parent_module, added_type, definitions);
             } else if (construct.type_key == range_keys::module_type_key) {
                 const auto *const name_token = get_valid_name(construct, range_keys::module_name, tokens, context);
@@ -175,6 +179,7 @@ namespace shade {
                     module->is_private = false;
                 }
 
+                definitions.all.push_back({&construct, module});
                 register_definitions(construct.child_results, tokens, context, *module, nullptr, definitions);
             } else if (const auto kind = get_function_kind(construct)) {
                 const auto name_range = construct.get_captured_range(function_parser::get_name_key(*kind));
@@ -200,6 +205,7 @@ namespace shade {
                 added_function->related_token_capture = &construct;
                 added_function->is_private = construct.contains_key(range_keys::private_keyword);
                 definitions.functions.push_back({&construct, added_function});
+                definitions.all.push_back({&construct, added_function});
             } else if (parent_type == nullptr && is_module_statement(construct)) {
                 parent_module.module_statements.push_back(construct);
             } else if (construct.type_key != range_keys::statement_type_key) {
@@ -255,8 +261,7 @@ namespace shade {
             variable.declaration_end_token_index = declaration.end_token_index;
 
             if (!type) {
-                variable.type_declaration.token_index_to = *name_index;
-                variable.type_declaration.is_valid = false;
+                variable.type_declaration = type_expression::create_unknown(declaration.from_token_index, *name_index);
                 variables_of_unknown_type.push_back(variable);
                 continue;
             }
@@ -275,6 +280,9 @@ namespace shade {
             //it is not certain which definition the rest of the code means, so using the name must not give more errors
             if (is_name_of_variable || has_other_kind_of_definition(full_path, program_structure)) {
                 variable.type_declaration.is_valid = false;
+                //a conflict with a function is reported at the function, but the variable and its module have the error as well
+                variable.has_errors = true;
+                module.has_errors = true;
             }
 
             module.add_variable(variable);
@@ -309,7 +317,7 @@ namespace shade {
                 return earlier_function->is_signature_valid && type_checker::has_same_parameters(*earlier_function, *definition);
             });
 
-            if (is_same) {
+            if (is_same && definition->is_signature_valid) {
                 const auto &name_token = tokens[ranges->get_captured_range(function_parser::get_name_key(definition->kind))->from_token_index];
                 context.log_error(name_token.line, name_token.column, get_message_for_same_function(definition->kind));
             }
@@ -348,10 +356,7 @@ namespace shade {
         auto &functions = definitions.functions;
 
         std::erase_if(functions, [&tokens, &context](const registered_function &function) {
-            function.definition->is_signature_valid = function_parser::parse_signature(tokens, *function.ranges, context, *function.definition);
-            function.definition->has_errors = !function.definition->is_signature_valid;
-
-            return function.definition->has_errors;
+            return !function_parser::parse_signature(tokens, *function.ranges, context, *function.definition);
         });
         report_same_functions(functions, tokens, context);
 
@@ -359,16 +364,20 @@ namespace shade {
         instance_parser::fill_instances(context);
 
         for (const auto &function : functions) {
-            const size_t error_count = context.get_errors().size();
             function_parser::parse_body(tokens, *function.ranges, context, *function.definition);
-            function.definition->has_errors = context.get_errors().size() > error_count;
         }
 
         for (auto *const module : modules) {
             module->ast = std::make_shared<std::vector<ast_node>>(body_parser::parse_body(module->module_statements, tokens, context, host_type::module, module));
         }
 
+        //the body of an instance is only parsed if its template has no errors
+        error_marker::mark_all(definitions.all, tokens, context);
+
         //all other code has been parsed, so all instances that it uses first are known
         instance_parser::parse_used_functions(context);
+
+        //an error in an instance also belongs to the code that uses it
+        error_marker::mark_all(definitions.all, tokens, context);
     }
 } // shade

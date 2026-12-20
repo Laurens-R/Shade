@@ -5,6 +5,7 @@
 #ifndef SHADE_PARSED_SOURCE_HPP
 #define SHADE_PARSED_SOURCE_HPP
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -36,6 +37,7 @@ struct parsed_source {
         : tokens(shade::lexer(source, context).tokenize()), parser(context, tokens) {
         parser.first_mapping_pass();
         parser.second_parsing_pass();
+        expect_marks_match_errors();
     }
 
     parsed_source(const parsed_source &) = delete;
@@ -48,6 +50,37 @@ struct parsed_source {
     /// The path of the global module is empty.
     shade::module_definition *get_module(const std::string_view path) {
         return context.get_program_structure().get_module_definition(path);
+    }
+
+    /// Every definition with an error has a mark, and without errors there are none. This must hold for every source.
+    void expect_marks_match_errors() {
+        auto &program_structure = context.get_program_structure();
+        const auto is_marked = [](const auto &definition) { return definition.has_errors; };
+        const auto has_invalid_node = [](const auto &definition) {
+            return definition.ast != nullptr && std::ranges::any_of(*definition.ast, [](const shade::ast_node &node) { return node.node_state != shade::ast_node_state::ok; });
+        };
+
+        std::vector<shade::module_definition *> modules = {program_structure.get_global_module()};
+        modules.append_range(program_structure.get_modules());
+        bool has_mark = false;
+
+        for (const auto *const module : modules) {
+            has_mark = has_mark || module->has_errors;
+            EXPECT_TRUE(module->has_errors || (!has_invalid_node(*module) && std::ranges::none_of(module->variables, is_marked))) << "module " << module->full_path.to_c_string();
+        }
+
+        for (const auto *const type : program_structure.get_types()) {
+            has_mark = has_mark || type->has_errors;
+            EXPECT_TRUE(type->has_errors || std::ranges::none_of(type->fields, is_marked)) << type->full_path.to_c_string();
+        }
+
+        for (const auto *const function : program_structure.get_functions()) {
+            has_mark = has_mark || function->has_errors;
+            const bool has_marked_part = std::ranges::any_of(function->arguments, is_marked) || std::ranges::any_of(function->variables, is_marked);
+            EXPECT_TRUE(function->has_errors || (function->is_signature_valid && !has_invalid_node(*function) && !has_marked_part)) << function->full_path.to_c_string();
+        }
+
+        EXPECT_EQ(has_mark, !context.get_errors().empty()) << describe_errors();
     }
 
     /// All error messages with their position, to show when a test fails.

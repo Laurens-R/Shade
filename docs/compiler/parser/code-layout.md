@@ -24,6 +24,7 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `typed_declaration_parser` | A type, a name and an optional default value, for a field or a parameter. Its `check_name` checks the name in every declaration, also of a variable |
 | `typeexpressionparser` | Type expressions, such as `const ref i32` |
 | `generic_parameter_parser` | The generic parameters of a struct or function, such as `<T, U>` |
+| `error_marker` | Marks the [definitions with an error](ast.md#definitions-with-an-error) |
 | `instance_parser` | Creates the instances of [generic structs](struct-instances.md#instances-of-generic-structs) and [generic functions](function-instances.md#instances-of-generic-functions), and fills them in |
 | `constant_expression_parser` | Expressions that the compiler can calculate: array sizes and default values |
 | `body_parser` | A list of statements; passes each one to the correct parser |
@@ -71,6 +72,7 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `body_parser_tests.cpp` | Conditionals, loops and the scope of variables |
 | `module_statement_tests.cpp` | Variables of modules, and module-level statements |
 | `private_declaration_tests.cpp` | Private modules, structs, functions and variables of modules |
+| `definition_error_tests.cpp` | Which definitions are marked after an error |
 | `expression_parser_tests.cpp` | The AST of an expression |
 | `member_access_tests.cpp` | Chains of `.`, `[ ]` and `( )`, `this` and `private` |
 | `overload_tests.cpp` | Choosing between functions with the same name |

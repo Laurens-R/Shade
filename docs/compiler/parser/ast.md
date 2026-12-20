@@ -54,6 +54,37 @@ The other fields:
 - A parser that cannot complete a node sets `node_state` to `compiler_error`.
 - A rule that does not match is not an error, see [Results](range-parser.md#results).
 
+### Definitions with an error
+
+Every definition has `has_errors`. If it is `true`, at least one error has been logged for that definition, so a later step can skip it and must not report on it again. If it is `false`, everything in the definition could be parsed, and no AST node in it has `compiler_error`.
+
+| Definition | `has_errors` covers |
+|---|---|
+| `function_definition` | Its name, signature and body, with everything in them. Also a conflict with another definition. |
+| `function_argument` | The type, the name and the default value |
+| `type_definition` | Its name, generic parameters, fields and size. Each method has its own mark. |
+| `module_definition` | Its name and visibility, and its module-level statements, including the variables that they declare. The structs, functions and modules in it have their own marks. |
+| `variable_definition` | The declaration of a field, local variable or variable of a module, including its initial or default value |
+
+`error_marker` sets the marks from the positions of the errors, so a new error is included automatically:
+
+- Every error marks the innermost function, struct or module around its position. This includes the errors of the lexer and pass 1, such as a `$` that is skipped, which would otherwise not be visible in the result.
+- It also marks the parameter, field or variable of that definition of which the declaration contains the position. The declaration starts at the type, and ends before the token at `declaration_end_token_index`.
+- A definition that is not registered, such as a struct with an invalid name, has no mark. Its errors mark the definition around it, because something is missing there.
+- An error in an [instance](struct-instances.md#errors-in-an-instance) marks the code at the place of use, where it is reported, and the instance itself. For this, `diagnostic` stores the instance and the position in the generic code.
+- If a variable of a module has the name of a function, the error is reported at the function, but `definition_parser` marks the variable and its module as well: the type of the variable is unknown then.
+- An instance takes over the marks of its template.
+- Other code that uses a definition with an error is not marked for that reason.
+
+The marks are set after all bodies have been parsed, and again after those of the instances. The body of an instance is not parsed if its template has an error, and an error in the body of an instance must mark the code that uses it.
+
+`has_errors` tells that something is wrong. What is wrong follows from `is_valid` of a type, `is_signature_valid` of a function and `node_state` of an AST node. An `if` or loop does not have `compiler_error` if only a statement in its body is wrong.
+
+A type can be unknown in a field, parameter or variable without a mark in two cases:
+
+- An array of references in an instance, such as `T[]` with `ref p` for `T`. The language allows it, but `type_expression` cannot represent it yet. This is not an error, so a later step must check `is_valid` before it uses the type.
+- An instance that is not created because of the [limits](struct-instances.md#limits). The struct or function that needs it is marked, but the field, parameter or variable may not be.
+
 ## Ownership and lifetime
 
 The results of the parser refer to data that is owned by others:

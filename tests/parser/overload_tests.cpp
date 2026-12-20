@@ -312,5 +312,17 @@ TEST(overloads, function_with_an_invalid_signature) {
     parsed_source source("func g(missing a) { } func g(string a) { } func f(i32[] n, string s) { g(n); g(s); }");
     ASSERT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
     EXPECT_EQ(source.get_function("f")->ast->at(0).related_function_definition, nullptr);
-    EXPECT_EQ(describe_signature(source.get_function("f")->ast->at(1).related_function_definition), "(string a)");
+    EXPECT_EQ(source.get_function("f")->ast->at(1).related_function_definition, nullptr);
+
+    //the result is unknown, so using it gives no more errors. Every other error is still reported
+    for (const std::string_view functions : {
+        "func g(missing a) -> i32 { return 1; } func g(i32 a) -> string { return \"\"; }", "func g(i32 a) { } func g(i32 a, missing b) -> i32 { return 1; }",
+        "func g<T>(missing a) -> T { return null; } func g(i32 a) { }", "func g(i32 a) { } func g() -> missing { }"
+    }) {
+        const auto code = std::string(functions) + "\nfunc f() { g(1).x; 1 + g(1); g(1, 2, 3); g(); g(\"a\"); i32 a = g(1); a = unknown; }";
+        SCOPED_TRACE(code);
+        parsed_source calls(code.c_str());
+        EXPECT_EQ(calls.context.get_errors().size(), 2) << calls.describe_errors();
+        EXPECT_EQ(describe_function(calls.get_function("f")), "g[1].x (+ 1 g[1]) g[1 2 3] g[] g[\"a\"] (define a (= a g[1])) <error>");
+    }
 }

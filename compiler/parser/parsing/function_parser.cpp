@@ -140,27 +140,20 @@ namespace shade {
     bool function_parser::parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func) {
         const auto argument = typed_declaration_parser::parse(tokens, argument_part, context, func.related_module->full_path, generic_scope::create(func));
 
-        if (!argument) {
-            return false;
+        const auto &name_token = tokens[argument.name_token_index];
+        const bool is_name_in_use = !argument.name.is_empty() && func.find_argument(argument.name) != nullptr;
+        //without a valid declaration, it is not certain that there is no default value
+        const bool is_default_value_missing = argument.is_valid && argument.default_value == nullptr && !func.arguments.empty() && func.arguments.back().default_value != nullptr;
+
+        if (is_name_in_use) {
+            context.log_error(name_token.line, name_token.column, "An argument with this name already exists.");
+        } else if (is_default_value_missing) {
+            context.log_error(name_token.line, name_token.column, "This argument needs a default value, because the one before it has one.");
         }
 
-        const auto &name_token = tokens[argument->name_token_index];
-        const auto log_error = [&name_token, &context](const std::string_view message) {
-            context.log_error(name_token.line, name_token.column, message);
-            return false;
-        };
+        func.arguments.push_back({.name = argument.name, .type = argument.type, .default_value = argument.default_value, .declaration_end_token_index = argument_part.end_token_index});
 
-        if (func.find_argument(argument->name) != nullptr) {
-            return log_error("An argument with this name already exists.");
-        }
-
-        if (argument->default_value == nullptr && !func.arguments.empty() && func.arguments.back().default_value != nullptr) {
-            return log_error("This argument needs a default value, because the one before it has one.");
-        }
-
-        func.arguments.push_back({.name = argument->name, .type = argument->type, .default_value = argument->default_value});
-
-        return true;
+        return argument.is_valid && !is_name_in_use && !is_default_value_missing;
     }
 
     bool function_parser::parse_return_type(const std::vector<language_token> &tokens, const parsed_range &return_type_range, compile_context &context, function_definition &func) {
@@ -180,7 +173,6 @@ namespace shade {
         }
 
         func.return_type = *type;
-        func.has_return_type = true;
 
         return true;
     }
@@ -204,20 +196,19 @@ namespace shade {
     }
 
     bool function_parser::parse_signature(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func) {
-        if (!validate_function_name(tokens, ranges, context, func)) {
-            return false;
-        }
+        const auto return_type_range = ranges.get_captured_range(range_keys::function_return_type);
 
         //parsing a function again replaces the earlier result
         func.generic_parameters.clear();
         func.arguments.clear();
         func.variables.clear();
-        func.return_type = {};
+        func.return_type = return_type_range ? type_expression::create_unknown(return_type_range->from_token_index, return_type_range->to_token_index) : type_expression{};
         func.this_type = create_this_type(func);
-        func.has_return_type = false;
+        func.has_return_type = return_type_range.has_value();
         func.ast = nullptr;
+        func.is_signature_valid = validate_function_name(tokens, ranges, context, func) && parse_generic_parameters(tokens, ranges, context, func);
 
-        if (!parse_generic_parameters(tokens, ranges, context, func)) {
+        if (!func.is_signature_valid) {
             return false;
         }
 
@@ -227,20 +218,18 @@ namespace shade {
             if (func.kind == function_kind::destructor && !arguments.is_empty()) {
                 const auto &first_token = tokens[ranges.range_from_index];
                 context.log_error(first_token.line, first_token.column, "A destructor cannot have parameters.");
-                return false;
+                func.is_signature_valid = false;
             }
 
             if (!arguments.is_empty()) {
                 for (const auto &argument : split_arguments(tokens, arguments)) {
-                    if (!parse_argument(tokens, argument, context, func)) {
-                        return false;
-                    }
+                    func.is_signature_valid = parse_argument(tokens, argument, context, func) && func.is_signature_valid;
                 }
             }
         }
 
-        if (const auto return_type_range = ranges.get_captured_range(range_keys::function_return_type)) {
-            return parse_return_type(tokens, *return_type_range, context, func);
+        if (return_type_range) {
+            func.is_signature_valid = parse_return_type(tokens, *return_type_range, context, func) && func.is_signature_valid;
         }
 
         return true;
@@ -272,6 +261,6 @@ namespace shade {
 
         parse_body(tokens, ranges, context, func);
 
-        return true;
+        return func.is_signature_valid;
     }
 } // shade

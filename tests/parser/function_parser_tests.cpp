@@ -135,7 +135,8 @@ TEST(function_parser, basic_param_fault) {
     const bool is_parsed = shade::function_parser::parse(tokens, parse_map.front(), context, *function);
 
     ASSERT_FALSE(is_parsed);
-    EXPECT_EQ(describe_function(function), "<no body>");
+    EXPECT_EQ(describe_signature(function), "(<invalid type> , <invalid type> ) -> bool");
+    EXPECT_EQ(describe_function(function), "(return true)");
 }
 
 //see /docs/language/statements.md#return
@@ -309,15 +310,22 @@ TEST(function_parser, invalid_signatures) {
         "func f(i32) { }", "func f(i32 a,) { }", "func f(,i32 a) { }", "func f(i32 a,,i32 b) { }", "func f(i32 a, , i32 b) { }",
         "func f(i32 5) { }", "func f(i32 if) { }", "func f(i32 ,i32 b) { }", "func f(i32 a b) { }", "func f(i32 a, i32 a) { }", "func f(unknown a) { }",
         "func f(owned i32 a) { }", "func f(i32 a;) { }",
-        "func f() -> unknown { }", "func f() -> { }", "func f() -> i32 i32 { }", "func f() -> ref ptr i32 { }",
-        "func if() { }", "func 5() { }", "func new() { }"
+        "func f() -> unknown { }", "func f() -> { }", "func f() -> i32 i32 { }", "func f() -> ref ptr i32 { }"
     }) {
         SCOPED_TRACE(function);
         parsed_source source(function);
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+        EXPECT_FALSE(source.get_function("f")->is_signature_valid);
+        EXPECT_EQ(describe_function(source.get_function("f")), "");
+    }
 
-        //the body of a function with an invalid signature is not parsed.
-        for (const std::string_view name : {"f", "if", "5", "new"}) {
+    for (const std::string_view function : {"func if() { }", "func 5() { }", "func new() { }"}) {
+        SCOPED_TRACE(function);
+        parsed_source source(function);
+        EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+
+        //the body of a function with an invalid name is not parsed.
+        for (const std::string_view name : {"if", "5", "new"}) {
             if (const auto *definition = source.get_function(name)) {
                 EXPECT_EQ(describe_function(definition), "<no body>");
             }
@@ -335,13 +343,14 @@ static void expect_signatures(const std::vector<std::pair<std::string_view, std:
     }
 }
 
-static void expect_invalid_signatures(const std::vector<std::string_view> &functions) {
+static void expect_invalid_signatures(const std::vector<std::string_view> &functions, const std::string_view body = "") {
     for (const std::string_view function : functions) {
         SCOPED_TRACE(function);
         parsed_source source(shade::cstring("struct point { } struct box<T> { } struct pair<K, V> { } ") + function);
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
         EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
-        EXPECT_EQ(describe_function(source.get_function("f")), "<no body>");
+        EXPECT_FALSE(source.get_function("f")->is_signature_valid);
+        EXPECT_EQ(describe_function(source.get_function("f")), body);
     }
 }
 
@@ -382,9 +391,9 @@ TEST(function_parser, generic_functions) {
         {"func f<T>(const ref box<T> a, pair<T, i32>[2] b) -> owned ref T { }", "<T>(const ref box<T> a, pair<T, i32>[2] b) -> owned ref T"}
     });
     expect_invalid_signatures({
-        "func f<>() { }", "func f<A, A>() { }", "func f<point>(point x) { }", "func f<T,>() { }", "func f<,T>() { }", "func f<i32>() { }", "func f<5>() { }", "func f<T U>() { }",
-        "func f<T>(T<i32> a) { }", "func f<T>(U a) { }"
-    });
+        "func f<>() { }", "func f<A, A>() { }", "func f<point>(point x) { }", "func f<T,>() { }", "func f<,T>() { }", "func f<i32>() { }", "func f<5>() { }", "func f<T U>() { }", "func f<T U>(T a) -> T { return a; }"
+    }, "<no body>");
+    expect_invalid_signatures({"func f<T>(T<i32> a) { }", "func f<T>(U a) { }"});
 }
 
 TEST(function_parser, generic_methods) {
@@ -423,6 +432,58 @@ TEST(function_parser, invalid_names_of_generic_parameters) {
         SCOPED_TRACE(code);
         const parsed_source source(code);
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+        EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
+    }
+}
+
+//see /docs/compiler/parser/definitions.md#functions
+TEST(function_parser, everything_that_is_correct_is_stored) {
+    for (const auto &[function, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
+        {"func f(missing a, i32 b) -> i32 { }", "(<invalid type> a, i32 b) -> i32"}, {"func f(i32 a, owned i32 b = 5) { }", "(i32 a, <invalid type> b = 5)"},
+        {"func f(i32 5, i32 b) { }", "(i32 , i32 b)"}, {"func f(i32, i32 b) { }", "(i32 , i32 b)"}, {"func f(, i32 b) { }", "(<invalid type> , i32 b)"}, {"func f(i32 a b, i32 c) { }", "(i32 a, i32 c)"},
+        {"func f(i32 a = missing, i32 b = 2) { }", "(i32 a = <error>, i32 b = 2)"}, {"func f(i32 a, string a, i32 b) { }", "(i32 a, string a, i32 b)"},
+        {"func f(i32 a = 1, i32 b c = 2, i32 d = 3) { }", "(i32 a = 1, i32 b, i32 d = 3)"}, {"func f(i32 a) -> missing { }", "(i32 a) -> <invalid type>"}, {"func f<T U>(T a) -> i32 { }", "() -> <invalid type>"}
+    }) {
+        SCOPED_TRACE(function);
+        parsed_source source(function);
+        EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
+        EXPECT_EQ(describe_signature(source.get_function("f")), expected);
+    }
+}
+
+TEST(function_parser, every_error_in_a_function_is_reported_once) {
+    const std::string unknown_type = " Expected a type and a name, but this is not a known type.\n";
+    const std::string unknown_token = " Could not parse expression. Unknown token found.\n";
+
+    expect_errors("func f(missing a, i32 b, wrong c) -> unknown {\na; b + a; c.x(1); i32 a; unknown; return a; }",
+                  "1:8" + unknown_type + "1:26" + unknown_type + "1:38 Invalid type. Could not determine which type this is.\n2:23 A variable or parameter with this name already exists in this scope.\n2:26" + unknown_token);
+    expect_errors("struct s { destructor(i32 x) {\nx; unknown; } }", "1:12 A destructor cannot have parameters.\n2:4" + unknown_token);
+    expect_errors("struct s<T> { func g(missing a) {\nunknown; } func h<U>(U a, missing b) -> U { return a; } } func f(s<i32> a, s<u8> b) { a.g(1); b.g(1); a.h(1, 2) + 1; b.h(1, 2); }",
+                  "1:22" + unknown_type + "2:27" + unknown_type + "2:1" + unknown_token);
+}
+
+//the signature has the only error, and no call is wrong for certain
+TEST(function_parser, calls_to_a_function_with_an_error) {
+    for (const std::string_view declaration : {
+        "func g(missing a) -> i32 { return 1; }", "func g(i32 5) -> i32 { return 1; }", "func g(i32 a) -> missing { return 1; }", "func g(i32 a) -> { return 1; }", "func g<T U>(T a) -> i32 { return 1; }",
+        "func g<T>(missing a) -> T { return null; }", "func g<T>(T a, missing b) -> T { return a; }", "func g<5>(i32 a) -> i32 { return 1; }"
+    }) {
+        for (const std::string_view calls : {"1 + g(2);", "i32 a = g(1, 2);", "g(1); g();", "ref func(i32) -> i32 a = null; g(g(1));"}) {
+            const auto code = std::string(declaration) + " func f() { " + std::string(calls) + " }";
+            SCOPED_TRACE(code);
+            const parsed_source source(code.c_str());
+            EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
+        }
+    }
+
+    for (const std::string_view code : {
+        "func g(missing a) -> i32 { return 1; } func h(ref func(i32) -> i32 a) { } func f() { g; h(g); }", "func g<T>(T a, missing b) { } func f() { g<i32>; g<i32>(1, 2); }", "func g<T, 5>(T a) { } func f() { g<i32, u8>; g<i32, u8>(1); }",
+        "struct s { i32 x; constructor(missing a) { } } func f() { s(1); s a; s(); s(1, 2).x; }", "struct s { constructor(missing a) { } constructor(i32 a) { } } func f() { s(1); s a; s(); s[2] b; }",
+        "struct s<T> { constructor(T a, missing b) { } } func f() { s(1, 2); s<i32>(1, 2); s<i32> a; }", "struct s<T> { constructor(missing b) { } constructor(T a) { } } func f() { s(1); s<i32>(1); s<i32> a; }",
+        "struct s { func g(missing a) -> i32 { return 1; } func h() { 1 + g(1) + this.g(1); } } func f(s a) { 1 + a.g(1); }"
+    }) {
+        SCOPED_TRACE(code);
+        const parsed_source source(code);
         EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
     }
 }

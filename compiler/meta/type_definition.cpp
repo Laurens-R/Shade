@@ -89,8 +89,7 @@ namespace shade {
             return true;
         }
         return std::ranges::any_of(fields, [&other](const variable_definition &field) {
-            const auto &field_type = field.type_declaration;
-            return !field_type.is_void() && !field_type.is_stored_by_address() && field_type.type->contains_by_value(other);
+            return field.type_declaration.contains_by_value(other);
         });
     }
 
@@ -115,12 +114,12 @@ namespace shade {
     }
 
     void type_definition::add_field(const cstring &field_name, const type_expression &type) {
-        if (type.is_void()) {
+        if (type.is_void() && type.is_valid) {
             throw compiler_exception("add_field: provided type was null.");
         }
 
         //the size of such a struct is infinite
-        if (!type.is_stored_by_address() && type.type->contains_by_value(*this)) {
+        if (type.contains_by_value(*this)) {
             throw compiler_exception("add_field: a struct cannot contain itself.");
         }
 
@@ -209,7 +208,7 @@ namespace shade {
 
     bool type_definition::are_fields_valid() const {
         for (const auto &field : fields) {
-            if (field.type_declaration.is_void()) {
+            if (field.type_declaration.is_void() && field.type_declaration.is_valid) {
                 return false;
             }
         }

@@ -27,7 +27,9 @@ namespace shade {
         bool is_private = false;
         /// For a variable in `variables` of a module: whether it was declared in a block of a module-level statement, so that it only exists there.
         bool is_in_block = false;
-        /// For a local variable or a variable of a module: the first token after its declaration. The variable has no value yet before it, so its own initial value cannot use it, and for a variable of a module, neither can an earlier module-level statement.
+        /// Whether an error has been logged for the declaration, including the initial or default value.
+        bool has_errors = false;
+        /// The first token after the declaration. A local variable or a variable of a module has no value yet before it, so its own initial value cannot use it, and for a variable of a module, neither can an earlier module-level statement.
         size_t declaration_end_token_index = 0;
         /// The module that the variable belongs to. Empty for a local variable or a field.
         module_definition *related_module = nullptr;

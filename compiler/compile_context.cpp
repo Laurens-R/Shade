@@ -53,7 +53,7 @@ namespace shade {
             }
 
             const auto text = std::format("`{}` cannot be used: {} ({}:{}).", p_generic_use->name.to_c_string(), reason, line, column);
-            p_errors.push_back(diagnostic(p_generic_use->position.line, p_generic_use->position.column, cstring(text)));
+            p_errors.push_back(diagnostic(p_generic_use->position.line, p_generic_use->position.column, cstring(text), position_in_instance{.instance = p_generic_use->definition, .position = {line, column}}));
             return;
         }
 

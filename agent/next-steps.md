@@ -4,9 +4,9 @@ Handover for a new session, last changed on 2026-12-20. Start here, and only ope
 
 ## Where things stand
 
-- All work since commit `6499791` is **uncommitted** on `master`, including new files. Do not discard or overwrite it. The user has not asked for a commit.
-- The full build has no errors or warnings, and all 469 tests pass.
-- Built in the uncommitted work: module-level statements, the rule for `=` in the declaration of a `ref` or `ptr`, and `private` for modules, structs, functions and variables. See the last entries under "Parser" in [progress.md](progress.md).
+- The user committed the work up to `fdc43b4`. The code and tests that keep fields and parameters with an error, and everything for `has_errors`, are **uncommitted** on `master`. Do not discard or overwrite them. The user has not asked for a commit.
+- The full build has no errors or warnings, and all 484 tests pass.
+- Built last: `has_errors` on every definition, fields and parameters with an error stay in the program structure, module-level statements, the rule for `=` in the declaration of a `ref` or `ptr`, and `private` for modules, structs, functions and variables. See the last entries under "Parser" in [progress.md](progress.md).
 - Built before that: chains such as `a.items[0].next().x`, the type checker, overloads, and instances of generic structs and functions such as `box<i32>` and `max<u8>`.
 
 | Subject | Design | Code |

@@ -11,7 +11,7 @@ namespace shade {
     struct ast_node;
 
     enum class type_error_reason {
-        /// Not an error: the answer is only known after monomorphizing. Must not be logged.
+        /// Not an error: the answer is only known after monomorphizing, or is unknown because of an error that has already been logged. Must not be logged.
         depends_on_generic,
         address_without_type,
         ambiguous_call,

@@ -11,23 +11,34 @@
 
 #include "../shared/utils/cstring.hpp"
 #include "lexer/language_token.hpp"
+#include "meta/definition_pointer.hpp"
 #include "meta/instance_origin.hpp"
 #include "meta/program_structure.hpp"
 #include "meta/source_position.hpp"
 
 namespace shade {
-    struct diagnostic {
-        size_t line;
-        size_t column;
-        cstring message;
-    };
-
     /// The use of generic code that the parser is working on. Errors in that code are reported at the place of use.
     struct generic_use {
         source_position position;
         /// The instance, or the method of it, such as `box<i32>::get`.
         cstring name;
         const instance_origin *instance;
+        /// The instance that the code belongs to: the struct, or the function or method of which the body is parsed.
+        definition_pointer definition;
+    };
+
+    /// Where an error is in generic code that was parsed for an instance.
+    struct position_in_instance {
+        definition_pointer instance;
+        source_position position;
+    };
+
+    struct diagnostic {
+        size_t line;
+        size_t column;
+        cstring message;
+        /// Empty for an error outside an instance.
+        std::optional<position_in_instance> origin = std::nullopt;
     };
 
     class compile_context {

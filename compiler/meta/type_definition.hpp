@@ -112,6 +112,9 @@ namespace shade {
             /// Whether the type can only be used inside the module that contains it.
             bool is_private = false;
 
+            /// Whether an error has been logged for the name, the generic parameters, the fields or the size. The methods have their own marks.
+            bool has_errors = false;
+
             /// Whether the type contains generic arguments and thus needs to be monomorphized.
             bool is_generic_type = false;
 

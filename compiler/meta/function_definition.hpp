@@ -30,6 +30,10 @@ namespace shade {
         type_expression type;
         /// The value if the argument is left out of a call. Empty if it is required.
         std::shared_ptr<ast_node> default_value;
+        /// The first token after the declaration.
+        size_t declaration_end_token_index = 0;
+        /// Whether an error has been logged for the declaration.
+        bool has_errors = false;
     };
 
     struct module_definition;
@@ -60,7 +64,7 @@ namespace shade {
         bool is_method = false;
         /// Whether the function can only be used inside its struct or module.
         bool is_private = false;
-        /// False if an error has been logged for the signature, so that the parameters are not all known.
+        /// False if an error has been logged for the signature, so that the number, names and types of the parameters are not certain.
         bool is_signature_valid = true;
         /// Whether an error has been logged for the signature or the body.
         bool has_errors = false;
@@ -90,7 +94,6 @@ namespace shade {
             function.generic_function = this;
             function.variables.clear();
             function.ast = nullptr;
-            function.has_errors = false;
             function.is_signature_complete = false;
             function.is_used = false;
 
@@ -117,7 +120,7 @@ namespace shade {
         variable_definition *find_variable(const cstring &name);
         function_argument *find_argument(const cstring &name);
 
-        /// Whether every parameter has a default value. Also true if the parameters are not all known.
+        /// Whether every parameter has a default value. Also true if the parameters are not certain.
         [[nodiscard]] bool can_be_called_without_values() const;
 
         /// Ends a block: the variables from the given index on are no longer visible.

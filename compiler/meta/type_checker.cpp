@@ -977,8 +977,21 @@ namespace shade {
             throw compiler_exception("choose_function: there are no functions to choose from.");
         }
 
+        const bool are_all_valid = std::ranges::all_of(functions, &function_definition::is_signature_valid);
+
         if (functions.size() == 1) {
-            return apply_generic_arguments(*functions.front(), written_arguments, values, owner_type);
+            const auto choice = apply_generic_arguments(*functions.front(), written_arguments, values, owner_type);
+
+            if (!choice && !are_all_valid) {
+                return fail(type_error_reason::depends_on_generic);
+            }
+
+            return choice;
+        }
+
+        //the function with the error may be the one that is meant
+        if (!are_all_valid) {
+            return fail(type_error_reason::depends_on_generic);
         }
 
         std::vector<matching_function> matches;
@@ -987,7 +1000,7 @@ namespace shade {
             const size_t parameter_count = function->arguments.size();
             const bool has_enough_values = values.size() >= parameter_count || function->arguments.at(values.size()).default_value != nullptr;
 
-            if (!function->is_signature_valid || values.size() > parameter_count || !has_enough_values) {
+            if (values.size() > parameter_count || !has_enough_values) {
                 continue;
             }
 
@@ -1037,8 +1050,7 @@ namespace shade {
         }
 
         if (matches.empty()) {
-            const bool are_all_valid = std::ranges::all_of(functions, &function_definition::is_signature_valid);
-            return fail(are_all_valid ? type_error_reason::no_matching_function : type_error_reason::depends_on_generic);
+            return fail(type_error_reason::no_matching_function);
         }
 
         if (matches.size() > 1 && std::ranges::any_of(matches, &matching_function::depends_on_generic)) {
@@ -1128,6 +1140,11 @@ namespace shade {
         if (!type.type->find_constructors().empty()) {
             const auto choice = choose_constructor({.type = type.type, .generic_arguments = type.generic_arguments}, {});
 
+            //an error in the signature of a constructor has already been logged
+            if (!choice && choice.error().reason == type_error_reason::depends_on_generic) {
+                return {};
+            }
+
             if (!choice) {
                 return std::unexpected(choice.error());
             }
@@ -1164,6 +1181,10 @@ namespace shade {
     std::expected<chosen_function, type_error> type_checker::choose_function_value(const std::vector<function_definition *> &functions, const std::optional<std::vector<type_expression>> &written_arguments) {
         if (functions.empty()) {
             throw compiler_exception("choose_function_value: there are no functions to choose from.");
+        }
+
+        if (written_arguments && !std::ranges::all_of(functions, &function_definition::is_signature_valid)) {
+            return fail(type_error_reason::depends_on_generic);
         }
 
         auto candidates = functions;

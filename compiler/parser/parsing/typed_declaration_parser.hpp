@@ -7,7 +7,6 @@
 
 #include <cstddef>
 #include <memory>
-#include <optional>
 #include <vector>
 
 #include <shared/utils/cstring.hpp>
@@ -25,18 +24,22 @@ namespace shade {
     class typed_declaration_parser {
         public:
             struct typed_declaration {
+                /// Unknown if the type is wrong.
                 type_expression type;
-                cstring name;
-                size_t name_token_index;
-                /// Empty if there is no default value.
+                /// Empty if there is no valid name.
+                cstring name = cstring::empty();
+                size_t name_token_index = 0;
+                /// Empty if there is no default value, and an invalid node if it is wrong.
                 std::shared_ptr<ast_node> default_value;
+                /// False if an error has been logged for any part.
+                bool is_valid = false;
             };
 
             /// Checks the name after the type of a declaration, and that only a `=` can follow it. The part is the whole declaration. Also used for variables, of which the value is not a constant expression.
             static bool check_name(const std::vector<language_token> &tokens, const type_expression &type, const token_part &part, compile_context &context);
 
-            /// Parses tokens that must be exactly one declaration. Returns nothing if it is invalid; the error has then been logged.
-            static std::optional<typed_declaration> parse(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &module_path, const generic_scope &generics);
+            /// Parses tokens that must be exactly one declaration. Everything that is correct is in the result, also if another part is wrong.
+            static typed_declaration parse(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &module_path, const generic_scope &generics);
     };
 } // shade
 

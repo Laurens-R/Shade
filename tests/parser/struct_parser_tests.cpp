@@ -81,12 +81,14 @@ TEST(struct_parser, fields) {
 
 TEST(struct_parser, invalid_fields) {
     const std::vector<std::pair<std::string_view, std::string_view>> structs = {
-        {"i32;", ""}, {"i32 5;", ""}, {"i32 if;", ""}, {"unknown x;", ""}, {"var x;", ""}, {"var x = 5;", ""}, {"x = 5;", ""}, {"g();", ""}, {"return;", ""}, {"private;", ""},
-        {"i32 x y;", ""}, {"i32 x, y;", ""}, {"i32 x =;", ""}, {"i32 x = 1 2;", ""}, {"i32 x = 1 = 2;", ""}, {"owned i32 x;", ""}, {"i32[0] x;", ""}, {"func() x;", ""}, {"box x;", ""},
+        {"i32;", ""}, {"i32 5;", ""}, {"i32 if;", ""}, {"i32 if = 1;", ""}, {"unknown 5;", ""}, {"x = 5;", ""}, {"g();", ""}, {"return;", ""}, {"private;", ""},
+        //a field with a valid name is still there, so using it gives no more errors
+        {"unknown x;", "<invalid type> x;"}, {"private unknown x;", "private <invalid type> x;"}, {"var x;", "<invalid type> x;"}, {"var x = 5;", "<invalid type> x = 5;"}, {"unknown x y;", "<invalid type> x;"},
+        {"owned i32 x;", "<invalid type> x;"}, {"i32[0] x;", "<invalid type> x;"}, {"func() x;", "<invalid type> x;"}, {"box x;", "<invalid type> x;"}, {"s x;", "<invalid type> x;"},
+        {"i32 x y;", "i32 x;"}, {"i32 x, y;", "i32 x;"}, {"i32 x =;", "i32 x = <error>;"}, {"i32 x = 1 2;", "i32 x = <error>;"}, {"i32 x = 1 = 2;", "i32 x = <error>;"},
         //only constant expressions are allowed
-        {"i32 x; i32 y = x;", "i32 x;"}, {"i32 x = g();", ""},
-        //the other fields are still there
-        {"i32 x; u8 x; u8 y;", "i32 x; u8 y;"}, {"unknown x; u8 y;", "u8 y;"}
+        {"i32 x; i32 y = x;", "i32 x; i32 y = <error>;"}, {"i32 x = g();", "i32 x = <error>;"},
+        {"i32 x; u8 x; u8 y;", "i32 x; u8 y;"}, {"unknown x; u8 y;", "<invalid type> x; u8 y;"}
     };
 
     for (const auto &[fields, expected] : structs) {
@@ -203,4 +205,42 @@ TEST(struct_parser, generic_fields) {
     const auto *box = source.context.get_program_structure().get_type_definition("m::box");
     EXPECT_EQ(box->fields[0].type_declaration.type, box->generic_parameters[0].get());
     EXPECT_EQ(box->fields[1].type_declaration.type, box->generic_parameters[0].get());
+}
+
+//see /docs/compiler/parser/definitions.md#fields
+TEST(struct_parser, invalid_field_gives_no_more_errors) {
+    const std::string unknown_type = "Expected a type and a name, but this is not a known type.\n";
+
+    for (const auto &[fields, errors] : std::vector<std::pair<std::string, std::string>>{
+        {"missing x;", "2:1 " + unknown_type}, {"owned i32 x;", "2:1 Invalid combination of type modifiers.\n"}, {"box x;", "2:1 The generic arguments of this type are missing.\n"},
+        {"s x;", "2:3 A struct cannot contain itself, because its size would be infinite. Use a reference, a pointer or a dynamic array instead.\n"},
+        {"i32 y; missing x = 5; string z;", "2:8 " + unknown_type}
+    }) {
+        const auto code = "struct box<T> { T value; } string x; struct s {\n" + fields + "\nfunc g() { x = 1; this.x; x.y; s x; } constructor() { } } struct t { s a; s[3] b; } "
+                          "func f(s a, t b) { a.x = 1; a.x + 1; a.x.y.z(2)[3]; b.a.x; b.b[0].x; a = s(); t c; ref func(i32) d = null; d(a.x); }";
+        SCOPED_TRACE(code);
+        parsed_source source(code.c_str());
+        EXPECT_EQ(source.describe_errors(), errors);
+        EXPECT_EQ(describe_function(source.get_function("s::g")), "(= x 1) this.x x.y (define x)");
+        EXPECT_EQ(source.get_function("s::g")->ast->at(2).get_child_node(0).related_type_expression, nullptr);
+    }
+
+    //the name can still conflict with another one
+    expect_errors("struct s { missing x;\ni32 x; }", "1:12 " + unknown_type + "2:5 A field with this name already exists in this struct.\n");
+    expect_errors("struct s { missing x;\nfunc x() { } }", "1:12 " + unknown_type + "2:6 Function name conflicts with field in parent scope.\n");
+
+    //it is not repeated for each instance
+    expect_errors("struct s<T> { missing x; T y; s<T> z; } func f(s<i32> a, s<u8> b) { a.x.y; a.y + 1; b.x = 1; a.z.z.x; s<i32> c; }",
+                  "1:15 " + unknown_type + "1:36 A struct cannot contain itself, because its size would be infinite. Use a reference, a pointer or a dynamic array instead.\n");
+    //two structs that contain each other
+    expect_errors("struct a { b x; } struct b { a x; } func f(a v, b w) { v.x.x.x; w.x.x; a c; b d; }",
+                  "1:32 A struct cannot contain itself, because its size would be infinite. Use a reference, a pointer or a dynamic array instead.\n");
+}
+
+//an unknown type takes no space
+TEST(struct_parser, layout_with_an_invalid_field) {
+    parsed_source source("struct s { u8 a; missing b; i64 c; u8 d; }");
+    EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
+    EXPECT_EQ(get_offsets(source, "s"), (std::vector<size_t>{0, 1, 8, 16}));
+    EXPECT_EQ(get_size(source, "s"), 24);
 }

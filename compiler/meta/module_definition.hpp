@@ -50,6 +50,8 @@ namespace shade {
             parsed_ranges *related_token_capture = nullptr;
             /// Whether the module can only be used inside the module that contains it.
             bool is_private = false;
+            /// Whether an error has been logged for the module itself or its statements. The types, functions and modules in it have their own marks.
+            bool has_errors = false;
 
             module_definition();
             module_definition(const cstring &module_name, const cstring &module_path, module_definition *parent = nullptr);

@@ -24,6 +24,7 @@
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_error.hpp"
 
+#include "error_marker.hpp"
 #include "function_parser.hpp"
 #include "struct_parser.hpp"
 
@@ -55,8 +56,8 @@ namespace shade {
                 generic_use_scope &operator=(const generic_use_scope &) = delete;
         };
 
-        generic_use create_use(const type_definition &instance) {
-            return {.position = instance.origin.first_use, .name = instance.full_path, .instance = &instance.origin};
+        generic_use create_use(type_definition &instance) {
+            return {.position = instance.origin.first_use, .name = instance.full_path, .instance = &instance.origin, .definition = &instance};
         }
 
         const std::vector<language_token> &get_tokens(compile_context &context) {
@@ -108,7 +109,13 @@ namespace shade {
 
         auto &queue = context.get_program_structure().get_instance_queue();
 
+        const auto mark_use = [&use, &token, &context] {
+            error_marker::mark(use->definition, {token.line, token.column}, get_tokens(context));
+        };
+
+        //the error is reported once, at the first use, but this instance cannot be completed either
         if (queue.is_limit_reached) {
+            mark_use();
             return false;
         }
 
@@ -118,6 +125,7 @@ namespace shade {
         if (origin.level > maximum_level_count || origin.name.length() > maximum_name_length) {
             queue.is_limit_reached = true;
             report_too_many_levels(origin, context);
+            mark_use();
             return false;
         }
 
@@ -229,9 +237,9 @@ namespace shade {
             validate_type(type, generic_field.type_declaration, fill_in, context);
             use_instances(type, token, context);
 
-            if (!type.is_stored_by_address() && type.type->contains_by_value(instance)) {
+            if (type.contains_by_value(instance)) {
                 context.log_error(token.line, token.column, struct_parser::contains_itself_message);
-                continue;
+                type = type_expression::create_unknown(type.token_index_from, type.token_index_to);
             }
 
             struct_parser::check_default_value(tokens, context, field);
@@ -392,19 +400,13 @@ namespace shade {
             const auto [function, first_use] = remaining_functions.front();
             remaining_functions.pop_front();
 
-            //the same error would otherwise be reported for each instance
-            bool has_errors = false;
-
-            for (const auto *generic_function = function->generic_function; generic_function != nullptr; generic_function = generic_function->generic_function) {
-                has_errors = has_errors || generic_function->has_errors;
-            }
-
-            if (has_errors) {
+            //it has taken over the mark of its template: the same error would otherwise be reported for each instance
+            if (function->has_errors) {
                 continue;
             }
 
             const auto &origin = function->generic_arguments.empty() ? function->related_type->origin : function->origin;
-            const generic_use_scope use_scope(context, generic_use{.position = first_use, .name = function->full_path, .instance = &origin});
+            const generic_use_scope use_scope(context, generic_use{.position = first_use, .name = function->full_path, .instance = &origin, .definition = function});
 
             if (validate_signature(*function, context)) {
                 function_parser::parse_body(get_tokens(context), *function->related_token_capture, context, *function);
