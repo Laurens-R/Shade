@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <string_view>
 
 #include <shared/utils/cstring.hpp>
@@ -253,9 +254,13 @@ namespace shade {
             }
 
             const auto &name_token = tokens[*name_index];
-            const auto type = type_expression_parser::parse(tokens, declaration.from_token_index, *name_index - 1, context, module.full_path);
+            const bool is_type_inferred = tokens[declaration.from_token_index].has_spelling(spelling::variables::keyword_auto_type);
+            //the type follows from the initial value, which can use everything in the program
+            const auto type = is_type_inferred ? type_expression::create_unknown(declaration.from_token_index, *name_index)
+                                               : type_expression_parser::parse(tokens, declaration.from_token_index, *name_index - 1, context, module.full_path);
 
             variable_definition variable;
+            variable.is_type_inferred = is_type_inferred;
             variable.name = name_token.text;
             variable.is_private = statement.contains_key(range_keys::private_keyword);
             variable.declaration_end_token_index = declaration.end_token_index;
@@ -324,6 +329,39 @@ namespace shade {
         }
     }
 
+    /// Parses the module-level statements of all modules in the order of the source. A variable that is declared with `var` has its type from then on.
+    static void parse_module_statements(const std::vector<module_definition *> &modules, const std::vector<language_token> &tokens, compile_context &context) {
+        struct module_statement {
+            module_definition *module;
+            const parsed_ranges *ranges;
+        };
+
+        std::vector<module_statement> statements;
+
+        for (auto *const module : modules) {
+            module->ast = std::make_shared<std::vector<ast_node>>();
+
+            for (const auto &ranges : module->module_statements) {
+                statements.push_back({module, &ranges});
+            }
+        }
+
+        std::ranges::sort(statements, {}, [](const module_statement &statement) { return statement.ranges->range_from_index; });
+
+        //an `else` must stay with its `if`, so everything between two other modules is parsed as one body
+        for (const auto &part : statements | std::views::chunk_by([](const module_statement &first, const module_statement &second) { return first.module == second.module; })) {
+            auto *const module = part.front().module;
+            const std::span<const parsed_ranges> body = {part.front().ranges, part.size()};
+            module->ast->append_range(body_parser::parse_body(body, tokens, context, host_type::module, module));
+        }
+
+        for (auto *const module : modules) {
+            for (size_t index = 0; index < module->variables.size(); ++index) {
+                variable_definition::set_offset(module->variables, index);
+            }
+        }
+    }
+
     void definition_parser::parse(const std::vector<language_token> &tokens, std::vector<parsed_ranges> &code_map, compile_context &context) {
         //declaration order does not matter in the language, so each step needs the complete result of the previous one.
         registered_definitions definitions;
@@ -363,12 +401,10 @@ namespace shade {
         instances.are_signatures_known = true;
         instance_parser::fill_instances(context);
 
+        parse_module_statements(modules, tokens, context);
+
         for (const auto &function : functions) {
             function_parser::parse_body(tokens, *function.ranges, context, *function.definition);
-        }
-
-        for (auto *const module : modules) {
-            module->ast = std::make_shared<std::vector<ast_node>>(body_parser::parse_body(module->module_statements, tokens, context, host_type::module, module));
         }
 
         //the body of an instance is only parsed if its template has no errors

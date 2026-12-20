@@ -87,6 +87,10 @@ Next steps:
 
 **Constructors and destructors, 2026-12-20:** definition, overloads, `private`, calls such as `file("a")`, `box(5)` and `T(5)`, and zero values that need a constructor. Built at the user's request after Q158 to Q161 were answered. A constructor is a method with a `function_kind`; see `type_checker::choose_constructor` and `get_zero_value_constructors`, `expression_parser::parse_new_value` and `instance_parser::use_zero_value`. Not included: `new`, initializer lists, and checks that need the control flow. Tests are in `constructor_tests.cpp`.
 
+**Design of assignments, 2026-12-20:** `:=`, `<-`, `var`, compound operators, `<-` before an argument and changes to a `const`, written after Q167 to Q173 were answered. The user decided that `=` and `==` always work on the value, and `:=` and `:==` always on the address, also for `null`. That reversed earlier answers, which are marked in the closed questions.
+
+**Assignments, 2026-12-20:** the complete design above was built at the user's request. `type_checker::check_assignment`, `check_target` and `get_inferred_type` replace `check_initial_value` and `can_assign_to`, and are used for variables, fields, parameters and assignments alike. `definition_parser::parse_module_statements` parses the statements of all modules in source order, before the bodies of functions. Tests that used `=` or `==` with `null` for a reference followed the old specification, and were changed with Q167. Not included: `new`, initializer lists, and checks of complete code such as use after a move. Q174, which came up while building, was answered on the same day: a constructor can give a value to a `const` field of its own struct, see `is_field_in_constructor` in `type_checker.cpp`. Tests are in `assignment_tests.cpp`, `inferred_type_tests.cpp`, `expression_types_tests.cpp` and `type_checker_tests.cpp`.
+
 ## Working notes
 
 - Put each test in the subfolder of `tests` for the subsystem that it tests: `lang`, `lexer`, `meta`, `parser` or `shared`. Add a folder for a new subsystem. (Instruction from the user, 2026-12-19.)

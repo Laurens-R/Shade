@@ -21,8 +21,9 @@ The type checker answers the questions that the parser needs to give every expre
 | `get_call_type` | Can this value be called, and which type does that give? | [Chains](../language/expressions.md#chains) |
 | `can_access_private` | Can a private member be used in this function? | [Visibility](../language/modules.md#visibility) |
 | `check_declaration_access` | Can the name of a struct, function or variable of a module be used in the code of this module? | [Visibility](../language/modules.md#visibility) |
-| `check_initial_value` | Can a variable or field of this type be declared with `=` and this value? | [Assigning to references](../language/types/references.md#assigning-to-references) |
-| `can_assign_to` | Can this expression be the target of an assignment? | [Assignment](../language/variables.md#assignment) |
+| `check_assignment` | Does this operator fit the type of the target and the kind of value, in a declaration or an assignment? | [Assigning to references](../language/types/references.md#assigning-to-references), [Moving](../language/types/references.md#moving) |
+| `check_target` | Can this operator change the target? | [Assignment](../language/variables.md#assignment), [Modifiers](../language/types/type-expressions.md#modifiers) |
+| `get_inferred_type` | Which type does a variable get that is declared with `var`? | [Inferred types](../language/types/type-expressions.md#inferred-types) |
 | `has_valid_modifiers` | Is this combination of modifiers allowed? | [Modifiers](../language/types/type-expressions.md#modifiers) |
 | `combine_modifiers` | Which type is `ref T` if `T` is a `const point`? | [Combining modifiers](../language/generics/arguments.md#combining-modifiers) |
 | `derive_generic_arguments` | What are the generic arguments for this call? | [Calling a generic function](../language/generics/calls.md#calling-a-generic-function) |
@@ -59,11 +60,60 @@ The same holds for every module around the declaration. `a::b::f` can therefore 
 
 The question is about a name, not about a value. A value with a private type, such as the result of a public function, can be used everywhere. For members of a struct, see `can_access_private`.
 
-## Initial values
+## Assignments
 
-`check_initial_value` only checks the operator, not whether the value fits the type. For a `ref` or `ptr`, the value must be `null`. A `zero_value` node with the type of a `ref` or `ptr`, such as `T()` in an instance, is null as well. Otherwise the `reason` tells which operator is needed: `needs_move_operator` for an `owned ref`, and `needs_reference_operator` for every other `ref` or `ptr`.
+`check_assignment` receives the operator, the type of the target, the value, and whether it is a declaration. This is the only place with the rule that `=` works on the value, and `:=` on the address:
 
-In a template, `T x = v` gives `depends_on_generic`, and so does `ref T x = T()`. The answer follows in the instance.
+| Operator | Target is a plain value | Target is a `ref` or `ptr` | Target is an `owned ref` |
+|---|---|---|---|
+| `=` in a declaration | allowed | `needs_reference_operator` | `needs_move_operator` |
+| `=` or a compound operator in an assignment | allowed | allowed | allowed |
+| `:=` | `target_without_address` | allowed | only `null` or `new`, otherwise `needs_move_operator` |
+| `<-` | the value must be plain | the value must be the same kind | the value must be an `owned ref` |
+
+- The messages of `needs_reference_operator` and `needs_move_operator` tell which operator to use. For an `owned ref`, the message names both: `:=` for `null` and `new`, and `<-` for every other value.
+- If both sides of `<-` are not the same kind, the `reason` is `move_between_kinds`. `null` has no kind, so it is allowed for every target that can be null. A `zero_value` node has the kind of its type.
+- The type of a function is always a reference, so it needs `:=`.
+- If the type of the value is unknown, only the rules that do not need it are checked.
+- In a template, a target or value of which the type is a generic parameter gives `depends_on_generic`. The answer follows in the instance. `ref T x = v` is an error in the template itself, because every `T` gives a reference.
+
+Only the operator is checked here. Everything about the value that does not depend on it belongs to the checks of complete code, see [Scope](#scope): whether its type can be converted, whether a `ref` can refer to it, whether `const` is missing, and whether it can be moved. The rules for the first three are already in `can_convert`.
+
+### Targets
+
+`check_target` receives the target, the operator, and the function that contains the assignment. That function is empty for a module-level statement:
+
+| What changes | Operators | Not allowed | `reason` |
+|---|---|---|---|
+| the value | `=` and the compound operators | A value that no longer exists after the statement, such as the result of a call, unless it is a `ref` or `ptr` that is not `owned` | `released_target` |
+| | | A function | `function_has_no_value` |
+| the variable itself | `:=` and `<-` | The result of a call, also if it is a reference. `this`. | `fixed_address` |
+| | | A field or element of a value that no longer exists after the statement | `released_target` |
+
+A target that is `const` is not allowed, for any operator: the `reason` is `constant_target`. The target is `const` if its type is, or if it is a part of something that is `const`. What a reference refers to is not a part of the constant that contains it. If `s` is a `const` struct with a field `ref i32 r`, `s.r = 5` is therefore allowed, and `s.r := x` is not. This is the same rule as for an argument, in `is_constant_variable`.
+
+There is one exception: the body of a constructor can give a value to a `const` field of its own struct, see [Fields in a constructor](../language/structs.md#fields-in-a-constructor). The target must then be the field itself, as `x` or `this.x`, and the operator one that its declaration could have: `=` or `<-` for a plain value, and `:=` or `<-` for a reference. If the type is a generic parameter, the operator is checked in the instance. Whether the field gets a value only once depends on the control flow, so that belongs to the checks of complete code.
+
+### Inferred types
+
+`get_inferred_type` receives the operator and the value:
+
+| Operator | Type |
+|---|---|
+| `=` | The underlying type, as for a parameter of the type `T` in `derive_generic_arguments` |
+| `:=` | `combine_modifiers` of `ref` and the complete type. For `new`, the `owned ref` that it gives. |
+| `<-` | The complete type |
+
+A literal has its default type, and is an error if it does not fit in that. A value without a type of its own gives the same `reason` as elsewhere: `null_without_type`, `address_without_type` or `no_value`.
+
+### Moved values
+
+A `move` node has the complete type of its value. It makes a difference in two places:
+
+- `derive_generic_arguments` uses the complete type for a parameter of the type `T`, instead of the underlying type.
+- `can_convert` to an `owned ref` is only true for a `move` node with that type, for `null`, and for a new value that is an `owned ref`, such as the result of a call. Every other value would need a `<-`. A `move` to a parameter of another kind is false, with the same rule as `move_between_kinds`.
+
+For every other question, a `move` node is the same as the value in it. An ordinary parameter therefore accepts both, and a moved value has the same level when an [overload](#choosing-a-function) is chosen.
 
 ## Operators
 
@@ -76,12 +126,23 @@ In a template, `T x = v` gives `depends_on_generic`, and so does `ref T x = T()`
 | `&` `\|` `^` | the common type, an integer | the common type |
 | `<<` `>>` | each keeps its own integer type; a `bool` gets the type of the other operand | the type of the left operand |
 | `==` `!=` `<` `>` `<=` `>=` | the common type | `bool` |
-| `:==` `!==` | references or pointers, not converted | `bool` |
+| `:==` `!==` | addresses, not converted | `bool` |
 | `&&` `\|\|` `!` | `bool` | `bool` |
 | `-` before an operand | a signed integer or floating point | the same type |
 | `~` | an integer | the same type |
 
-If an operand is a `ref` or `ptr`, its underlying type counts, except for `:==`, `!==` and a comparison with `null`. The parts of the specification about [logical operators](../language/expressions.md#logical-operators) and [null](../language/types/references.md#null) describe the exceptions for `bool` and `null`.
+If an operand is a `ref` or `ptr`, its underlying type counts, except for `:==` and `!==`. The part of the specification about [logical operators](../language/expressions.md#logical-operators) describes the exceptions for `bool`.
+
+`:==` and `!==` need an address on both sides. A reference gives the address that it has, and a variable, field or element its own. Every other value gives `value_without_address`, except for an integer literal next to a `ptr`, which is a raw address. The underlying types must be the same.
+
+For a comparison with `null`, the operator decides what must be able to be null:
+
+| Operators | The other operand must be | `reason` if it is not |
+|---|---|---|
+| `==` `!=` | a `string` or dynamic array, also through a reference | `not_nullable`. For a reference, the message tells to use `:==`. |
+| `:==` `!==` | a `ref` or `ptr`, including a function and an address from `ptr(...)` | `address_not_nullable` |
+
+The value at an address from `ptr(...)` has no type, so `ptr(a) == null` gives `address_without_type`.
 
 ## Conversions
 

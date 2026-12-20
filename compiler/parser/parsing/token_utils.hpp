@@ -35,6 +35,9 @@ namespace shade {
             /// The positions of a keyword or symbol. The ones between nested brackets are skipped.
             static std::vector<size_t> find_outside_brackets(const std::vector<language_token> &tokens, token_part part, const cstring &spelling, bracket_kinds kinds = bracket_kinds::regular);
 
+            /// The positions of the assignment operators, such as `=`, `:=` and `+=`. The ones between nested brackets are skipped.
+            static std::vector<size_t> find_assignments(const std::vector<language_token> &tokens, token_part part, bracket_kinds kinds = bracket_kinds::regular);
+
             /// Divides the tokens at each separator that is not between nested brackets. There is always at least one part.
             static std::vector<token_part> split_outside_brackets(const std::vector<language_token> &tokens, token_part part, const cstring &separator, bracket_kinds kinds = bracket_kinds::regular);
 

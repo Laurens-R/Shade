@@ -15,7 +15,7 @@ struct box<T> {                 // with a constructor
 var a = cell { value = 5 };     // cell<i64>, the default type of the literal
 var b = box(5);                 // box<i64>
 var c = box<i32>(5);            // box<i32>
-owned ref box<i64> d <- new box(5);
+owned ref box<i64> d := new box(5);
 ```
 
 The type of a variable, parameter or field is always complete:

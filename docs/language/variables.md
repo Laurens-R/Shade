@@ -15,7 +15,7 @@ variable_declaration = ( type_expression | "var" ) identifier [ ( "=" | ":=" | "
 
 - A declaration consists of a [type expression](types/type-expressions.md#type-expressions) and a name, with an optional initial value.
 - With `var`, the type follows from the initial value, which is then required. See [Inferred types](types/type-expressions.md#inferred-types).
-- `=` gives a value, `:=` makes a `ref` or `ptr` refer to something, and `<-` moves. See [Assigning to references](types/references.md#assigning-to-references).
+- `=` gives a value, `:=` gives a `ref` or `ptr` an address, and `<-` moves. A `ref` or `ptr` therefore never gets its initial value with `=`. See [Assigning to references](types/references.md#assigning-to-references).
 - The name must be a valid [identifier](lexical-structure.md#identifiers).
 - A declaration creates one variable: `i32 a, b;` is an error. This also holds for fields.
 
@@ -56,6 +56,7 @@ total = total + 1;
 - A statement contains at most one assignment, so `a = b = 1;` is an error.
 - The target can be a member or an element of an array or string: `value.x = 1;`, `this.x = 1;` and `items[0] = 1;`.
 - The target can contain a call that returns a `ref` or `ptr`, because the value it refers to still exists after the statement: `list.get(0).x = 1;` and `list.get(0) = 1;`. It is an error if the call returns the value itself or an `owned ref`, because that value is released right after the statement.
+- `:=` and `<-` cannot have the result of a call or `this` as their target, see [Assigning to references](types/references.md#assigning-to-references).
 
 For the other assignment operators, see [Expressions](expressions.md#assignment-operators).
 

@@ -109,7 +109,7 @@ namespace shade {
         }
 
         for (size_t index = 0; index < fields.size(); ++index) {
-            fields[index].offset = index == 0 ? 0 : fields[index - 1].get_offset_for_next(fields[index].type_declaration);
+            variable_definition::set_offset(fields, index);
         }
     }
 

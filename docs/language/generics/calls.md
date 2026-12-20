@@ -36,7 +36,7 @@ func show<T>(T x) { }
 
 point p;
 ref point r := p;
-owned ref node n <- new node(5);
+owned ref node n := new node(5);
 
 show(r);                // T is point: a copy
 show(<- n);             // T is owned ref node

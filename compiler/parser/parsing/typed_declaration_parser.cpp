@@ -6,13 +6,24 @@
 
 #include <string_view>
 
+#include "../../lang/ops_and_actions.hpp"
 #include "../../lang/spelling.hpp"
+#include "../../meta/type_checker.hpp"
+#include "../../meta/type_error.hpp"
 
 #include "constant_expression_parser.hpp"
+#include "expression_parser.hpp"
 #include "type_expression_parser.hpp"
 
 namespace shade {
-    bool typed_declaration_parser::check_name(const std::vector<language_token> &tokens, const type_expression &type, const token_part &part, compile_context &context) {
+    /// Whether the operator can give a new variable, field or parameter its value.
+    static bool is_initial_operator(const language_token &token, const declaration_kinds kind) {
+        return token.has_spelling(spelling::variables::assignment)
+               || token.has_spelling(spelling::variables::reference_assignment)
+               || (kind != declaration_kinds::parameter && token.has_spelling(spelling::variables::move_assignment));
+    }
+
+    bool typed_declaration_parser::check_name(const std::vector<language_token> &tokens, const type_expression &type, const token_part &part, const declaration_kinds kind, compile_context &context) {
         const auto log_error = [&tokens, &context](const size_t token_index, const std::string_view message) {
             context.log_error(tokens[token_index].line, tokens[token_index].column, message);
             return false;
@@ -30,14 +41,35 @@ namespace shade {
 
         const size_t next_index = name_index + 1;
 
-        if (next_index != part.end_token_index && !tokens[next_index].has_spelling(spelling::variables::assignment)) {
-            return log_error(next_index, "Unexpected token after the name. Only a `=` with a value can follow it.");
+        if (next_index != part.end_token_index && !is_initial_operator(tokens[next_index], kind)) {
+            return log_error(next_index, kind == declaration_kinds::parameter
+                                             ? "Unexpected token after the name. Only `=` or `:=` with a value can follow it."
+                                             : "Unexpected token after the name. Only `=`, `:=` or `<-` with a value can follow it.");
         }
 
         return true;
     }
 
-    typed_declaration_parser::typed_declaration typed_declaration_parser::parse(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &module_path, const generic_scope &generics) {
+    bool typed_declaration_parser::check_default_value(const std::vector<language_token> &tokens, const type_expression &type, const std::shared_ptr<ast_node> &default_value, compile_context &context) {
+        //an error in the template has already been logged, and must not be repeated for each instance
+        if (default_value == nullptr || default_value->node_state != ast_node_state::ok) {
+            return true;
+        }
+
+        //the name follows the type, and the operator follows the name
+        const auto &operator_token = tokens[type.token_index_to + 1];
+        const auto result = type_checker::check_assignment(get_operation_from_token(operator_token), type, *default_value, true);
+
+        if (result || result.error().reason == type_error_reason::depends_on_generic) {
+            return true;
+        }
+
+        context.log_error(operator_token.line, operator_token.column, result.error().get_message());
+
+        return false;
+    }
+
+    typed_declaration_parser::typed_declaration typed_declaration_parser::parse(const std::vector<language_token> &tokens, const token_part &part, const declaration_kinds kind, compile_context &context, const cstring &module_path, const generic_scope &generics) {
         typed_declaration declaration = {.type = type_expression::create_unknown(part.from_token_index, part.end_token_index)};
 
         if (part.is_empty()) {
@@ -47,17 +79,21 @@ namespace shade {
         }
 
         const size_t last_token_index = part.end_token_index - 1;
+        const bool is_type_inferred = tokens[part.from_token_index].has_spelling(spelling::variables::keyword_auto_type);
         const auto type = type_expression_parser::parse(tokens, part.from_token_index, last_token_index, context, module_path, generics);
 
         if (type) {
             //the type expression parser has already logged what is wrong with the type itself
-            declaration.is_valid = check_name(tokens, *type, part, context) && type->is_valid;
+            declaration.is_valid = check_name(tokens, *type, part, kind, context) && type->is_valid;
         } else {
             const auto &token = tokens[part.from_token_index];
-            context.log_error(token.line, token.column, "Expected a type and a name, but this is not a known type.");
+            context.log_error(token.line, token.column, is_type_inferred
+                                                            ? "`var` can only be used for a variable. Write the type of a field or parameter."
+                                                            : "Expected a type and a name, but this is not a known type.");
         }
 
-        const size_t name_index = type ? type->token_index_to : type_expression_parser::find_end(tokens, part.from_token_index, last_token_index).value_or(part.end_token_index);
+        const size_t end_of_type = is_type_inferred ? part.from_token_index + 1 : type_expression_parser::find_end(tokens, part.from_token_index, last_token_index).value_or(part.end_token_index);
+        const size_t name_index = type ? type->token_index_to : end_of_type;
         declaration.type = type && type->is_valid ? *type : type_expression::create_unknown(part.from_token_index, name_index);
 
         if (name_index >= part.end_token_index || !token_utils::is_identifier(tokens[name_index])) {
@@ -69,13 +105,18 @@ namespace shade {
 
         const size_t next_index = name_index + 1;
 
-        if (next_index == part.end_token_index || !tokens[next_index].has_spelling(spelling::variables::assignment)) {
+        if (next_index == part.end_token_index || !is_initial_operator(tokens[next_index], kind)) {
             return declaration;
         }
 
         const auto value = constant_expression_parser::parse(tokens, {next_index + 1, part.end_token_index}, context);
         declaration.default_value = std::make_shared<ast_node>(value);
-        declaration.is_valid = declaration.is_valid && value.node_state == ast_node_state::ok;
+
+        if (!check_default_value(tokens, declaration.type, declaration.default_value, context)) {
+            declaration.default_value = std::make_shared<ast_node>(expression_parser::create_error_node());
+        }
+
+        declaration.is_valid = declaration.is_valid && declaration.default_value->node_state == ast_node_state::ok;
 
         return declaration;
     }

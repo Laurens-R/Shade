@@ -15,6 +15,8 @@ namespace shade {
         switch (reason) {
             case type_error_reason::depends_on_generic:
                 return "The type is not known yet, because it depends on a generic parameter.";
+            case type_error_reason::address_not_nullable:
+                return cstring(std::format("The address of a `{}` is never null. Only that of a `ref` or `ptr` can be compared with `null`.", type));
             case type_error_reason::address_without_type:
                 return "The type of the value at this address is not known. Assign the address to a `ptr` first.";
             case type_error_reason::ambiguous_call:
@@ -29,14 +31,20 @@ namespace shade {
                 return "The result of this operator is not an integer.";
             case type_error_reason::conflicting_generic_arguments:
                 return cstring(std::format("A generic argument cannot be both `{}` and `{}`.", type, other_type));
+            case type_error_reason::constant_target:
+                return "This is `const`, or a part of something that is, so it cannot be changed.";
             case type_error_reason::conversion_not_possible:
                 return cstring(std::format("A value of the type `{}` cannot be converted to `{}` automatically.", type, other_type));
             case type_error_reason::division_by_zero:
                 return "Division by zero.";
             case type_error_reason::explicit_conversion_not_possible:
                 return cstring(std::format("A value of the type `{}` cannot be converted to `{}`.", type, other_type));
+            case type_error_reason::fixed_address:
+                return "Only a variable, field or element can be used before `:=` and `<-`. The result of a call only exists during the statement, and `this` always refers to the same value.";
             case type_error_reason::function_has_no_members:
                 return "A function has no members. Call it first to use the members of its result.";
+            case type_error_reason::function_has_no_value:
+                return "A function cannot be changed. Use `:=` to refer to another function.";
             case type_error_reason::generic_argument_count:
                 return "The number of generic arguments is not equal to the number of generic parameters of this function.";
             case type_error_reason::generic_argument_unknown:
@@ -49,10 +57,12 @@ namespace shade {
                 return "Invalid combination of type modifiers.";
             case type_error_reason::invalid_operand:
                 return cstring(std::format("This operator cannot be used with the type `{}`.", type));
+            case type_error_reason::move_between_kinds:
+                return cstring(std::format("A value of the type `{}` cannot be moved to `{}`. Both must be a plain value, a `ref`, a `ptr` or an `owned ref`.", type, other_type));
             case type_error_reason::needs_move_operator:
-                return cstring(std::format("A declaration with the type `{}` only allows `=` with `null`. Use `<-` instead.", type));
+                return cstring(std::format("The type `{}` needs `:=` for `null` and `new`, and `<-` for every other value.", type));
             case type_error_reason::needs_reference_operator:
-                return cstring(std::format("A declaration with the type `{}` only allows `=` with `null`. Use `:=` instead.", type));
+                return cstring(std::format("A declaration with the type `{}` needs an address. Use `:=` instead of `=`.", type));
             case type_error_reason::no_common_type:
                 return cstring(std::format("`{}` and `{}` cannot be converted to the same type.", type, other_type));
             case type_error_reason::no_constructor:
@@ -74,7 +84,9 @@ namespace shade {
             case type_error_reason::not_an_integer:
                 return "Expected an integer.";
             case type_error_reason::not_nullable:
-                return cstring(std::format("A value of the type `{}` cannot be null.", type));
+                return other_type_name.is_empty()
+                           ? cstring(std::format("A value of the type `{}` cannot be null.", type))
+                           : cstring(std::format("A `{}` refers to a `{}`, which cannot be null. Use `:==` or `!==` to compare the address.", type, other_type));
             case type_error_reason::null_without_type:
                 return "`null` has no type here, because nothing around it determines one.";
             case type_error_reason::number_overflow:
@@ -85,8 +97,14 @@ namespace shade {
                 return cstring(std::format("This constructor of `{}` is private, so it can only be used inside that struct.", type));
             case type_error_reason::private_declaration:
                 return cstring(std::format("`{}` is private, so it can only be used inside the module `{}`.", type, other_type));
+            case type_error_reason::released_target:
+                return "This value is released after the statement, so it cannot be assigned to. Only a call that returns a `ref` or `ptr` can be used here.";
             case type_error_reason::result_has_no_members:
                 return "This function does not return a value, so there are no members.";
+            case type_error_reason::target_without_address:
+                return cstring(std::format("The address of a `{}` cannot change. Use `=` to change the value.", type));
+            case type_error_reason::value_without_address:
+                return "This value has no address, because it is not stored anywhere. Only a variable, field, element or reference can be compared with `:==` and `!==`.";
         }
 
         std::unreachable();

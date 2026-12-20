@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include <shared/utils/cstring.hpp>
@@ -46,6 +47,9 @@ namespace shade {
                 const variable_definition *module_variable = nullptr;
                 /// The variable certainly has no value before this token. Zero if that is not known, or does not matter.
                 size_t declaration_end_token_index = 0;
+
+                /// The type is empty if it is not known yet, because it must still be inferred or depends on a generic parameter.
+                static found_variable create(variable_definition &variable);
             };
 
             /// The generic arguments after the name of a function, such as `<i32, u8>`.
@@ -70,7 +74,7 @@ namespace shade {
             static uint8_t get_precedence(const ast_node &node);
             /// Checks that every operator has its operands, and that there is an operator between every two operands.
             static bool validate_operand_order(const std::vector<ast_node> &nodes, compile_context &context);
-            /// Gives an operator its type, and its operands the types that it needs. Returns false after logging an error.
+            /// Gives an operator or compound assignment its type, and its operands the types that it needs. The target of an assignment keeps its own type. Returns false after logging an error.
             static bool apply_operation_type(ast_node &operation_node, compile_context &context);
             /// Gives a literal the type itself, and puts a conversion around every other value. Does nothing if the type is the same or void.
             static ast_node convert_to_type(const ast_node &value, const type_expression &target);
@@ -88,8 +92,14 @@ namespace shade {
             static std::optional<type_expression> find_declared_type(const std::vector<language_token> &tokens, const token_part &target, bool has_assignment, const name_scope &scope, compile_context &context);
             /// Whether a new variable cannot get the name, because another local variable, parameter or variable of the module has it that is still visible.
             static bool is_name_in_use(const cstring &name, size_t name_token_index, const name_scope &scope);
-            /// Adds the variable whose name follows the type, or uses the one that was registered before. Returns false after logging an error.
-            static bool declare_variable(const std::vector<language_token> &tokens, const type_expression &type, const token_part &statement, const name_scope &scope, compile_context &context, ast_node &variable_node);
+            /// Adds the variable whose name follows the type, or finds the one that was registered before. Returns nullptr after logging an error.
+            static variable_definition *declare_variable(const std::vector<language_token> &tokens, const type_expression &type, const token_part &statement, const name_scope &scope, compile_context &context);
+            /// Gives a variable that is declared with `var` the type that follows from its initial value. The type stays unknown if it depends on a generic parameter. Returns false after logging an error.
+            static bool infer_type(variable_definition &variable, const ast_node &assignment_node, const name_scope &scope, compile_context &context);
+            /// Checks whether the operator of an assignment fits its target and value, and gives a compound one its type. Returns false after logging an error.
+            static bool apply_assignment(ast_node &assignment_node, bool is_declaration, const name_scope &scope, compile_context &context);
+            /// Logs an assignment operator in a place where it is not allowed.
+            static void log_misplaced_assignment(const std::vector<language_token> &tokens, size_t assignment_index, std::string_view message, compile_context &context);
             /// Logs the error at the node that caused it, or at the given token if that is the value itself.
             static void log_type_error(const type_error &error, const language_token &value_token, compile_context &context);
             /// Whether the name of a struct, function or variable of a module can be used here. Returns false after logging an error.
@@ -98,6 +108,8 @@ namespace shade {
             static void set_type(ast_node &node, const std::optional<type_expression> &type);
             /// Parses the existing variable, field or element to the left of an assignment.
             static bool parse_assignment_target(const std::vector<language_token> &tokens, size_t from_token_index, size_t assignment_index, const name_scope &scope, compile_context &context, ast_node &variable_node);
+            /// Parses an argument of a call, which is moved if it starts with `<-`.
+            static ast_node parse_argument(const std::vector<language_token> &tokens, const token_part &argument, const name_scope &scope, compile_context &context);
             /// Parse each argument between the given parentheses, and add it to the node of the call.
             static bool parse_call_arguments(ast_node &call_node, const std::vector<language_token> &tokens, const parsed_range &argument_range, const name_scope &scope, compile_context &context);
             /// Parses the arguments of a call, which start at the given `(`, and adds them to the node. Returns the first token after the call, or nothing after logging an error.

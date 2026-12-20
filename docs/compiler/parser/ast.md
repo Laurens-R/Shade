@@ -9,6 +9,7 @@ An `ast_node` has two lists of nodes: *children* and *arguments*. Their meaning 
 | `operation` | | 0: left operand, 1: right operand |
 | `assignment` | | 0: variable, 1: value |
 | `conversion` | | 0: the value that is converted |
+| `move` | | 0: the value that is moved. Only used for an argument, see [Moved arguments](expressions.md#moved-arguments). |
 | `constant_value` | | |
 | `null_value` | | |
 | `variable_definition` | | 0: the assignment of the initial value, if there is one |
@@ -29,6 +30,7 @@ An `ast_node` has two lists of nodes: *children* and *arguments*. Their meaning 
 - An operator with a single operand, such as a unary operator or `return`, stores it as the right operand. Child 0 is then a node of type `unknown`.
 - `conditional` is an `if` statement and `conditional_expression` is the operator `? :`. Only the second one has a value.
 - As in the code map, `conditional_else_if` and `conditional_else` follow the `conditional` node in the same list.
+- The `value` of an `assignment` is its operator: `=`, `:=`, `<-` or a compound one such as `+=`. See [Expressions](expressions.md#1-declaration-or-assignment).
 - `empty` represents a statement without content: a single `;`.
 
 The other fields:
@@ -37,7 +39,7 @@ The other fields:
 |---|---|
 | `value` | The text of the literal or operator, or the name of the variable, field or function. For a constructor, the name of the struct. |
 | `token` | The token from which the node was made, for the position in an error message |
-| `related_type`, `related_type_expression` | The type of a constant, a variable, a field, an element, or the result of a call. `owned_type_expression` keeps the type alive if it is not stored in a definition, such as that of an element. Also that of an operator or conversion. For `ptr(...)`, it has no `type`, see [Explicit conversions](expressions.md#explicit-conversions). Empty for `null_value`, because its type follows from the context. |
+| `related_type`, `related_type_expression` | The type of a constant, a variable, a field, an element, or the result of a call. `owned_type_expression` keeps the type alive if it is not stored in a definition, such as that of an element. Also that of an operator, conversion or `move`. For a [compound assignment](expressions.md#compound-operators), the type of the calculation; every other assignment has none. For `ptr(...)`, it has no `type`, see [Explicit conversions](expressions.md#explicit-conversions). Empty for `null_value`, because its type follows from the context. |
 | `related_function_definition` | The function or constructor that is called, or the function that is used as a value. For a generic function, this is the [instance](function-instances.md#instances-of-generic-functions). Empty for a call to a value with a function type. |
 | `is_unary_operation`, `is_binary_node` | Whether the operator has one operand, and whether children 0 and 1 are a left and a right operand |
 | `is_function_value` | For a `function_call`: whether the function itself is used as a value, so that it is not called |
@@ -80,10 +82,11 @@ The marks are set after all bodies have been parsed, and again after those of th
 
 `has_errors` tells that something is wrong. What is wrong follows from `is_valid` of a type, `is_signature_valid` of a function and `node_state` of an AST node. An `if` or loop does not have `compiler_error` if only a statement in its body is wrong.
 
-A type can be unknown in a field, parameter or variable without a mark in two cases:
+A type can be unknown in a field, parameter or variable without a mark in three cases:
 
 - An array of references in an instance, such as `T[]` with `ref p` for `T`. The language allows it, but `type_expression` cannot represent it yet. This is not an error, so a later step must check `is_valid` before it uses the type.
 - An instance that is not created because of the [limits](struct-instances.md#limits). The struct or function that needs it is marked, but the field, parameter or variable may not be.
+- A variable that is declared with `var` in a template, if its type depends on a generic parameter. It is known in each instance, and later steps skip templates.
 
 ## Ownership and lifetime
 

@@ -64,8 +64,8 @@ TEST(struct_parser, fields) {
         {"struct s { i32 x; i32 y; }", "i32 x; i32 y;"},
         {"struct s { ; i32 x;; }", "i32 x;"},
         {"struct s { i32 x; i32 y = 5; }", "i32 x; i32 y = 5;"},
-        {"struct s { i32 x = -(1 + 2) * 3; string t = \"a;b\"; bool b = 1 < 2; ref s n = null; }", "i32 x = (* (- (+ 1 2)) 3); string t = \"a;b\"; bool b = (< 1 2); ref s n = null;"},
-        {"struct s { private i32 x; i32 y; private const ref s z = null; }", "private i32 x; i32 y; private const ref s z = null;"},
+        {"struct s { i32 x = -(1 + 2) * 3; string t = \"a;b\"; bool b = 1 < 2; ref s n := null; }", "i32 x = (* (- (+ 1 2)) 3); string t = \"a;b\"; bool b = (< 1 2); ref s n = null;"},
+        {"struct s { private i32 x; i32 y; private const ref s z := null; }", "private i32 x; i32 y; private const ref s z = null;"},
         {"struct s { i32[2 * 2][] a; ref func(s) -> i32 f; owned ref s n; s[] c; ptr s p; }", "i32[4][] a; ref func(s) -> i32 f; owned ref s n; s[] c; ptr s p;"},
         {"struct s { later a; m::later b; } struct later { } module m { struct later { } }", "later a; m::later b;"},
         {"struct s { i32 x; func f() { } i32 y; }", "i32 x; i32 y;"}
@@ -102,19 +102,18 @@ TEST(struct_parser, invalid_fields) {
 
 //see /docs/language/types/references.md#assigning-to-references
 TEST(struct_parser, reference_with_a_default_value) {
-    for (const auto &[type, needed_operator] : std::vector<std::pair<std::string, std::string>>{
-        {"ref i32", ":="}, {"const ref i32", ":="}, {"ptr i32", ":="}, {"const ptr i32", ":="}, {"owned ref i32", "<-"}, {"ref i32[3]", ":="}, {"ref func() -> i32", ":="}
-    }) {
+    for (const std::string type : {"ref i32", "const ref i32", "ptr i32", "const ptr i32", "owned ref i32", "ref i32[3]", "ref func() -> i32"}) {
         SCOPED_TRACE(type);
-        const std::string error = " A declaration with the type `" + type + "` only allows `=` with `null`. Use `" + needed_operator + "` instead.\n";
+        const std::string needs_address = " A declaration with the type `" + type + "` needs an address. Use `:=` instead of `=`.\n";
+        const std::string error = type.starts_with("owned") ? " The type `" + type + "` needs `:=` for `null` and `new`, and `<-` for every other value.\n" : needs_address;
 
         //the field still exists, so using it gives no more errors
-        parsed_source source(("struct s {\n" + type + " x = 5; i32 y = 5; } func f(s a) { a.x; a.x = null; s b; }").c_str());
+        parsed_source source(("struct s {\n" + type + " x = 5; i32 y = 5; } func f(s a) { a.x; a.x; s b; }").c_str());
         EXPECT_EQ(source.describe_errors(), "2:" + std::to_string(type.length() + 4) + error);
         EXPECT_EQ(describe_fields(source, "s"), type + " x = <error>; i32 y = 5;");
-        EXPECT_EQ(describe_function(source.get_function("f")), "a.x (= a.x null) (define b)");
+        EXPECT_EQ(describe_function(source.get_function("f")), "a.x a.x (define b)");
 
-        parsed_source source_with_null(("struct s { " + type + " x = null; }").c_str());
+        parsed_source source_with_null(("struct s { " + type + " x := null; }").c_str());
         EXPECT_EQ(source_with_null.describe_errors(), "");
         EXPECT_EQ(describe_fields(source_with_null, "s"), type + " x = null;");
     }
@@ -198,7 +197,7 @@ TEST(struct_parser, fields_in_methods) {
 }
 
 TEST(struct_parser, generic_fields) {
-    parsed_source source("module m { struct box<T> { T value; private T[2] items; ref box<T> next = null; pair<T, i32> other; } struct pair<K, V> { K a; V b; } }");
+    parsed_source source("module m { struct box<T> { T value; private T[2] items; ref box<T> next := null; pair<T, i32> other; } struct pair<K, V> { K a; V b; } }");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
     EXPECT_EQ(describe_fields(source, "m::box"), "T value; private T[2] items; ref m::box<T> next = null; m::pair<T, i32> other;");
 
@@ -217,7 +216,7 @@ TEST(struct_parser, invalid_field_gives_no_more_errors) {
         {"i32 y; missing x = 5; string z;", "2:8 " + unknown_type}
     }) {
         const auto code = "struct box<T> { T value; } string x; struct s {\n" + fields + "\nfunc g() { x = 1; this.x; x.y; s x; } constructor() { } } struct t { s a; s[3] b; } "
-                          "func f(s a, t b) { a.x = 1; a.x + 1; a.x.y.z(2)[3]; b.a.x; b.b[0].x; a = s(); t c; ref func(i32) d = null; d(a.x); }";
+                          "func f(s a, t b) { a.x = 1; a.x + 1; a.x.y.z(2)[3]; b.a.x; b.b[0].x; a = s(); t c; ref func(i32) d := null; d(a.x); }";
         SCOPED_TRACE(code);
         parsed_source source(code.c_str());
         EXPECT_EQ(source.describe_errors(), errors);

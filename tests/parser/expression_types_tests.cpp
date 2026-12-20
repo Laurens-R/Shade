@@ -96,6 +96,14 @@ static std::string cannot_be_null(const std::string &type) {
     return "A value of the type `" + type + "` cannot be null.";
 }
 
+static std::string cannot_refer_to_null(const std::string &type, const std::string &underlying_type) {
+    return "A `" + type + "` refers to a `" + underlying_type + "`, which cannot be null. Use `:==` or `!==` to compare the address.";
+}
+
+static std::string always_has_an_address(const std::string &type) {
+    return "The address of a `" + type + "` is never null. Only that of a `ref` or `ptr` can be compared with `null`.";
+}
+
 static std::string cannot_derive(const std::string &parameter) {
     return "The generic argument `" + parameter + "` cannot be derived from this call.";
 }
@@ -106,6 +114,7 @@ static std::string cannot_convert_explicitly(const std::string_view from, const 
 
 static constexpr std::string_view address_without_type = "The type of the value at this address is not known. Assign the address to a `ptr` first.";
 static constexpr std::string_view null_without_type = "`null` has no type here, because nothing around it determines one.";
+static constexpr std::string_view value_without_address = "This value has no address, because it is not stored anywhere. Only a variable, field, element or reference can be compared with `:==` and `!==`.";
 static constexpr std::string_view no_value = "This function does not return a value, so its result cannot be used.";
 
 //see /docs/language/expressions.md#operands-of-different-types
@@ -221,7 +230,7 @@ TEST(expression_types, arrays_and_functions_cannot_be_compared) {
     expect_error_in_each_expression(cannot_use("i32[3]"), {"v == v", "v >= v"});
     expect_error_in_each_expression(cannot_use("ref func(i32) -> string"), {"h == h", "h != text", "text == text", "h > h"});
     expect_types({
-        {"n[0] == v[0]", "(== (at n 0) (at v 0)) : bool"}, {"w == null", "(== w null) : bool"}, {"null != h", "(!= null h) : bool"}, {"w :== w", "(:== w w) : bool"}, {"h :== h", "(:== h h) : bool"}
+        {"n[0] == v[0]", "(== (at n 0) (at v 0)) : bool"}, {"w == null", "(== w null) : bool"}, {"null !== h", "(!== null h) : bool"}, {"n :== w", "(:== n w) : bool"}, {"w :== w", "(:== w w) : bool"}, {"h :== h", "(:== h h) : bool"}
     });
 }
 
@@ -236,26 +245,37 @@ TEST(expression_types, arrays_and_structs_in_a_calculation) {
 //see /docs/language/types/references.md#null
 TEST(expression_types, comparison_with_null) {
     expect_types({
-        {"r == null", "(== r null) : bool"}, {"null != r", "(!= null r) : bool"}, {"q == null", "(== q null) : bool"}, {"k != null", "(!= k null) : bool"}, {"s == null", "(== s null) : bool"}, {"n == null", "(== n null) : bool"}
+        {"s == null", "(== s null) : bool"}, {"null != s", "(!= null s) : bool"}, {"n == null", "(== n null) : bool"}, {"w != null", "(!= w null) : bool"},
+        {"r :== null", "(:== r null) : bool"}, {"null !== r", "(!== null r) : bool"}, {"q :== null", "(:== q null) : bool"}, {"k !== null", "(!== k null) : bool"}, {"w :== null", "(:== w null) : bool"}
     });
+    expect_error_in_each_expression(cannot_refer_to_null("ref point", "point"), {"r == null", "null != r"});
+    expect_error_in_each_expression(cannot_refer_to_null("ref i32", "i32"), {"q == null"});
+    expect_error_in_each_expression(cannot_refer_to_null("ptr i32", "i32"), {"k != null"});
+    expect_error_in_each_expression(cannot_be_null("ref func(i32) -> string"), {"h == null"});
     expect_error_in_each_expression(cannot_be_null("i32"), {"a == null", "null != a"});
     expect_error_in_each_expression(cannot_be_null("f64"), {"d == null"});
     expect_error_in_each_expression(cannot_be_null("bool"), {"t != null"});
     expect_error_in_each_expression(cannot_be_null("point"), {"p == null"});
     expect_error_in_each_expression(cannot_be_null("i32[3]"), {"v == null"});
     expect_error_in_each_expression(cannot_be_null("i64"), {"5 == null"});
-    expect_error_in_each_expression(null_without_type, {"null == null"});
+    expect_error_in_each_expression(always_has_an_address("i32"), {"a :== null", "null !== a"});
+    expect_error_in_each_expression(always_has_an_address("string"), {"s :== null"});
+    expect_error_in_each_expression(always_has_an_address("point"), {"p !== null"});
+    expect_error_in_each_expression(null_without_type, {"null == null", "null :== null", "null !== null"});
 }
 
 //see /docs/language/types/references.md#comparing-references
 TEST(expression_types, reference_comparison) {
-    expect_types({{"q :== z", "(:== q z) : bool"}, {"q !== z", "(!== q z) : bool"}, {"q :== k", "(:== q k) : bool"}});
-    expect_error_in_each_expression(cannot_use("i32"), {"a :== a", "a !== a", "q :== a", "a :== q"});
-    expect_error_in_each_expression(cannot_use("string"), {"s :== s"});
-    expect_error_in_each_expression(cannot_use("point"), {"p :== p"});
-    expect_error_in_each_expression(no_common_type("i32", "point"), {"q :== r"});
-    //`null` is not a `ref` or `ptr`: whether a reference refers to nothing is asked with `==`
-    expect_error_in_each_expression(null_without_type, {"q :== null", "null :== q", "k !== null", "null :== null"});
+    expect_types({
+        {"q :== z", "(:== q z) : bool"}, {"q !== z", "(!== q z) : bool"}, {"q :== k", "(:== q k) : bool"},
+        //everything that is stored has an address of its own
+        {"a :== a", "(:== a a) : bool"}, {"q :== a", "(:== q a) : bool"}, {"a !== q", "(!== a q) : bool"}, {"s :== s", "(:== s s) : bool"}, {"p :== r", "(:== p r) : bool"}, {"q :== p.x", "(:== q p.x) : bool"}, {"n[0] :== q", "(:== (at n 0) q) : bool"},
+        //next to a `ptr`, an integer literal is a raw address
+        {"k :== 5", "(:== k 5) : bool"}, {"0xFFFF !== k", "(!== 0xFFFF k) : bool"}
+    });
+    expect_error_in_each_expression(no_common_type("i32", "point"), {"q :== r", "a :== p"});
+    expect_error_in_each_expression(no_common_type("i32", "i64"), {"q :== b"});
+    expect_error_in_each_expression(value_without_address, {"q :== 5", "5 :== q", "a :== 5", "q :== a + 1", "a + 1 !== q", "k :== a + 1", "s :== \"a\"", "k :== 1.5", "q :== count(a)", "p :== point()", "q :== point().x"});
 }
 
 //see /docs/language/functions.md#return-type
@@ -366,17 +386,16 @@ TEST(expression_types, raw_addresses) {
     expect_types({
         {"ptr(a)", "ptr(a) : ptr"}, {"ptr(b + 8)", "ptr((+ b 8)) : ptr"}, {"ptr(k)", "ptr(k) : ptr"}, {"ptr(u64(d))", "ptr(u64(d)) : ptr"},
         {"k :== ptr(a)", "(:== k ptr(a)) : bool"}, {"ptr(a) !== r", "(!== ptr(a) r) : bool"}, {"ptr(a) :== ptr(b)", "(:== ptr(a) ptr(b)) : bool"},
-        {"ptr(a) == null", "(== ptr(a) null) : bool"}, {"null != ptr(a)", "(!= null ptr(a)) : bool"},
+        {"ptr(a) :== null", "(:== ptr(a) null) : bool"}, {"null !== ptr(a)", "(!== null ptr(a)) : bool"}, {"a :== ptr(a)", "(:== a ptr(a)) : bool"},
         {"!ptr(a)", "(! bool(ptr(a))) : bool"}, {"t && ptr(a)", "(&& t bool(ptr(a))) : bool"}, {"bool(ptr(a))", "bool(ptr(a)) : bool"}
     });
-    expect_error_in_each_expression(address_without_type, {"ptr(a) + 1", "1 + ptr(a)", "-ptr(a)", "~ptr(a)", "ptr(a) == a", "ptr(a) < ptr(b)", "ptr(a) == ptr(b)", "ptr(a).x", "ptr(a)[0]", "i32(ptr(a))", "string(ptr(a))", "ptr(ptr(a))", "s + ptr(a)"});
+    expect_error_in_each_expression(address_without_type, {"ptr(a) + 1", "1 + ptr(a)", "-ptr(a)", "~ptr(a)", "ptr(a) == a", "ptr(a) < ptr(b)", "ptr(a) == ptr(b)", "ptr(a) == null", "null != ptr(a)", "ptr(a).x", "ptr(a)[0]", "i32(ptr(a))", "string(ptr(a))", "ptr(ptr(a))", "s + ptr(a)"});
     expect_error_in_each_expression(cannot_convert_explicitly("f32", "ptr"), {"ptr(f)"});
     expect_error_in_each_expression(cannot_convert_explicitly("f64", "ptr"), {"ptr(1.5)"});
     expect_error_in_each_expression(cannot_convert_explicitly("bool", "ptr"), {"ptr(t)", "ptr(true)"});
     expect_error_in_each_expression(cannot_convert_explicitly("string", "ptr"), {"ptr(s)"});
     expect_error_in_each_expression(cannot_convert_explicitly("point", "ptr"), {"ptr(p)", "ptr(r)"});
     expect_error_in_each_expression(cannot_derive("T"), {"show(ptr(a))"});
-    expect_error_in_each_expression(cannot_use("i32"), {"a :== ptr(a)"});
 }
 
 TEST(expression_types, explicit_conversions_in_statements) {

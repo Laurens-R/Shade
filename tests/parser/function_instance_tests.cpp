@@ -218,16 +218,15 @@ TEST(function_instances, errors_are_reported_at_the_first_use_for_each_type) {
 
 //see /docs/language/types/references.md#assigning-to-references
 TEST(function_instances, reference_declared_with_a_value) {
-    const auto wrong_operator = [](const std::string &type, const std::string &needed_operator) {
-        return "A declaration with the type `" + type + "` only allows `=` with `null`. Use `" + needed_operator + "` instead";
-    };
+    const auto needs_address = [](const std::string &type) { return "A declaration with the type `" + type + "` needs an address. Use `:=` instead of `=`"; };
+    const std::string needs_move = "The type `owned ref p` needs `:=` for `null` and `new`, and `<-` for every other value";
 
     const std::string code = "struct p { } func copy<T>(T v) { T x = v; x; } func f(p a, ref p b, owned ref p c, i32 d) { copy<p>(a); copy<i32>(d); copy<ref p>(b); copy<ref p>(a); copy<owned ref p>(c); copy<ptr p>(null); }";
     const std::string position = position_of(code, "T x = v", 4);
     parsed_source source(code.c_str());
-    EXPECT_EQ(source.describe_errors(), cannot_use(position_of(code, "copy<ref p>(b)"), "copy<ref p>", wrong_operator("ref p", ":="), position)
-                                        + cannot_use(position_of(code, "copy<owned ref p>"), "copy<owned ref p>", wrong_operator("owned ref p", "<-"), position)
-                                        + cannot_use(position_of(code, "copy<ptr p>"), "copy<ptr p>", wrong_operator("ptr p", ":="), position));
+    EXPECT_EQ(source.describe_errors(), cannot_use(position_of(code, "copy<ref p>(b)"), "copy<ref p>", needs_address("ref p"), position)
+                                        + cannot_use(position_of(code, "copy<owned ref p>"), "copy<owned ref p>", needs_move, position)
+                                        + cannot_use(position_of(code, "copy<ptr p>"), "copy<ptr p>", needs_address("ptr p"), position));
     EXPECT_EQ(describe_function(source.get_function("copy")), "(define x (= x v)) x");
     EXPECT_EQ(describe_function(source.get_function("copy<i32>")), "(define x (= x v)) x");
     EXPECT_EQ(describe_function(source.get_function("copy<ref p>")), "<error> x");
@@ -236,17 +235,13 @@ TEST(function_instances, reference_declared_with_a_value) {
     expect_errors("func copy<T>(T v) { T x = v; const T y = v; }", "");
 
     //the zero value of a reference is null
-    parsed_source zero_value("struct p { } func zero<T>() { T x = T(); T y = null; } func f() { zero<ref p>(); zero<const ref p>(); zero<owned ref p>(); zero<ptr p>(); }");
+    parsed_source zero_value("struct p { } func zero<T>() { T x <- T(); T y <- null; } func f() { zero<ref p>(); zero<const ref p>(); zero<owned ref p>(); zero<ptr p>(); }");
     EXPECT_EQ(zero_value.describe_errors(), "");
-    EXPECT_EQ(describe_function(zero_value.get_function("zero<owned ref p>")), "(define x (= x owned ref p())) (define y (= y null))");
-
-    //the type of the variable is always a reference, but only the argument determines whether the value is null
-    const std::string reference = "struct p { } func g<T>() { ref T x = T(); } func f() { g<ref p>(); g<p>(); }";
-    expect_errors(reference, cannot_use(position_of(reference, "g<p>"), "g<p>", wrong_operator("ref p", ":="), position_of(reference, "= T()")));
+    EXPECT_EQ(describe_function(zero_value.get_function("zero<owned ref p>")), "(define x (<- x owned ref p())) (define y (<- y null))");
 
     //this does not depend on the argument, so it is only reported in the generic code
     const std::string always = "func g<T>(T v) { ref T x = v; } func f() { g(1); g(true); }";
-    expect_errors(always, position_of(always, "= v") + " " + wrong_operator("ref T", ":=") + ".\n");
+    expect_errors(always, position_of(always, "= v") + " " + needs_address("ref T") + ".\n");
 }
 
 TEST(function_instances, errors_in_generic_code_are_reported_once) {

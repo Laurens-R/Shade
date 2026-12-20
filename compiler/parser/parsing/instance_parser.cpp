@@ -17,6 +17,7 @@
 
 #include <shared/utils/cstring.hpp>
 
+#include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
 #include "../../meta/function_type.hpp"
 #include "../../meta/instance_queue.hpp"
@@ -25,8 +26,10 @@
 #include "../../meta/type_error.hpp"
 
 #include "error_marker.hpp"
+#include "expression_parser.hpp"
 #include "function_parser.hpp"
 #include "struct_parser.hpp"
+#include "typed_declaration_parser.hpp"
 
 namespace shade {
     namespace {
@@ -242,7 +245,11 @@ namespace shade {
                 type = type_expression::create_unknown(type.token_index_from, type.token_index_to);
             }
 
-            struct_parser::check_default_value(tokens, context, field);
+
+            if (!typed_declaration_parser::check_default_value(tokens, type, field.variable_expression, context)) {
+                field.variable_expression = std::make_shared<ast_node>(expression_parser::create_error_node());
+            }
+
             instance.fields.push_back(field);
         }
     }
@@ -379,6 +386,7 @@ namespace shade {
 
         for (const auto &[argument, generic_argument] : std::views::zip(function.arguments, generic_function.arguments)) {
             is_valid = validate_type(argument.type, generic_argument.type, fill_in, context) && is_valid;
+            is_valid = typed_declaration_parser::check_default_value(get_tokens(context), argument.type, argument.default_value, context) && is_valid;
         }
 
         return is_valid;

@@ -359,7 +359,7 @@ TEST(function_parser, default_values) {
     expect_signatures({
         {"func f(string path, bool write = false) { }", "(string path, bool write = false)"},
         {"func f(i32 a = 5) { }", "(i32 a = 5)"},
-        {"func f(i32 a = -2 * (3 + 4), string b = \"x\" + 1, ref point c = null) { }", "(i32 a = (* (- 2) (+ 3 4)), string b = (+ \"x\" string(1)), ref point c = null)"},
+        {"func f(i32 a = -2 * (3 + 4), string b = \"x\" + 1, ref point c := null) { }", "(i32 a = (* (- 2) (+ 3 4)), string b = (+ \"x\" string(1)), ref point c = null)"},
         //a `<` belongs to the type before the `=`, and to the value after it
         {"func f(bool a = 1 < 2, pair<i32, i32> b = null, i32 c = 1 << 4, bool d = 3 > 2) { }", "(bool a = (< 1 2), pair<i32, i32> b = null, i32 c = (<< 1 4), bool d = (> 3 2))"},
         {"func f(string a = \",\", u8 b = ')') { }", "(string a = \",\", u8 b = 41)"},
@@ -468,7 +468,7 @@ TEST(function_parser, calls_to_a_function_with_an_error) {
         "func g(missing a) -> i32 { return 1; }", "func g(i32 5) -> i32 { return 1; }", "func g(i32 a) -> missing { return 1; }", "func g(i32 a) -> { return 1; }", "func g<T U>(T a) -> i32 { return 1; }",
         "func g<T>(missing a) -> T { return null; }", "func g<T>(T a, missing b) -> T { return a; }", "func g<5>(i32 a) -> i32 { return 1; }"
     }) {
-        for (const std::string_view calls : {"1 + g(2);", "i32 a = g(1, 2);", "g(1); g();", "ref func(i32) -> i32 a = null; g(g(1));"}) {
+        for (const std::string_view calls : {"1 + g(2);", "i32 a = g(1, 2);", "g(1); g();", "ref func(i32) -> i32 a := null; g(g(1));"}) {
             const auto code = std::string(declaration) + " func f() { " + std::string(calls) + " }";
             SCOPED_TRACE(code);
             const parsed_source source(code.c_str());

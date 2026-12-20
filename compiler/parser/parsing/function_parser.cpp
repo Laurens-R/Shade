@@ -114,17 +114,17 @@ namespace shade {
         while (true) {
             const token_part remaining = {from_token_index, arguments.end_token_index};
 
-            const auto find_first = [&tokens, &arguments](const token_part &part, const std::string_view spelling, const bracket_kinds kinds) {
-                const auto positions = token_utils::find_outside_brackets(tokens, part, spelling, kinds);
+            const auto find_separator = [&tokens, &arguments](const token_part &part, const bracket_kinds kinds) {
+                const auto positions = token_utils::find_outside_brackets(tokens, part, spelling::functions::func_argument_separator, kinds);
                 return positions.empty() ? arguments.end_token_index : positions.front();
             };
 
-            size_t end_token_index = find_first(remaining, spelling::functions::func_argument_separator, bracket_kinds::including_generics);
-            const size_t assignment_index = find_first(remaining, spelling::variables::assignment, bracket_kinds::including_generics);
+            size_t end_token_index = find_separator(remaining, bracket_kinds::including_generics);
+            const auto assignments = token_utils::find_assignments(tokens, remaining, bracket_kinds::including_generics);
 
-            //after the `=`, a `<` is no longer the start of generic arguments
-            if (assignment_index < end_token_index) {
-                end_token_index = find_first({assignment_index, arguments.end_token_index}, spelling::functions::func_argument_separator, bracket_kinds::regular);
+            //after the operator, a `<` is no longer the start of generic arguments
+            if (!assignments.empty() && assignments.front() < end_token_index) {
+                end_token_index = find_separator({assignments.front(), arguments.end_token_index}, bracket_kinds::regular);
             }
 
             parts.push_back({from_token_index, end_token_index});
@@ -138,7 +138,7 @@ namespace shade {
     }
 
     bool function_parser::parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func) {
-        const auto argument = typed_declaration_parser::parse(tokens, argument_part, context, func.related_module->full_path, generic_scope::create(func));
+        const auto argument = typed_declaration_parser::parse(tokens, argument_part, declaration_kinds::parameter, context, func.related_module->full_path, generic_scope::create(func));
 
         const auto &name_token = tokens[argument.name_token_index];
         const bool is_name_in_use = !argument.name.is_empty() && func.find_argument(argument.name) != nullptr;

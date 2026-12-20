@@ -45,6 +45,7 @@ namespace shade {
         loop_while,
         member_access,
         module_definition,
+        move,
         null_value,
         operation,
         return_statement,

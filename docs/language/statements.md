@@ -20,7 +20,7 @@ A block can also be a statement of its own. Its variables only exist inside that
 
 ```shade
 {
-    owned ref file f <- new file("a.txt");
+    owned ref file f := new file("a.txt");
 }                       // f is released here
 ```
 
@@ -111,7 +111,7 @@ A local variable that is returned is moved to the caller automatically, without 
 
 ```shade
 func make() -> owned ref node {
-    owned ref node n <- new node(5);
+    owned ref node n := new node(5);
     return n;           // moved
 }
 ```
@@ -143,7 +143,7 @@ func f(i32 x) -> i32 {
 
 Nothing after `exit` is executed, so a path that ends with `exit` does not need a `return`.
 
-Destructors no longer run after `exit`. Release an object first if it must still be cleaned up, for example with `f = null;` for an `owned ref`.
+Destructors no longer run after `exit`. Release an object first if it must still be cleaned up, for example with `f := null;` for an `owned ref`.
 
 ## Errors
 

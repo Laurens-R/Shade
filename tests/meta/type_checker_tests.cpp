@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <compiler/ast/ast_node.hpp>
+#include <compiler/lang/ops_and_actions.hpp>
 #include <compiler/lexer/language_token.hpp>
 #include <compiler/lexer/token_kind.hpp>
 #include <compiler/meta/function_definition.hpp>
@@ -27,6 +28,7 @@
 
 using shade::ast_node;
 using shade::ast_node_types;
+using shade::ops_and_actions;
 using shade::type_checker;
 using shade::type_definition;
 using shade::type_error_reason;
@@ -201,17 +203,55 @@ TEST_F(type_checker_tests, assignment_target) {
     type_expression owner = {.type = &point_type, .is_owned = true, .is_ref = true};
     const auto create_call = [](type_expression &type) { return create_node(type, ast_node_types::function_call); };
 
-    EXPECT_TRUE(type_checker::can_assign_to(create_node(i32_value)));
-    EXPECT_TRUE(type_checker::can_assign_to(create_member(create_node(point_value), i32_value)));
-    EXPECT_TRUE(type_checker::can_assign_to(create_call(reference)));
-    EXPECT_TRUE(type_checker::can_assign_to(create_member(create_call(reference), i32_value)));
-    EXPECT_TRUE(type_checker::can_assign_to(create_member(create_call(point_value), reference)));
-    EXPECT_TRUE(type_checker::can_assign_to(create_call(generic_value)));
+    const auto get_reason = [](const ops_and_actions operation, const ast_node &target) {
+        const auto result = type_checker::check_target(operation, target, nullptr);
+        return result ? std::nullopt : std::optional(result.error().reason);
+    };
 
-    EXPECT_FALSE(type_checker::can_assign_to(create_call(point_value)));
-    EXPECT_FALSE(type_checker::can_assign_to(create_call(owner)));
-    EXPECT_FALSE(type_checker::can_assign_to(create_call(function_value)));
-    EXPECT_FALSE(type_checker::can_assign_to(create_member(create_call(point_value), i32_value)));
+    type_expression constant = {.type = &point_type, .is_const = true};
+    type_expression constant_reference = {.type = &point_type, .is_const = true, .is_ref = true};
+
+    struct target_reasons {
+        ast_node target;
+        std::optional<type_error_reason> for_value;
+        std::optional<type_error_reason> for_address;
+    };
+
+    const std::vector<target_reasons> targets = {
+        {create_node(i32_value), std::nullopt, std::nullopt},
+        {create_node(function_value), type_error_reason::function_has_no_value, std::nullopt},
+        {create_node(reference, ast_node_types::this_reference), std::nullopt, type_error_reason::fixed_address},
+        {create_member(create_node(point_value), i32_value), std::nullopt, std::nullopt},
+        {create_member(create_node(reference, ast_node_types::this_reference), reference), std::nullopt, std::nullopt},
+
+        //the result of a call only exists during the statement, but not what it refers to
+        {create_call(reference), std::nullopt, type_error_reason::fixed_address},
+        {create_call(generic_value), std::nullopt, type_error_reason::fixed_address},
+        {create_call(point_value), type_error_reason::released_target, type_error_reason::fixed_address},
+        {create_call(owner), type_error_reason::released_target, type_error_reason::fixed_address},
+        {create_call(function_value), type_error_reason::released_target, type_error_reason::fixed_address},
+        {create_member(create_call(reference), i32_value), std::nullopt, std::nullopt},
+        {create_member(create_call(reference), reference), std::nullopt, std::nullopt},
+        {create_member(create_call(point_value), i32_value), type_error_reason::released_target, type_error_reason::released_target},
+        {create_member(create_call(point_value), reference), std::nullopt, type_error_reason::released_target},
+
+        //a reference is a part of the constant that contains it, but the value that it refers to is not
+        {create_node(constant), type_error_reason::constant_target, type_error_reason::constant_target},
+        {create_node(constant_reference), type_error_reason::constant_target, type_error_reason::constant_target},
+        {create_member(create_node(constant), i32_value), type_error_reason::constant_target, type_error_reason::constant_target},
+        {create_member(create_node(constant_reference), i32_value), type_error_reason::constant_target, type_error_reason::constant_target},
+        {create_member(create_node(constant), reference), std::nullopt, type_error_reason::constant_target},
+        {create_member(create_member(create_node(constant), reference), reference), std::nullopt, std::nullopt}
+    };
+
+    for (size_t index = 0; index < targets.size(); ++index) {
+        SCOPED_TRACE(index);
+        const auto &[target, for_value, for_address] = targets[index];
+        EXPECT_EQ(get_reason(ops_and_actions::assignment, target), for_value);
+        EXPECT_EQ(get_reason(ops_and_actions::add_assign, target), for_value);
+        EXPECT_EQ(get_reason(ops_and_actions::reference_assignment, target), for_address);
+        EXPECT_EQ(get_reason(ops_and_actions::move_assignment, target), for_address);
+    }
 }
 
 //see /docs/language/types/type-expressions.md#modifiers
@@ -370,7 +410,7 @@ TEST_F(type_checker_tests, common_type_does_not_depend_on_the_order) {
 }
 
 //see /docs/language/types/references.md#assigning-to-references
-TEST_F(type_checker_tests, initial_value) {
+TEST_F(type_checker_tests, assignment_operators) {
     type_expression reference = {.type = &point_type, .is_ref = true};
     type_expression constant_reference = {.type = &point_type, .is_const = true, .is_ref = true};
     type_expression owned_reference = {.type = &point_type, .is_owned = true, .is_ref = true};
@@ -382,37 +422,123 @@ TEST_F(type_checker_tests, initial_value) {
     ast_node null_value;
     null_value.type = ast_node_types::null_value;
 
-    const auto get_reason = [](const ast_node &value, const type_expression &type) {
-        const auto result = type_checker::check_initial_value(value, type);
+    const auto get_reason = [](const ops_and_actions operation, const type_expression &type, const ast_node &value, const bool is_declaration = true) {
+        const auto result = type_checker::check_assignment(operation, type, value, is_declaration);
         return result ? std::nullopt : std::optional(result.error().reason);
     };
 
-    for (const auto &[type, reason] : std::vector<std::pair<type_expression *, type_error_reason>>{
-        {&reference, type_error_reason::needs_reference_operator}, {&constant_reference, type_error_reason::needs_reference_operator}, {&pointer, type_error_reason::needs_reference_operator},
-        {&array_reference, type_error_reason::needs_reference_operator}, {&function_value, type_error_reason::needs_reference_operator}, {&generic_reference, type_error_reason::needs_reference_operator},
-        {&owned_reference, type_error_reason::needs_move_operator}
-    }) {
+    const std::vector<type_expression *> references = {&reference, &constant_reference, &pointer, &array_reference, &function_value, &generic_reference};
+    const std::vector<type_expression *> plain_types = {&i32_value, &point_value, &array_value, &generic_array};
+
+    for (auto *const type : references) {
         SCOPED_TRACE(type->get_name().to_c_string());
-        EXPECT_EQ(get_reason(create_node(point_value), *type), reason);
-        EXPECT_EQ(get_reason(create_node(*type), *type), reason);
-        EXPECT_EQ(get_reason(create_node(point_value, ast_node_types::zero_value), *type), reason);
-        EXPECT_EQ(get_reason(ast_node{}, *type), reason);
-        EXPECT_EQ(get_reason(null_value, *type), std::nullopt);
-        EXPECT_EQ(get_reason(create_node(*type, ast_node_types::zero_value), *type), std::nullopt);
-        //the argument determines whether the zero value is null
-        EXPECT_EQ(get_reason(create_node(generic_value, ast_node_types::zero_value), *type), type_error_reason::depends_on_generic);
+
+        //the value makes no difference, so this is also an error for `null` and for a value without a type
+        for (const auto &value : {create_node(point_value), create_node(*type), create_node(*type, ast_node_types::zero_value), create_node(generic_value), null_value, ast_node{}}) {
+            EXPECT_EQ(get_reason(ops_and_actions::assignment, *type, value), type_error_reason::needs_reference_operator);
+            EXPECT_EQ(get_reason(ops_and_actions::assignment, *type, value, false), std::nullopt);
+            EXPECT_EQ(get_reason(ops_and_actions::add_assign, *type, value, false), std::nullopt);
+            EXPECT_EQ(get_reason(ops_and_actions::reference_assignment, *type, value), std::nullopt);
+            EXPECT_EQ(get_reason(ops_and_actions::reference_assignment, *type, value, false), std::nullopt);
+        }
     }
 
-    for (const auto *type : {&i32_value, &point_value, &array_value, &generic_array}) {
-        EXPECT_EQ(get_reason(create_node(reference), *type), std::nullopt);
-    }
+    for (const bool is_declaration : {true, false}) {
+        EXPECT_EQ(get_reason(ops_and_actions::assignment, owned_reference, null_value, is_declaration), is_declaration ? std::optional(type_error_reason::needs_move_operator) : std::nullopt);
+        EXPECT_EQ(get_reason(ops_and_actions::assignment, owned_reference, create_node(owned_reference), is_declaration), is_declaration ? std::optional(type_error_reason::needs_move_operator) : std::nullopt);
+        EXPECT_EQ(get_reason(ops_and_actions::reference_assignment, owned_reference, null_value, is_declaration), std::nullopt);
+        EXPECT_EQ(get_reason(ops_and_actions::reference_assignment, owned_reference, create_node(owned_reference), is_declaration), type_error_reason::needs_move_operator);
+        EXPECT_EQ(get_reason(ops_and_actions::reference_assignment, owned_reference, create_node(generic_value), is_declaration), type_error_reason::needs_move_operator);
 
-    EXPECT_EQ(get_reason(create_node(generic_value), generic_value), type_error_reason::depends_on_generic);
-    EXPECT_EQ(get_reason(null_value, generic_value), std::nullopt);
+        for (auto *const type : plain_types) {
+            SCOPED_TRACE(type->get_name().to_c_string());
+            EXPECT_EQ(get_reason(ops_and_actions::assignment, *type, create_node(reference), is_declaration), std::nullopt);
+            EXPECT_EQ(get_reason(ops_and_actions::reference_assignment, *type, create_node(reference), is_declaration), type_error_reason::target_without_address);
+            EXPECT_EQ(get_reason(ops_and_actions::reference_assignment, *type, null_value, is_declaration), type_error_reason::target_without_address);
+        }
+
+        //the argument can be a reference or not
+        for (const auto operation : {ops_and_actions::assignment, ops_and_actions::reference_assignment, ops_and_actions::move_assignment}) {
+            EXPECT_EQ(get_reason(operation, generic_value, create_node(point_value), is_declaration), type_error_reason::depends_on_generic);
+        }
+    }
 
     //what is wrong with the type has already been reported
     reference.is_valid = false;
-    EXPECT_EQ(get_reason(create_node(point_value), reference), std::nullopt);
+    EXPECT_EQ(get_reason(ops_and_actions::assignment, reference, create_node(point_value)), std::nullopt);
+}
+
+//see /docs/language/types/references.md#moving
+TEST_F(type_checker_tests, move_between_kinds) {
+    type_expression reference = {.type = &point_type, .is_ref = true};
+    type_expression owned_reference = {.type = &point_type, .is_owned = true, .is_ref = true};
+    type_expression pointer = {.type = &point_type, .is_ptr = true};
+    type_expression generic_reference = {.type = &parameter_type, .is_ref = true};
+    type_expression constant_reference = {.type = &point_type, .is_const = true, .is_ref = true};
+
+    ast_node null_value;
+    null_value.type = ast_node_types::null_value;
+
+    const auto get_reason = [](const type_expression &target, const ast_node &value) {
+        const auto result = type_checker::check_assignment(ops_and_actions::move_assignment, target, value, false);
+        return result ? std::nullopt : std::optional(result.error().reason);
+    };
+
+    const std::vector<std::vector<type_expression *>> kinds = {{&i32_value, &point_value, &array_value}, {&reference, &constant_reference, &generic_reference, &function_value}, {&pointer}, {&owned_reference}};
+
+    for (const auto &targets : kinds) {
+        for (const auto &values : kinds) {
+            const auto expected = &targets == &values ? std::nullopt : std::optional(type_error_reason::move_between_kinds);
+
+            for (const auto *const target : targets) {
+                for (auto *const value : values) {
+                    SCOPED_TRACE(std::string(target->get_name().to_c_string()) + " <- " + value->get_name().to_c_string());
+                    EXPECT_EQ(get_reason(*target, create_node(*value)), expected);
+                    EXPECT_EQ(get_reason(*target, create_node(*value, ast_node_types::function_call)), expected);
+                    EXPECT_EQ(get_reason(*target, create_node(*value, ast_node_types::zero_value)), expected);
+                }
+            }
+        }
+
+        for (const auto *const target : targets) {
+            EXPECT_EQ(get_reason(*target, null_value), std::nullopt);
+            EXPECT_EQ(get_reason(*target, create_node(generic_value)), type_error_reason::depends_on_generic);
+            EXPECT_EQ(get_reason(*target, ast_node{}), type_error_reason::depends_on_generic);
+        }
+    }
+}
+
+//see /docs/language/types/type-expressions.md#inferred-types
+TEST_F(type_checker_tests, inferred_type) {
+    type_expression constant = {.type = i32_type, .is_const = true};
+    type_expression constant_reference = {.type = &point_type, .is_const = true, .is_ref = true};
+    type_expression owned_reference = {.type = &point_type, .is_owned = true, .is_ref = true};
+    type_expression pointer = {.type = &point_type, .is_ptr = true};
+
+    ast_node null_value;
+    null_value.type = ast_node_types::null_value;
+
+    const type_checker checker(program);
+    const auto infer = [&checker](const ops_and_actions operation, const ast_node &value) {
+        const auto type = checker.get_inferred_type(operation, value);
+        return type ? std::string(type->get_name().to_c_string()) : "<error>";
+    };
+
+    for (const auto &[type, value, address, moved] : std::vector<std::tuple<type_expression *, std::string, std::string, std::string>>{
+        {&i32_value, "i32", "ref i32", "i32"}, {&constant, "i32", "const ref i32", "const i32"}, {&array_value, "i32[3][]", "ref i32[3][]", "i32[3][]"}, {&constant_reference, "point", "const ref point", "const ref point"},
+        {&owned_reference, "point", "ref point", "owned ref point"}, {&pointer, "point", "<error>", "ptr point"}, {&function_value, "ref func() -> point", "ref func() -> point", "ref func() -> point"}
+    }) {
+        SCOPED_TRACE(type->get_name().to_c_string());
+        EXPECT_EQ(infer(ops_and_actions::assignment, create_node(*type)), value);
+        EXPECT_EQ(infer(ops_and_actions::reference_assignment, create_node(*type)), address);
+        EXPECT_EQ(infer(ops_and_actions::move_assignment, create_node(*type)), moved);
+    }
+
+    for (const auto operation : {ops_and_actions::assignment, ops_and_actions::reference_assignment, ops_and_actions::move_assignment}) {
+        EXPECT_EQ(checker.get_inferred_type(operation, null_value).error().reason, type_error_reason::null_without_type);
+        EXPECT_EQ(checker.get_inferred_type(operation, create_node(generic_value)).error().reason, type_error_reason::depends_on_generic);
+        EXPECT_EQ(checker.get_inferred_type(operation, create_node(no_value, ast_node_types::function_call)).error().reason, type_error_reason::no_value);
+    }
 }
 
 TEST_F(type_checker_tests, type_names) {

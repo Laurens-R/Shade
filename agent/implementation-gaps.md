@@ -18,14 +18,12 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 | Gap | Location | Source |
 |---|---|---|
 | A number literal next to an operator gets the type of the other operand, but an initial value, argument or `return` does not use the required type yet. This belongs to the later code-checking subsystem. | `compiler/parser/parsing/expression_parser.cpp` | read |
-| `null` is accepted everywhere in an expression. The later code-checking subsystem has to reject it where no type follows from the context, or where the type cannot be null. | `compiler/parser/parsing/expression_parser.cpp` | run |
+| `null` is accepted everywhere in an expression. The later code-checking subsystem has to reject it where no type follows from the context, or where the type cannot be null, such as `a = null` and `a <- null` for an `i32`. | `compiler/parser/parsing/expression_parser.cpp` | run |
 
 ## Declarations
 
 | Gap | Location | Source |
 |---|---|---|
-| Declarations with `:=`, `<-` or `var` are rejected. The error for `ref i32 r = x;` tells to use `:=`, or `<-` for an `owned ref`, which the parser does not support yet. A `ref` or `ptr` can therefore only be declared without a value or with `null`. | `compiler/parser/parsing/expression_parser.cpp` | read |
-| The default value of a field or parameter only accepts `=`. `:=` and `<-` give an error, although the grammar allows them for a field, as in `ptr u8 p := 0xFF;`. | `compiler/parser/parsing/typed_declaration_parser.cpp` | run |
 | `import` and `length` have no parse rules. `import` gives the error "not supported yet" (Q96). | `compiler/parser/parsing/expression_parser.cpp` | read |
 | Lambdas are not parsed | `compiler/parser/parsing/expression_parser.cpp` | read |
 | Names in a constant expression (array size, default value) give the error "not supported yet": constants, enum values and `sizeof`. The parser does not know module variables and enums before the types are parsed. An array size also does not accept `bool`s and comparisons, such as `i32[5 + true]`. | `compiler/parser/parsing/constant_expression_parser.cpp` | run |
@@ -51,13 +49,11 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 | A copy with `=` of a struct with a destructor or an `owned ref` field is not reported. The type of an assigned value is not checked at all yet, which belongs to the later code-checking subsystem. | `compiler/parser/parsing/expression_parser.cpp` | read |
 | `constructor<T>()`, `private destructor()`, a return type after a constructor, and a constructor outside a struct are errors, but with a general message. | `compiler/parser/scanning/range_scanner.cpp` | run |
 | The value of an explicit conversion or a zero value is not calculated during compilation. `items[i32(10)]` is therefore not checked against the bounds, and neither can be used in a constant expression, such as an array size or default value. | `compiler/meta/constant_evaluator.cpp`, `compiler/parser/parsing/constant_expression_parser.cpp` | read |
-| The error for `a :== null` is correct, but its text ("`null` has no type here") does not tell to use `a == null` | `compiler/meta/type_checker.cpp` | run |
-| `? :`, `++`, `--` and all assignment operators except `=` are not handled | `compiler/parser/parsing/expression_parser.cpp` | read |
+| `? :`, `++` and `--` are not handled | `compiler/parser/parsing/expression_parser.cpp` | read |
 | A type expression cannot represent an array of references. For `T[2]` in a `box<ref point>`, the rest of a chain is therefore not checked. See Q104 in [open-questions.md](open-questions.md). | `compiler/meta/type_definition.cpp` | run |
 | The number and types of the arguments of a call, and the type of an index that is not constant, are not checked. These belong to the later code-checking subsystem. | `compiler/parser/parsing/expression_parser.cpp` | read |
-| `find(1) = null;` is accepted, although it only changes the temporary reference that the call returns, so it has no effect | `compiler/parser/parsing/expression_parser.cpp` | read |
-| Assigning to a `const` variable, or to a field of one, is not reported | `compiler/parser/parsing/expression_parser.cpp` | read |
-| Assigning to an existing `owned ref` with `=` and a value other than `null` is not reported, also if it is the result of a generic parameter, as in `value = v` | `compiler/parser/parsing/expression_parser.cpp` | read |
+| Whether the value after `:=` can be referred to, as in `ref i32 r := 5;`, whether a `const` is moved, and whether a variable is used after a move, is not checked. These belong to the later code-checking subsystem. | `compiler/parser/parsing/expression_parser.cpp` | read |
+| A constructor that gives a value to a `const` field more than once is not reported (Q174). This needs the control flow, so it belongs to the later code-checking subsystem. | `compiler/meta/type_checker.cpp` | read |
 | Initializer lists are not parsed | `compiler/parser/parsing/expression_parser.cpp` | read |
 | `new` is not parsed; the AST has nodes for allocating and for freeing, but the specification has no `free` | `compiler/ast/ast_node.hpp` | read |
 | `exit` and `sizeof` have an AST node, but are not parsed | `compiler/ast/ast_node.hpp` | read |

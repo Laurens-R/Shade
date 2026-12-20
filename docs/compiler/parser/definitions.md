@@ -5,7 +5,7 @@
 1. **Register** all modules, types and functions under their full path, throughout the whole code map.
 2. **Parse the structs**: first the generic parameters of all structs, and then their fields. Every generic struct that is used with complete arguments gets an [instance](struct-instances.md#instances-of-generic-structs).
 3. **Parse the declarations**: first the [variable declarations of modules](#variables-of-a-module), so that code can refer to them, and then the generic parameters, parameters and return types of functions. The variables come first, because a function cannot have the name of a variable of its module.
-4. **Parse the executable parts**: the bodies of functions, and then the [module-level statements](#module-level-statements) of each module.
+4. **Parse the executable parts**: the [module-level statements](#module-level-statements) of all modules, and then the bodies of functions. The statements come first, because a variable that is declared with `var` only gets its type there, and every function can use it.
 
 The first three steps only change the program structure. Only step 4 creates AST nodes for code that is executed. Every name that is used in an expression can then be resolved and checked, wherever it is defined.
 
@@ -53,9 +53,9 @@ The module of the code decides. For generic code, that is the module of the temp
 
 ## Fields
 
-`struct_parser::parse_fields` adds the fields of a struct to its `type_definition`. This is done for all structs after their generic parameters, and before the first signature. Each statement in the struct must be a type, a name and an optional default value. The default value is a [constant expression](type-expressions.md#constant-expressions), and its AST node is stored in `variable_expression`. `is_private` tells whether the field is private. A `function_definition` has the same flag.
+`struct_parser::parse_fields` adds the fields of a struct to its `type_definition`. This is done for all structs after their generic parameters, and before the first signature. Each statement in the struct must be a type, a name and an optional default value. The default value is a [constant expression](type-expressions.md#constant-expressions), and its AST node is stored in `variable_expression`. The operator is not stored, because it follows from the type: a `ref` or `ptr` gets an address, and every other type a value. `is_private` tells whether the field is private. A `function_definition` has the same flag.
 
-`check_default_value` asks the type checker whether the field can be declared with `=` and its default value, just as for a [variable](expressions.md#1-declaration-or-assignment). If not, the error is logged at the `=`. The field remains, with an invalid node as its default value. For a field such as `T x = 5`, this is done again in every [instance](struct-instances.md#fields-and-signatures), unless the template already has the error. A parameter only allows `=`, so it is not checked.
+`check_default_value` asks the type checker with `check_assignment` whether the field can be declared with this operator and default value, just as for a [variable](expressions.md#checking-the-operator). If not, the error is logged at the operator. The field remains, with an invalid node as its default value. For a field such as `T x = 5`, this is done again in every [instance](struct-instances.md#fields-and-signatures), unless the template already has the error. The same check is done for the default value of a parameter.
 
 A field with an error stays in the struct if it has a valid name, so that using it gives no further errors, and its name can still conflict with another one:
 
@@ -68,6 +68,14 @@ A struct can be used as the type of a field before its own fields are known. `st
 ## Variables of a module
 
 Step 3 adds each variable that is declared directly in a module to `variables` of its `module_definition`, with its name, type, `is_private` and `related_module`. The initial value is only parsed in step 4, because it can use everything in the program. `declaration_end_token_index` stores where the declaration ends.
+
+A variable that is declared with `var` is added in the same way, but with an unknown type and `is_type_inferred`. Its name is therefore known as early as every other one. Its type follows in step 4, when its statement is parsed, see [Inferred types](expressions.md#inferred-types). This always works:
+
+- The type of the result of a call is written in the function, so a body is never needed.
+- A statement can only use a variable that is declared before it. The statements are parsed in that order, so the type of that variable is known, and two variables can never need each other.
+- All types are known when the first body of a function is parsed. A function can therefore use the variable wherever it is declared.
+
+If step 3 has already reported the variable, for example because its name is in use, its type remains unknown. The offsets of the variables of a module are calculated after its statements have been parsed, because they depend on the types before them.
 
 Only the variables of the module itself are added here. A variable that is declared inside a module-level statement, such as a loop variable, is added in step 4 with `is_in_block`, see [Bodies](bodies.md#variables-in-a-block).
 
@@ -82,6 +90,8 @@ Each error is logged once:
 ## Module-level statements
 
 Step 4 converts `module_statements` with `body_parser` into a list of AST nodes, stored in `ast` of the module. The [host](bodies.md#host) is the module. The nodes are in source order.
+
+The statements of all modules are parsed in the order of the source, so not module by module: a statement after a nested module can use the variables of that module, and the other way around. `definition_parser` sorts them by the position of their first token. Constructs of the same module with nothing of another module between them are passed to `body_parser` together, so that an `else` stays with its `if`.
 
 - `private` can only be used for a declaration of the module itself. It is an error before any other statement, also before a declaration in a block.
 - A statement that directly uses a variable of a module before the end of its declaration is an error, because the variable has no value yet. This also holds for a variable of another module, and for the initial value of the variable itself. For a local variable, only the last one applies, see [Expressions](expressions.md#1-declaration-or-assignment). All modules are in the same list of tokens, so the position of a token tells which of two statements runs first.
@@ -111,7 +121,7 @@ An error in the signature is logged once, and `is_signature_valid` becomes `fals
 
 How a call to such a function is handled is described in [Choosing a function](../type-checker.md#choosing-a-function). The body is not parsed again for [instances](struct-instances.md#method-bodies).
 
-A default value is a [constant expression](type-expressions.md#constant-expressions). Its AST node is stored in `default_value` of the parameter, which is empty if there is none. The parser does not check whether the value fits the type of the parameter; that belongs to the checks of complete code, see [Type checker](../type-checker.md#scope).
+A default value is a [constant expression](type-expressions.md#constant-expressions). Its AST node is stored in `default_value` of the parameter, which is empty if there is none. The operator is checked in the same way as for a [field](#fields). The parser does not check whether the value fits the type of the parameter; that belongs to the checks of complete code, see [Type checker](../type-checker.md#scope).
 
 ## Constructors and destructors
 

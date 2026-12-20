@@ -95,7 +95,7 @@ TEST(private_declarations, types_of_variables) {
     expect_private_use({
         {"m::p a;", "(define a)", "p"},
         {"const ref m::p[] a;", "(define a)", "p"},
-        {"ref m::p a = null;", "(define a (= a null))", "p"},
+        {"ref m::p a := null;", "(define a (:= a null))", "p"},
         {"m::box<i32>[] a;", "(define a)", "box"},
         {"list<m::p> a;", "(define a)", "p"},
         {"ref func(i32, m::p) a;", "(define a)", "p"},

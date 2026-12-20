@@ -65,7 +65,7 @@ point q = { x = 1 };            // y gets its default value
 draw(point { x = 1, y = 2 });
 ```
 
-- A field uses the same operator as in a declaration: `=` for values and null, `:=` to make a `ref` refer to something, and `<-` to move ownership into the field. See [Assigning to references](types/references.md#assigning-to-references).
+- A field uses the same operator as in a declaration: `=` for values, `:=` for the address of a `ref` or `ptr`, also if it is `null`, and `<-` to move something into the field. See [Assigning to references](types/references.md#assigning-to-references).
 - The order of the fields in the list does not matter.
 - Each field can be in the list only once.
 - A field with a default value can be left out. Every other field is required.
@@ -128,6 +128,28 @@ struct logger {
 }
 ```
 
+A constructor can also give a value to a `const` field of the value that it creates, at most once. This replaces the default value if there is one. It is done with the operator that the declaration of the field would need: `=` or `<-` for a plain value, and `:=` or `<-` for a `const ref` or `const ptr`. After the constructor, the field cannot change anymore.
+
+```shade
+struct circle {
+    const f64 radius;
+    const ref point center;
+
+    constructor(f64 r, const ref point p) {
+        radius = r;         // ok
+        this.center := p;   // ok
+        radius += 1;        // error: this changes a value that it already has
+        center.x = 5;       // error: the point cannot be changed through a const ref
+    }
+
+    func grow() {
+        radius = 10;        // error: not in a constructor
+    }
+}
+```
+
+This only holds for the field itself, not for a part of it, and not for a field of another value with the same type.
+
 ### Order of release
 
 - At the end of a block, its variables are released in the reverse order of their declaration.
@@ -138,8 +160,8 @@ struct logger {
 `new` before a struct value creates the value in its own memory and gives an `owned ref`. It works with a constructor and with an initializer list.
 
 ```shade
-owned ref node a <- new node(5);
-owned ref point p <- new point { x = 1, y = 2 };
+owned ref node a := new node(5);
+owned ref point p := new point { x = 1, y = 2 };
 
 ref node b := a;            // refers to the object that a owns
 ref node c := node(6);      // a local value, until the end of the block
@@ -147,13 +169,15 @@ ref node d := new node(7);  // error: nobody would release it
 ```
 
 - An object that is created with `new` always needs an owner. It cannot be assigned to a regular `ref` or a `ptr`.
+- If the `owned ref` already owns an object, that one is destroyed, and the new one takes its place. The values between the parentheses or braces are calculated first, so they can still use the old object: `a := new node(a.value);`.
+- `<-` accepts every value, so it can be used with `new` too. `:=` is the normal way to write it, because nothing is moved.
 - A regular `ref` owns nothing. It can refer to an owned object, to a variable, or directly to a new value without `new`. Such a value exists until the end of the block.
 - Nothing has to be released by hand. An object is released when its [owner](types/type-expressions.md#modifiers) is, and there is no statement that does it separately.
 - If there is no memory left, `new` gives null, and the constructor does not run. A program can check for this.
 
 ```shade
-owned ref node a <- new node(5);
-if (a == null) { }          // there was no memory left
+owned ref node a := new node(5);
+if (a :== null) { }         // there was no memory left
 ```
 
 ### Using a released object
@@ -169,9 +193,9 @@ It is an error to use a `ref` after the object that it refers to has been releas
 A debug build checks that the memory at the address is still in use. A `ref` itself remains an address and a size in both builds. A `ref` that is left over but not used is not an error. A `ptr` is never checked.
 
 ```shade
-owned ref node a <- new node(5);
+owned ref node a := new node(5);
 ref node b := a;
-a = null;                   // the object is released
+a := null;                  // the object is released
 b.value;                    // debug: runtime error, release: not checked
 
 func f() -> ref i32 {
@@ -185,7 +209,7 @@ func f() -> ref i32 {
 - `=` copies a struct value with all its fields. The source stays usable.
 - A struct that has a destructor or an `owned ref` field, directly or in a nested struct, cannot be copied. Using `=` with an existing variable or field of such a struct is a compile error.
 - A new value, from a constructor, an initializer list or a function call, goes directly into the variable. Nothing is copied, so `=` is always allowed for it.
-- `<-` moves a struct value. A variable cannot be used until it gets a new value, and a field or array element gets its zero value. See [Assigning to references](types/references.md#assigning-to-references).
+- `<-` moves a struct value. A variable cannot be used until it gets a new value, and a field or array element gets its zero value. See [Moving](types/references.md#moving).
 
 ```shade
 point b = a;                // copy: a stays usable
@@ -195,7 +219,7 @@ file g = f;                 // error: file has a destructor
 file g <- f;                // move: f cannot be used afterwards
 ```
 
-This concerns struct values. An `owned ref` is always assigned with `<-`, also with `new`. See [Assigning to references](types/references.md#assigning-to-references).
+With a reference, `=` copies the struct value that it refers to, so the same rules apply. Ownership of an object is transferred with `<-`. See [Assigning to references](types/references.md#assigning-to-references).
 
 ## Accessing members
 
@@ -233,12 +257,13 @@ Struct values cannot be compared with `==` or `!=`. This is a compile error; use
 | Unknown field | An initializer list names a field that the struct does not have | compile |
 | Missing field | An initializer list leaves out a field without a default value | compile |
 | Field is given twice | An initializer list contains the same field more than once | compile |
-| Wrong operator for a field | A field in an initializer list does not use the operator that its declaration would need, such as `=` for a `ref` with a value other than `null` | compile |
+| Wrong operator for a field | A field in an initializer list does not use the operator that its declaration would need, such as `=` for a `ref` | compile |
 | Struct is not known | An initializer list has no name before it, and the context does not determine the type | compile |
 | Constructor already exists | Two constructors of a struct have the same parameter types | compile |
 | Destructor already exists | A struct has more than one destructor | compile |
 | Invalid constructor or destructor | It is written with `func`, a name or a return type, or a destructor has parameters | compile |
 | Destructor called by name | A destructor is called in the source | compile |
+| `const` field is given twice | A constructor gives a value to a `const` field that may already have got one in that constructor, on any path | compile |
 | Field without a value | A constructor uses a field that has no zero value before it has been assigned, or ends without assigning it | compile |
 | New object without an owner | The result of `new` does not go to an `owned ref`, but for example to a regular `ref` or a `ptr` | compile |
 | `new` without a struct value | `new` is not followed by a constructor call or an initializer list | compile |

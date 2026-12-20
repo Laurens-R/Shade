@@ -4,6 +4,7 @@
 
 #include "token_utils.hpp"
 
+#include "../../lang/ops_and_actions.hpp"
 #include "../../lang/spelling.hpp"
 #include "../../lang/symbol_utils.hpp"
 #include "../../lexer/token_kind.hpp"
@@ -21,7 +22,8 @@ namespace shade {
                || token.has_spelling(spelling::types::array_index_end);
     }
 
-    std::vector<size_t> token_utils::find_outside_brackets(const std::vector<language_token> &tokens, const token_part part, const cstring &spelling, const bracket_kinds kinds) {
+    /// The positions of the tokens for which the condition is true. The ones between nested brackets are skipped.
+    static std::vector<size_t> find_tokens(const std::vector<language_token> &tokens, const token_part part, const bracket_kinds kinds, const auto &condition) {
         std::vector<size_t> positions;
         size_t open_bracket_count = 0;
         size_t open_generic_count = 0;
@@ -29,7 +31,7 @@ namespace shade {
         for (size_t token_index = part.from_token_index; token_index < part.end_token_index; ++token_index) {
             const auto &token = tokens[token_index];
 
-            if (open_bracket_count == 0 && open_generic_count == 0 && token.has_spelling(spelling)) {
+            if (open_bracket_count == 0 && open_generic_count == 0 && condition(token)) {
                 positions.push_back(token_index);
             } else if (is_opening_bracket(token)) {
                 open_bracket_count++;
@@ -46,6 +48,14 @@ namespace shade {
         }
 
         return positions;
+    }
+
+    std::vector<size_t> token_utils::find_outside_brackets(const std::vector<language_token> &tokens, const token_part part, const cstring &spelling, const bracket_kinds kinds) {
+        return find_tokens(tokens, part, kinds, [&spelling](const language_token &token) { return token.has_spelling(spelling); });
+    }
+
+    std::vector<size_t> token_utils::find_assignments(const std::vector<language_token> &tokens, const token_part part, const bracket_kinds kinds) {
+        return find_tokens(tokens, part, kinds, [](const language_token &token) { return token.kind == token_kind::symbol && is_assignment_operation(get_operation_from_token(token)); });
     }
 
     std::vector<token_part> token_utils::split_outside_brackets(const std::vector<language_token> &tokens, const token_part part, const cstring &separator, const bracket_kinds kinds) {

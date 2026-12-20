@@ -89,7 +89,7 @@ TEST(module_statements, registered_variables) {
     parsed_source source(R"(
         private i32 a = 1;
         m::point b;
-        module m { struct point { i32 x; } private const point[2] c; ref point d = null; }
+        module m { struct point { i32 x; } private const point[2] c; ref point d := null; }
         module m { box<i32> e; private i32 f; }
         struct box<T> { T value; }
         ref func(i32) -> bool g;
@@ -98,7 +98,7 @@ TEST(module_statements, registered_variables) {
     EXPECT_EQ(describe_variables(source.get_module("")), "private i32 a; m::point b; ref func(i32) -> bool g;");
     EXPECT_EQ(describe_variables(source.get_module("m")), "private const m::point[2] c; ref m::point d; box<i32> e; private i32 f;");
     EXPECT_EQ(describe_module(source.get_module("")), "(define a (= a 1)) (define b) (define g)");
-    EXPECT_EQ(describe_module(source.get_module("m")), "(define c) (define d (= d null)) (define e) (define f)");
+    EXPECT_EQ(describe_module(source.get_module("m")), "(define c) (define d (:= d null)) (define e) (define f)");
 
     //the nodes and all uses refer to the registered variable
     const auto &variables = source.get_module("")->variables;
@@ -141,7 +141,7 @@ TEST(module_statements, position_of_statements) {
 
 //see /docs/language/types/references.md#assigning-to-references
 TEST(module_statements, reference_declared_with_a_value) {
-    const std::string wrong_operator = "A declaration with the type `ref i32` only allows `=` with `null`. Use `:=` instead.\n";
+    const std::string wrong_operator = "A declaration with the type `ref i32` needs an address. Use `:=` instead of `=`.\n";
 
     parsed_source source("i32 x;\nref i32 a = x; a; a = 5; module m { func f() { a; } }\nif (x) { ref i32 b = x; b; }");
     EXPECT_EQ(source.describe_errors(), "2:11 " + wrong_operator + "3:20 " + wrong_operator);
@@ -240,7 +240,7 @@ TEST(module_statements, nearer_names) {
 TEST(module_statements, invalid_declarations) {
     const std::string modifiers = "1:1 Invalid combination of type modifiers.\n";
     const std::string unknown_target = "Only a variable, field or element can be assigned to, or the type of the declaration is unknown.\n";
-    const std::string after_name = "Unexpected token after the name. Only a `=` with a value can follow it.\n";
+    const std::string after_name = "Unexpected token after the name. Only `=`, `:=` or `<-` with a value can follow it.\n";
 
     for (const auto &[declaration, ast, errors] : std::vector<module_case>{
         {"owned i32 x = 1;", "<error>", modifiers}, {"owned i32 x;", "<error>", modifiers},
@@ -250,8 +250,8 @@ TEST(module_statements, invalid_declarations) {
         {"i32<u8> x;", "<error>", "1:4 This type has no generic parameters, so it cannot have generic arguments.\n"},
         {"unknown x = 1;", "<error>", "1:9 " + unknown_target}, {"unknown x;", "<error>", "1:1 " + unknown_token_message + "\n"},
         {"private unknown x;", "<error>", "1:9 " + unknown_token_message + "\n"},
-        {"var x = 5;", "<error>", "1:5 " + unknown_target}, {"i32 x := 5;", "<error>", "1:7 " + after_name}, {"i32 x <- 5;", "<error>", "1:7 " + after_name},
-        {"i32 x, y;", "<error>", "1:6 " + after_name}, {"i32 x = y = 1;", "<error>", "1:11 Multiple assignments in expression\n"},
+        {"i32 x := 5;", "<error>", "1:7 The address of a `i32` cannot change. Use `=` to change the value.\n"}, {"i32 x += 5;", "<error>", "1:7 " + after_name},
+        {"i32 x, y;", "<error>", "1:6 " + after_name}, {"i32 x = y = 1;", "<error>", "1:11 Multiple assignments in expression.\n"},
         {"i32 x = 1 2;", "<error>", "1:11 `1` and `2` are two values with nothing joining them — an operator or a `,` separator is missing.\n"}
     }) {
         SCOPED_TRACE(declaration);
@@ -292,7 +292,7 @@ TEST(module_statements, invalid_statements) {
         {"{ }", "", "1:1" + not_supported},
         {"if (1) { { } }", "(if 1 {})", "1:10" + not_supported},
         {"import \"a.shade\";", "<error>", "1:1 `import` is not supported yet.\n"},
-        {"i32 a; a := 1;", "(define a) <error>", "1:10 " + unknown_token_message + "\n"}
+        {"i32 a; a := 1;", "(define a) <error>", "1:10 The address of a `i32` cannot change. Use `=` to change the value.\n"}
     });
 
     expect_errors("module m { import \"a.shade\"; }", "1:12 `import` is not supported yet.\n");
@@ -372,7 +372,7 @@ TEST(module_statements, type_with_a_path_from_the_global_module) {
 
     for (const auto &[statement, ast] : std::vector<std::pair<std::string, std::string>>{
         {"::m::p a;", "(define a)"},
-        {"ref ::m::p a = null;", "(define a (= a null))"},
+        {"ref ::m::p a := null;", "(define a (:= a null))"},
         {"::m::p[2][] a;", "(define a)"},
         {"::m::box<::m::p> a;", "(define a)"},
         {"ref func(::m::p) -> ::m::p a;", "(define a)"},
@@ -395,7 +395,7 @@ TEST(module_statements, type_with_a_path_from_the_global_module) {
 }
 
 TEST(module_statements, damaged_source_does_not_crash) {
-    const parsed_source undamaged("i32 a = 1; private m::b<u8>[2] c; module m { struct b<T> { T x; } for (i32 i = a; i; i = 2) { i32 d; d = i; } ref func() -> i32 e = null; } func f() -> i32 { return a; }");
+    const parsed_source undamaged("i32 a = 1; private m::b<u8>[2] c; module m { struct b<T> { T x; } for (i32 i = a; i; i = 2) { i32 d; d = i; } ref func() -> i32 e := null; var g = a; var h <- 2.5; a += 1; } func f() -> i32 { return a; }");
     ASSERT_EQ(undamaged.describe_errors(), "");
     const auto &tokens = undamaged.tokens;
 

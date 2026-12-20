@@ -43,3 +43,4 @@
 | Q147 | What happens with a literal that does not fit in its default type? | A compile error. See [Types of literals](../../docs/language/types/conversions.md#types-of-literals). | 2026-12-20 |
 | Q153 | Does a literal in an explicit conversion take the target type? | Yes, if it fits: `f64(1 / 2)` is 0.5. Otherwise it gets its default type first, and is then converted. See [Explicit conversions](../../docs/language/types/conversions.md#explicit-conversions). | 2026-12-20 |
 | Q154 | What is `string('b')`? | The character itself, `"b"`. A variable still gives its number. See [Explicit conversions](../../docs/language/types/conversions.md#explicit-conversions). | 2026-12-20 |
+| Q171 | Which type does `var a := new node(5);` give? | `owned ref node`, because a new object needs an owner. See [Inferred types](../../docs/language/types/type-expressions.md#inferred-types). | 2026-12-20 |

@@ -29,6 +29,8 @@ namespace shade {
         bool is_in_block = false;
         /// Whether an error has been logged for the declaration, including the initial or default value.
         bool has_errors = false;
+        /// Whether the variable is declared with `var`. Its type is unknown until its initial value has been parsed, and stays so after an error, or if it depends on a generic parameter.
+        bool is_type_inferred = false;
         /// The first token after the declaration. A local variable or a variable of a module has no value yet before it, so its own initial value cannot use it, and for a variable of a module, neither can an earlier module-level statement.
         size_t declaration_end_token_index = 0;
         /// The module that the variable belongs to. Empty for a local variable or a field.
@@ -46,15 +48,20 @@ namespace shade {
             }
         }
 
+        /// Places a variable in the list at the first offset after the one before it. Must be done again if the type of either one changes.
+        static void set_offset(auto &variables, const size_t variable_index) {
+            auto &variable = variables[variable_index];
+            variable.offset = variable_index == 0 ? 0 : variables[variable_index - 1].get_offset_for_next(variable.type_declaration);
+        }
+
         /// Adds a copy of a variable to a list of variables or fields, at the first offset after the last one that it can be placed at. Throws if it has no type, unless that is because the type is invalid.
         static void append_to(auto &variables, const variable_definition &variable) {
             if (variable.type_declaration.is_void() && variable.type_declaration.is_valid) {
                 throw compiler_exception("Internal compiler error: type is null while adding variable");
             }
 
-            variable_definition added_variable = variable;
-            added_variable.offset = variables.empty() ? 0 : variables.back().get_offset_for_next(variable.type_declaration);
-            variables.push_back(added_variable);
+            variables.push_back(variable);
+            set_offset(variables, variables.size() - 1);
         }
     };
 } // shade

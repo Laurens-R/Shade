@@ -16,10 +16,10 @@ The generic parameter itself can be used wherever the actual type could be writt
 ```shade
 func f<T>(u64 n) {
     T a;                        // the zero value
-    T b = T();                  // the zero value, as an expression
+    T b <- T();                 // the zero value, as an expression
     T c = T(5);                 // a conversion or a constructor
     T[] d = T[n];               // an array of n zero values
-    owned ref T e <- new T(5);  // only if T has such a constructor
+    owned ref T e := new T(5);  // only if T has such a constructor
     box<T> g;
     u64 size = sizeof(T);
 }
@@ -89,7 +89,7 @@ a.sort();               // error: point has no <
 
 ## Storing a value of a generic type
 
-`<-` transfers the complete value of [every type](../types/references.md#assigning-to-references). Use it in generic code that must work for every `T`. `=` and `:=` mean the same as outside generics, so they do not fit every type.
+`<-` transfers the complete value of [every type](../types/references.md#moving). Use it in generic code that must work for every `T`. `=` and `:=` mean the same as outside generics, so they do not fit every type.
 
 ```shade
 struct box<T> {
@@ -102,7 +102,7 @@ struct box<T> {
 |---|---|---|
 | `i32` | the number is stored | the number is stored |
 | `ref point` | `value` refers to the same point as `v` | the point that `value` refers to is overwritten |
-| `owned ref node` | `value` now owns the node | compile error |
+| `owned ref node` | `value` now owns the node | the node that `value` owns is overwritten, if a node can be copied |
 
 ## Errors
 
@@ -114,6 +114,6 @@ struct box<T> {
 | Private member | Generic code uses a private field or method of the actual type | compile |
 | No match where the code is defined | A call in generic code has no version for the actual type in the module where that code is defined, as in `lib::run(p)` | compile |
 | No zero value | `T a;`, `T()` or `T[n]` is used, and the actual type has no [zero value](../variables.md#zero-value) | compile |
-| `=` with an `owned ref` | Generic code stores a value with `=`, and the actual type is an `owned ref` | compile |
+| `=` in the declaration of a reference | Generic code declares a variable, field or parameter with `=`, as in `T a = b;`, and the actual type is a `ref`, `ptr` or `owned ref` | compile |
 
 Except for the first one, these errors are reported at the place of use, once for each type. See [When errors are found](#when-errors-are-found).

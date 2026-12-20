@@ -187,7 +187,7 @@ f((a < b), c > (d));    // two comparisons
 
 ### Consequences to be aware of
 
-- `x<-1` is read as `x`, `<-`, `1`: a move, which is a compile error here. A comparison with a negative number needs a space: `x < -1`.
+- `x<-1` is read as `x`, `<-`, `1`: a move. Inside an expression, such as `if (x<-1)`, that is a compile error. A comparison with a negative number needs a space: `x < -1`.
 - `[]` is a single token. `[ ]`, with a space, is two tokens and does not denote a dynamic array.
 - `:` and `::` are separate tokens that always end an identifier. Spaces around them are optional: `a::b` equals `a :: b`, and `c ? a:b` equals `c ? a : b`.
 
@@ -208,7 +208,7 @@ f((a < b), c > (d));    // two comparisons
 | Invalid character code | `\x` is not followed by exactly two hexadecimal digits from `00` to `7F`, or `\u{ }` does not contain the code point of a Unicode character in hexadecimal digits | compile |
 | Compiler directive | `#` is followed by a name. No directives exist yet. | compile |
 | Space in `[]` | A dynamic array is written as `[ ]` | compile |
-| Comparison read as a move | A comparison with a negative number has no space: `x<-1` | compile |
+| Comparison read as a move | A comparison with a negative number inside an expression has no space, as in `if (x<-1)` | compile |
 | Comparison read as generic arguments | A `<` after a name is followed by a valid list of types, a `>` and one of `(` `)` `{` `[` `]` `,` `;`, but the name does not belong to something generic | compile |
 
 For a literal whose value does not fit, see [Literals and conversions](types/conversions.md#errors).

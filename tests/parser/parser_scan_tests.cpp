@@ -306,13 +306,14 @@ TEST(parser_analysis, declarations_without_parser_are_reported) {
 TEST(parser_analysis, damaged_source_does_not_crash) {
     parsed_source undamaged(R"(
         module m {
-            struct a { i32 x; private owned ref a[2] y = null; func b(i32 c, const ref a d) -> a { c = -c * (c + 1); } func e() { b(1, e()); } func h() -> i32 { this.x = d.x; return x + 1; } owned ref a d; }
+            struct a { i32 x; private owned ref a[2] y := null; func b(i32 c, const ref a d) -> a { c = -c * (c + 1); } func e() { b(1, e()); } func h() -> i32 { this.x = d.x; return x + 1; } owned ref a d; }
             module n { func f(m::a x, i32[4] y) -> i32[] { g("s", 'c' << 2); } }
         }
         func g(string s, i64 t) {
             i32 u = (1 + 2) * 3; string z; z = null;
             if (u < 4 && !(t == 5)) { i32 v = u; } else if (t) { m::n::f(); } else { ; }
             for (i32 i = 0; i < u; i = i + 1) { while (i >> 1) { g(s, t); } }
+            var v := u; v -= 2; ref i32 r <- v; r := null; g(<- z, t);
         }
         i32 w = 1;
     )");
@@ -326,7 +327,8 @@ TEST(parser_analysis, damaged_source_does_not_crash) {
     EXPECT_EQ(describe_function(undamaged.get_function("g")),
               "(define u (= u (* (+ 1 2) 3))) (define z) (= z null) "
               "(if (&& (< u 4) (! (== t 5))) {(define v (= v u))}) (else-if t {f[]}) (else {<empty>}) "
-              "(for (define i (= i 0)) (< i u) (= i (+ i 1)) {(while (>> i 1) {g[s t]})})");
+              "(for (define i (= i 0)) (< i u) (= i (+ i 1)) {(while (>> i 1) {g[s t]})}) "
+              "(define v (:= v u)) (-= v 2) (define r (<- r v)) (:= r null) g[(<- z) t]");
 
     const auto parse = [](const std::vector<shade::language_token> &damaged_tokens) {
         shade::compile_context context;

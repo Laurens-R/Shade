@@ -216,6 +216,8 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/body_parser_tests.cpp
         tests/parser/module_statement_tests.cpp
         tests/parser/private_declaration_tests.cpp
+        tests/parser/assignment_tests.cpp
+        tests/parser/inferred_type_tests.cpp
         tests/parser/definition_error_tests.cpp
         tests/parser/expression_parser_tests.cpp)
 target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})

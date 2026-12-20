@@ -12,7 +12,7 @@
 #include "loop_parser.hpp"
 
 namespace shade {
-    std::vector<ast_node> body_parser::parse_body(const std::vector<parsed_ranges> &body_ranges, const std::vector<language_token> &tokens, compile_context &context, const host_type host_environment_type, void *host_environment) {
+    std::vector<ast_node> body_parser::parse_body(const std::span<const parsed_ranges> body_ranges, const std::vector<language_token> &tokens, compile_context &context, const host_type host_environment_type, void *host_environment) {
         std::vector<ast_node> results;
 
         //variables only exist until the end of the block in which they are declared

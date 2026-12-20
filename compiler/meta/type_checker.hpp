@@ -31,9 +31,6 @@ namespace shade {
         private:
             program_structure &p_program_structure;
 
-            /// Whether the type of a value is a generic parameter, or follows from one. Also true after an error in the type that has been logged.
-            static bool is_type_unknown(const ast_node &value);
-
             [[nodiscard]] type_expression get_primitive_type(std::string_view name) const;
             [[nodiscard]] std::expected<operation_types, type_error> get_arithmetic_types(ops_and_actions operation, const ast_node &left, const ast_node &right) const;
             [[nodiscard]] std::expected<operation_types, type_error> get_comparison_types(ops_and_actions operation, const ast_node &left, const ast_node &right) const;
@@ -105,11 +102,14 @@ namespace shade {
             /// Whether the name of a declaration in the owner can be used in the code of a module. The private modules around the declaration count as well.
             static std::expected<void, type_error> check_declaration_access(const cstring &name, bool is_private, const module_definition &owner, const module_definition &module);
 
-            /// Whether a variable or field of the type can be declared with `=` and this value. Does not check whether the value fits the type.
-            static std::expected<void, type_error> check_initial_value(const ast_node &value, const type_expression &type);
+            /// Whether an assignment operator fits the type of the target and the kind of value. In a declaration, a reference has no value yet that can change. Does not check whether the value fits the type.
+            static std::expected<void, type_error> check_assignment(ops_and_actions operation, const type_expression &target, const ast_node &value, bool is_declaration);
 
-            /// Whether the value still exists after the statement, so that it can be the target of an assignment.
-            static bool can_assign_to(const ast_node &target);
+            /// Whether an assignment operator can change something that already exists. The function is the one that contains the assignment, and is `nullptr` for a module-level statement.
+            static std::expected<void, type_error> check_target(ops_and_actions operation, const ast_node &target, const function_definition *function);
+
+            /// The type of a variable that is declared with `var`, this operator and this value.
+            [[nodiscard]] std::expected<type_expression, type_error> get_inferred_type(ops_and_actions operation, const ast_node &value) const;
 
             static bool has_valid_modifiers(const type_expression &type);
 

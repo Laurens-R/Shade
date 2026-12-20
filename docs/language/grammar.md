@@ -48,7 +48,7 @@ function_definition = "func" identifier [ generic_parameters ]
                       [ "->" type_expression ]
                       block ;
 
-parameter           = type_expression identifier [ "=" expression ] ;
+parameter           = type_expression identifier [ ( "=" | ":=" ) expression ] ;
 
 generic_parameters  = "<" identifier { "," identifier } ">" ;
 

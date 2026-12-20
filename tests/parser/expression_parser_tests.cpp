@@ -318,7 +318,7 @@ TEST(expression_parser, default_types_of_literals) {
 }
 
 TEST(expression_parser, variable_declaration) {
-    parsed_source source("module m { struct point { } func make() -> point { } func f() { i32 count = 1 + 2; const ref point p = null; m::point q = make(); count = 3; } }");
+    parsed_source source("module m { struct point { } func make() -> point { } func f() { i32 count = 1 + 2; const ref point p := null; m::point q = make(); count = 3; } }");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
     const auto &program = source.context.get_program_structure();
@@ -333,7 +333,7 @@ TEST(expression_parser, variable_declaration) {
     EXPECT_EQ(function->variables[2].type_declaration.type, program.get_type_definition("m::point"));
 
     ASSERT_EQ(function->ast->size(), 4);
-    EXPECT_EQ(describe_function(function), "(define count (= count (+ 1 2))) (define p (= p null)) (define q (= q make[])) (= count 3)");
+    EXPECT_EQ(describe_function(function), "(define count (= count (+ 1 2))) (define p (:= p null)) (define q (= q make[])) (= count 3)");
     const auto &declaration = function->ast->at(0);
     EXPECT_EQ(declaration.type, shade::ast_node_types::variable_definition);
 
@@ -379,14 +379,14 @@ TEST(expression_parser, declaration_with_every_kind_of_type) {
 
     for (const std::string_view type : types) {
         SCOPED_TRACE(type);
-        parsed_source source(shade::cstring("struct box<T> { } struct pair<K, V> { } func f() { ") + type + " a; " + type + " b = null; }");
+        parsed_source source(shade::cstring("struct box<T> { } struct pair<K, V> { } func f() { ") + type + " a; " + type + " b <- null; }");
         ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
         const auto *function = source.get_function("f");
         ASSERT_EQ(function->variables.size(), 2);
         EXPECT_EQ(describe_type(function->variables[0].type_declaration), type);
         EXPECT_EQ(describe_type(function->variables[1].type_declaration), type);
-        EXPECT_EQ(describe_function(function), "(define a) (define b (= b null))");
+        EXPECT_EQ(describe_function(function), "(define a) (define b (<- b null))");
     }
 
     for (const std::string_view statement : {"box a;", "box<i32, i32> a = null;", "func() a;", "i32[limit] a;", "ref func(i32 x) a;"}) {
@@ -402,7 +402,7 @@ TEST(expression_parser, null) {
     const std::vector<std::pair<std::string_view, std::string_view>> statements = {
         {"a = null;", "(= a null)"},
         {"string s = null;", "(define s (= s null))"},
-        {"r != null && t == null;", "(&& (!= r null) (== t null))"},
+        {"r !== null && t :== null;", "(&& (!== r null) (:== t null))"}, {"r := null;", "(:= r null)"},
         {"g(null, (null));", "g[null null]"}
     };
 
@@ -417,36 +417,41 @@ TEST(expression_parser, null) {
 }
 
 /// The error for a declaration with `=` at the given position.
-static std::string wrong_operator(const std::string_view position, const std::string_view type, const std::string_view needed_operator) {
-    return std::string(position) + " A declaration with the type `" + std::string(type) + "` only allows `=` with `null`. Use `" + std::string(needed_operator) + "` instead.\n";
+static std::string wrong_operator(const std::string_view position, const std::string &type) {
+    if (type.starts_with("owned")) {
+        return std::string(position) + " The type `" + type + "` needs `:=` for `null` and `new`, and `<-` for every other value.\n";
+    }
+
+    return std::string(position) + " A declaration with the type `" + type + "` needs an address. Use `:=` instead of `=`.\n";
 }
 
 //see /docs/language/types/references.md#assigning-to-references
 TEST(expression_parser, reference_declared_with_a_value) {
-    for (const auto &[type, needed_operator] : std::vector<std::pair<std::string, std::string_view>>{
-        {"ref i32", ":="}, {"const ref i32", ":="}, {"ptr i32", ":="}, {"const ptr i32", ":="}, {"owned ref i32", "<-"}, {"ref i32[3]", ":="}, {"ptr i32[]", ":="}, {"owned ref i32[]", "<-"},
-        {"ref func() -> i32", ":="}, {"owned ref func()", "<-"}
-    }) {
+    for (const std::string type : {"ref i32", "const ref i32", "ptr i32", "const ptr i32", "owned ref i32", "ref i32[3]", "ptr i32[]", "owned ref i32[]", "ref func() -> i32", "owned ref func()"}) {
         SCOPED_TRACE(type);
+        const std::string position = "2:" + std::to_string(type.length() + 11);
 
         //the variable still exists, so using it gives no more errors
-        parsed_source source(("func f() {\n" + type + " declared = x; declared; declared = null; }\ni32 x;").c_str());
-        EXPECT_EQ(source.describe_errors(), wrong_operator("2:" + std::to_string(type.length() + 11), type, needed_operator));
-        EXPECT_EQ(describe_function(source.get_function("f")), "<error> declared (= declared null)");
+        parsed_source source(("func f() {\n" + type + " declared = x; declared; declared; }\ni32 x;").c_str());
+        EXPECT_EQ(source.describe_errors(), wrong_operator(position, type));
+        EXPECT_EQ(describe_function(source.get_function("f")), "<error> declared declared");
         ASSERT_EQ(source.get_function("f")->variables.size(), 1);
         EXPECT_EQ(describe_type(source.get_function("f")->variables[0].type_declaration), type);
 
-        parsed_source source_with_null(("func f() { " + type + " declared = null; " + type + " other = (null); }").c_str());
+        //the new reference does not refer to a value yet that could become null
+        expect_errors("func f() {\n" + type + " declared = null; }", wrong_operator(position, type));
+
+        parsed_source source_with_null(("func f() { " + type + " declared := null; " + type + " other := (null); }").c_str());
         EXPECT_EQ(source_with_null.describe_errors(), "");
-        EXPECT_EQ(describe_function(source_with_null.get_function("f")), "(define declared (= declared null)) (define other (= other null))");
+        EXPECT_EQ(describe_function(source_with_null.get_function("f")), "(define declared (:= declared null)) (define other (:= other null))");
     }
 }
 
-TEST(expression_parser, values_that_are_not_null) {
-    for (const std::string_view value : {"5", "x + 1", "r", "g()", "i32()", "ptr(x)"}) {
+TEST(expression_parser, every_value_needs_an_address) {
+    for (const std::string_view value : {"null", "5", "x + 1", "r", "g()", "i32()", "ptr(x)"}) {
         SCOPED_TRACE(value);
         parsed_source source(("func g() -> ref i32 { return null; } func f(i32 x, ref i32 r) {\nref i32 a = " + std::string(value) + "; }").c_str());
-        EXPECT_EQ(source.describe_errors(), wrong_operator("2:11", "ref i32", ":="));
+        EXPECT_EQ(source.describe_errors(), wrong_operator("2:11", "ref i32"));
         EXPECT_EQ(describe_function(source.get_function("f")), "<error>");
     }
 
@@ -462,12 +467,12 @@ TEST(expression_parser, values_that_are_not_null) {
 
 TEST(expression_parser, reference_declared_with_a_value_in_a_for_loop) {
     parsed_source source("func f(i32 x) {\nfor (ref i32 r = x; r < 5; r = r + 1) { r; } }");
-    EXPECT_EQ(source.describe_errors(), wrong_operator("2:16", "ref i32", ":="));
+    EXPECT_EQ(source.describe_errors(), wrong_operator("2:16", "ref i32"));
     EXPECT_EQ(describe_function(source.get_function("f")), "<error>");
 
-    parsed_source source_with_null("func f(i32 x) { for (ref i32 r = null; x < 5; x = x + 1) { r; } }");
+    parsed_source source_with_null("func f(i32 x) { for (ref i32 r := null; x < 5; x = x + 1) { r; } }");
     EXPECT_EQ(source_with_null.describe_errors(), "");
-    EXPECT_EQ(describe_function(source_with_null.get_function("f")), "(for (define r (= r null)) (< x 5) (= x (+ x 1)) {r})");
+    EXPECT_EQ(describe_function(source_with_null.get_function("f")), "(for (define r (:= r null)) (< x 5) (= x (+ x 1)) {r})");
 }
 
 TEST(expression_parser, invalid_variable_declaration) {
@@ -512,18 +517,20 @@ TEST(expression_parser, variable_of_module_is_found_in_function) {
 //see /docs/compiler/parser/expressions.md#1-declaration-or-assignment
 TEST(expression_parser, wrong_declarations_give_the_same_error_everywhere) {
     const std::string invalid_name = "Invalid name. Expected an identifier.";
-    const std::string after_name = "Unexpected token after the name. Only a `=` with a value can follow it.";
+    const std::string after_name = "Unexpected token after the name. Only `=`, `:=` or `<-` with a value can follow it.";
+    const std::string after_parameter_name = "Unexpected token after the name. Only `=` or `:=` with a value can follow it.";
 
     for (const auto &[declaration, column, message] : std::vector<std::tuple<std::string, size_t, std::string>>{
         {"i32 if", 5, invalid_name}, {"i32 if = 1", 5, invalid_name}, {"i32 5", 5, invalid_name}, {"i32 true = 1", 5, invalid_name}, {"const ref i32[2] null = null", 18, invalid_name}, {"i32 + = 1", 5, invalid_name},
-        {"i32 x y", 7, after_name}, {"i32 x y = 1", 7, after_name}, {"i32 x 5", 7, after_name}, {"i32 x + 1", 7, after_name}, {"i32 x[2]", 6, after_name}, {"i32 x[2] = 1", 6, after_name}, {"i32 x := 1", 7, after_name}, {"i32 x <- 1", 7, after_name}, {"ref m::p x y", 12, after_name}
+        {"i32 x y", 7, after_name}, {"i32 x y = 1", 7, after_name}, {"i32 x 5", 7, after_name}, {"i32 x + 1", 7, after_name}, {"i32 x[2]", 6, after_name}, {"i32 x[2] = 1", 6, after_name}, {"i32 x += 1", 7, after_name}, {"i32 x -= 1", 7, after_name}, {"ref m::p x y", 12, after_name}
     }) {
         for (const auto &[before, after] : std::vector<std::pair<std::string, std::string>>{
             {"func f() { ", "; }"}, {"", ";"}, {"if (1) { ", "; }"}, {"struct s { ", "; }"}, {"func f(", ") { }"}, {"struct s { func f(", ") { } }"}
         }) {
             const auto code = before + declaration + after;
             SCOPED_TRACE(code);
-            expect_errors("module m { struct p { } }\n" + code, "2:" + std::to_string(before.length() + column) + " " + message + "\n");
+            const bool is_parameter = before.ends_with("(") && message == after_name;
+            expect_errors("module m { struct p { } }\n" + code, "2:" + std::to_string(before.length() + column) + " " + (is_parameter ? after_parameter_name : message) + "\n");
         }
     }
 }

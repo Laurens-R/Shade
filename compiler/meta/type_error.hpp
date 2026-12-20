@@ -13,6 +13,7 @@ namespace shade {
     enum class type_error_reason {
         /// Not an error: the answer is only known after monomorphizing, or is unknown because of an error that has already been logged. Must not be logged.
         depends_on_generic,
+        address_not_nullable,
         address_without_type,
         ambiguous_call,
         array_has_no_members,
@@ -20,16 +21,20 @@ namespace shade {
         calculation_overflow,
         calculation_without_integer,
         conflicting_generic_arguments,
+        constant_target,
         conversion_not_possible,
         division_by_zero,
         explicit_conversion_not_possible,
+        fixed_address,
         function_has_no_members,
+        function_has_no_value,
         generic_argument_count,
         generic_argument_unknown,
         generic_arguments_missing,
         index_out_of_bounds,
         invalid_modifiers,
         invalid_operand,
+        move_between_kinds,
         needs_move_operator,
         needs_reference_operator,
         no_common_type,
@@ -48,7 +53,10 @@ namespace shade {
         overloaded_function_value,
         private_constructor,
         private_declaration,
-        result_has_no_members
+        released_target,
+        result_has_no_members,
+        target_without_address,
+        value_without_address
     };
 
     /// Why the type checker or the constant evaluator cannot give an answer.

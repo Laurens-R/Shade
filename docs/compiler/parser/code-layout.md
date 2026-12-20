@@ -21,7 +21,7 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `definition_parser` | Pass 2: walks through the code map to register definitions, and has the functions parsed |
 | `functionparser` | Function name, parameters, return type and body |
 | `structparser` | The fields of a struct |
-| `typed_declaration_parser` | A type, a name and an optional default value, for a field or a parameter. Its `check_name` checks the name in every declaration, also of a variable |
+| `typed_declaration_parser` | A type, a name and an optional operator with a default value, for a field or a parameter. Its `check_name` checks the name in every declaration, also of a variable |
 | `typeexpressionparser` | Type expressions, such as `const ref i32` |
 | `generic_parameter_parser` | The generic parameters of a struct or function, such as `<T, U>` |
 | `error_marker` | Marks the [definitions with an error](ast.md#definitions-with-an-error) |
@@ -74,6 +74,8 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `private_declaration_tests.cpp` | Private modules, structs, functions and variables of modules |
 | `definition_error_tests.cpp` | Which definitions are marked after an error |
 | `expression_parser_tests.cpp` | The AST of an expression |
+| `assignment_tests.cpp` | `=`, `:=`, `<-` and the compound operators, their targets, and moved arguments |
+| `inferred_type_tests.cpp` | Variables that are declared with `var` |
 | `member_access_tests.cpp` | Chains of `.`, `[ ]` and `( )`, `this` and `private` |
 | `overload_tests.cpp` | Choosing between functions with the same name |
 | `generic_arguments_tests.cpp` | Written generic arguments, and the difference with a comparison |

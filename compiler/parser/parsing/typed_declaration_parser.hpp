@@ -20,6 +20,13 @@
 #include "token_utils.hpp"
 
 namespace shade {
+    enum class declaration_kinds {
+        /// Also a variable of a module.
+        variable,
+        field,
+        parameter
+    };
+
     /// Parses a type, a name and an optional default value: a parameter of a function or a field of a struct. The check of the name is the same for a variable.
     class typed_declaration_parser {
         public:
@@ -35,11 +42,14 @@ namespace shade {
                 bool is_valid = false;
             };
 
-            /// Checks the name after the type of a declaration, and that only a `=` can follow it. The part is the whole declaration. Also used for variables, of which the value is not a constant expression.
-            static bool check_name(const std::vector<language_token> &tokens, const type_expression &type, const token_part &part, compile_context &context);
+            /// Checks the name after the type of a declaration, and that only an operator that gives it a value can follow. The part is the whole declaration. Also used for variables, of which the value is not a constant expression.
+            static bool check_name(const std::vector<language_token> &tokens, const type_expression &type, const token_part &part, declaration_kinds kind, compile_context &context);
+
+            /// Checks whether the operator after the name fits the type and the default value, if there is one. Also needed for an instance. Returns false after logging an error.
+            static bool check_default_value(const std::vector<language_token> &tokens, const type_expression &type, const std::shared_ptr<ast_node> &default_value, compile_context &context);
 
             /// Parses tokens that must be exactly one declaration. Everything that is correct is in the result, also if another part is wrong.
-            static typed_declaration parse(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &module_path, const generic_scope &generics);
+            static typed_declaration parse(const std::vector<language_token> &tokens, const token_part &part, declaration_kinds kind, compile_context &context, const cstring &module_path, const generic_scope &generics);
     };
 } // shade
 

@@ -250,7 +250,7 @@ TEST(instance_parser, members_of_an_argument) {
 
 //see /docs/language/types/references.md#assigning-to-references
 TEST(instance_parser, reference_with_a_default_value) {
-    const std::string use = "1:48 `box<ref i32>` cannot be used: A declaration with the type `ref i32` only allows `=` with `null`. Use `:=` instead (1:25).\n";
+    const std::string use = "1:48 `box<ref i32>` cannot be used: A declaration with the type `ref i32` needs an address. Use `:=` instead of `=` (1:25).\n";
     parsed_source source("struct box<T> { T value = 5; } func f(i32 x) { box<ref i32> a; a.value; box<i32> b; box<ref i32> c; }");
     EXPECT_EQ(source.describe_errors(), use);
     EXPECT_EQ(describe_fields(*get_type(source, "box<ref i32>")), "ref i32 value 0; 16");
@@ -259,9 +259,9 @@ TEST(instance_parser, reference_with_a_default_value) {
     EXPECT_EQ(describe_node(*get_type(source, "box")->fields[0].variable_expression), "5");
     EXPECT_EQ(describe_function(source.get_function("f")), "(define a) a.value (define b) (define c)");
 
-    expect_errors("struct box<T> { T value = null; } func f(box<ref i32> a, box<owned ref i32> b, box<ptr i32> c) { }", "");
+    expect_errors("struct box<T> { T value <- null; } func f(box<ref i32> a, box<owned ref i32> b, box<ptr i32> c) { }", "");
     //this does not depend on the argument, so it is only reported in the generic code
-    expect_errors("struct box<T> { owned ref T value = 5; } func f(box<i32> a, box<i64> b) { }", "1:35 A declaration with the type `owned ref T` only allows `=` with `null`. Use `<-` instead.\n");
+    expect_errors("struct box<T> { owned ref T value = 5; } func f(box<i32> a, box<i64> b) { }", "1:35 The type `owned ref T` needs `:=` for `null` and `new`, and `<-` for every other value.\n");
 }
 
 TEST(instance_parser, errors_in_generic_code_are_reported_once) {

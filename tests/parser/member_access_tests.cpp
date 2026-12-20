@@ -238,7 +238,7 @@ static std::string get_type_of(const shade::cstring &expression) {
 TEST(member_access, assignment_through_a_call) {
     expect_statements({
         {"a.next().x = 1;", "(= a.next[].x 1)"}, {"a.next() = a;", "(= a.next[] a)"}, {"a.next().next().children[0].x = n;", "(= (at a.next[].next[].children 0).x n)"},
-        {"find(1).x = 2;", "(= find[1].x 2)"}, {"find(1) = a;", "(= find[1] a)"}, {"raw().x = 1;", "(= raw[].x 1)"}, {"numbers()[2] = 1;", "(= (at numbers[] 2) 1)"}, {"a.next().maker = a.maker;", "(= a.next[].maker a.maker)"},
+        {"find(1).x = 2;", "(= find[1].x 2)"}, {"find(1) = a;", "(= find[1] a)"}, {"raw().x = 1;", "(= raw[].x 1)"}, {"numbers()[2] = 1;", "(= (at numbers[] 2) 1)"}, {"a.next().maker := a.maker;", "(:= a.next[].maker a.maker)"},
         //the call returns a value, but there is a reference after it
         {"make().to.x = 1;", "(= make[].to.x 1)"}, {"make().to = p;", "(= make[].to p)"}, {"a.all()[0].next().x = 1;", "(= (at a.all[] 0).next[].x 1)"}
     });
@@ -277,7 +277,7 @@ TEST(member_access, calls_to_stored_functions) {
         {"l.action(1);", "(call l.action 1)"}, {"make().action(p.x);", "(call make[].action p.x)"}, {"g(1);", "(call g 1)"}, {"g(1) + h(2);", "(+ (call g 1) (call h 2))"},
         {"adder(1)(2);", "(call adder[1] 2)"}, {"(g)(1);", "(call g 1)"}, {"(twice)(1);", "(call twice 1)"}, {"a.maker(1)().x;", "(call (call a.maker 1)).x"},
         //without a call, the function itself is the value
-        {"l.action;", "l.action"}, {"l.action = twice;", "(= l.action twice)"}, {"g = l.action;", "(= g l.action)"}
+        {"l.action;", "l.action"}, {"l.action := twice;", "(:= l.action twice)"}, {"g := l.action;", "(:= g l.action)"}
     });
     expect_invalid_statements({"p.x(1);", "n(1);", "v(1);", "v[0](1);", "s(1);", "5(1);", "(n + 1)(2);", "g(1)(2);", "l.action(1;", "l.action(1,);", "l.action(unknown);", "l.action.x;", "(make).from;", "p.nothing()();"});
 

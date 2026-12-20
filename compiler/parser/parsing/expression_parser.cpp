@@ -5,6 +5,7 @@
 #include "expression_parser.hpp"
 
 #include <algorithm>
+#include <expected>
 #include <format>
 #include <iterator>
 #include <memory>
@@ -29,6 +30,7 @@
 
 namespace shade {
     namespace {
+        constexpr std::string_view assignment_in_expression_message = "An assignment has no value, so it cannot be used inside an expression.";
         constexpr std::string_view conversion_value_count_message = "A conversion needs exactly one value between the parentheses.";
         constexpr std::string_view method_without_call_message = "A method can only be called. Add parentheses with its arguments.";
         constexpr std::string_view no_function_message = "Only a function or method can have generic arguments. Put a comparison that looks like them between parentheses.";
@@ -243,8 +245,11 @@ namespace shade {
     }
 
     bool expression_parser::apply_operation_type(ast_node &operation_node, compile_context &context) {
+        const bool is_assignment = operation_node.type == ast_node_types::assignment;
         const bool is_negation = operation_node.is_unary_operation && operation_node.value == spelling::operators::operator_sub;
-        const auto operation = is_negation ? ops_and_actions::negate : get_operation_from_spelling(operation_node.value);
+        const auto written_operation = get_operation_from_spelling(operation_node.value);
+        const auto calculation = is_assignment ? get_assigned_operation(written_operation) : written_operation;
+        const auto operation = is_negation ? ops_and_actions::negate : calculation;
         const auto *const left = operation_node.is_unary_operation ? nullptr : &operation_node.get_child_node(0);
 
         const auto types = type_checker(context.get_program_structure()).get_operation_type(operation, left, operation_node.get_child_node(1));
@@ -258,7 +263,8 @@ namespace shade {
             return false;
         }
 
-        if (left != nullptr) {
+        //the target is written as well, so a later step converts its value
+        if (left != nullptr && !is_assignment) {
             operation_node.set_left_node(convert_to_type(*left, types->left));
         }
 
@@ -349,12 +355,19 @@ namespace shade {
         return context.get_program_structure().get_global_module();
     }
 
-    std::optional<expression_parser::found_variable> expression_parser::find_variable(const cstring &path, const bool is_call, const name_scope &scope, compile_context &context) {
+    expression_parser::found_variable expression_parser::found_variable::create(variable_definition &variable) {
+        const bool is_type_known = variable.type_declaration.is_valid;
         //an error in the type has already been logged, so using the variable too early must not give another one
-        const auto describe_variable = [](variable_definition &variable) {
-            return found_variable{.name = variable.name, .type = &variable.type_declaration, .declaration_end_token_index = variable.type_declaration.is_valid ? variable.declaration_end_token_index : 0};
-        };
+        const bool can_be_used_too_early = is_type_known || (variable.is_type_inferred && !variable.has_errors);
 
+        return {
+            .name = variable.name,
+            .type = variable.is_type_inferred && !is_type_known ? nullptr : &variable.type_declaration,
+            .declaration_end_token_index = can_be_used_too_early ? variable.declaration_end_token_index : 0
+        };
+    }
+
+    std::optional<expression_parser::found_variable> expression_parser::find_variable(const cstring &path, const bool is_call, const name_scope &scope, compile_context &context) {
         //what is wrong with the type has already been logged
         const auto get_known_type = [](type_expression &type) {
             return type.is_valid ? &type : nullptr;
@@ -362,7 +375,7 @@ namespace shade {
 
         if (scope.function != nullptr) {
             if (auto *const variable = scope.function->find_variable(path)) {
-                return describe_variable(*variable);
+                return found_variable::create(*variable);
             }
 
             if (auto *const argument = scope.function->find_argument(path)) {
@@ -386,21 +399,23 @@ namespace shade {
             }
         } else if (scope.module != nullptr) {
             if (auto *const variable = scope.module->find_variable_in_block(path)) {
-                return describe_variable(*variable);
+                return found_variable::create(*variable);
             }
         }
 
         if (auto *const variable = get_module(scope, context)->find_variable_by_relative_path(path)) {
             //the error in the declaration has already been logged, so using the variable must not give another one
             const bool is_valid = variable->type_declaration.is_valid;
+            auto found = found_variable::create(*variable);
+            found.type = is_valid ? found.type : nullptr;
+            found.module_variable = is_valid ? variable : nullptr;
+
             //a function can also be called later, so only a direct use is certain to be too early
-            const bool is_direct_use = scope.function == nullptr;
-            return found_variable{
-                .name = variable->name,
-                .type = is_valid ? &variable->type_declaration : nullptr,
-                .module_variable = is_valid ? variable : nullptr,
-                .declaration_end_token_index = is_valid && is_direct_use ? variable->declaration_end_token_index : 0
-            };
+            if (scope.function != nullptr) {
+                found.declaration_end_token_index = 0;
+            }
+
+            return found;
         }
 
         return std::nullopt;
@@ -455,6 +470,31 @@ namespace shade {
         return types ? std::optional(written_generic_arguments{.types = types, .next_token_index = *end_token_index}) : std::nullopt;
     }
 
+    ast_node expression_parser::parse_argument(const std::vector<language_token> &tokens, const token_part &argument, const name_scope &scope, compile_context &context) {
+        const auto &first_token = tokens[argument.from_token_index];
+
+        if (argument.is_empty() || !first_token.has_spelling(spelling::variables::move_assignment)) {
+            return parse_value(tokens, argument, scope, context);
+        }
+
+        const auto value = parse_value(tokens, {argument.from_token_index + 1, argument.end_token_index}, scope, context);
+
+        if (value.node_state != ast_node_state::ok) {
+            return create_error_node();
+        }
+
+        ast_node move_node;
+        move_node.type = ast_node_types::move;
+        move_node.token = &first_token;
+        move_node.value = first_token.text;
+        move_node.related_type = value.related_type;
+        move_node.related_type_expression = value.related_type_expression;
+        move_node.owned_type_expression = value.owned_type_expression;
+        move_node.add_child_node(value);
+
+        return move_node;
+    }
+
     bool expression_parser::parse_call_arguments(ast_node &call_node, const std::vector<language_token> &tokens, const parsed_range &argument_range, const name_scope &scope, compile_context &context) {
         const token_part arguments = {argument_range.from_token_index + 1, argument_range.to_token_index};
 
@@ -465,7 +505,7 @@ namespace shade {
         bool is_valid = true;
 
         for (const auto &argument : split_call_arguments(tokens, arguments)) {
-            const auto argument_node = parse_value(tokens, argument, scope, context);
+            const auto argument_node = parse_argument(tokens, argument, scope, context);
             is_valid = is_valid && argument_node.node_state == ast_node_state::ok;
             call_node.add_argument_node(argument_node);
         }
@@ -474,6 +514,11 @@ namespace shade {
     }
 
     std::optional<size_t> expression_parser::find_name_after_type(const std::vector<language_token> &tokens, const token_part &target, const bool has_assignment) {
+        //nothing else can start with this keyword
+        if (tokens[target.from_token_index].has_spelling(spelling::variables::keyword_auto_type)) {
+            return target.from_token_index + 1;
+        }
+
         const auto type_end = type_expression_parser::find_end(tokens, target.from_token_index, target.end_token_index - 1);
 
         //a type without anything after it has no name, so it can only be the name of a variable.
@@ -495,7 +540,7 @@ namespace shade {
     }
 
     std::optional<size_t> expression_parser::find_declared_name(const std::vector<language_token> &tokens, const token_part &statement) {
-        const auto assignments = token_utils::find_outside_brackets(tokens, statement, spelling::variables::assignment);
+        const auto assignments = token_utils::find_assignments(tokens, statement);
         const token_part target = {statement.from_token_index, assignments.empty() ? statement.end_token_index : assignments.front()};
 
         return target.is_empty() ? std::nullopt : find_name_after_type(tokens, target, !assignments.empty());
@@ -510,7 +555,11 @@ namespace shade {
 
         //the type was parsed when the variable was registered, and parsing it again would repeat its errors
         if (const auto *const variable = scope.module != nullptr ? scope.module->find_variable_at(*name_index) : nullptr) {
-            return variable->type_declaration.is_void() ? std::nullopt : std::optional(variable->type_declaration);
+            return variable->type_declaration.is_void() && !variable->is_type_inferred ? std::nullopt : std::optional(variable->type_declaration);
+        }
+
+        if (tokens[target.from_token_index].has_spelling(spelling::variables::keyword_auto_type)) {
+            return type_expression::create_unknown(target.from_token_index, *name_index);
         }
 
         const auto type = type_expression_parser::parse(tokens, target.from_token_index, target.end_token_index - 1, context, get_module(scope, context)->full_path, get_generic_scope(scope));
@@ -529,21 +578,20 @@ namespace shade {
         return scope.module->find_variable_in_block(name) != nullptr || (module_variable != nullptr && module_variable->type_declaration.token_index_to < name_token_index);
     }
 
-    bool expression_parser::declare_variable(const std::vector<language_token> &tokens, const type_expression &type, const token_part &statement, const name_scope &scope, compile_context &context, ast_node &variable_node) {
-        if (!typed_declaration_parser::check_name(tokens, type, statement, context)) {
-            return false;
+    variable_definition *expression_parser::declare_variable(const std::vector<language_token> &tokens, const type_expression &type, const token_part &statement, const name_scope &scope, compile_context &context) {
+        if (!typed_declaration_parser::check_name(tokens, type, statement, declaration_kinds::variable, context)) {
+            return nullptr;
         }
 
         const auto &name_token = tokens[type.token_index_to];
 
         if (auto *const registered_variable = scope.module != nullptr ? scope.module->find_variable_at(type.token_index_to) : nullptr) {
-            set_variable(variable_node, {.name = registered_variable->name, .type = &registered_variable->type_declaration}, name_token);
-            return true;
+            return registered_variable;
         }
 
         if (is_name_in_use(name_token.text, type.token_index_to, scope)) {
             context.log_error(name_token.line, name_token.column, "A variable or parameter with this name already exists in this scope.");
-            return false;
+            return nullptr;
         }
 
         variable_definition variable;
@@ -551,20 +599,70 @@ namespace shade {
         variable.type_declaration = type;
         variable.is_in_block = scope.is_in_module_block;
         variable.declaration_end_token_index = statement.end_token_index;
-
-        variable_definition *added_variable = nullptr;
+        variable.is_type_inferred = tokens[statement.from_token_index].has_spelling(spelling::variables::keyword_auto_type);
 
         if (scope.function != nullptr) {
             scope.function->add_variable(variable);
-            added_variable = &scope.function->variables.back();
-        } else {
-            scope.module->add_variable(variable);
-            added_variable = &scope.module->variables.back();
+            return &scope.function->variables.back();
         }
 
-        set_variable(variable_node, {.name = added_variable->name, .type = &added_variable->type_declaration}, name_token);
+        scope.module->add_variable(variable);
+
+        return &scope.module->variables.back();
+    }
+
+    bool expression_parser::infer_type(variable_definition &variable, const ast_node &assignment_node, const name_scope &scope, compile_context &context) {
+        const auto &value = assignment_node.get_child_node(1);
+        const auto type = type_checker(context.get_program_structure()).get_inferred_type(get_operation_from_spelling(assignment_node.value), value);
+
+        if (!type) {
+            if (type.error().reason == type_error_reason::depends_on_generic) {
+                return true;
+            }
+
+            log_type_error(type.error(), *value.token, context);
+            return false;
+        }
+
+        auto &declared_type = variable.type_declaration;
+        const size_t token_index_from = declared_type.token_index_from;
+        const size_t token_index_to = declared_type.token_index_to;
+        declared_type = *type;
+        declared_type.token_index_from = token_index_from;
+        declared_type.token_index_to = token_index_to;
+
+        //those of a module are placed when all its types are known
+        if (scope.function != nullptr) {
+            variable_definition::set_offset(scope.function->variables, scope.function->variables.size() - 1);
+        }
 
         return true;
+    }
+
+    bool expression_parser::apply_assignment(ast_node &assignment_node, const bool is_declaration, const name_scope &scope, compile_context &context) {
+        const auto operation = get_operation_from_spelling(assignment_node.value);
+        const auto &target = assignment_node.get_child_node(0);
+        auto result = is_declaration ? std::expected<void, type_error>{} : type_checker::check_target(operation, target, scope.function);
+
+        if (result && target.related_type_expression != nullptr) {
+            result = type_checker::check_assignment(operation, *target.related_type_expression, assignment_node.get_child_node(1), is_declaration);
+        }
+
+        if (!result && result.error().reason != type_error_reason::depends_on_generic) {
+            log_type_error(result.error(), *assignment_node.token, context);
+            return false;
+        }
+
+        return get_assigned_operation(operation) == ops_and_actions::unknown || apply_operation_type(assignment_node, context);
+    }
+
+    void expression_parser::log_misplaced_assignment(const std::vector<language_token> &tokens, const size_t assignment_index, const std::string_view message, compile_context &context) {
+        const auto &token = tokens[assignment_index];
+        //`x<-1` can only be a move for the lexer, but is probably meant as a comparison
+        const bool is_before_number = assignment_index + 1 < tokens.size() && tokens[assignment_index + 1].kind == token_kind::number;
+        const bool looks_like_comparison = token.has_spelling(spelling::variables::move_assignment) && is_before_number;
+
+        context.log_error(token.line, token.column, looks_like_comparison ? cstring(std::format("{} Write a space after the `<` to compare with a negative number.", message)) : cstring(message));
     }
 
     void expression_parser::set_variable(ast_node &node, const found_variable &variable, const language_token &token) {
@@ -638,10 +736,6 @@ namespace shade {
 
         if (nodes.front().type == ast_node_types::conversion || nodes.front().type == ast_node_types::zero_value) {
             return log_error(first_token, invalid_target_message);
-        }
-
-        if (!type_checker::can_assign_to(nodes.front())) {
-            return log_error(first_token, "This value is released after the statement, so it cannot be assigned to. Only a call that returns a `ref` or `ptr` can be used here.");
         }
 
         variable_node = nodes.front();
@@ -810,6 +904,12 @@ namespace shade {
 
         if (values.size() != 1) {
             context.log_error(node.token->line, node.token->column, conversion_value_count_message);
+            return false;
+        }
+
+        //a conversion is not a call, so there is nothing that the value could be moved to
+        if (values.front()->type == ast_node_types::move) {
+            context.log_error(values.front()->token->line, values.front()->token->column, assignment_in_expression_message);
             return false;
         }
 
@@ -1435,11 +1535,10 @@ namespace shade {
             return create_error_node();
         }
 
-        const auto assignments = token_utils::find_outside_brackets(tokens, expression, spelling::variables::assignment);
+        const auto assignments = token_utils::find_assignments(tokens, expression);
 
         if (!assignments.empty()) {
-            const auto &token = tokens[assignments.front()];
-            context.log_error(token.line, token.column, "An assignment has no value, so it cannot be used inside an expression.");
+            log_misplaced_assignment(tokens, assignments.front(), assignment_in_expression_message, context);
             return create_error_node();
         }
 
@@ -1543,11 +1642,10 @@ namespace shade {
             return parse_return(tokens, statement, scope, context);
         }
 
-        const auto assignments = token_utils::find_outside_brackets(tokens, statement, spelling::variables::assignment);
+        const auto assignments = token_utils::find_assignments(tokens, statement);
 
         if (assignments.size() > 1) {
-            const auto &token = tokens[assignments[1]];
-            context.log_error(token.line, token.column, "Multiple assignments in expression");
+            log_misplaced_assignment(tokens, assignments[1], "Multiple assignments in expression.", context);
             return create_error_node();
         }
 
@@ -1561,24 +1659,37 @@ namespace shade {
         }
 
         ast_node variable_node;
+        variable_definition *declared_variable = nullptr;
         const auto declared_type = find_declared_type(tokens, {statement.from_token_index, assignment_index}, has_assignment, scope, context);
 
         if (declared_type) {
-            if (!declare_variable(tokens, *declared_type, statement, scope, context, variable_node)) {
+            declared_variable = declare_variable(tokens, *declared_type, statement, scope, context);
+
+            if (declared_variable == nullptr) {
                 return create_error_node();
             }
+
+            set_variable(variable_node, found_variable::create(*declared_variable), tokens[declared_type->token_index_to]);
         } else if (!has_assignment) {
             return parse_value(tokens, statement, scope, context);
         } else if (!parse_assignment_target(tokens, statement.from_token_index, assignment_index, scope, context, variable_node)) {
             return create_error_node();
         }
 
+        const bool is_type_inferred = declared_variable != nullptr && declared_variable->is_type_inferred;
+
         ast_node definition_node = variable_node;
         definition_node.type = ast_node_types::variable_definition;
 
         //the variable still exists, so that using it does not give more errors
-        if (declared_type && !declared_type->is_valid) {
+        if (declared_variable != nullptr && (is_type_inferred ? declared_variable->has_errors : !declared_type->is_valid)) {
             definition_node.node_state = ast_node_state::compiler_error;
+        }
+
+        if (is_type_inferred && !has_assignment) {
+            context.log_error(definition_node.token->line, definition_node.token->column, "A variable that is declared with `var` needs an initial value, because its type follows from it.");
+            definition_node.node_state = ast_node_state::compiler_error;
+            return definition_node;
         }
 
         if (!has_assignment) {
@@ -1601,14 +1712,34 @@ namespace shade {
             return create_error_node();
         }
 
-        const auto assignment_tree = build_expression_tree(nodes, context);
+        auto assignment_tree = build_expression_tree(nodes, context);
 
-        if (!declared_type || assignment_tree.node_state != ast_node_state::ok) {
+        if (assignment_tree.node_state != ast_node_state::ok) {
             return assignment_tree;
         }
 
-        if (const auto result = type_checker::check_initial_value(assignment_tree.get_child_node(1), *declared_type); !result && result.error().reason != type_error_reason::depends_on_generic) {
-            log_type_error(result.error(), *assignment_node.token, context);
+        //a name that is in use has already been reported, and it is not certain which definition is meant
+        if (is_type_inferred && !declared_variable->has_errors) {
+            if (!infer_type(*declared_variable, assignment_tree, scope, context)) {
+                definition_node.node_state = ast_node_state::compiler_error;
+            }
+
+            //the type was not known yet when these nodes were made
+            for (auto *const node : {&definition_node, &assignment_tree.get_child_node(0)}) {
+                const auto node_type = node->type;
+                set_variable(*node, found_variable::create(*declared_variable), *node->token);
+                node->type = node_type;
+            }
+        }
+
+        const bool is_assignment_valid = apply_assignment(assignment_tree, declared_variable != nullptr, scope, context);
+
+        if (declared_variable == nullptr) {
+            assignment_tree.node_state = is_assignment_valid ? ast_node_state::ok : ast_node_state::compiler_error;
+            return assignment_tree;
+        }
+
+        if (!is_assignment_valid) {
             definition_node.node_state = ast_node_state::compiler_error;
         }
 

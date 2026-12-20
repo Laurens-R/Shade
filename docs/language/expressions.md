@@ -177,7 +177,7 @@ For the difference between a shift and the end of nested generic arguments, see 
 
 ## Comparison operators
 
-`==` `!=` `<` `>` `<=` `>=` compare two operands. The result is a `bool`.
+`==` `!=` `<` `>` `<=` `>=` compare the values of two operands, also if an operand is a reference. The result is a `bool`.
 
 Arrays and functions cannot be compared with each other, also not through a reference. This is a compile error, as it is for [structs](structs.md#comparing). A comparison with [`null`](types/references.md#null) is allowed if the value can be null.
 
@@ -189,7 +189,7 @@ a[0] == b[0];       // ok
 a == null;          // ok
 ```
 
-`:==` tells whether two references or pointers refer to the same thing, and `!==` whether they do not. See [Comparing references](types/references.md#comparing-references).
+`:==` and `!==` compare addresses: whether two operands refer to the same thing, or whether a reference is `null`. See [Comparing references](types/references.md#comparing-references).
 
 ## Logical operators
 
@@ -198,21 +198,21 @@ a == null;          // ok
 `&&` and `||` skip the right operand if the left one already decides the result.
 
 ```shade
-if (n != null && n.value > 0) { }   // n.value is skipped if n is null
+if (n !== null && n.value > 0) { }  // n.value is skipped if n is null
 ```
 
 The operands are [converted](types/conversions.md#automatic-conversions) to `bool` automatically, as in C: a number is `true` if it is not 0, and a pointer, string or array is `true` if it is not `null`. For a `ref` to a number or `bool`, the underlying value counts. Every other `ref` is `true` if it is not `null`.
 
 ```shade
 i32 count = 5;
-ref node n = null;
+ref node n := null;
 
 if (count && !n) { }    // true
 
 bool done = false;
 ref bool r := done;
 if (r) { }              // false: the underlying value
-if (r != null) { }      // true
+if (r !== null) { }     // true: the address
 ```
 
 ## Conditional expression
@@ -237,8 +237,8 @@ The other assignment operators follow the same rule: they are only allowed in a 
 | Operators | Meaning |
 |---|---|
 | `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` `<<=` `>>=` | apply the operator to the target and assign the result |
-| `:=` | make a `ref` refer to something else, see [Assigning to references](types/references.md#assigning-to-references) |
-| `<-` | move: transfer the complete value without copying, see [Assigning to references](types/references.md#assigning-to-references) |
+| `:=` | give a `ref` or `ptr` another address, see [Assigning to references](types/references.md#assigning-to-references) |
+| `<-` | move: transfer the complete value without copying, see [Moving](types/references.md#moving) |
 
 ```shade
 a += 1;

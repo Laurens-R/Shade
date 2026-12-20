@@ -8,18 +8,19 @@ This step is skipped for a sub-expression.
 
 A statement that starts with `return` becomes a `return_statement`. Everything after the keyword is parsed as a sub-expression, and stored as its operand. It is an error outside a function, without a value in a function with a return type, and with a value in a function without one. The parser does not check whether every path of a function ends with `return`, or whether the value fits the return type.
 
-For every other statement, the parser searches the statement for an assignment operator, and checks whether it starts with a type:
+For every other statement, the parser searches the statement for an assignment operator, outside brackets, and checks whether it starts with a type or `var`. The operators are `=`, `:=`, `<-` and the [compound](../../language/expressions.md#assignment-operators) ones, such as `+=`. All of them follow the same path:
 
 | The statement | Meaning |
 |---|---|
 | starts with a type and a name | A declaration: the variable is added to the function or module. The initial value is optional. |
-| has an assignment operator, but does not start with a type and a name | An assignment to an existing variable or field; an error if it does not exist |
+| starts with `var` and a name | A declaration of which the type [follows from the value](#inferred-types). The initial value is required. |
+| has an assignment operator, but does not start with a type or `var`, and a name | An assignment to an existing variable or field; an error if it does not exist |
 | has neither | An ordinary expression |
 | has more than one assignment operator | An error. An `=` inside an initializer list belongs to that list, and does not count. |
 
 If there is an assignment operator, a node for the variable and a node for the operator are placed at the start of the list of step 2. Parsing continues after the operator.
 
-The name in a declaration, and the token after it, are checked by `typed_declaration_parser::check_name`. Fields and parameters use the same check, so a wrong declaration gives the same error everywhere. Only the value is parsed separately: it can be any expression for a variable, but only a [constant expression](type-expressions.md#constant-expressions) for a field or parameter.
+The name in a declaration, and the token after it, are checked by `typed_declaration_parser::check_name`. Fields and parameters use the same check, so a wrong declaration gives the same error everywhere. After the name, a variable or field can have `=`, `:=` or `<-`, and a parameter `=` or `:=`. A compound operator is an error in every declaration, because there is no value yet that it could change. Only the value is parsed separately: it can be any expression for a variable, but only a [constant expression](type-expressions.md#constant-expressions) for a field or parameter.
 
 Every declaration gives a `variable_definition` node. Its initial value, if there is one, is the complete assignment as a child. The operator is therefore kept as well:
 
@@ -34,13 +35,62 @@ i32 a = 1;    variable_definition "a"
 a = 1;        assignment "="
               ├─ variable_reference "a"
               └─ constant_value "1"
+
+r := a;       assignment ":="
+              ├─ variable_reference "r"
+              └─ variable_reference "a"
 ```
+
+There is one node type for all assignment operators. `value` contains the operator, and tells a later step whether the value or the address of the target changes, or whether the value is moved.
 
 A `variable_definition` without a child gives the variable its [zero value](../../language/variables.md#zero-value), every time the statement is executed.
 
 The variable already exists while its initial value is parsed, because it hides other variables with the same name there. It has no value yet, so using it there is an error. `declaration_end_token_index` of the variable tells where its declaration ends. A variable with an invalid type gives no second error.
 
-The type checker decides with `check_initial_value` whether the type can be declared with `=` and this value, after the value has been parsed. If not, as in `ref i32 r = x;`, the error is logged at the `=`, and the node is marked as invalid. The variable still exists, so using it gives no further errors.
+### Checking the operator
+
+After the value has been parsed, the parser asks the type checker two questions. They are the same for a declaration, a field, a parameter and an assignment to something that exists:
+
+1. `check_target`: can this operator change the target? Not asked for a declaration.
+2. `check_assignment`: does the operator fit the type of the target and the kind of value? See [Assignments](../type-checker.md#assignments).
+
+If not, as in `ref i32 r = x;`, the error is logged at the operator, and the node is marked as invalid. A declared variable still exists, so using it gives no further errors. Whether the value itself fits, such as its type, belongs to the checks of complete code.
+
+### Compound operators
+
+`a += b` is one `assignment` node with the value `+=`. It is not replaced by `a = a + b`, because the target would then be executed twice: `items[next()] += 1` calls `next` once.
+
+`get_assigned_operation` in `ops_and_actions` gives the calculation, such as `add` for `+=`. The type checker handles that like every other [operator](../type-checker.md#operators), with the target as its left operand:
+
+- The right operand gets a `conversion` node if it needs another type.
+- The type of the `assignment` node is that of the calculation. The target has no `conversion` node, because it is read and written. A later step converts its value to the type of the node, calculates, and converts the result back to the type of the target.
+
+```text
+i32 a;  f64 b;
+
+a += b;       assignment "+="                  f64
+              ├─ variable_reference "a"        i32
+              └─ variable_reference "b"        f64
+```
+
+The `assignment` nodes of `=`, `:=` and `<-` have no type, because an assignment has no value.
+
+### Inferred types
+
+`var` is not a type, so `type_expression_parser` does not know it, and every other place where it is written gives an error. The expression parser handles it in this order:
+
+1. The variable is added with an unknown type and `is_type_inferred`, so that its name already hides other variables. Using it in its own initial value is an error, as for every variable. This check must also be done while the type is unknown, unlike for a variable with a wrong type.
+2. The value is parsed.
+3. The type checker gives the type with `get_inferred_type`, from the operator and the value. The variable gets that type, after which its offset is calculated.
+4. The operator is checked in the same way as for a written type.
+
+If the type cannot be inferred, the error is logged at the value. The type of the variable remains unknown, so using it gives no further errors.
+
+In a template, the type can depend on a generic parameter. It then remains unknown without an error, and is inferred again in each instance. For a variable of a module, see [Variables of a module](definitions.md#variables-of-a-module).
+
+### Assignments inside an expression
+
+An assignment operator in a sub-expression is an error. If it is a `<-` with a number after it, as in `if (x<-1)`, the message also tells to write a space for a comparison with a negative number. The only exception is a `<-` at the start of an [argument](#moved-arguments).
 
 ## 2. From tokens to a flat list of nodes
 
@@ -54,7 +104,7 @@ The parser goes through the tokens from left to right. For each token, the first
 6. **`this`**: becomes a `this_reference`. It is an error outside a method.
 7. **Name of a primitive type, or `ptr`, with a `(` after it**: becomes an explicit conversion, see [Explicit conversions](#explicit-conversions).
 8. **Variable**: becomes a reference to the variable that is found.
-9. **Function**: becomes a call. Each argument is parsed as a sub-expression. If there are [several functions](definitions.md#functions-with-the-same-name) with the name, the type checker then chooses one. Without a `(` after it, the function itself is the value. The node then has `is_function_value`, and the type of the function instead of its return type. It is an error if there is more than one function, or if the function is generic and has no [written arguments](#written-generic-arguments).
+9. **Function**: becomes a call. Each argument is parsed as a sub-expression, and can be [moved](#moved-arguments). If there are [several functions](definitions.md#functions-with-the-same-name) with the name, the type checker then chooses one. Without a `(` after it, the function itself is the value. The node then has `is_function_value`, and the type of the function instead of its return type. It is an error if there is more than one function, or if the function is generic and has no [written arguments](#written-generic-arguments).
 10. **Name of another type, with a `(` after it**: creates a value, see [Creating a value](#creating-a-value).
 11. **`(`**: the range up to the matching `)` is parsed as a sub-expression, which gives one node.
 12. **`;`**: ends the expression.
@@ -68,6 +118,18 @@ A variable of a module can be further away than another definition with the same
 
 - `find_variable_by_relative_path` stops at a module that has a function or struct with the name.
 - With a `(` after the name, a generic parameter and a method of the same struct come before the variables of modules.
+
+### Moved arguments
+
+An argument that starts with `<-`, as in `store(<- b)`, becomes a `move` node. The rest of the argument is parsed as a sub-expression, and stored as child 0:
+
+```text
+store(<- b)   function_call "store"
+              └─ argument: move                owned ref node
+                           └─ variable_reference "b"
+```
+
+The type of the node is the complete type of the value, with its modifiers. This is done where arguments are parsed, so it holds for every function, method, constructor and value with a function type. An explicit conversion such as `i32(<- a)` is not a call, so a `<-` is an error there. For `T(<- a)`, this is only known in an instance, so the error is given there if `T` is a primitive type.
 
 ### Explicit conversions
 
