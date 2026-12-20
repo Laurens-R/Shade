@@ -122,10 +122,10 @@ namespace shade {
             return fail(type_error_reason::not_an_integer);
         }
 
-        constexpr size_t CONST_LEFT_OPERAND_INDEX = 0;
-        constexpr size_t CONST_RIGHT_OPERAND_INDEX = 1;
+        constexpr size_t left_operand_index = 0;
+        constexpr size_t right_operand_index = 1;
 
-        const auto &right_node = node.get_child_node(CONST_RIGHT_OPERAND_INDEX);
+        const auto &right_node = node.get_child_node(right_operand_index);
 
         if (std::signed_integral<integer> && node.is_unary_operation && node.value == spelling::operators::operator_sub && is_number_literal(right_node)) {
             //the lowest value has no positive counterpart in the same type
@@ -137,7 +137,7 @@ namespace shade {
 
         const bool is_shift = node.value == spelling::operators::operator_lshift || node.value == spelling::operators::operator_rshift;
         if (is_shift) {
-            const auto left = evaluate(node.get_child_node(CONST_LEFT_OPERAND_INDEX), type_name);
+            const auto left = evaluate(node.get_child_node(left_operand_index), type_name);
             if (!left) {
                 return left;
             }
@@ -148,12 +148,12 @@ namespace shade {
                 return std::unexpected(position_count.error());
             }
 
-            constexpr int64_t CONST_SHIFT_MASK = sizeof(integer) * 8 - 1;
+            constexpr int64_t shift_mask = sizeof(integer) * 8 - 1;
             if (node.value == spelling::operators::operator_rshift) {
-                return static_cast<integer>(*left >> (*position_count & CONST_SHIFT_MASK));
+                return static_cast<integer>(*left >> (*position_count & shift_mask));
             }
 
-            const auto shifted_value = shift_left(*left, *position_count & CONST_SHIFT_MASK);
+            const auto shifted_value = shift_left(*left, *position_count & shift_mask);
             if (!shifted_value) {
                 return fail(type_error_reason::calculation_overflow);
             }
@@ -181,7 +181,7 @@ namespace shade {
             return *result;
         }
 
-        const auto left = evaluate(node.get_child_node(CONST_LEFT_OPERAND_INDEX), type_name);
+        const auto left = evaluate(node.get_child_node(left_operand_index), type_name);
         if (!left) {
             return left;
         }

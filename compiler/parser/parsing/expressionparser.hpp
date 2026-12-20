@@ -46,7 +46,7 @@ namespace shade {
             static constexpr uint8_t comparison_precedence = 5;
 
             /// The number of members, indexes and calls that can follow one value.
-            static constexpr size_t CONST_MAXIMUM_CHAIN_LENGTH = 128;
+            static constexpr size_t p_maximum_chain_length = 128;
 
             static name_scope get_name_scope(host_type host_environment_type, void *host_environment);
             static module_definition *get_module(const name_scope &scope, compile_context &context);

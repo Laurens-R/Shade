@@ -17,7 +17,7 @@ namespace shade {
         private:
             static void parse_field(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type);
         public:
-            static constexpr const char *CONST_CONTAINS_ITSELF = "A struct cannot contain itself, because its size would be infinite. Use a reference, a pointer or a dynamic array instead.";
+            static constexpr const char *contains_itself = "A struct cannot contain itself, because its size would be infinite. Use a reference, a pointer or a dynamic array instead.";
 
             /// Adds the fields to the type. All types and their generic parameters must be known before this.
             /// An invalid field is left out, after an error has been logged.

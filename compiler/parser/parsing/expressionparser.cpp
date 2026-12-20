@@ -22,11 +22,11 @@
 
 namespace shade {
     namespace {
-        constexpr const char *CONST_CONVERSION_VALUE_COUNT = "A conversion needs exactly one value between the parentheses.";
-        constexpr const char *CONST_METHOD_WITHOUT_CALL = "A method can only be called. Add parentheses with its arguments.";
-        constexpr const char *CONST_NO_FUNCTION = "Only a function or method can have generic arguments. Put a comparison that looks like them between parentheses.";
-        constexpr const char *CONST_PRIVATE_MEMBER = "This member is private, so it can only be used in the methods of its struct.";
-        constexpr const char *CONST_UNKNOWN_TOKEN = "Could not parse expression. Unknown token found.";
+        constexpr const char *conversion_value_count = "A conversion needs exactly one value between the parentheses.";
+        constexpr const char *method_without_call = "A method can only be called. Add parentheses with its arguments.";
+        constexpr const char *no_function = "Only a function or method can have generic arguments. Put a comparison that looks like them between parentheses.";
+        constexpr const char *private_member = "This member is private, so it can only be used in the methods of its struct.";
+        constexpr const char *unknown_token = "Could not parse expression. Unknown token found.";
 
         struct path_in_source {
             cstring path;
@@ -448,7 +448,7 @@ namespace shade {
     }
 
     bool expression_parser::parse_assignment_target(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t assignment_index, const name_scope &scope, compile_context &context, ast_node &variable_node) {
-        constexpr const char *CONST_INVALID_TARGET = "Only a variable, field or element can be assigned to, or the type of the declaration is unknown.";
+        constexpr const char *invalid_target = "Only a variable, field or element can be assigned to, or the type of the declaration is unknown.";
 
         const auto log_error = [&context](const language_token &token, const char *message) {
             context.log_error(token.line, token.column, message);
@@ -461,7 +461,7 @@ namespace shade {
         const auto &next_token = tokens[next_index];
 
         if (next_index != assignment_index && !is_chain_part(next_token)) {
-            return log_error(next_token, CONST_INVALID_TARGET);
+            return log_error(next_token, invalid_target);
         }
 
         const bool is_call = next_token.has_spelling(spelling::functions::begin_arguments);
@@ -475,11 +475,11 @@ namespace shade {
         }
 
         if (nodes.size() > 1) {
-            return log_error(*nodes[1].token, CONST_INVALID_TARGET);
+            return log_error(*nodes[1].token, invalid_target);
         }
 
         if (nodes.front().type == ast_node_types::conversion || nodes.front().type == ast_node_types::zero_value) {
-            return log_error(first_token, CONST_INVALID_TARGET);
+            return log_error(first_token, invalid_target);
         }
 
         if (!type_checker::can_assign_to(nodes.front())) {
@@ -537,7 +537,7 @@ namespace shade {
             return value_range->to_token_index + 1;
         }
         if (split_call_arguments(tokens, value_part).size() != 1) {
-            return log_error(CONST_CONVERSION_VALUE_COUNT);
+            return log_error(conversion_value_count);
         }
 
         const auto value = parse_value(tokens, value_part, scope, context);
@@ -591,7 +591,7 @@ namespace shade {
 
         const auto type = has_derived_arguments ? type_expression{.type = generic_type} : type_expression_parser::parse(tokens, type_token_index, generic_arguments.next_token_index - 1, context, module_path, generics);
         if (!type) {
-            context.log_error(node.token->line, node.token->column, CONST_UNKNOWN_TOKEN);
+            context.log_error(node.token->line, node.token->column, unknown_token);
             return std::nullopt;
         }
         //the error has already been logged
@@ -630,7 +630,7 @@ namespace shade {
         }
 
         if (values.size() != 1) {
-            context.log_error(node.token->line, node.token->column, CONST_CONVERSION_VALUE_COUNT);
+            context.log_error(node.token->line, node.token->column, conversion_value_count);
             return false;
         }
 
@@ -708,7 +708,7 @@ namespace shade {
 
         const auto &chosen_function = *choice->function;
         if (chosen_function.is_method && chosen_function.is_private && !type_checker::can_access_private(*chosen_function.related_type, scope.function)) {
-            context.log_error(call_node.token->line, call_node.token->column, CONST_PRIVATE_MEMBER);
+            context.log_error(call_node.token->line, call_node.token->column, private_member);
             return false;
         }
 
@@ -825,7 +825,7 @@ namespace shade {
                 return log_error(name_index, "This struct has no field or method with this name.");
             }
             if (!is_call) {
-                return log_error(name_index, CONST_METHOD_WITHOUT_CALL);
+                return log_error(name_index, method_without_call);
             }
 
             node.type = ast_node_types::function_call;
@@ -838,11 +838,11 @@ namespace shade {
         }
 
         if (generic_arguments->types) {
-            return log_error(name_index, CONST_NO_FUNCTION);
+            return log_error(name_index, no_function);
         }
 
         if (field->is_private && !type_checker::can_access_private(*type, scope.function)) {
-            return log_error(name_index, CONST_PRIVATE_MEMBER);
+            return log_error(name_index, private_member);
         }
 
         auto &declared_type = field->type_declaration;
@@ -937,8 +937,8 @@ namespace shade {
         for (size_t chain_length = 0; token_index <= last_token_index && is_chain_part(tokens[token_index]); ++chain_length) {
             const auto &token = tokens[token_index];
 
-            if (chain_length == CONST_MAXIMUM_CHAIN_LENGTH) {
-                context.log_error(token.line, token.column, cstring(std::format("This chain is too long. At most {} members, indexes and calls can follow a value.", CONST_MAXIMUM_CHAIN_LENGTH)));
+            if (chain_length == p_maximum_chain_length) {
+                context.log_error(token.line, token.column, cstring(std::format("This chain is too long. At most {} members, indexes and calls can follow a value.", p_maximum_chain_length)));
                 return std::nullopt;
             }
 
@@ -1095,7 +1095,7 @@ namespace shade {
 
             if (const auto variable = find_variable(symbol_path, scope, context)) {
                 if (generic_arguments->types) {
-                    context.log_error(current_token.line, current_token.column, CONST_NO_FUNCTION);
+                    context.log_error(current_token.line, current_token.column, no_function);
                     return false;
                 }
 
@@ -1133,7 +1133,7 @@ namespace shade {
                 const size_t next_index = generic_arguments->next_token_index;
                 if (!is_followed_by_call) {
                     if (first_function.is_method) {
-                        context.log_error(current_token.line, current_token.column, CONST_METHOD_WITHOUT_CALL);
+                        context.log_error(current_token.line, current_token.column, method_without_call);
                         return false;
                     }
                     if (!apply_function_value(node, functions, *generic_arguments, scope, context)) {
@@ -1155,7 +1155,7 @@ namespace shade {
                 continue;
             }
 
-            context.log_error(current_token.line, current_token.column, CONST_UNKNOWN_TOKEN);
+            context.log_error(current_token.line, current_token.column, unknown_token);
             return false;
         }
 

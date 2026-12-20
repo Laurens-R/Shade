@@ -16,8 +16,8 @@ namespace shade {
     }
 
     std::vector<cstring> path_utils::get_parts_from_path(const cstring &path) {
-        constexpr std::string_view CONST_SEPARATOR = spelling::modules::module_seperator;
-        constexpr std::string_view CONST_RETURN_INDICATOR = spelling::functions::func_return_type;
+        constexpr std::string_view separator = spelling::modules::module_seperator;
+        constexpr std::string_view return_indicator = spelling::functions::func_return_type;
 
         const std::string_view text = path.to_std_string_view();
         std::vector<cstring> parts;
@@ -33,15 +33,15 @@ namespace shade {
         size_t index = 0;
         while (index < text.length()) {
             const auto remaining = text.substr(index);
-            if (remaining.starts_with(CONST_RETURN_INDICATOR)) {
+            if (remaining.starts_with(return_indicator)) {
                 //the `>` of a function type does not end the arguments
-                index += CONST_RETURN_INDICATOR.length();
+                index += return_indicator.length();
                 continue;
             }
 
-            if (generic_level == 0 && remaining.starts_with(CONST_SEPARATOR)) {
+            if (generic_level == 0 && remaining.starts_with(separator)) {
                 add_part(index);
-                index += CONST_SEPARATOR.length();
+                index += separator.length();
                 part_begin = index;
                 continue;
             }

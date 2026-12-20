@@ -27,10 +27,10 @@
 namespace shade {
     namespace {
         /// The limit in /docs/language/generics/declarations.md#limits.
-        constexpr size_t CONST_MAXIMUM_LEVEL_COUNT = 64;
+        constexpr size_t maximum_level_count = 64;
 
         /// A name that doubles at each level, as in `pair<T, T>`, would use all memory long before the maximum level.
-        constexpr size_t CONST_MAXIMUM_NAME_LENGTH = 65'536;
+        constexpr size_t maximum_name_length = 65'536;
 
         /// Reports all errors at the place of use, for as long as this object exists.
         class generic_use_scope {
@@ -87,7 +87,7 @@ namespace shade {
         const generic_use_scope use_scope(context, std::nullopt);
         const auto *kind = second->is_function ? "functions" : "types";
         context.log_error(instance.first_use.line, instance.first_use.column, cstring(std::format("`{}` keeps needing new {}, such as `{}`. Generic {} can need each other up to {} levels deep.",
-                                                                                                 first->name.to_c_string(), kind, second->name.to_c_string(), kind, CONST_MAXIMUM_LEVEL_COUNT)));
+                                                                                                 first->name.to_c_string(), kind, second->name.to_c_string(), kind, maximum_level_count)));
     }
 
     bool instance_parser::set_origin(instance_origin &origin, const language_token &token, compile_context &context) {
@@ -105,7 +105,7 @@ namespace shade {
 
         origin.needed_by = use->instance;
         origin.level = use->instance->level + 1;
-        if (origin.level > CONST_MAXIMUM_LEVEL_COUNT || origin.name.length() > CONST_MAXIMUM_NAME_LENGTH) {
+        if (origin.level > maximum_level_count || origin.name.length() > maximum_name_length) {
             queue.is_limit_reached = true;
             report_too_many_levels(origin, context);
             return false;
@@ -210,7 +210,7 @@ namespace shade {
             use_instances(type, token, context);
 
             if (!type.is_stored_by_address() && type.type->contains_by_value(instance)) {
-                context.log_error(token.line, token.column, struct_parser::CONST_CONTAINS_ITSELF);
+                context.log_error(token.line, token.column, struct_parser::contains_itself);
                 continue;
             }
 
