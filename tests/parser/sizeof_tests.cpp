@@ -21,7 +21,7 @@
 namespace {
     constexpr std::string_view unknown_token = "Could not parse expression. Unknown token found.";
     constexpr std::string_view value_count = "`sizeof` needs exactly one type or value between the parentheses.";
-    constexpr std::string_view not_constant = "Expected a constant expression. Only literals and calculations with them can be used; the names of constants and enum values are not supported yet.";
+    constexpr std::string_view not_constant = "Expected a constant expression. Only literals and calculations with them can be used; the names of constants are not supported yet.";
     constexpr std::string_view declarations = "struct point { i32 x; i32 y; func get() -> ref i32 { return x; } } struct node { i32 value; } struct pair<A, B> { A a; B b; } struct none { } func make() -> point { return { x = 1, y = 1 }; } func nothing() { } module m { struct line { u8 a; } }";
     constexpr std::string_view parameters = "(point p, ref point r, i32 n, bool c, u8 small, string s, i32[] items, i32[3] fixed, owned ref node node, pair<u8, i64> both)";
 

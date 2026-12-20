@@ -29,8 +29,12 @@ namespace shade {
             /// Determines the layout of every struct of which a `sizeof` in the expression gives the size. Returns false if one of the sizes is not known. An error has then been logged.
             static bool complete_sizes(const std::vector<language_token> &tokens, const ast_node &value, compile_context &context);
 
-            /// Checks that no names are used, except those in a `sizeof` and those that a default value can have. Returns false after logging an error.
-            static bool check_names(const std::vector<language_token> &tokens, const token_part &expression, bool is_default_value, compile_context &context);
+            /// The first token after a name that can be part of a constant through an enum: the path of an enum value, or the name of an integer type or an enum before the `(` of a conversion. Returns nothing for every other name.
+            /// Whether the path of an enum value has a name of that enum is only checked when the value is parsed.
+            static std::optional<size_t> find_end_of_enum_name(const std::vector<language_token> &tokens, const token_part &expression, size_t name_index, const cstring &module_path, compile_context &context);
+
+            /// Checks that no names are used, except those in a `sizeof`, those that can be part of a constant through an enum, and those that a default value can have. The names are looked up from the module. Returns false after logging an error.
+            static bool check_names(const std::vector<language_token> &tokens, const token_part &expression, bool is_default_value, const cstring &module_path, compile_context &context);
 
             /// Checks whether a parsed default value is constant: it cannot use a variable, or need a constructor. Returns false after logging an error.
             static bool check_value(const ast_node &value, compile_context &context);
@@ -41,6 +45,9 @@ namespace shade {
 
             /// Calculates the size of a fixed array that has been parsed. The first token is that of the size or the type, where an error is logged if the size is less than 1. Returns nothing after logging an error.
             static std::optional<uint64_t> calculate_array_size(const std::vector<language_token> &tokens, const ast_node &value, const language_token &first_token, compile_context &context);
+
+            /// Calculates a constant expression that has been parsed in an integer type, as the bits of that type. Returns nothing after logging an error.
+            static std::optional<uint64_t> calculate_bits(const std::vector<language_token> &tokens, const ast_node &value, primitive_types integer_type, compile_context &context);
 
             /// Parses the expression. The node has the state `compiler_error` if it is invalid or not constant; the error has then been logged.
             static ast_node parse(const std::vector<language_token> &tokens, const token_part &expression, const code_host &host, compile_context &context);

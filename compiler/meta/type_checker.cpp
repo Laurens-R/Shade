@@ -724,7 +724,9 @@ namespace shade {
         }
 
         const bool is_between_numbers = (is_number(*value_type) || is_enum(*value_type)) && is_number(target);
-        const bool is_possible = target.is_raw_address() ? is_integer(*value_type) : is_between_numbers || can_convert(value, target);
+        //an enum is never converted to another enum
+        const bool is_to_enum = is_enum(target) && (is_number(*value_type) || is_same_type(*value_type, target));
+        const bool is_possible = target.is_raw_address() ? is_integer(*value_type) : is_between_numbers || is_to_enum || can_convert(value, target);
 
         if (!is_possible) {
             //an array or struct never converts to a primitive type, whatever the generic parameters in it are
@@ -735,7 +737,34 @@ namespace shade {
         const bool is_integer_literal = is_integer(*value_type) && is_number_calculation(value);
         const bool takes_target = is_integer_literal && (target.is_raw_address() ? check_literal_fits(value, primitive_types::u64).has_value() : takes_type(value, target));
 
-        return is_integer_literal && !takes_target ? check_literal_fits(value, primitive_types::i64) : std::expected<void, type_error>{};
+        if (is_integer_literal && !takes_target) {
+            if (const auto result = check_literal_fits(value, primitive_types::i64); !result) {
+                return result;
+            }
+        }
+
+        return is_enum(target) ? check_enum_value(value, *target.type) : std::expected<void, type_error>{};
+    }
+
+    std::expected<void, type_error> type_checker::check_enum_value(const ast_node &value, const type_definition &enum_type) {
+        //a floating-point value is not calculated during compilation, so it is checked by the generated code
+        const bool is_integer_constant = constant_evaluator::is_constant(value) && constant_evaluator::get_integer_type(value.related_type).has_value();
+
+        if (!is_integer_constant) {
+            return {};
+        }
+
+        const auto bits = constant_evaluator::evaluate_conversion(value, enum_type.enum_type);
+
+        if (!bits) {
+            return std::unexpected(bits.error());
+        }
+
+        if (std::ranges::contains(enum_type.enum_entries, *bits, &enum_entry::value)) {
+            return {};
+        }
+
+        return fail(type_error_reason::no_enum_name, nullptr, enum_type.full_path, constant_evaluator::get_text(*bits, enum_type.enum_type));
     }
 
     bool type_checker::can_convert(const ast_node &value, const type_expression &target) {

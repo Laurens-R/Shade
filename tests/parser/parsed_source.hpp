@@ -215,6 +215,7 @@ std::string describe_nodes(const size_t node_count, const auto &get_node) {
 /// - `length(a)` becomes `(length a)`, and `a ? b : c` becomes `(? a b c)`
 /// - a function that is used as a value becomes its name, without `[]`
 /// - a conversion becomes `i64(a)`, also if it is not written in the source
+/// - an enum value becomes `color::red`, with the full path of the enum
 /// - a node that could not be parsed becomes `<error>`
 inline std::string describe_node(const shade::ast_node &node) {
     using shade::ast_node_types;
@@ -244,6 +245,7 @@ inline std::string describe_node(const shade::ast_node &node) {
         case ast_node_types::unknown: return "<unknown>";
         case ast_node_types::conversion: return describe_type(*node.related_type_expression) + "(" + children() + ")";
         case ast_node_types::zero_value: return describe_type(*node.related_type_expression) + "()";
+        case ast_node_types::enum_value: return describe_type_of(node) + "::" + value;
         case ast_node_types::initializer_list: return value + "{" + arguments() + "}";
         case ast_node_types::array_list: return (node.related_type_expression == nullptr ? "" : describe_type_of(node)) + "{" + arguments() + "}";
         case ast_node_types::increment: return node.is_postfix ? "(" + children() + " " + value + ")" : "(" + value + " " + children() + ")";

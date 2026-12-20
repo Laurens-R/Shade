@@ -358,6 +358,27 @@ TEST_F(type_checker_tests, explicit_conversions) {
     type_expression enum_value = {.type = &enum_type};
     EXPECT_TRUE(type_checker::check_explicit_conversion(create_node(enum_value), i32_value).has_value());
     EXPECT_EQ(type_checker::check_explicit_conversion(create_node(enum_value), {.type = string_type}).error().reason, type_error_reason::explicit_conversion_not_possible);
+
+    //see /docs/compiler/type-checker.md#enums
+    type_expression f64_value = {.type = program.get_type_definition("f64")};
+    type_expression bool_value = {.type = program.get_type_definition("bool")};
+    type_expression string_value = {.type = string_type};
+    type_definition other_enum_type = type_definition::create("shape");
+    other_enum_type.is_struct = false;
+    other_enum_type.is_enum = true;
+    EXPECT_TRUE(type_checker::check_explicit_conversion(create_node(i32_value), enum_value).has_value());
+    EXPECT_TRUE(type_checker::check_explicit_conversion(create_node(f64_value), enum_value).has_value());
+    EXPECT_TRUE(type_checker::check_explicit_conversion(create_node(enum_value), enum_value).has_value());
+    EXPECT_TRUE(type_checker::check_explicit_conversion(create_node(enum_value), {.type = program.get_type_definition("f32")}).has_value());
+    EXPECT_EQ(type_checker::check_explicit_conversion(create_node(enum_value), {.type = &other_enum_type}).error().reason, type_error_reason::explicit_conversion_not_possible);
+    EXPECT_EQ(type_checker::check_explicit_conversion(create_node(bool_value), enum_value).error().reason, type_error_reason::explicit_conversion_not_possible);
+    EXPECT_EQ(type_checker::check_explicit_conversion(create_node(string_value), enum_value).error().reason, type_error_reason::explicit_conversion_not_possible);
+    EXPECT_EQ(type_checker::check_explicit_conversion(create_node(enum_value), {.is_ptr = true}).error().reason, type_error_reason::explicit_conversion_not_possible);
+
+    //there are no automatic conversions between enums and numbers
+    EXPECT_FALSE(type_checker::can_convert(create_node(enum_value), i32_value));
+    EXPECT_FALSE(type_checker::can_convert(create_node(i32_value), enum_value));
+    EXPECT_TRUE(type_checker::can_convert(create_node(enum_value), enum_value));
 }
 
 TEST_F(type_checker_tests, conversions_to_bool) {

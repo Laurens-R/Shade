@@ -16,6 +16,7 @@ An `ast_node` has two lists of nodes: *children* and *arguments*. Their meaning 
 | `conversion` | | 0: the value that is converted |
 | `move` | | 0: the value that is moved. Only used for an argument, see [Moved arguments](expressions.md#moved-arguments). |
 | `constant_value` | | |
+| `enum_value` | | |
 | `increment` | | 0: the variable, field or element that changes. Used for `++` and `--`, see [Increment and decrement](expressions.md#increment-and-decrement). |
 | `initializer_list` | an `assignment` for each field in the list, in the order of the source | |
 | `null_value` | | |
@@ -43,6 +44,7 @@ An `ast_node` has two lists of nodes: *children* and *arguments*. Their meaning 
 - In an `initializer_list`, child 0 of each `assignment` is a `variable_reference` with the name and type of the field. A field that is left out is not in the AST: a later step uses its default value.
 - The `value` of an `assignment` is its operator: `=`, `:=`, `<-` or a compound one such as `+=`. See [Expressions](expressions.md#1-declaration-or-assignment).
 - `empty` represents a statement without content: a single `;`.
+- An `enum_value` has the name, such as `red`, as its `value`, and the enum as its type. The value itself is in `enum_entries` of the enum, see [Enum values](expressions.md#enum-values).
 
 The other fields:
 

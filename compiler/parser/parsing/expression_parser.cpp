@@ -27,6 +27,7 @@
 #include "../scanning/parse_methods.hpp"
 #include "../scanning/range_keys.hpp"
 
+#include "enum_parser.hpp"
 #include "instance_parser.hpp"
 #include "type_expression_parser.hpp"
 #include "typed_declaration_parser.hpp"
@@ -47,24 +48,6 @@ namespace shade {
         constexpr std::string_view unknown_token_message = "Could not parse expression. Unknown token found.";
         constexpr std::string_view unsupported_constant_message = "The value of a `const` variable, a conversion or a `? :` cannot be used after the first size yet. Write the number itself, or use a variable that is not `const`.";
 
-        struct path_in_source {
-            cstring path;
-            size_t to_token_index;
-        };
-
-        /// Read the path that starts at the given token. This is a single token if it is not followed by a `::`.
-        path_in_source read_path(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t last_token_index) {
-            const auto path_result = parse_methods::get_instance().paths.try_capture(tokens, from_token_index, last_token_index);
-            const auto path_range = path_result.get_captured_range(range_keys::path);
-
-            if (!path_range) {
-                return {tokens[from_token_index].text, from_token_index};
-            }
-
-            const size_t to_token_index = path_range.value().to_token_index;
-
-            return {path_utils::get_path_from_tokens(tokens, from_token_index, to_token_index), to_token_index};
-        }
     }
 
     expression_parser::name_scope expression_parser::get_name_scope(const host_type host_environment_type, void *host_environment) {
@@ -765,7 +748,7 @@ namespace shade {
         };
 
         const auto &first_token = tokens[from_token_index];
-        const auto [path, path_to_token_index] = read_path(tokens, from_token_index, assignment_index - 1);
+        const auto [path, path_to_token_index] = token_utils::read_path(tokens, from_token_index, assignment_index - 1);
         const size_t next_index = type_expression_parser::find_generic_arguments_end(tokens, path_to_token_index + 1, assignment_index - 1).value_or(path_to_token_index + 1);
         const auto &next_token = tokens[next_index];
 
@@ -966,7 +949,7 @@ namespace shade {
 
     bool expression_parser::apply_measured_type(ast_node &node, const std::vector<language_token> &tokens, const token_part &value, const name_scope &scope, compile_context &context) {
         const size_t last_token_index = value.end_token_index - 1;
-        const auto [path, path_to_token_index] = read_path(tokens, value.from_token_index, last_token_index);
+        const auto [path, path_to_token_index] = token_utils::read_path(tokens, value.from_token_index, last_token_index);
         auto measured_scope = scope;
         measured_scope.is_measured = true;
         const bool is_generic_parameter = get_generic_scope(scope).find_parameter(path) != nullptr;
@@ -1082,21 +1065,21 @@ namespace shade {
         return value_range->to_token_index + 1;
     }
 
-    std::optional<size_t> expression_parser::parse_conversion(ast_node &node, const std::vector<language_token> &tokens, const size_t type_token_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
+    std::optional<size_t> expression_parser::parse_conversion(ast_node &node, const std::vector<language_token> &tokens, const size_t type_token_index, const size_t arguments_index, const type_expression &type, const size_t last_token_index, const name_scope &scope, compile_context &context) {
         const auto &type_token = tokens[type_token_index];
         const auto log_error = [&type_token, &context](const std::string_view message) {
             context.log_error(type_token.line, type_token.column, message);
             return std::nullopt;
         };
 
-        const auto value_result = parse_methods::get_instance().sub_expressions.try_capture(tokens, type_token_index + 1, last_token_index);
+        const auto value_result = parse_methods::get_instance().sub_expressions.try_capture(tokens, arguments_index, last_token_index);
         const auto value_range = value_result.get_captured_range(range_keys::statement_expression);
 
         if (!value_result.matched || !value_range) {
             return log_error("The value of this conversion is never closed. Check for a missing `)`.");
         }
 
-        const bool is_address = type_token.has_spelling(spelling::types::keyword_pointer);
+        const bool is_address = type.is_raw_address();
         const token_part value_part = {value_range->from_token_index + 1, value_range->to_token_index};
 
         if (value_part.is_empty()) {
@@ -1104,7 +1087,7 @@ namespace shade {
                 return log_error("Expected an address between the parentheses.");
             }
 
-            set_zero_value(node, type_expression{.type = context.get_program_structure().get_type_definition(type_token.text)});
+            set_zero_value(node, type);
             return value_range->to_token_index + 1;
         }
 
@@ -1117,8 +1100,6 @@ namespace shade {
         if (value.node_state != ast_node_state::ok) {
             return std::nullopt;
         }
-
-        const type_expression type = is_address ? type_expression{.is_ptr = true} : type_expression{.type = context.get_program_structure().get_type_definition(type_token.text)};
 
         return apply_conversion(node, value, type, context) ? std::optional(value_range->to_token_index + 1) : std::nullopt;
     }
@@ -1145,6 +1126,55 @@ namespace shade {
         set_type(node, type);
 
         return true;
+    }
+
+    type_definition *expression_parser::find_enum_of_value(const cstring &path, const name_scope &scope, compile_context &context) {
+        const auto enum_path = path_utils::get_parent_namespace_from_path(path);
+
+        if (enum_path.is_empty()) {
+            return nullptr;
+        }
+
+        auto *const type = context.get_program_structure().find_type_definition(enum_path, get_module(scope, context)->full_path);
+
+        return type != nullptr && type->is_enum ? type : nullptr;
+    }
+
+    bool expression_parser::parse_enum_value(ast_node &node, const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index, type_definition &enum_definition, const name_scope &scope, compile_context &context) {
+        const auto log_error = [&context](const language_token &token, const std::string_view message) {
+            context.log_error(token.line, token.column, message);
+            return false;
+        };
+
+        const auto &first_token = tokens[from_token_index];
+        const auto &name_token = tokens[to_token_index];
+
+        if (!check_declaration_access(enum_definition, first_token, scope, context)) {
+            return false;
+        }
+
+        if (scope.declaration != nullptr && scope.declaration->enum_definition == &enum_definition) {
+            return log_error(first_token, enum_parser::own_name_message);
+        }
+
+        //only the type of a field and the value of another enum can be parsed before the names of all enums are known
+        if (!enum_parser::complete_entries(tokens, enum_definition, context)) {
+            return log_error(first_token, enum_parser::depends_on_itself_message);
+        }
+
+        if (enum_definition.find_enum_entry(name_token.text) == nullptr) {
+            return log_error(name_token, std::format("The enum `{}` has no name `{}`.", enum_definition.full_path.to_c_string(), name_token.text.to_c_string()));
+        }
+
+        node.type = ast_node_types::enum_value;
+        node.value = name_token.text;
+        set_type(node, type_expression{.type = &enum_definition});
+
+        return true;
+    }
+
+    module_definition &expression_parser::get_host_module(const host_type host_environment_type, void *host_environment, compile_context &context) {
+        return *get_module(get_name_scope(host_environment_type, host_environment), context);
     }
 
     generic_scope expression_parser::get_generic_scope(const name_scope &scope) {
@@ -1205,6 +1235,11 @@ namespace shade {
         if (tokens[generic_arguments.next_token_index].has_spelling(spelling::scopes::begin_body)) {
             const auto end_token_index = parse_list(node, tokens, generic_arguments.next_token_index, last_token_index, scope, context);
             return end_token_index && apply_list(node, *type, scope, context) ? end_token_index : std::nullopt;
+        }
+
+        //an enum is created from a number, in the same way as a primitive type
+        if (type->type != nullptr && type->type->is_enum && type->array_parts.empty()) {
+            return parse_conversion(node, tokens, type_token_index, generic_arguments.next_token_index, *type, last_token_index, scope, context);
         }
 
         const auto end_token_index = parse_call(node, tokens, generic_arguments.next_token_index, last_token_index, scope, context);
@@ -1364,7 +1399,7 @@ namespace shade {
         if (value.token->has_spelling(spelling::scopes::begin_body)) {
             end_token_index = parse_list(value, tokens, value_index, last_token_index, scope, context);
         } else if (value.token->kind == token_kind::name) {
-            const auto [type_path, type_to_token_index] = read_path(tokens, value_index, last_token_index);
+            const auto [type_path, type_to_token_index] = token_utils::read_path(tokens, value_index, last_token_index);
             const auto generic_arguments = parse_generic_arguments(tokens, type_to_token_index + 1, last_token_index, scope, context);
 
             if (!generic_arguments) {
@@ -2263,7 +2298,8 @@ namespace shade {
             }
 
             if (is_conversion(tokens, current_token_index, last_token_index, context)) {
-                const auto end_token_index = parse_conversion(node, tokens, current_token_index, last_token_index, scope, context);
+                const auto type = current_token.has_spelling(spelling::types::keyword_pointer) ? type_expression{.is_ptr = true} : type_expression{.type = context.get_program_structure().get_type_definition(current_token.text)};
+                const auto end_token_index = parse_conversion(node, tokens, current_token_index, current_token_index + 1, type, last_token_index, scope, context);
 
                 if (!end_token_index) {
                     return false;
@@ -2289,7 +2325,7 @@ namespace shade {
                 continue;
             }
 
-            const auto [symbol_path, symbol_to_token_index] = read_path(tokens, current_token_index, last_token_index);
+            const auto [symbol_path, symbol_to_token_index] = token_utils::read_path(tokens, current_token_index, last_token_index);
 
             const auto generic_arguments = parse_generic_arguments(tokens, symbol_to_token_index + 1, last_token_index, scope, context);
 
@@ -2332,6 +2368,21 @@ namespace shade {
                 }
 
                 set_variable(node, *variable, current_token);
+                nodes.push_back(node);
+                current_token_index = symbol_to_token_index + 1;
+                continue;
+            }
+
+            if (auto *const enum_definition = find_enum_of_value(symbol_path, scope, context)) {
+                if (generic_arguments->types) {
+                    context.log_error(current_token.line, current_token.column, no_function_message);
+                    return false;
+                }
+
+                if (!parse_enum_value(node, tokens, current_token_index, symbol_to_token_index, *enum_definition, scope, context)) {
+                    return false;
+                }
+
                 nodes.push_back(node);
                 current_token_index = symbol_to_token_index + 1;
                 continue;

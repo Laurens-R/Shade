@@ -139,7 +139,7 @@ TEST(definition_errors, definitions_that_are_not_registered) {
     expect_marks("module m { struct if { missing x; } }", "m");
     expect_marks("module m { module if { missing; } }", "m");
     expect_marks("module m { struct s { } struct s { missing x; } }", "m");
-    expect_marks("module m { enum e { a } }", "m");
+    expect_marks("module m { enum e { a } enum e { b } }", "m");
 }
 
 TEST(definition_errors, errors_of_the_lexer_and_the_first_pass) {

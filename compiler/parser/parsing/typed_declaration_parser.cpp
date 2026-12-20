@@ -147,8 +147,9 @@ namespace shade {
             return declaration;
         }
 
-        //there are no names in this value, so it does not matter where they would be looked up
-        const auto value = constant_expression_parser::parse(tokens, value_part, {.type = host_type::module, .environment = context.get_program_structure().get_global_module()}, context);
+        //the only names in this value are those of enums and their values
+        declaration_scope scope = {.module = context.get_program_structure().get_module_definition(module_path), .generics = generics};
+        const auto value = constant_expression_parser::parse(tokens, value_part, {.type = host_type::declaration, .environment = &scope}, context);
         declaration.default_value = std::make_shared<ast_node>(value);
 
         if (!check_default_value(tokens, declaration.type, declaration.default_value, context)) {

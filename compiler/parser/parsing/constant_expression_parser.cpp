@@ -8,10 +8,12 @@
 #include <string_view>
 
 #include "../../lang/ops_and_actions.hpp"
+#include "../../lang/path_utils.hpp"
 #include "../../lang/spelling.hpp"
 #include "../../lang/symbol_utils.hpp"
 #include "../../lexer/token_kind.hpp"
 #include "../../meta/constant_evaluator.hpp"
+#include "../../meta/module_definition.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_error.hpp"
@@ -23,7 +25,7 @@
 #include "type_expression_parser.hpp"
 
 namespace shade {
-    static constexpr std::string_view not_constant_message = "Expected a constant expression. Only literals and calculations with them can be used; the names of constants and enum values are not supported yet.";
+    static constexpr std::string_view not_constant_message = "Expected a constant expression. Only literals and calculations with them can be used; the names of constants are not supported yet.";
 
     std::optional<size_t> constant_expression_parser::find_end_of_name(const std::vector<language_token> &tokens, const token_part &expression, const size_t name_index) {
         const auto type_end = type_expression_parser::find_end(tokens, name_index, expression.end_token_index - 1);
@@ -57,7 +59,24 @@ namespace shade {
         return is_struct ? type_end : std::nullopt;
     }
 
-    bool constant_expression_parser::check_names(const std::vector<language_token> &tokens, const token_part &expression, const bool is_default_value, compile_context &context) {
+    std::optional<size_t> constant_expression_parser::find_end_of_enum_name(const std::vector<language_token> &tokens, const token_part &expression, const size_t name_index, const cstring &module_path, compile_context &context) {
+        auto &program_structure = context.get_program_structure();
+        const auto [path, to_token_index] = token_utils::read_path(tokens, name_index, expression.end_token_index - 1);
+        const size_t next_index = to_token_index + 1;
+        const bool is_before_parenthesis = next_index < expression.end_token_index && tokens[next_index].has_spelling(spelling::functions::begin_arguments);
+        const auto *const type = is_before_parenthesis ? program_structure.find_type_definition(path, module_path) : nullptr;
+
+        if (type != nullptr && (type->is_integer() || type->is_enum)) {
+            return next_index;
+        }
+
+        const bool has_parent = to_token_index > name_index;
+        const auto *const parent = has_parent ? program_structure.find_type_definition(path_utils::get_parent_namespace_from_path(path), module_path) : nullptr;
+
+        return parent != nullptr && parent->is_enum ? std::optional(next_index) : std::nullopt;
+    }
+
+    bool constant_expression_parser::check_names(const std::vector<language_token> &tokens, const token_part &expression, const bool is_default_value, const cstring &module_path, compile_context &context) {
         size_t token_index = expression.from_token_index;
 
         while (token_index < expression.end_token_index) {
@@ -75,6 +94,11 @@ namespace shade {
             //only the type is used, so there can be any name between the parentheses
             if (measured_range) {
                 token_index = measured_range->to_token_index + 1;
+                continue;
+            }
+
+            if (const auto end_of_enum_name = find_end_of_enum_name(tokens, expression, token_index, module_path, context)) {
+                token_index = *end_of_enum_name;
                 continue;
             }
 
@@ -168,6 +192,22 @@ namespace shade {
         return *size >= 1 ? std::optional(static_cast<uint64_t>(*size)) : log_error(first_token, "The size of an array must be at least 1.");
     }
 
+    std::optional<uint64_t> constant_expression_parser::calculate_bits(const std::vector<language_token> &tokens, const ast_node &value, const primitive_types integer_type, compile_context &context) {
+        if (!complete_sizes(tokens, value, context)) {
+            return std::nullopt;
+        }
+
+        const auto bits = constant_evaluator::evaluate_bits(value, integer_type);
+
+        if (!bits) {
+            const auto &token = *bits.error().node->token;
+            context.log_error(token.line, token.column, bits.error().get_message());
+            return std::nullopt;
+        }
+
+        return *bits;
+    }
+
     std::optional<array_part> constant_expression_parser::parse_array_size(const std::vector<language_token> &tokens, const token_part &expression, const code_host &host, compile_context &context) {
         const auto value = parse(tokens, expression, host, context);
 
@@ -185,7 +225,9 @@ namespace shade {
     }
 
     ast_node constant_expression_parser::parse(const std::vector<language_token> &tokens, const token_part &expression, const code_host &host, compile_context &context) {
-        if (!check_names(tokens, expression, false, context)) {
+        const auto &module_path = expression_parser::get_host_module(host.type, host.environment, context).full_path;
+
+        if (!check_names(tokens, expression, false, module_path, context)) {
             return expression_parser::create_error_node();
         }
 
@@ -193,7 +235,9 @@ namespace shade {
     }
 
     ast_node constant_expression_parser::parse_default_value(const std::vector<language_token> &tokens, const token_part &expression, const type_expression &type, const host_type host_environment_type, void *host_environment, compile_context &context) {
-        if (!check_names(tokens, expression, true, context)) {
+        const auto &module_path = expression_parser::get_host_module(host_environment_type, host_environment, context).full_path;
+
+        if (!check_names(tokens, expression, true, module_path, context)) {
             return expression_parser::create_error_node();
         }
 

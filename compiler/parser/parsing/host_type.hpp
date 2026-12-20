@@ -9,6 +9,7 @@
 
 namespace shade {
     struct module_definition;
+    struct type_definition;
 
     enum class host_type {
         module,
@@ -26,10 +27,12 @@ namespace shade {
         void *environment;
     };
 
-    /// Where the names in the type of a declaration are looked up.
+    /// Where the names in the type of a declaration, or in the value of a name of an enum, are looked up.
     struct declaration_scope {
         module_definition *module;
         generic_scope generics;
+        /// Only for the value of a name of an enum: that enum, of which the names cannot be used in it.
+        const type_definition *enum_definition = nullptr;
     };
 
     /// The host for the code in a block that belongs to a statement of the given host.

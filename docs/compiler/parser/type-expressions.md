@@ -31,7 +31,12 @@ Which combinations of modifiers are valid is defined in [Types](../../language/t
 
 `constant_expression_parser::parse` parses an expression of which the compiler must be able to calculate the value, with the [expression parser](expressions.md#expressions), and gives its AST node. `constant_evaluator` in `compiler/meta` calculates the value of such a node, see [Literals and constants](../type-checker.md#literals-and-constants). The size of an array is calculated as an `i64`.
 
-Every name is an error, except in a [default value with a list](definitions.md#default-values-with-a-list) and between the parentheses of a `sizeof`, because the parser does not know the values of constants and enums yet. See [implementation-gaps.md](../../../agent/implementation-gaps.md).
+Every name is an error, except in a [default value with a list](definitions.md#default-values-with-a-list), between the parentheses of a `sizeof`, and the two names that can be part of a constant through an enum. `find_end_of_enum_name` looks them up from the module of the host:
+
+- a path of which the part before the last `::` is an enum, such as `color::red` or `m::color::red`. Whether the enum has that name is checked when the value is parsed.
+- the name of an integer type or an enum with a `(` after it, which is an explicit conversion, such as `i32(color::blue)` or `color(1)`. Other conversions, such as `f64(5)`, are still an error.
+
+The names of constants are not known yet, see [implementation-gaps.md](../../../agent/implementation-gaps.md). An enum value is not an integer, so in the size of an array it needs a conversion, as in `u8[i32(color::blue)]`. Without one, `constant_evaluator` gives `conversion_not_possible` to `i64`, the type in which the size is calculated.
 
 In a body, the names in a `sizeof` are looked up in the code that contains the type. `type_expression_parser` therefore passes on the host of that code, so that a local variable comes before a type in `u8[sizeof(node)] a;`. In the type of a field, parameter, return value or module variable, the types of variables are not all known yet. Only a type can be used in the `sizeof` there, and an expression gives the error that it is not supported yet, see [implementation-gaps.md](../../../agent/implementation-gaps.md). For the type of a field, the size can be [needed early](definitions.md#sizes-that-are-needed-early).
 

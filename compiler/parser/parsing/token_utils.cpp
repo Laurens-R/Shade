@@ -5,9 +5,12 @@
 #include "token_utils.hpp"
 
 #include "../../lang/ops_and_actions.hpp"
+#include "../../lang/path_utils.hpp"
 #include "../../lang/spelling.hpp"
 #include "../../lang/symbol_utils.hpp"
 #include "../../lexer/token_kind.hpp"
+#include "../scanning/parse_methods.hpp"
+#include "../scanning/range_keys.hpp"
 
 namespace shade {
     static bool is_opening_bracket(const language_token &token) {
@@ -85,5 +88,18 @@ namespace shade {
                && second.kind == token_kind::symbol
                && first.line == second.line
                && first.column + first.text.length() == second.column;
+    }
+
+    path_in_source token_utils::read_path(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t last_token_index) {
+        const auto path_result = parse_methods::get_instance().paths.try_capture(tokens, from_token_index, last_token_index);
+        const auto path_range = path_result.get_captured_range(range_keys::path);
+
+        if (!path_range) {
+            return {tokens[from_token_index].text, from_token_index};
+        }
+
+        const size_t to_token_index = path_range.value().to_token_index;
+
+        return {path_utils::get_path_from_tokens(tokens, from_token_index, to_token_index), to_token_index};
     }
 } // shade

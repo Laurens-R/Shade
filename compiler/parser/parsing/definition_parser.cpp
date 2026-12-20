@@ -28,6 +28,7 @@
 #include "../scanning/range_keys.hpp"
 
 #include "body_parser.hpp"
+#include "enum_parser.hpp"
 #include "error_marker.hpp"
 #include "expression_parser.hpp"
 #include "function_parser.hpp"
@@ -54,6 +55,8 @@ namespace shade {
 
     struct registered_definitions {
         std::vector<registered_type> types;
+        /// The enums of which the names still have to be parsed.
+        std::vector<type_definition *> enums;
         std::vector<registered_function> functions;
         /// Everything that has been registered, in the order of the source, including each part of a module.
         std::vector<error_marker::located_definition> all;
@@ -63,7 +66,7 @@ namespace shade {
         return path_utils::remove_global_prefix(parent_path + spelling::modules::module_separator + name);
     }
 
-    /// The token with the name of a module or struct. Logs an error and returns nullptr if it is not a valid identifier.
+    /// The token with the name of a module, struct or enum. Logs an error and returns nullptr if it is not a valid identifier.
     static const language_token *get_valid_name(const parsed_ranges &construct, const std::string_view name_key, const std::vector<language_token> &tokens, compile_context &context) {
         const auto name_range = construct.get_captured_range(name_key);
         const auto &name_token = tokens[name_range ? name_range->from_token_index : construct.range_from_index];
@@ -121,8 +124,8 @@ namespace shade {
 
         if (construct.type_key != range_keys::module_type_key && program_structure.contains_module_definition(full_path)) {
             context.log_error(name_token.line, name_token.column, "This name is already used for a module.");
-        } else if (construct.type_key != range_keys::struct_type_key && program_structure.contains_type_definition(full_path)) {
-            context.log_error(name_token.line, name_token.column, "This name is already used for a struct.");
+        } else if (const auto *const type = program_structure.get_type_definition(full_path); type != nullptr && construct.type_key != range_keys::struct_type_key && construct.type_key != range_keys::enum_type_key) {
+            context.log_error(name_token.line, name_token.column, type->is_enum ? "This name is already used for an enum." : "This name is already used for a struct.");
         } else if (construct.type_key != range_keys::function_type_key && construct.type_key != range_keys::statement_type_key && program_structure.contains_function_definition(full_path)) {
             //a function with the name of a variable is reported together with the rest of its signature
             context.log_error(name_token.line, name_token.column, "This name is already used for a function.");
@@ -143,8 +146,9 @@ namespace shade {
 
                 const auto full_path = get_full_path(parent_module.full_path, name_token->text);
 
-                if (program_structure.contains_type_definition(full_path)) {
-                    context.log_error(name_token->line, name_token->column, "Struct with name already exists.");
+                //two types cannot have the same path, so the later one is not registered
+                if (const auto *const existing_type = program_structure.get_type_definition(full_path)) {
+                    context.log_error(name_token->line, name_token->column, existing_type->is_enum ? "This name is already used for an enum." : "Struct with name already exists.");
                     continue;
                 }
 
@@ -155,6 +159,36 @@ namespace shade {
                 definitions.types.push_back({&construct, added_type, &parent_module});
                 definitions.all.push_back({&construct, added_type});
                 register_definitions(construct.child_results, tokens, context, parent_module, added_type, definitions);
+            } else if (construct.type_key == range_keys::enum_type_key) {
+                const auto *const name_token = get_valid_name(construct, range_keys::enum_name, tokens, context);
+
+                if (name_token == nullptr) {
+                    continue;
+                }
+
+                const auto full_path = get_full_path(parent_module.full_path, name_token->text);
+
+                if (const auto *const existing_type = program_structure.get_type_definition(full_path)) {
+                    context.log_error(name_token->line, name_token->column, existing_type->is_enum ? "An enum with this name already exists in this module." : "This name is already used for a struct.");
+                    continue;
+                }
+
+                report_name_of_other_kind(construct, *name_token, full_path, context);
+                auto enum_definition = type_definition::create(full_path, nullptr);
+                enum_definition.is_struct = false;
+                enum_definition.is_enum = true;
+                enum_definition.is_private = construct.contains_key(range_keys::private_keyword);
+                auto *const added_type = program_structure.add_type_definition(enum_definition);
+                added_type->related_token_capture = &construct;
+                enum_parser::parse_integer_type(tokens, construct, *added_type, context);
+
+                if (const auto generic_range = construct.get_captured_range(range_keys::generic_range)) {
+                    const auto &generic_token = tokens[generic_range->from_token_index];
+                    context.log_error(generic_token.line, generic_token.column, "An enum cannot have generic parameters.");
+                }
+
+                definitions.enums.push_back(added_type);
+                definitions.all.push_back({&construct, added_type});
             } else if (construct.type_key == range_keys::module_type_key) {
                 const auto *const name_token = get_valid_name(construct, range_keys::module_name, tokens, context);
 
@@ -373,6 +407,10 @@ namespace shade {
 
         auto &instances = context.get_program_structure().get_instance_queue();
         instances.tokens = &tokens;
+
+        for (auto *const enum_definition : definitions.enums) {
+            enum_parser::complete_entries(tokens, *enum_definition, context);
+        }
 
         for (const auto &type : definitions.types) {
             struct_parser::complete_fields(tokens, *type.definition, context);

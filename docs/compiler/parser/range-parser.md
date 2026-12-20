@@ -54,7 +54,7 @@ In the patterns below, `(…)`, `{…}` and `<…>` are ranges including their b
 |---|---|---|
 | `modules` | [ `private` ] `module` name `{…}` | `module_type_key` |
 | `structs` | [ `private` ] `struct` name [ `<…>` ] `{…}` | `struct_type_key` |
-| `enums` | [ `private` ] `enum` [ integer type ] name `{…}` | `enum_type_key` |
+| `enums` | [ `private` ] `enum` [ primitive type ] name [ `<…>` ] `{…}`, see [Enums](enums.md#code-map) | `enum_type_key` |
 | `constructors` | [ `private` ] `constructor` `(…)` `{…}` | `constructor_type_key` |
 | `destructors` | `destructor` `(…)` `{…}` | `destructor_type_key` |
 | `functions` | [ `private` ] `func` name [ `<…>` ] `(…)` [ `->` type ] `{…}` | `function_type_key` |

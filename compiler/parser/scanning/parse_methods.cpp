@@ -41,12 +41,16 @@ namespace shade {
 
         enums.optional_match_and_capture_token(spelling::visibility::keyword_private, range_keys::private_keyword)
              .match_and_capture_token(spelling::enums::keyword_enum, range_keys::enum_keyword)
+             //every primitive type is captured, so that one that is not an integer type gets a clear error
              .optional_match_and_capture_any_token({
                  spelling::types::unsigned_int_8, spelling::types::unsigned_int_16, spelling::types::unsigned_int_32, spelling::types::unsigned_int_64,
-                 spelling::types::signed_int_8, spelling::types::signed_int_16, spelling::types::signed_int_32, spelling::types::signed_int_64
+                 spelling::types::signed_int_8, spelling::types::signed_int_16, spelling::types::signed_int_32, spelling::types::signed_int_64,
+                 spelling::types::float_32, spelling::types::float_64, spelling::types::boolean, spelling::types::keyword_string
              },
                 range_keys::enum_value_type)
              .capture_tokens_by_count(1, range_keys::enum_name)
+             //an enum cannot be generic, but generic parameters are captured to report them
+             .optional_capture_range(spelling::generics::generic_begin, spelling::generics::generic_end, range_keys::generic_range)
              .capture_range(spelling::enums::begin_body, spelling::enums::end_body, range_keys::enum_body)
              .set_type(range_keys::enum_type_key);
 

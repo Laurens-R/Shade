@@ -89,6 +89,8 @@ namespace shade {
                 return cstring(std::format("The type `{}` has no constructor, so it cannot be created from values between parentheses.", type));
             case type_error_reason::no_elements:
                 return "Only arrays and strings have elements.";
+            case type_error_reason::no_enum_name:
+                return cstring(std::format("No name of the enum `{}` has the value {}.", type, other_type));
             case type_error_reason::no_generic_parameters:
                 return "This function has no generic parameters, so it cannot have generic arguments.";
             case type_error_reason::no_matching_function:

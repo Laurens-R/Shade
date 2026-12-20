@@ -8,11 +8,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
+
+#include <shared/utils/cstring.hpp>
 
 #include "type_error.hpp"
 
 namespace shade {
     struct ast_node;
+    struct type_definition;
     enum class primitive_types;
 
     /// Calculates expressions of which the value is known during compilation.
@@ -21,7 +25,7 @@ namespace shade {
             /// Whether the expression consists of literals only, so that it can take another type.
             static bool is_literal(const ast_node &node);
 
-            /// Whether the value is known: that of a literal, of a `sizeof` that does not depend on a generic parameter, or of a calculation with these.
+            /// Whether the value is known: that of a literal, of a `sizeof` that does not depend on a generic parameter, of an enum value, of a conversion of such an integer or enum value to an integer type or an enum, or of a calculation with these.
             static bool is_constant(const ast_node &node);
 
             /// Whether the value is known as soon as the generic arguments are: the same as `is_constant`, but a `sizeof` can depend on a generic parameter, or have a type that is only known then.
@@ -44,6 +48,21 @@ namespace shade {
 
             /// Checks whether every step of the calculation fits in an integer type.
             static std::expected<void, type_error> check_fits(const ast_node &node, primitive_types integer_type);
+
+            /// The value in an integer type, as the bits of that type: a signed value is extended to 64 bits. An error refers to the part that cannot be calculated, or that does not fit in that type.
+            static std::expected<uint64_t, type_error> evaluate_bits(const ast_node &node, primitive_types integer_type);
+
+            /// The value after converting it to an integer type, as the bits of that type. The value is calculated in its own type, or the default type of a literal, and keeps its lowest bits.
+            static std::expected<uint64_t, type_error> evaluate_conversion(const ast_node &value, primitive_types integer_type);
+
+            /// The value after the given one in an integer type, as the bits of that type. Empty if it does not fit.
+            static std::optional<uint64_t> get_next_value(uint64_t bits, primitive_types integer_type);
+
+            /// The value of the bits in an integer type as text, such as `-1` for the bits of -1 in an `i8`.
+            static cstring get_text(uint64_t bits, primitive_types integer_type);
+
+            /// The integer type in which the values of a type are calculated: its own for an integer, and the integer type of an enum for an enum. Empty for every other type.
+            static std::optional<primitive_types> get_integer_type(const type_definition *type);
     };
 } // shade
 

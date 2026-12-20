@@ -21,6 +21,7 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `definition_parser` | Pass 2: walks through the code map to register definitions, and has the functions parsed |
 | `functionparser` | Function name, parameters, return type and body |
 | `structparser` | The fields of a struct |
+| `enum_parser` | The integer type, names and values of an enum, see [Enums](enums.md#enums) |
 | `typed_declaration_parser` | A type, a name and an optional operator with a default value, for a field or a parameter. Its `check_name` checks the name in every declaration, also of a variable |
 | `typeexpressionparser` | Type expressions, such as `const ref i32` |
 | `generic_parameter_parser` | The generic parameters of a struct or function, such as `<T, U>` |
@@ -69,6 +70,7 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `parser_scan_tests.cpp` | Both passes: registering modules, types and functions |
 | `function_parser_tests.cpp` | Parameters, return types, `return` and errors in functions |
 | `struct_parser_tests.cpp` | The fields of structs, and their layout |
+| `enum_tests.cpp` | Enums: registration, names and values, enum values, conversions and comparisons |
 | `type_expression_parser_tests.cpp` | Modifiers, arrays, function types and generic arguments in type expressions |
 | `body_parser_tests.cpp` | Conditionals, loops and the scope of variables |
 | `module_statement_tests.cpp` | Variables of modules, and module-level statements |

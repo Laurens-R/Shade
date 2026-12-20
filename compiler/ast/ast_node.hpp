@@ -36,6 +36,7 @@ namespace shade {
         conversion,
         empty,
         end_precedence,
+        enum_value,
         exit_statement,
         extern_c_function_call,
         extern_function_call,

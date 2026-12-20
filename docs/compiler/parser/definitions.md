@@ -3,7 +3,7 @@
 `second_parsing_pass` walks through the code map and fills the program structure. The order matters, because each step uses the results of the previous one:
 
 1. **Register** all modules, types and functions under their full path, throughout the whole code map.
-2. **Parse the structs**: first the generic parameters of all structs, and then their fields. Every generic struct that is used with complete arguments gets an [instance](struct-instances.md#instances-of-generic-structs).
+2. **Parse the types**: first the generic parameters of all structs, then the names and values of all [enums](enums.md#names-and-values), and then the fields of all structs. Every generic struct that is used with complete arguments gets an [instance](struct-instances.md#instances-of-generic-structs).
 3. **Parse the declarations**: first the [variable declarations of modules](#variables-of-a-module), so that code can refer to them, and then the generic parameters, parameters and return types of functions. The variables come first, because a function cannot have the name of a variable of its module. The [default values with a list](#default-values-with-a-list) are last.
 4. **Parse the executable parts**: the [module-level statements](#module-level-statements) of all modules, and then the bodies of functions. The statements come first, because a variable that is declared with `var` only gets its type there, and every function can use it.
 
@@ -15,6 +15,7 @@ The first three steps only change the program structure. Only step 4 creates AST
 |---|---|---|
 | Module | `add_module_definition` | path of the enclosing module, `::`, name |
 | Struct | `add_type_definition` | path of the module, `::`, name |
+| Enum | `add_type_definition`, see [Enums](enums.md#registering) | path of the module, `::`, name |
 | Function in a module | `add_function_to_module` | path of the module, `::`, name |
 | Method | `add_function_to_type` | path of the struct, `::`, name |
 | Constructor, destructor | `add_function_to_type` | path of the struct, `::constructor` or `::destructor` |
@@ -24,7 +25,7 @@ The first three steps only change the program structure. Only step 4 creates AST
 - The path of the global module is empty. Names in the global module have no prefix: `d`, not `::d`.
 - The primitive types and `string` are registered in the global module when the program structure is created.
 - Each definition keeps a pointer to its part of the code map in `related_token_capture`.
-- `private` before a module, struct, function or variable is stored in `is_private` of its definition. For a module that is opened again, every part is compared with the first one, and a part that differs is an error. The module is then not private, so that using it gives no further errors. An instance of a generic struct or function has the same `is_private` as its template.
+- `private` before a module, struct, enum, function or variable is stored in `is_private` of its definition. For a module that is opened again, every part is compared with the first one, and a part that differs is an error. The module is then not private, so that using it gives no further errors. An instance of a generic struct or function has the same `is_private` as its template.
 - Module-level statements, including conditionals and loops, are collected in source order in `module_statements` of the module. They are parsed in steps 3 and 4.
 - A statement in a struct is a field, which is parsed in step 2. Every other construct that is not a method is an error.
 
@@ -151,7 +152,7 @@ An error in the signature is logged once, and `is_signature_valid` becomes `fals
 
 How a call to such a function is handled is described in [Choosing a function](../type-checker.md#choosing-a-function). The body is not parsed again for [instances](struct-instances.md#method-bodies).
 
-A default value is a [constant expression](type-expressions.md#constant-expressions). Its AST node is stored in `default_value` of the parameter, which is empty if there is none. The operator is checked in the same way as for a [field](#fields). The parser does not check whether the value fits the type of the parameter; that belongs to the checks of complete code, see [Type checker](../type-checker.md#scope).
+A default value is a [constant expression](type-expressions.md#constant-expressions). Its AST node is stored in `default_value` of the parameter, which is empty if there is none. Without a list, a new array or a `sizeof`, it is parsed when the declaration is, with a `declaration_scope` of its module as host, so that the path of an enum value is found from there, as in `func f(color c = color::red)`. The operator is checked in the same way as for a [field](#fields). The parser does not check whether the value fits the type of the parameter; that belongs to the checks of complete code, see [Type checker](../type-checker.md#scope).
 
 ## Constructors and destructors
 

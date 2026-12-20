@@ -116,6 +116,8 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/instance_parser.hpp
         compiler/parser/parsing/constant_expression_parser.cpp
         compiler/parser/parsing/constant_expression_parser.hpp
+        compiler/parser/parsing/enum_parser.cpp
+        compiler/parser/parsing/enum_parser.hpp
         compiler/parser/scanning/parse_methods.cpp
         compiler/parser/scanning/parse_methods.hpp
         runtime/vm/opcode_execution.hpp
@@ -216,6 +218,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/conditional_expression_tests.cpp
         tests/parser/increment_tests.cpp
         tests/parser/sizeof_tests.cpp
+        tests/parser/enum_tests.cpp
         tests/parser/member_access_tests.cpp
         tests/parser/instance_parser_tests.cpp
         tests/parser/expression_types_tests.cpp

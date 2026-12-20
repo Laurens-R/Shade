@@ -40,9 +40,11 @@ namespace shade {
 
     struct type_definition;
 
+    /// A name of an enum with its value. See /docs/compiler/parser/enums.md#names-and-values.
     struct enum_entry {
         cstring name = cstring::empty();
-        cstring value = cstring::empty();
+        /// The bits of the value in the integer type of the enum. A signed value is extended, so -1 is 0xFFFFFFFFFFFFFFFF in every type.
+        uint64_t value = 0;
     };
 
     /// Whether the size of a struct can be used. See /docs/compiler/parser/definitions.md#sizes-that-are-needed-early.
@@ -83,7 +85,7 @@ namespace shade {
             /// Whether `fields` is complete. Only used for a struct.
             bool are_fields_known = false;
 
-            /// Only used for a struct.
+            /// Used for a struct, and for an enum: it is `in_progress` while the names of an enum are parsed, and `known` afterwards.
             layout_state layout = layout_state::unknown;
 
             /// All the methods that belong to the type. A deque, because the program structure keeps pointers to them.
@@ -103,6 +105,9 @@ namespace shade {
 
             /// If the type is a primitive type, this field defines which primitive type it is.
             primitive_types primitive_type = primitive_types::unknown;
+
+            /// Only used for an enum: the integer type in which its values are stored.
+            primitive_types enum_type = primitive_types::i32;
 
             /// The ast_node that represents this type.
             ast_node *related_node = nullptr;
@@ -181,6 +186,9 @@ namespace shade {
             void add_field(const cstring &field_name, const type_expression &type);
 
             variable_definition *find_field(const cstring &name);
+
+            /// The name of an enum with this name, or nullptr if there is none.
+            const enum_entry *find_enum_entry(const cstring &name) const;
 
             /// Makes this a generic type. The parameters are the placeholders for its generic parameters.
             void set_generic_parameters(const std::vector<std::shared_ptr<type_definition>> &parameters);

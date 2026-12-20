@@ -139,7 +139,10 @@ TEST(new_arrays, constant_variables) {
     EXPECT_EQ(describe("", "const i32 c = 4; i32[n][c * 2 + 1];"), error("3:25", unknown_constant));
     EXPECT_EQ(describe("", "const i32 c = 4; i32[n][][c];"), error("3:27", unknown_constant));
     EXPECT_EQ(describe("const i32 c = 4;", "i32[n][c];"), error("3:8", unknown_constant));
-    EXPECT_EQ(describe("", "i32[n][i32(4)];"), error("3:8", unknown_constant));
+    EXPECT_EQ(describe("", "i32[n][i32(1.5)];"), error("3:8", unknown_constant));
+
+    //see /docs/language/types/arrays.md#arrays: a conversion of an integer constant is a constant as well
+    EXPECT_EQ(describe("", "i32[n][i32(4)];"), "(new i32[][4] n i32(4))");
 
     //these values are only known at runtime
     EXPECT_EQ(describe("", "const i32 c = 4; i32[n][c + m];"), "(define c (= c 4)) (new i32[][] n (+ c m))");
@@ -211,7 +214,7 @@ TEST(new_arrays, default_values) {
 }
 
 TEST(new_arrays, invalid_default_values) {
-    constexpr std::string_view not_constant = "Expected a constant expression. Only literals and calculations with them can be used; the names of constants and enum values are not supported yet.";
+    constexpr std::string_view not_constant = "Expected a constant expression. Only literals and calculations with them can be used; the names of constants are not supported yet.";
 
     for (const auto &[declaration, expected] : std::vector<std::pair<std::string_view, std::string>>{
         {"i32[] b = i32[n]", error("2:15", not_constant)},

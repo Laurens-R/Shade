@@ -50,6 +50,8 @@ namespace shade {
             /// The types of the parameters, with the arguments of the struct that has the method filled in.
             static std::expected<std::vector<type_expression>, type_error> get_parameter_types(const function_definition &function, const type_expression *owner_type);
             static std::expected<void, type_error> check_written_arguments(const function_definition &function, const std::vector<type_expression> &written_arguments);
+            /// Checks that a name of the enum has the value of a constant integer after its conversion. Every other value is checked by the generated code.
+            static std::expected<void, type_error> check_enum_value(const ast_node &value, const type_definition &enum_type);
             /// Determines the generic arguments of one function. An error if the written ones do not belong to it, or if they cannot be derived from the values.
             [[nodiscard]] std::expected<chosen_function, type_error> apply_generic_arguments(
                 function_definition &function, const std::optional<std::vector<type_expression>> &written_arguments, const std::vector<const ast_node *> &values, const type_expression *owner_type) const;

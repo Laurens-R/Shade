@@ -50,6 +50,7 @@ namespace shade {
         no_common_type,
         no_constructor,
         no_elements,
+        no_enum_name,
         no_generic_parameters,
         no_length,
         no_matching_function,

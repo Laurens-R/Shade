@@ -179,6 +179,8 @@ For the difference between a shift and the end of nested generic arguments, see 
 
 `==` `!=` `<` `>` `<=` `>=` compare the values of two operands, also if an operand is a reference. The result is a `bool`.
 
+Two values of the same [enum](types/enums.md#enums) are compared by their integer values. An enum cannot be compared with a number or another enum without an explicit conversion.
+
 Arrays and functions cannot be compared with each other, also not through a reference. This is a compile error, as it is for [structs](structs.md#comparing). A comparison with [`null`](types/references.md#null) is allowed if the value can be null.
 
 ```shade

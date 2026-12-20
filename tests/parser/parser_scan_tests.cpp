@@ -295,7 +295,7 @@ TEST(parser_analysis, statements_in_struct) {
 }
 
 TEST(parser_analysis, declarations_without_parser_are_reported) {
-    for (const std::string_view source_text : {"enum a { b }", "@a func f() { }", "func f();"}) {
+    for (const std::string_view source_text : {"@a func f() { }", "func f();"}) {
         SCOPED_TRACE(source_text);
         const parsed_source source(source_text);
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();

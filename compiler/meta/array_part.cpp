@@ -22,6 +22,14 @@ namespace shade {
                 return "sizeof(" + (node.measured_type != nullptr ? node.measured_type->get_name().to_std_string() : "?") + ")";
             }
 
+            if (node.type == ast_node_types::conversion && node.related_type_expression != nullptr) {
+                return node.related_type_expression->get_name().to_std_string() + "(" + get_calculation_name(node.get_child_node(0)) + ")";
+            }
+
+            if (node.type == ast_node_types::enum_value && node.related_type != nullptr) {
+                return node.related_type->full_path.to_std_string() + "::" + node.value.to_std_string();
+            }
+
             if (node.type != ast_node_types::operation) {
                 return node.value.to_std_string();
             }

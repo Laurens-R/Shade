@@ -290,6 +290,16 @@ A `ref` is used like the value itself, so reading through it gives no `conversio
 
 An explicit conversion gives a node in every case, see [Explicit conversions](parser/expressions.md#explicit-conversions). An address from `ptr(...)` has no type of its own. Like `null`, it is skipped when generic arguments are derived, and it fits every `ptr`. A question that needs the type of the value at the address gives `address_without_type`.
 
+## Enums
+
+An enum is a type of its own, see [Enums](../language/types/enums.md#enums). `is_enum` tells whether a type is one.
+
+- **Automatic conversions**: there are none. `can_convert` gives `false` for an enum to a number and for a number to an enum, also for a literal. Where that is asked, as for the [value of an enum](parser/enums.md#names-and-values), the error is `conversion_not_possible`. An assignment such as `color c = 1;` is not checked yet, because the value of an assignment belongs to the checks of complete code, see [Assignments](#assignments).
+- **Explicit conversions**: `check_explicit_conversion` allows a number to an enum, an enum to a number, and an enum to the same enum. A floating-point number is converted to the integer type of the enum first, as for `i32(1.5)`. Every other conversion, also between two enums, a `bool` and a `string`, gives `explicit_conversion_not_possible`.
+- **A constant without a name**: `check_enum_value` calculates a [constant](#literals-and-constants) with an integer or enum type with `evaluate_conversion` in the integer type of the enum, and compares it with `enum_entries`. No name with that value gives `no_enum_name`: "No name of the enum `color` has the value 5." A literal that does not fit keeps its lowest bits, so `small(267)` in a `u8` enum is checked as 11. A floating-point value is checked by the generated code.
+- **Operators**: `==` `!=` `<` `>` `<=` `>=` need two values of the same enum. `get_common_type` gives that enum, and every other combination, with a number or another enum, gives `no_common_type`. An arithmetic, bitwise or unary operator, `++` and `--` give `invalid_operand`, because an enum is not a number. `!`, `&&` and `||` give `conversion_not_possible` to `bool`.
+- **Choosing a function**: an enum only fits a parameter of the same enum, as the same type.
+
 ## Literals and constants
 
 A literal starts with its [default type](../language/types/conversions.md#types-of-literals). If the other operand requires another type, and the value fits, the node of the literal gets that type. There is no `conversion` node, because nothing is converted when the program runs. `x * 2` is therefore an `i32` if `x` is one. A calculation with only literals follows the same rule as a whole.
@@ -301,10 +311,13 @@ A character literal next to a string gets the type `string`, because it is joine
 | Method | Result |
 |---|---|
 | `is_literal` | Whether the node is a literal, or a calculation with only literals. Only these can take another type. |
-| `is_constant` | Whether the compiler can calculate the value of a node: a literal, a `sizeof` of a type without a generic parameter, or a calculation with only these. The size of a `ref`, `ptr`, function or dynamic array never depends on a generic parameter, so `sizeof(ref T)` is a constant as well. |
+| `is_constant` | Whether the compiler can calculate the value of a node: a literal, a `sizeof` of a type without a generic parameter, or a calculation with only these. The size of a `ref`, `ptr`, function or dynamic array never depends on a generic parameter, so `sizeof(ref T)` is a constant as well. An `enum_value`, and an explicit `conversion` of an integer constant to an integer type or an enum, such as `i32(color::blue)` or `u8(300)`, are constants as well. A conversion of a floating-point value is not, because `constant_evaluator` only calculates integers. |
+| `evaluate_conversion` | The value after an explicit conversion to an integer type, as the bits of that type: the value is calculated in its own type, or in `i64` for a literal without one, and keeps its lowest bits. An `enum_value` gives the value of its name. |
+| `get_next_value`, `get_integer_type` | The value after another one in an integer type, for the names of an enum without a value. The integer type in which a type is calculated: its own, or that of an enum. |
+| `evaluate_bits` | The value of an integer constant in a given integer type, as a `uint64_t` with the bits of that type. Used for the values of an [enum](parser/enums.md#names-and-values), because a `u64` does not fit in an `i64`. |
 | `is_generic_constant` | The same, but a `sizeof` can depend on a generic parameter: the value is known as soon as the generic arguments are |
 | `for_each_size` | Calls a function for every `sizeof` in a constant expression |
-| `evaluate_integer` | The value as an `i64`, or an error, such as an overflow or a division by zero. A calculation of the type `u64` is calculated as a `u64`. |
+| `evaluate_integer` | The value as an `i64`, or an error, such as an overflow or a division by zero. A calculation of the type `u64` is calculated as a `u64`. An `enum_value` gives the value of its name, and a conversion keeps the lowest bits of the target type, as in [Explicit conversions](../language/types/conversions.md#explicit-conversions). |
 | `check_fits` | Whether every step of the calculation fits in a given integer type |
 
 A `sizeof` is a constant with the fixed type `u64`. In `sizeof(p) * 2`, the 2 therefore becomes a `u64`, and every step must fit in a `u64`: `sizeof(p) - 100` is an overflow if `p` is smaller. An index and the size of an array are checked with `is_constant`, so `items[sizeof(p)]` is checked against the bounds.

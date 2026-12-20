@@ -58,8 +58,7 @@ namespace shade {
         }
 
         if (is_enum) {
-            //the default. An enum with another integer type cannot be defined yet.
-            return sizeof(int32_t);
+            return get_for_primitive_type(enum_type).get_size();
         }
 
         return 0;
@@ -124,6 +123,12 @@ namespace shade {
         }
 
         variable_definition::append_to(fields, {.name = field_name, .type_declaration = type});
+    }
+
+    const enum_entry *type_definition::find_enum_entry(const cstring &name) const {
+        const auto entry = std::ranges::find(enum_entries, name, &enum_entry::name);
+
+        return entry != enum_entries.end() ? &*entry : nullptr;
     }
 
     variable_definition *type_definition::find_field(const cstring &name) {

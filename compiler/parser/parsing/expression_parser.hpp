@@ -139,8 +139,12 @@ namespace shade {
             static std::optional<size_t> parse_sizeof(ast_node &node, const std::vector<language_token> &tokens, size_t sizeof_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Parses the `length(…)` that starts at the given token. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_length(ast_node &node, const std::vector<language_token> &tokens, size_t length_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
-            /// Parses the explicit conversion or zero value that starts at the given name of a primitive type or `ptr`. Returns the first token after it, or nothing after logging an error.
-            static std::optional<size_t> parse_conversion(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// Parses the explicit conversion or zero value of a primitive type, `ptr` or an enum. The `(` is at the arguments index, and errors are logged at the type token. Returns the first token after it, or nothing after logging an error.
+            static std::optional<size_t> parse_conversion(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, size_t arguments_index, const type_expression &type, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// The enum of which the path can be a value, such as `color` for `color::red`. Returns nullptr if the part before the last `::` is not an enum.
+            static type_definition *find_enum_of_value(const cstring &path, const name_scope &scope, compile_context &context);
+            /// Lets the node represent the value of an enum, of which the path is between the two tokens. Returns false after logging an error. See /docs/compiler/parser/expressions.md#enum-values.
+            static bool parse_enum_value(ast_node &node, const std::vector<language_token> &tokens, size_t from_token_index, size_t to_token_index, type_definition &enum_definition, const name_scope &scope, compile_context &context);
             /// Lets the node represent the zero value of a type.
             static void set_zero_value(ast_node &node, const type_expression &type);
             /// Lets the node represent the explicit conversion of a value. Returns false after logging an error.
@@ -215,6 +219,9 @@ namespace shade {
         public:
             /// The result for an expression that is invalid. The error must be logged separately.
             static ast_node create_error_node();
+
+            /// The module in which the names in code with this host are looked up.
+            static module_definition &get_host_module(host_type host_environment_type, void *host_environment, compile_context &context);
 
             /// The position of the name in a statement that looks like a declaration, such as `i32 a = 1`. The end of the statement is the `;`. Does not look up names or log errors.
             static std::optional<size_t> find_declared_name(const std::vector<language_token> &tokens, const token_part &statement);

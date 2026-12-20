@@ -103,11 +103,11 @@ The parser goes through the tokens from left to right. For each token, the first
 5. **`++` or `--`**: after an operand, it takes that operand from the list and replaces it. Otherwise it is an operator before the operand that follows. See [Increment and decrement](#increment-and-decrement).
 6. **`.`, `[` or `(` directly after an operand**: takes that operand from the list, and replaces it by the whole chain that starts there, see [Chains](chains.md#chains).
 7. **`this`**: becomes a `this_reference`. It is an error outside a method.
-8. **Name of a primitive type, or `ptr`, with a `(` after it**: becomes an explicit conversion, see [Explicit conversions](#explicit-conversions).
+8. **Name of a primitive type, `ptr` or an enum, with a `(` after it**: becomes an explicit conversion, see [Explicit conversions](#explicit-conversions). For an enum, the name is a path, and found as a type.
 9. **`length` with a `(` after it**: becomes a `length_of_statement`, see [Length](#length).
 10. **`sizeof` with a `(` after it**: becomes a `sizeof_statement`, see [Size of a type](#size-of-a-type).
 11. **`?`**: takes everything before it as its condition, see [Conditional expressions](#conditional-expressions).
-12. **Variable**: becomes a reference to the variable that is found.
+12. **Variable**: becomes a reference to the variable that is found. A path that is not a variable, and of which the part before the last `::` is an enum, becomes an `enum_value` instead, see [Enum values](#enum-values).
 13. **Function**: becomes a call. Each argument is parsed as a sub-expression, and can be [moved](#moved-arguments). If there are [several functions](definitions.md#functions-with-the-same-name) with the name, the type checker then chooses one. Without a `(` after it, the function itself is the value. The node then has `is_function_value`, and the type of the function instead of its return type. It is an error if there is more than one function, or if the function is generic and has no [written arguments](#written-generic-arguments).
 14. **Name of another type, with a `(` after it**: creates a value, see [Creating a value](#creating-a-value).
 15. **Name of a type, with a `[` after it**: creates an array, see [New arrays](#new-arrays). This includes the primitive types.
@@ -147,6 +147,18 @@ The type of the node is the complete type of the value, with its modifiers. This
 The result is a `conversion` node, the same as for an automatic conversion, but its `token` is the name of the type. An explicit conversion always gives a node, also if the type stays the same: the value inside it is then no longer a literal that can take another type. A literal inside it gets the target type itself if it fits, so that `f64(1 / 2)` is 0.5.
 
 `ptr(...)` gives a type with only the modifier `is_ptr`, for which `type_expression::is_raw_address` is `true`.
+
+For an enum, such as `color(1)`, the node has the enum as its type. Without a value, `color()` is a `zero_value`, see [Creating a value](#creating-a-value). If the value is [constant](../type-checker.md#literals-and-constants), `check_explicit_conversion` checks that a name has that value. Otherwise the generated code checks it, which the node does not need to mark: every `conversion` to an enum of a value that is not constant needs that check.
+
+### Enum values
+
+`color::red` becomes an `enum_value` node, with `red` as its `value` and the enum `color` as its type. The enum is found with `find_type_definition`, with the part before the last `::` as the path, after the path was not found as a variable. No other definition can have that path: a module or struct with the path of the enum is a [name conflict](enums.md#registering), and a field or method needs a struct.
+
+- A name that is not in `enum_entries` gives "The enum `color` has no name `purple`." at the last name of the path. The node is then invalid.
+- An enum that is private is checked with `check_declaration_access`, as for a struct in a type.
+- If the entries of the enum are not known yet, `enum_parser::complete_entries` is called first. This only happens in the type of a field or in the value of another enum, see [Names and values](enums.md#names-and-values).
+- The name of an enum without `::` and a name after it is a type, and not a value. Using it as a value is the same error as for a struct.
+- The node is a [constant](../type-checker.md#literals-and-constants), but not a literal: it never takes another type.
 
 ### Length
 
@@ -229,13 +241,14 @@ If neither branch has a type of its own, the node has none either. It then behav
 
 ### Creating a value
 
-The name of a type with `(…)` after it creates a value. `parse_conversion` handles the primitive types, and `parse_new_value` every other type, such as `file("a.txt")`, `m::point()`, `box<i32>(5)` and `T(5)`. The result depends on the type:
+The name of a type with `(…)` after it creates a value. `parse_conversion` handles the primitive types and enums, and `parse_new_value` every other type, such as `file("a.txt")`, `m::point()`, `box<i32>(5)` and `T(5)`. The result depends on the type:
 
 | Type | Without values | With values |
 |---|---|---|
 | struct with constructors | `function_call` to a constructor | `function_call` to a constructor |
 | struct without constructors | `zero_value` | an error |
 | generic parameter, in a template | `zero_value` | `function_call` without a function |
+| enum | `zero_value`: the first name | `conversion` |
 | primitive type, as the argument of an instance | `zero_value` | `conversion` |
 | every other type, as the argument of an instance | `zero_value` | an error |
 

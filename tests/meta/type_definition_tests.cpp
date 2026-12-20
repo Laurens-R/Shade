@@ -83,6 +83,19 @@ TEST(type_definition, enum_is_stored_as_i32) {
     EXPECT_EQ(color.get_size(), 4);
 }
 
+//see /docs/compiler/parser/enums.md#integer-type
+TEST(type_definition, enum_takes_the_size_of_its_integer_type) {
+    auto color = type_definition::create("color");
+    color.is_struct = false;
+    color.is_enum = true;
+
+    for (const auto &[integer_type, size] : std::vector<std::pair<primitive_types, size_t>>{{primitive_types::u8, 1}, {primitive_types::i16, 2}, {primitive_types::u32, 4}, {primitive_types::i64, 8}}) {
+        color.enum_type = integer_type;
+        EXPECT_EQ(color.get_size(), size);
+        EXPECT_EQ(color.get_alignment(), size);
+    }
+}
+
 TEST(type_definition, hash_needs_a_path) {
     EXPECT_THROW(static_cast<void>(type_definition{}.get_hash()), shade::compiler_exception);
     EXPECT_EQ(type_definition::create("m::a").get_hash(), type_definition::create("m::a").get_hash());

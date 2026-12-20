@@ -23,6 +23,13 @@ namespace shade {
         }
     };
 
+    /// A path as it is written in the source, such as `m::point`.
+    struct path_in_source {
+        cstring path;
+        /// The last token of the path.
+        size_t to_token_index;
+    };
+
     enum class bracket_kinds {
         /// `(`, `[` and `{`
         regular,
@@ -46,6 +53,9 @@ namespace shade {
 
             /// Whether the token is a name that can be given to a definition. Never true for a keyword, or for a literal with the same text.
             static bool is_identifier(const language_token &token);
+
+            /// Reads the path that starts at the given token. This is a single token if it is not followed by a `::`.
+            static path_in_source read_path(const std::vector<language_token> &tokens, size_t from_token_index, size_t last_token_index);
 
             /// Whether there is nothing between the two tokens in the source. Both must be symbols.
             static bool are_adjacent_symbols(const language_token &first, const language_token &second);

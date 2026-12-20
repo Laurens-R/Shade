@@ -8,7 +8,9 @@
 #include <cstddef>
 #include <limits>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <utility>
 
 #include "../ast/ast_node.hpp"
 #include "../compiler_exception.hpp"
@@ -22,6 +24,28 @@
 
 namespace shade {
     namespace {
+        /// Calls the action with a value of the C++ type of an integer type, such as `int8_t{}` for `i8`, and with the name of that type.
+        auto with_integer_type(const primitive_types integer_type, const auto &action) {
+            switch (integer_type) {
+                case primitive_types::i8: return action(int8_t{}, spelling::types::signed_int_8);
+                case primitive_types::i16: return action(int16_t{}, spelling::types::signed_int_16);
+                case primitive_types::i32: return action(int32_t{}, spelling::types::signed_int_32);
+                case primitive_types::i64: return action(int64_t{}, spelling::types::signed_int_64);
+                case primitive_types::u8: return action(uint8_t{}, spelling::types::unsigned_int_8);
+                case primitive_types::u16: return action(uint16_t{}, spelling::types::unsigned_int_16);
+                case primitive_types::u32: return action(uint32_t{}, spelling::types::unsigned_int_32);
+                case primitive_types::u64: return action(uint64_t{}, spelling::types::unsigned_int_64);
+                default: throw compiler_exception("with_integer_type: the type is not an integer.");
+            }
+        }
+
+        /// The bits of a value in an integer type. A value that does not fit keeps its lowest bits.
+        uint64_t keep_lowest_bits(const uint64_t bits, const primitive_types integer_type) {
+            return with_integer_type(integer_type, [bits]<std::integral integer>(integer, std::string_view) {
+                return static_cast<uint64_t>(static_cast<integer>(bits));
+            });
+        }
+
         /// Calculates in one integer type, so that a step that does not fit in it is found.
         template <std::integral integer>
         struct calculator {
@@ -92,6 +116,19 @@ namespace shade {
                 return result;
             }
 
+            /// A value that is stored as the bits of an integer type. It must fit in this type.
+            static std::expected<integer, type_error> from_bits(const ast_node &node, const uint64_t bits, const primitive_types bits_type, const std::string_view type_name) {
+                return with_integer_type(bits_type, [&node, bits, type_name]<std::integral stored>(stored, std::string_view) -> std::expected<integer, type_error> {
+                    const auto value = static_cast<stored>(bits);
+
+                    if (!std::in_range<integer>(value)) {
+                        return std::unexpected(type_error{type_error_reason::number_overflow, &node, type_name});
+                    }
+
+                    return static_cast<integer>(value);
+                });
+            }
+
             static std::expected<integer, type_error> evaluate(const ast_node &node, const std::string_view type_name);
         };
 
@@ -103,6 +140,11 @@ namespace shade {
         bool has_known_size(const ast_node &node) {
             const auto *const type = node.measured_type.get();
             return node.type == ast_node_types::sizeof_statement && type != nullptr && (type->is_stored_by_address() || !type->has_generic_parameter());
+        }
+
+        /// Whether the node converts an integer or an enum value to an integer type or an enum. Whether that value is known must be checked separately.
+        bool is_integer_conversion(const ast_node &node) {
+            return node.type == ast_node_types::conversion && constant_evaluator::get_integer_type(node.related_type) && constant_evaluator::get_integer_type(node.get_child_node(0).related_type);
         }
 
         /// Whether the condition is true for every value in a calculation, or for the node itself if it is not a calculation.
@@ -120,11 +162,16 @@ namespace shade {
     }
 
     bool constant_evaluator::is_constant(const ast_node &node) {
-        return is_true_for_operands(node, [](const ast_node &operand) { return is_literal(operand) || has_known_size(operand); });
+        return is_true_for_operands(node, [](const ast_node &operand) {
+            return is_literal(operand) || has_known_size(operand) || operand.type == ast_node_types::enum_value || (is_integer_conversion(operand) && is_constant(operand.get_child_node(0)));
+        });
     }
 
     bool constant_evaluator::is_generic_constant(const ast_node &node) {
-        return is_true_for_operands(node, [](const ast_node &operand) { return is_literal(operand) || operand.type == ast_node_types::sizeof_statement; });
+        return is_true_for_operands(node, [](const ast_node &operand) {
+            const bool is_known_later = operand.type == ast_node_types::sizeof_statement || operand.type == ast_node_types::enum_value;
+            return is_literal(operand) || is_known_later || (is_integer_conversion(operand) && is_generic_constant(operand.get_child_node(0)));
+        });
     }
 
     template <std::integral integer>
@@ -150,6 +197,27 @@ namespace shade {
         //a size is always less than `largest_size`, so it also fits in an `i64`
         if (has_known_size(node)) {
             return static_cast<integer>(node.measured_type->get_size());
+        }
+
+        //an enum value is only a number after an explicit conversion
+        if (node.type == ast_node_types::enum_value && node.related_type != nullptr) {
+            return std::unexpected(type_error{type_error_reason::conversion_not_possible, &node, node.related_type->full_path, type_name});
+        }
+
+        if (node.type == ast_node_types::conversion) {
+            const auto target_type = constant_evaluator::get_integer_type(node.related_type);
+
+            if (!target_type) {
+                return fail(type_error_reason::not_an_integer);
+            }
+
+            const auto bits = constant_evaluator::evaluate_conversion(node.get_child_node(0), *target_type);
+
+            if (!bits) {
+                return std::unexpected(bits.error());
+            }
+
+            return from_bits(node, *bits, *target_type, type_name);
         }
 
         if (node.type != ast_node_types::operation) {
@@ -276,10 +344,8 @@ namespace shade {
     }
 
     std::expected<int64_t, type_error> constant_evaluator::evaluate_integer(const ast_node &node) {
-        const auto *const type = node.related_type;
-
         //a `sizeof` cannot take another type, so no step of the calculation can be negative
-        if (is_literal(node) || type == nullptr || type->primitive_type != primitive_types::u64) {
+        if (is_literal(node) || get_integer_type(node.related_type) != primitive_types::u64) {
             return calculator<int64_t>::evaluate(node, spelling::types::signed_int_64);
         }
 
@@ -297,26 +363,74 @@ namespace shade {
     }
 
     std::expected<void, type_error> constant_evaluator::check_fits(const ast_node &node, const primitive_types integer_type) {
-        const auto check = [&node]<std::integral integer>(const std::string_view type_name) -> std::expected<void, type_error> {
+        const auto value = evaluate_bits(node, integer_type);
+
+        if (!value) {
+            return std::unexpected(value.error());
+        }
+
+        return {};
+    }
+
+    std::expected<uint64_t, type_error> constant_evaluator::evaluate_bits(const ast_node &node, const primitive_types integer_type) {
+        return with_integer_type(integer_type, [&node]<std::integral integer>(integer, const std::string_view type_name) -> std::expected<uint64_t, type_error> {
             const auto value = calculator<integer>::evaluate(node, type_name);
 
             if (!value) {
                 return std::unexpected(value.error());
             }
 
-            return {};
-        };
+            return static_cast<uint64_t>(*value);
+        });
+    }
 
-        switch (integer_type) {
-            case primitive_types::i8: return check.operator()<int8_t>(spelling::types::signed_int_8);
-            case primitive_types::i16: return check.operator()<int16_t>(spelling::types::signed_int_16);
-            case primitive_types::i32: return check.operator()<int32_t>(spelling::types::signed_int_32);
-            case primitive_types::i64: return check.operator()<int64_t>(spelling::types::signed_int_64);
-            case primitive_types::u8: return check.operator()<uint8_t>(spelling::types::unsigned_int_8);
-            case primitive_types::u16: return check.operator()<uint16_t>(spelling::types::unsigned_int_16);
-            case primitive_types::u32: return check.operator()<uint32_t>(spelling::types::unsigned_int_32);
-            case primitive_types::u64: return check.operator()<uint64_t>(spelling::types::unsigned_int_64);
-            default: throw compiler_exception("check_fits: the type is not an integer.");
+    std::expected<uint64_t, type_error> constant_evaluator::evaluate_conversion(const ast_node &value, const primitive_types integer_type) {
+        if (value.type == ast_node_types::enum_value) {
+            const auto *const entry = value.related_type != nullptr ? value.related_type->find_enum_entry(value.value) : nullptr;
+
+            if (entry == nullptr) {
+                return std::unexpected(type_error{type_error_reason::not_an_integer, &value});
+            }
+
+            return keep_lowest_bits(entry->value, integer_type);
         }
+
+        const auto bits = evaluate_bits(value, get_integer_type(value.related_type).value_or(primitive_types::i64));
+
+        if (!bits) {
+            return std::unexpected(bits.error());
+        }
+
+        return keep_lowest_bits(*bits, integer_type);
+    }
+
+    std::optional<uint64_t> constant_evaluator::get_next_value(const uint64_t bits, const primitive_types integer_type) {
+        return with_integer_type(integer_type, [bits]<std::integral integer>(integer, std::string_view) -> std::optional<uint64_t> {
+            const auto value = static_cast<integer>(bits);
+
+            if (value == std::numeric_limits<integer>::max()) {
+                return std::nullopt;
+            }
+
+            return static_cast<uint64_t>(static_cast<integer>(value + 1));
+        });
+    }
+
+    cstring constant_evaluator::get_text(const uint64_t bits, const primitive_types integer_type) {
+        return with_integer_type(integer_type, [bits]<std::integral integer>(integer, std::string_view) {
+            return cstring(std::to_string(static_cast<integer>(bits)).c_str());
+        });
+    }
+
+    std::optional<primitive_types> constant_evaluator::get_integer_type(const type_definition *type) {
+        if (type == nullptr) {
+            return std::nullopt;
+        }
+
+        if (type->is_enum) {
+            return type->enum_type;
+        }
+
+        return type->is_integer() ? std::optional(type->primitive_type) : std::nullopt;
     }
 } // shade
