@@ -18,6 +18,8 @@ The design is divided over the files in `parser/`. Only open the file that you n
 | [parser/range-parser.md](parser/range-parser.md) | The range parser, Instructions, Results, Rules for Shade |
 | [parser/definitions.md](parser/definitions.md) | Pass 2: program structure and AST, Registering definitions, Functions with the same name, Fields, Functions, Generic parameters |
 | [parser/type-expressions.md](parser/type-expressions.md) | Type expressions, Constant expressions |
+| [parser/enums.md](parser/enums.md) | Enums: code map, registering, integer type, names and values, zero value, errors |
+| [parser/constants.md](parser/constants.md) | Constants: what is stored, local constants, constants of a module, using and calculating them, new arrays, generic code, errors |
 | [parser/struct-instances.md](parser/struct-instances.md) | Instances of generic structs, Finding or creating an instance, Fields and signatures, Method bodies, Errors in an instance, Limits |
 | [parser/function-instances.md](parser/function-instances.md) | Instances of generic functions, Finding or creating an instance, Methods with their own generic parameters, Bodies, Errors and limits |
 | [parser/bodies.md](parser/bodies.md) | Bodies, Host |

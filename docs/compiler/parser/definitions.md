@@ -2,7 +2,7 @@
 
 `second_parsing_pass` walks through the code map and fills the program structure. The order matters, because each step uses the results of the previous one:
 
-1. **Register** all modules, types and functions under their full path, throughout the whole code map.
+1. **Register** all modules, types and functions under their full path, throughout the whole code map, and the names of the [constants of modules](constants.md#constants-of-a-module).
 2. **Parse the types**: first the generic parameters of all structs, then the names and values of all [enums](enums.md#names-and-values), and then the fields of all structs. Every generic struct that is used with complete arguments gets an [instance](struct-instances.md#instances-of-generic-structs).
 3. **Parse the declarations**: first the [variable declarations of modules](#variables-of-a-module), so that code can refer to them, and then the generic parameters, parameters and return types of functions. The variables come first, because a function cannot have the name of a variable of its module. The [default values with a list](#default-values-with-a-list) are last.
 4. **Parse the executable parts**: the [module-level statements](#module-level-statements) of all modules, and then the bodies of functions. The statements come first, because a variable that is declared with `var` only gets its type there, and every function can use it.
@@ -99,6 +99,8 @@ After each default value of a field, `struct_parser` checks whether it needs its
 ## Variables of a module
 
 Step 3 adds each variable that is declared directly in a module to `variables` of its `module_definition`, with its name, type, `is_private` and `related_module`. The initial value is only parsed in step 4, because it can use everything in the program. `declaration_end_token_index` stores where the declaration ends.
+
+A declaration that starts with `const` and has an `=` is already in `variables`, because step 1 adds it. Step 3 finds it by the position of its name, and completes it instead of adding it again, see [Constants of a module](constants.md#constants-of-a-module). After all variables, step 3 determines which of them are constants.
 
 A variable that is declared with `var` is added in the same way, but with an unknown type and `is_type_inferred`. Its name is therefore known as early as every other one. Its type follows in step 4, when its statement is parsed, see [Inferred types](expressions.md#inferred-types). This always works:
 

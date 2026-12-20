@@ -107,7 +107,7 @@ The parser goes through the tokens from left to right. For each token, the first
 9. **`length` with a `(` after it**: becomes a `length_of_statement`, see [Length](#length).
 10. **`sizeof` with a `(` after it**: becomes a `sizeof_statement`, see [Size of a type](#size-of-a-type).
 11. **`?`**: takes everything before it as its condition, see [Conditional expressions](#conditional-expressions).
-12. **Variable**: becomes a reference to the variable that is found. A path that is not a variable, and of which the part before the last `::` is an enum, becomes an `enum_value` instead, see [Enum values](#enum-values).
+12. **Variable**: becomes a reference to the variable that is found. A reference to a [constant](constants.md#using-a-constant) has its value in `constant_value`. A path that is not a variable, and of which the part before the last `::` is an enum, becomes an `enum_value` instead, see [Enum values](#enum-values).
 13. **Function**: becomes a call. Each argument is parsed as a sub-expression, and can be [moved](#moved-arguments). If there are [several functions](definitions.md#functions-with-the-same-name) with the name, the type checker then chooses one. Without a `(` after it, the function itself is the value. The node then has `is_function_value`, and the type of the function instead of its return type. It is an error if there is more than one function, or if the function is generic and has no [written arguments](#written-generic-arguments).
 14. **Name of another type, with a `(` after it**: creates a value, see [Creating a value](#creating-a-value).
 15. **Name of a type, with a `[` after it**: creates an array, see [New arrays](#new-arrays). This includes the primitive types.
@@ -216,6 +216,7 @@ sizeof(p.x)         sizeof_statement "sizeof"      u64
 - `i32[n]` is a complete type, so an `n` that is not constant gives the error of the type, and never a new array.
 - If `measured_type` is not valid, the error has already been logged, and the node is marked as invalid.
 - Between the parentheses, `name_scope::is_measured` is set. In the default value of a field, `find_variable` then also finds the fields of the struct, because only their types are used.
+- In a constant expression, `name_scope::is_constant` is set by `constant_expression_parser`. A constant of a module can then be used before its declaration, see [Using a constant](constants.md#using-a-constant).
 - In the type of a field, parameter, return value or module variable, the host is a `declaration_scope` with only the module and the generic parameters. Variables and functions are not looked up there, and an expression gives the error "Only a type can be used in this `sizeof`. The types of variables are not all known here, so an expression is not supported yet."
 
 The node is a [constant](../type-checker.md#literals-and-constants), but not a literal.

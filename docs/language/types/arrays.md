@@ -1,6 +1,6 @@
 # Arrays
 
-- `T[n]` is an array with a fixed number of elements. `n` is an integer value of at least 1 that is known during compilation: a literal, a [`sizeof`](../expressions.md#size-of-a-type), an explicit [conversion](conversions.md#explicit-conversions) of such a value or of an [enum value](enums.md#enums) to an integer type, such as `i32(color::blue)`, or a calculation with these and with `const` variables that have such a value. In generic code, it can [depend on a generic parameter](../generics/using-parameters.md#sizes-that-depend-on-a-generic-parameter).
+- `T[n]` is an array with a fixed number of elements. `n` is an integer value of at least 1 that is known during compilation: a literal, a [`sizeof`](../expressions.md#size-of-a-type), an explicit [conversion](conversions.md#explicit-conversions) of such a value or of an [enum value](enums.md#enums) to an integer type, such as `i32(color::blue)`, or a calculation with these and with [constants](../variables.md#constants): `const` variables that have such a value. In generic code, it can [depend on a generic parameter](../generics/using-parameters.md#sizes-that-depend-on-a-generic-parameter).
 - `T[]` is a dynamic array. Its size is chosen at runtime, when the array is created, and cannot change afterwards.
 
 An array value is created in one of two ways:

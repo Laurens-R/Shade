@@ -19,7 +19,7 @@ i32 m = c;          // error: convert explicitly
 ```
 
 - The first name has the value 0, and every other name the value of the previous one plus 1, unless a value is given.
-- A given value is a constant expression with an integer value: literals, [`sizeof`](../expressions.md#size-of-a-type) and calculations with these. The other names of the enum cannot be used in it, because an enum value is not a number.
+- A given value is a constant expression with an integer value: literals, [`sizeof`](../expressions.md#size-of-a-type), integer [constants](../variables.md#constants), and calculations with these. The other names of the enum cannot be used in it, because an enum value is not a number.
 - The value is stored as an `i32` by default. Another integer type can be given before the name: `enum u8 color { red, green }`. A value that does not fit in that type is a compile error.
 - There is no comma after the last name.
 - Two names in an enum cannot be the same. Two names can have the same value.

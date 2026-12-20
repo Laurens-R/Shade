@@ -45,6 +45,34 @@ A constructor can be called without values if it has no parameters, or if all of
 
 The elements of a new array get the zero value too: `counter[10]` calls that constructor for every element, and is a compile error if `counter` has constructors, but none that can be called without values.
 
+### Constants
+
+A `const` variable is a *constant* if its value is known during compilation:
+
+- its type is a number type, `bool`, `string` or an [enum](types/enums.md#enums), without `ref`, `ptr` or `owned`,
+- it has an initial value with `=`, and
+- that value is a constant expression: literals, [`sizeof`](expressions.md#size-of-a-type), enum values, explicit [conversions](types/conversions.md#explicit-conversions) of integers to an integer type or an enum, other constants, and calculations with these.
+
+A constant can be used wherever a constant expression is needed: in the size of a fixed array, in the value of an enum name, and in a default value. Only an integer constant can be a size or an enum value. A constant of a module can be used there wherever it is declared, as a type can. A statement still cannot use a variable of a module before its declaration, see [Program start](modules.md#program-start). A local constant can only be used after its declaration.
+
+```shade
+const u64 buffer_size = 4 * 1024;
+const string default_name = "shade";
+
+u8[buffer_size] buffer;                         // ok
+func open(string name = default_name) { }       // ok
+u8[max_count] items;                            // ok: declared below
+const i32 max_count = 16;
+
+func f(i32 n) {
+    const i32 m = n;                            // not a constant: n is only known at runtime
+    u8[m] a;                                    // error
+    i32[][] b = i32[n][m];                      // ok: m rows of new dynamic arrays
+}
+```
+
+A `const` parameter or field, a `const ref`, and a `const` variable without an initial value are never constants: they get their value at runtime. They can be used as every other variable, but not in a constant expression. A `const` with a generic type, such as `const T x`, is not a constant either.
+
 ## Assignment
 
 ```shade
@@ -114,6 +142,7 @@ A parameter or local variable can have the same name as a field or a module vari
 | Name is already in use | A parameter or local variable is declared with the name of a parameter or local variable that is still visible, also in an inner block. In a block of a module-level statement, this includes the variables of the same module that are declared before it. | compile |
 | Variable is not visible | A local variable is used before its declaration, or after the end of its block, `for` or `foreach` statement | compile |
 | Variable has no value yet | A variable is used in its own initial value, as in `i32 a = a;` | compile |
+| Constant depends on itself | The value of a constant needs that same value, through other constants, enum values or the size of a struct, as in `const u64 a = sizeof(s);` with `struct s { u8[a] x; }` | compile |
 | Missing initial value | A variable has no initial value, and its type has no zero value, because it is or contains a struct with constructors, but none that can be called without values | compile |
 | No zero value | `T()` or an array value `T[n]` is used, and `T` has no zero value for the same reason | compile |
 | Unknown target | The target of an assignment does not exist | compile |

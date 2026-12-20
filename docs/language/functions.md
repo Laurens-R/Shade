@@ -97,7 +97,7 @@ open("a.txt", true);
 ```
 
 - After a parameter with a default value, every following parameter needs one too.
-- A default value is a constant expression, the same as an argument of an [attribute](attributes.md): anything that the compiler can calculate. It cannot use other parameters, fields or function calls. A [`sizeof`](expressions.md#size-of-a-type) can name another parameter or field, because it only uses the type, and never the value.
+- A default value is a constant expression, the same as an argument of an [attribute](attributes.md): anything that the compiler can calculate. It can use [constants](variables.md#constants) of a module, but not other parameters, fields or function calls. A [`sizeof`](expressions.md#size-of-a-type) can name another parameter or field, because it only uses the type, and never the value.
 - An [initializer list](structs.md#creating-a-struct-value) and a [list with the elements of an array](types/arrays.md#arrays) are constant expressions if every value in them is one. The type of the parameter determines the type of the list.
 - A [new array](types/arrays.md#arrays) such as `i32[10]` is a constant expression if every size is one, and no constructor is needed for its elements.
 - A default value follows the same rules as an argument that is [passed](#passing-arguments) to that parameter, also for a `ref` or `ptr`.
