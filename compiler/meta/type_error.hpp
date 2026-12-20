@@ -34,9 +34,14 @@ namespace shade {
         index_out_of_bounds,
         invalid_modifiers,
         invalid_operand,
+        list_for_constructor,
+        list_for_other_type,
+        list_without_type,
+        missing_field,
         move_between_kinds,
         needs_move_operator,
         needs_reference_operator,
+        new_without_owner,
         no_common_type,
         no_constructor,
         no_elements,
@@ -54,8 +59,10 @@ namespace shade {
         private_constructor,
         private_declaration,
         released_target,
+        repeated_field,
         result_has_no_members,
         target_without_address,
+        unknown_field,
         value_without_address
     };
 
@@ -64,7 +71,7 @@ namespace shade {
         type_error_reason reason;
         /// The part of the expression that caused it. Empty if that is the value that the question was about.
         const ast_node *node = nullptr;
-        /// The names of the types that the message is about.
+        /// The names that the message is about: one or two types, or a field and its struct.
         cstring type_name = cstring::empty();
         cstring other_type_name = cstring::empty();
 

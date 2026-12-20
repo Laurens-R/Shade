@@ -207,6 +207,8 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/function_parser_tests.cpp
         tests/parser/struct_parser_tests.cpp
         tests/parser/constructor_tests.cpp
+        tests/parser/initializer_list_tests.cpp
+        tests/parser/allocation_tests.cpp
         tests/parser/member_access_tests.cpp
         tests/parser/instance_parser_tests.cpp
         tests/parser/expression_types_tests.cpp

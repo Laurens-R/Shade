@@ -121,7 +121,7 @@ namespace shade {
                 return !type->is_valid || (type->type != nullptr && type->type->is_generic_parameter() && type->array_parts.empty());
             }
 
-            return moved_value.type != ast_node_types::null_value;
+            return moved_value.type != ast_node_types::null_value && !type_checker::is_list_without_type(moved_value);
         }
 
         /// Whether every value of an integer type is also a value of the other one.
@@ -145,6 +145,10 @@ namespace shade {
         std::expected<type_expression, type_error> get_value_type(const ast_node &value) {
             if (value.type == ast_node_types::null_value) {
                 return fail(type_error_reason::null_without_type, &value);
+            }
+
+            if (type_checker::is_list_without_type(value)) {
+                return fail(type_error_reason::list_without_type, &value);
             }
 
             if (value.related_type_expression == nullptr) {
@@ -235,7 +239,10 @@ namespace shade {
                 return false;
             }
 
-            const bool is_new_value = value.type == ast_node_types::function_call || value.type == ast_node_types::zero_value;
+            const bool is_new_value = value.type == ast_node_types::function_call
+                                      || value.type == ast_node_types::zero_value
+                                      || value.type == ast_node_types::initializer_list
+                                      || value.type == ast_node_types::alloc;
 
             //an object that already has an owner must be moved
             if (target.is_owned) {
@@ -584,6 +591,21 @@ namespace shade {
     }
 
     bool type_checker::can_convert(const ast_node &value, const type_expression &target) {
+        if (is_list_without_type(value)) {
+            const bool is_moved = value.type == ast_node_types::move;
+            const auto &created_value = get_moved_value(value);
+            const bool is_allocated = created_value.type == ast_node_types::alloc;
+            //moving needs the same kind on both sides, and a list without `new` is a plain value
+            const bool is_kind_valid = is_allocated ? target.is_owned : !target.is_owned && !(is_moved && is_reference(target));
+
+            return is_kind_valid && check_list_fields(target.get_underlying_type(), is_allocated ? created_value.get_child_node(0) : created_value).has_value();
+        }
+
+        //nothing else would release the object
+        if (value.type == ast_node_types::alloc && !target.is_owned) {
+            return false;
+        }
+
         if (value.type == ast_node_types::move) {
             const auto *moved_type = value.related_type_expression;
 
@@ -972,7 +994,7 @@ namespace shade {
         for (const auto &[parameter_type, written_value] : std::views::zip(parameter_types, values)) {
             const auto *const value = &get_moved_value(*written_value);
 
-            if (value->type == ast_node_types::null_value || has_raw_address(*value) || !matcher.has_parameter(parameter_type)) {
+            if (value->type == ast_node_types::null_value || is_list_without_type(*value) || has_raw_address(*value) || !matcher.has_parameter(parameter_type)) {
                 continue;
             }
 
@@ -1168,7 +1190,8 @@ namespace shade {
                     return true;
                 }
 
-                const bool depends_on_generic = type->has_generic_parameter() || !type->is_valid || (!is_null && (is_type_unknown(*value) || value->related_type_expression->has_generic_parameter()));
+                const bool has_own_type = !is_null && !is_list_without_type(*value);
+                const bool depends_on_generic = type->has_generic_parameter() || !type->is_valid || (has_own_type && (is_type_unknown(*value) || value->related_type_expression->has_generic_parameter()));
                 match.depends_on_generic = match.depends_on_generic || depends_on_generic;
 
                 return depends_on_generic;
@@ -1257,6 +1280,113 @@ namespace shade {
         }
 
         return choice;
+    }
+
+    bool type_checker::is_list_without_type(const ast_node &value) {
+        if (value.type == ast_node_types::move || value.type == ast_node_types::alloc) {
+            return is_list_without_type(value.get_child_node(0));
+        }
+
+        //a list with a name always has it as its value, also if its type depends on a generic parameter
+        return value.type == ast_node_types::initializer_list && value.value.is_empty();
+    }
+
+    bool type_checker::is_struct_value(const type_expression &type) {
+        const auto *definition = get_single_type(type);
+        return definition != nullptr && !is_reference(type) && (definition->is_struct || definition->is_generic_parameter());
+    }
+
+    std::expected<void, type_error> type_checker::check_list_fields(const type_expression &type, const ast_node &list) {
+        if (!is_struct_value(type) || !type.type->is_struct) {
+            return fail(type_error_reason::list_for_other_type, nullptr, type.get_name());
+        }
+
+        if (!type.type->find_constructors().empty()) {
+            return fail(type_error_reason::list_for_constructor, nullptr, type.get_name());
+        }
+
+        std::vector<cstring> names;
+
+        for (size_t index = 0; index < list.get_argument_node_count(); ++index) {
+            const auto &field = list.get_argument_node(index).get_child_node(0);
+
+            if (type.type->find_field(field.value) == nullptr) {
+                return fail(type_error_reason::unknown_field, &field, field.value, type.get_name());
+            }
+
+            if (std::ranges::contains(names, field.value)) {
+                return fail(type_error_reason::repeated_field, &field, field.value);
+            }
+
+            names.push_back(field.value);
+        }
+
+        const auto missing_field = std::ranges::find_if(type.type->fields, [&names](const variable_definition &field) {
+            return field.variable_expression == nullptr && !std::ranges::contains(names, field.name);
+        });
+
+        if (missing_field != type.type->fields.end()) {
+            return fail(type_error_reason::missing_field, nullptr, missing_field->name, type.get_name());
+        }
+
+        return {};
+    }
+
+    std::expected<std::vector<type_expression>, type_error> type_checker::derive_list_arguments(type_definition &generic_struct, const ast_node &list) const {
+        std::vector<type_expression> field_types;
+        std::vector<const ast_node *> values;
+        //a deque, because the list of values keeps pointers to them
+        std::deque<ast_node> values_with_complete_type;
+
+        for (size_t index = 0; index < list.get_argument_node_count(); ++index) {
+            const auto &assignment = list.get_argument_node(index);
+            const auto &value = assignment.get_child_node(1);
+            const auto &field_type = generic_struct.find_field(assignment.get_child_node(0).value)->type_declaration;
+            const auto operation = get_operation_from_spelling(assignment.value);
+
+            field_types.push_back(field_type);
+            values.push_back(&value);
+
+            const bool has_type = value.type != ast_node_types::null_value && !is_list_without_type(value) && !has_raw_address(value);
+            const bool takes_complete_type = operation != ops_and_actions::assignment && is_generic_parameter(field_type) && !is_reference(field_type);
+
+            if (!has_type || !takes_complete_type) {
+                continue;
+            }
+
+            //the other operators give a field of the type `T` the same type as a `var`
+            const auto type = get_inferred_type(operation, value);
+
+            if (!type) {
+                return std::unexpected(type.error());
+            }
+
+            auto typed_value = value;
+            typed_value.owned_type_expression = std::make_shared<type_expression>(*type);
+            typed_value.related_type_expression = typed_value.owned_type_expression.get();
+
+            auto &moved_value = values_with_complete_type.emplace_back();
+            moved_value.type = ast_node_types::move;
+            moved_value.add_child_node(typed_value);
+            values.back() = &moved_value;
+        }
+
+        auto arguments = derive_generic_arguments(generic_struct.generic_parameters, field_types, values);
+
+        if (arguments) {
+            return arguments;
+        }
+
+        //the copies do not exist after this, so the error must refer to the value in the list
+        auto error = arguments.error();
+
+        for (size_t index = 0; index < values.size(); ++index) {
+            if (error.node == &get_moved_value(*values.at(index))) {
+                error.node = &list.get_argument_node(index).get_child_node(1);
+            }
+        }
+
+        return std::unexpected(error);
     }
 
     std::expected<void, type_error> type_checker::add_zero_value_constructors(const type_expression &type, std::vector<const type_definition *> &handled_types, std::vector<function_definition *> &constructors) const {
@@ -1514,13 +1644,20 @@ namespace shade {
         }
 
         const bool is_null = value.type == ast_node_types::null_value;
+        const bool is_allocated = value.type == ast_node_types::alloc;
+        const bool changes_variable = operation == ops_and_actions::reference_assignment || operation == ops_and_actions::move_assignment;
+
+        //a declaration with the wrong operator gets the error that tells which one to use
+        if (is_allocated && !(target.is_owned && (changes_variable || is_declaration))) {
+            return fail(type_error_reason::new_without_owner);
+        }
 
         if (operation == ops_and_actions::reference_assignment) {
             if (!is_target_reference) {
                 return fail(type_error_reason::target_without_address, nullptr, target.get_name());
             }
 
-            return target.is_owned && !is_null ? fail(type_error_reason::needs_move_operator, nullptr, target.get_name()) : std::expected<void, type_error>{};
+            return target.is_owned && !is_null && !is_allocated ? fail(type_error_reason::needs_move_operator, nullptr, target.get_name()) : std::expected<void, type_error>{};
         }
 
         if (operation == ops_and_actions::move_assignment) {
@@ -1599,7 +1736,10 @@ namespace shade {
             return get_common_type({&value});
         }
 
-        return operation == ops_and_actions::reference_assignment ? combine_modifiers({.is_ref = true}, *value.related_type_expression) : *value.related_type_expression;
+        //a new object needs an owner, so the variable cannot be an ordinary `ref` to it
+        const bool refers_to_value = operation == ops_and_actions::reference_assignment && value.type != ast_node_types::alloc;
+
+        return refers_to_value ? combine_modifiers({.is_ref = true}, *value.related_type_expression) : *value.related_type_expression;
     }
 
     bool type_checker::has_valid_modifiers(const type_expression &type) {

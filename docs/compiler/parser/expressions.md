@@ -106,9 +106,13 @@ The parser goes through the tokens from left to right. For each token, the first
 8. **Variable**: becomes a reference to the variable that is found.
 9. **Function**: becomes a call. Each argument is parsed as a sub-expression, and can be [moved](#moved-arguments). If there are [several functions](definitions.md#functions-with-the-same-name) with the name, the type checker then chooses one. Without a `(` after it, the function itself is the value. The node then has `is_function_value`, and the type of the function instead of its return type. It is an error if there is more than one function, or if the function is generic and has no [written arguments](#written-generic-arguments).
 10. **Name of another type, with a `(` after it**: creates a value, see [Creating a value](#creating-a-value).
-11. **`(`**: the range up to the matching `)` is parsed as a sub-expression, which gives one node.
-12. **`;`**: ends the expression.
-13. Anything else is an error.
+11. **`{`, or the name of a type with a `{` after it**: becomes an `initializer_list`, see [Initializer lists](#initializer-lists).
+12. **`new`**: becomes an `alloc` around the struct value after it, see [Objects with their own memory](#objects-with-their-own-memory).
+13. **`(`**: the range up to the matching `)` is parsed as a sub-expression, which gives one node.
+14. **`;`**: ends the expression.
+15. Anything else is an error.
+
+Before a `{` and after `new`, only a type makes sense. The name is then only looked up as a type, so `owned ref node node := new node(5);` is valid.
 
 A name is looked up as a variable first, then as a generic parameter, and then as a function or struct. Of those two, the nearest one is used: `find_functions_by_relative_path` stops at a module that has a struct with the name.
 
@@ -158,6 +162,55 @@ The `function_call` has the name of the struct as its `value`, the constructor i
 A `zero_value` node has no children: its type says everything. In an instance, `T()` gets the type of the argument, including its modifiers. The zero value of a `ref point` is therefore null.
 
 A zero value can need constructors: for the fields of a struct, or for the elements of an array. This also holds for a `variable_definition` without a child. These calls are not in the AST: a later step finds the constructors with `get_zero_value_constructors` of the type checker. The parser asks the same question, to report a type without a zero value, and to mark the constructors of an instance as used.
+
+### Initializer lists
+
+`parse_list` handles `point { x = 1, y = 2 }` and `{ x = 1, y = 2 }`. The content is divided at each `,` in the same way as the arguments of a call. Each part is the name of a field, one of `=`, `:=` and `<-`, and a value that is parsed as a sub-expression:
+
+```text
+point { x = 1 }     initializer_list "point"            point
+                    └─ argument: assignment "="
+                                 ├─ variable_reference "x"    i32
+                                 └─ constant_value "1"
+```
+
+`apply_list` then fills in what depends on the struct, in this order:
+
+1. The type checker checks the names with [`check_list_fields`](../type-checker.md#initializer-lists).
+2. If the arguments of a generic struct are not written, the type checker derives them with `derive_list_arguments`, after which the parser creates the [instance](struct-instances.md).
+3. Each field gets its type. A private field outside its struct is an error, and the operator is checked as in a [declaration](#checking-the-operator).
+
+Whether a value fits the type of its field belongs to the checks of complete code, as for every other value.
+
+A list without a name has no type when it is parsed. Its node then has an empty `value`, and no type. `apply_expected_type` does the steps above as soon as the place where the list is used determines the type:
+
+| Place | Type |
+|---|---|
+| initial value, or the value of an assignment | that of the variable, field or element |
+| argument | that of the parameter, after the function or constructor has been chosen |
+| `return` | the return type of the function |
+| field in another list | that of the field |
+
+- Modifiers of that type play no part: for a `const ref point`, the list is a `point`.
+- If that type is unknown, because it depends on a generic parameter or has an error, the list stays without a type, and there is no error.
+- Every other place does not determine the type, such as an operand, a condition, an index, a statement of its own, and the value of a `var`. The type checker then gives the `reason` `list_without_type`.
+- In a template, `T { x = 1 }` gives a node with the type `T`, of which the fields have no type. The fields are checked in the instance.
+
+A list with only values, such as `{ 1, 2, 3 }`, is the content of an array. It is not supported yet.
+
+### Objects with their own memory
+
+`parse_allocation` handles `new`. What follows is parsed in the same way as without `new`, and becomes the child of an `alloc` node:
+
+```text
+new node(5)         alloc "new"                         owned ref node
+                    └─ function_call "node"             node
+                       └─ argument: constant_value "5"
+```
+
+- The type of the node is an `owned ref` to the type of the child. It is unknown if that of the child is, also for `new { x = 1 }` until the list gets its type.
+- It is an error if the type after `new` is not a struct, or if no `(` or `{` follows it. For `new T(5)`, this is only known in an instance.
+- The `alloc` is the first value of a [chain](chains.md#chains), so `new node(5).value` uses the new object, and not `new` for the member.
 
 ### Written generic arguments
 

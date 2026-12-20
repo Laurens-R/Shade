@@ -29,6 +29,8 @@ The type checker answers the questions that the parser needs to give every expre
 | `derive_generic_arguments` | What are the generic arguments for this call? | [Calling a generic function](../language/generics/calls.md#calling-a-generic-function) |
 | `choose_function` | Which of the functions with this name is called, and with which generic arguments? | [Overloading](../language/functions.md#overloading), [Overloading of generic functions](../language/generics/calls.md#overloading) |
 | `choose_constructor` | Which constructor creates this value, and what are the generic arguments of the struct? | [Constructors](../language/structs.md#constructors-and-destructors), [Creating a generic struct](../language/generics/creating-structs.md#creating-a-generic-struct) |
+| `check_list_fields` | Can an initializer list with these fields create this struct? | [Creating a struct value](../language/structs.md#creating-a-struct-value) |
+| `derive_list_arguments` | Which generic arguments does a struct get from an initializer list? | [Creating a generic struct](../language/generics/creating-structs.md#creating-a-generic-struct) |
 | `get_zero_value_constructors` | Does this type have a zero value, and which constructors give it? | [Zero value](../language/variables.md#zero-value) |
 | `choose_function_value` | Which function is meant if its name is used without a call, and with which generic arguments? | [Functions as values](../language/functions.md#functions-as-values), [Generic functions as values](../language/generics/calls.md#generic-functions-as-values) |
 | `has_same_parameters` | Do two functions with the same name have the same parameter types, so that they cannot exist together? | [Name conflicts](../language/modules.md#name-conflicts) |
@@ -68,10 +70,11 @@ The question is about a name, not about a value. A value with a private type, su
 |---|---|---|---|
 | `=` in a declaration | allowed | `needs_reference_operator` | `needs_move_operator` |
 | `=` or a compound operator in an assignment | allowed | allowed | allowed |
-| `:=` | `target_without_address` | allowed | only `null` or `new`, otherwise `needs_move_operator` |
+| `:=` | `target_without_address` | allowed, except for `new` | only `null` or `new`, otherwise `needs_move_operator` |
 | `<-` | the value must be plain | the value must be the same kind | the value must be an `owned ref` |
 
 - The messages of `needs_reference_operator` and `needs_move_operator` tell which operator to use. For an `owned ref`, the message names both: `:=` for `null` and `new`, and `<-` for every other value.
+- An `alloc` node needs an owner. If the target is not an `owned ref`, or if an assignment uses `=`, the `reason` is `new_without_owner`.
 - If both sides of `<-` are not the same kind, the `reason` is `move_between_kinds`. `null` has no kind, so it is allowed for every target that can be null. A `zero_value` node has the kind of its type.
 - The type of a function is always a reference, so it needs `:=`.
 - If the type of the value is unknown, only the rules that do not need it are checked.
@@ -106,12 +109,28 @@ There is one exception: the body of a constructor can give a value to a `const` 
 
 A literal has its default type, and is an error if it does not fit in that. A value without a type of its own gives the same `reason` as elsewhere: `null_without_type`, `address_without_type` or `no_value`.
 
+### Initializer lists
+
+`check_list_fields` receives the type and the node of the list. These are checked in this order, and the first problem is given:
+
+| Rule | `reason` |
+|---|---|
+| The type is a struct, without modifiers or arrays | `list_for_other_type` |
+| The struct has no constructor | `list_for_constructor` |
+| Every field in the list exists | `unknown_field` |
+| No field is in the list twice | `repeated_field` |
+| Every field without a default value is in the list | `missing_field` |
+
+`derive_list_arguments` uses `derive_generic_arguments` with the types of the fields in the list as the types of the parameters. The operator decides which type a value gives to a field of the type `T`, in the same way as for a [`var`](#inferred-types): `cell { value := x }` gives `T` a `ref`. Fields that are left out do not take part, the same as parameters that get their default value.
+
+A list without a name has no type of its own, see [Initializer lists](parser/expressions.md#initializer-lists). Like `null`, it is skipped when generic arguments are derived. `can_convert` is true if `check_list_fields` has no objection to the underlying type of the target, so that it can take part in [choosing a function](#choosing-a-function), where it counts as exactly the same type. With `new` before it, the target must also be an `owned ref`. Every question that needs its type gives `list_without_type`.
+
 ### Moved values
 
 A `move` node has the complete type of its value. It makes a difference in two places:
 
 - `derive_generic_arguments` uses the complete type for a parameter of the type `T`, instead of the underlying type.
-- `can_convert` to an `owned ref` is only true for a `move` node with that type, for `null`, and for a new value that is an `owned ref`, such as the result of a call. Every other value would need a `<-`. A `move` to a parameter of another kind is false, with the same rule as `move_between_kinds`.
+- `can_convert` to an `owned ref` is only true for a `move` node with that type, for `null`, and for a new value that is an `owned ref`, such as the result of a call or an `alloc` node. An `alloc` node cannot be converted to anything else. Every other value would need a `<-`. A `move` to a parameter of another kind is false, with the same rule as `move_between_kinds`.
 
 For every other question, a `move` node is the same as the value in it. An ordinary parameter therefore accepts both, and a moved value has the same level when an [overload](#choosing-a-function) is chosen.
 

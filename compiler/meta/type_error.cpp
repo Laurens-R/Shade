@@ -57,12 +57,22 @@ namespace shade {
                 return "Invalid combination of type modifiers.";
             case type_error_reason::invalid_operand:
                 return cstring(std::format("This operator cannot be used with the type `{}`.", type));
+            case type_error_reason::list_for_constructor:
+                return cstring(std::format("The type `{}` has a constructor, so it cannot be created with an initializer list.", type));
+            case type_error_reason::list_for_other_type:
+                return cstring(std::format("Only a struct can be created with an initializer list, and `{}` is not one.", type));
+            case type_error_reason::list_without_type:
+                return "The struct of this list is not known here. Write its name before the `{`.";
+            case type_error_reason::missing_field:
+                return cstring(std::format("The field `{}` of `{}` has no default value, so it must be in this list.", type, other_type));
             case type_error_reason::move_between_kinds:
                 return cstring(std::format("A value of the type `{}` cannot be moved to `{}`. Both must be a plain value, a `ref`, a `ptr` or an `owned ref`.", type, other_type));
             case type_error_reason::needs_move_operator:
                 return cstring(std::format("The type `{}` needs `:=` for `null` and `new`, and `<-` for every other value.", type));
             case type_error_reason::needs_reference_operator:
                 return cstring(std::format("A declaration with the type `{}` needs an address. Use `:=` instead of `=`.", type));
+            case type_error_reason::new_without_owner:
+                return "An object that is created with `new` needs an owner, so it can only go to an `owned ref`, with `:=` or `<-`.";
             case type_error_reason::no_common_type:
                 return cstring(std::format("`{}` and `{}` cannot be converted to the same type.", type, other_type));
             case type_error_reason::no_constructor:
@@ -99,10 +109,14 @@ namespace shade {
                 return cstring(std::format("`{}` is private, so it can only be used inside the module `{}`.", type, other_type));
             case type_error_reason::released_target:
                 return "This value is released after the statement, so it cannot be assigned to. Only a call that returns a `ref` or `ptr` can be used here.";
+            case type_error_reason::repeated_field:
+                return cstring(std::format("The field `{}` is in this list more than once.", type));
             case type_error_reason::result_has_no_members:
                 return "This function does not return a value, so there are no members.";
             case type_error_reason::target_without_address:
                 return cstring(std::format("The address of a `{}` cannot change. Use `=` to change the value.", type));
+            case type_error_reason::unknown_field:
+                return cstring(std::format("The struct `{}` has no field `{}`.", other_type, type));
             case type_error_reason::value_without_address:
                 return "This value has no address, because it is not stored anywhere. Only a variable, field, element or reference can be compared with `:==` and `!==`.";
         }

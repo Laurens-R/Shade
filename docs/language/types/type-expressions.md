@@ -53,7 +53,7 @@ The type name can be a primitive type, or the [path](../modules.md#paths) of a s
 - For `const ref` and `const ptr`, this applies to both parts: the value cannot be changed through it, and it cannot be pointed at something else.
 - Only a `const ref` or `const ptr` can refer to a `const` variable. This also holds for an argument that is passed to a `ref` or `ptr` parameter.
 - A `const` variable cannot be moved with `<-`, and neither can a field or element of it.
-- A `const` field gets its value where it is declared or in a constructor, see [Fields in a constructor](../structs.md#fields-in-a-constructor).
+- A `const` field gets its value where it is declared, in an [initializer list](../structs.md#creating-a-struct-value) or in a constructor, see [Fields in a constructor](../structs.md#fields-in-a-constructor).
 
 ```shade
 const i32 c = 1;

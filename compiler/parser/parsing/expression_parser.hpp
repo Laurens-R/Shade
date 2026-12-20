@@ -16,6 +16,7 @@
 #include "../../ast/ast_node.hpp"
 #include "../../compile_context.hpp"
 #include "../../lexer/language_token.hpp"
+#include "../../meta/chosen_function.hpp"
 #include "../../meta/function_definition.hpp"
 #include "../../meta/generic_scope.hpp"
 #include "../../meta/module_definition.hpp"
@@ -122,8 +123,26 @@ namespace shade {
             static void set_zero_value(ast_node &node, const type_expression &type);
             /// Lets the node represent the explicit conversion of a value. Returns false after logging an error.
             static bool apply_conversion(ast_node &node, const ast_node &value, const type_expression &type, compile_context &context);
-            /// Parses the new value of a struct or generic parameter, such as `file("a")`, `box<i32>()` or `T()`. The `(` follows the generic arguments. Returns the first token after it, or nothing after logging an error.
-            static std::optional<size_t> parse_new_value(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// Finds the type of a new value. A generic struct has no arguments if the values must determine them. Returns nothing after logging an error.
+            static std::optional<type_expression> find_new_type(const ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, const name_scope &scope, compile_context &context);
+            /// Parses the new value of a struct or generic parameter, such as `file("a")`, `box<i32>()`, `T()` or `point { x = 1 }`. The `(` or `{` follows the generic arguments. After `new`, the type must be a struct. Returns the first token after it, or nothing after logging an error.
+            static std::optional<size_t> parse_new_value(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, size_t last_token_index, bool is_allocated, const name_scope &scope, compile_context &context);
+            /// Parses the struct value after the given `new`. Returns the first token after it, or nothing after logging an error.
+            static std::optional<size_t> parse_allocation(ast_node &node, const std::vector<language_token> &tokens, size_t new_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// Gives a `new` its type, if that of the value after it is known.
+            static void set_allocation_type(ast_node &allocation_node);
+            /// Parses the initializer list that starts at the given `{`, without looking at its type. Returns the first token after it, or nothing after logging an error.
+            static std::optional<size_t> parse_list(ast_node &node, const std::vector<language_token> &tokens, size_t from_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// Parses one field of an initializer list, such as `x = 1`.
+            static ast_node parse_list_field(const std::vector<language_token> &tokens, const token_part &field, const name_scope &scope, compile_context &context);
+            /// Lets a parsed initializer list create a value of the type. Returns false after logging an error.
+            static bool apply_list(ast_node &list_node, const type_expression &type, const name_scope &scope, compile_context &context);
+            /// Gives an initializer list without a name the type that the place where it is used needs. Does nothing for every other value, or if the type is unknown. Returns false after logging an error.
+            static bool apply_expected_type(ast_node &value, const type_expression *type, const name_scope &scope, compile_context &context);
+            /// Does the same for the arguments of a call. The owner is the type of the value that has the method. Returns false after logging an error.
+            static bool apply_parameter_types(ast_node &call_node, const function_definition &function, const chosen_function &choice, const type_expression *owner_type, const name_scope &scope, compile_context &context);
+            /// Fills in a type from the signature of a function that is called. Returns nothing if it is only known after monomorphizing.
+            static std::optional<type_expression> get_type_in_call(const type_expression &type, const function_definition &function, const chosen_function &choice, const type_expression *owner_type, const language_token &token, compile_context &context);
             /// Lets a node with parsed arguments create a value of the type. Returns false after logging an error.
             static bool apply_new_value(ast_node &node, const type_expression &type, const name_scope &scope, compile_context &context);
             /// Lets a node with parsed arguments call a constructor. Returns false after logging an error.
@@ -138,6 +157,8 @@ namespace shade {
             static bool apply_function_value(ast_node &value_node, const std::vector<function_definition *> &functions, const written_generic_arguments &generic_arguments, const name_scope &scope, compile_context &context);
             /// Chooses the function for a call of which the arguments have been parsed, and gives the node the type of its result. The owner is the type of the value that has the method. Returns false after logging an error.
             static bool apply_function(ast_node &call_node, const std::vector<function_definition *> &functions, const written_generic_arguments &generic_arguments, const type_expression *owner_type, const name_scope &scope, compile_context &context);
+            /// Gives a node that refers to a field the type of that field. The owner is the type of the value that has the field. An unknown type stays unknown.
+            static void set_field_type(ast_node &node, variable_definition &field, const type_expression &owner_type);
             /// Replaces the value by the field or method call that follows it. Returns the first token after the member, or nothing after logging an error.
             static std::optional<size_t> parse_member(ast_node &value, const std::vector<language_token> &tokens, size_t access_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             static bool is_chain_part(const language_token &token);
@@ -151,7 +172,12 @@ namespace shade {
             static bool parse_nodes(const std::vector<language_token> &tokens, const token_part &expression, const name_scope &scope, compile_context &context, std::vector<ast_node> &nodes);
             /// Parses the statement that starts with the given `return`. The value is everything after it.
             static ast_node parse_return(const std::vector<language_token> &tokens, const token_part &statement, const name_scope &scope, compile_context &context);
+            /// Parses a sub-expression. The type of an initializer list without a name must still be determined with `apply_expected_type`.
             static ast_node parse_value(const std::vector<language_token> &tokens, const token_part &expression, const name_scope &scope, compile_context &context);
+            /// Parses a sub-expression in a place that does not determine the type of an initializer list.
+            static ast_node parse_value_with_type(const std::vector<language_token> &tokens, const token_part &expression, const name_scope &scope, compile_context &context);
+            /// Whether the type of the value does not depend on the place where it is used. Returns false after logging an error.
+            static bool check_has_type(const ast_node &value, compile_context &context);
         public:
             /// The result for an expression that is invalid. The error must be logged separately.
             static ast_node create_error_node();

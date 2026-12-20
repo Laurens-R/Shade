@@ -75,6 +75,18 @@ namespace shade {
             /// The constructor that creates a value of the type from these values. The generic arguments are those of the struct: the written ones, or derived from the values if a generic struct has none.
             [[nodiscard]] std::expected<chosen_function, type_error> choose_constructor(const type_expression &type, const std::vector<const ast_node *> &values) const;
 
+            /// Whether the value is an initializer list without a name, of which the place where it is used must still determine the type. Also if `new` or `<-` comes before it.
+            static bool is_list_without_type(const ast_node &value);
+
+            /// Whether a value of the type is a struct, so that `new` can create it. Also true for a generic parameter, which can still become one.
+            static bool is_struct_value(const type_expression &type);
+
+            /// Whether an initializer list has the right fields to create a value of the type. Does not check the operators and the values.
+            static std::expected<void, type_error> check_list_fields(const type_expression &type, const ast_node &list);
+
+            /// The arguments of a generic struct that follow from the values in an initializer list. All fields in the list must exist.
+            [[nodiscard]] std::expected<std::vector<type_expression>, type_error> derive_list_arguments(type_definition &generic_struct, const ast_node &list) const;
+
             /// All constructors that are called to create the zero value of a type. An error if it has no zero value.
             [[nodiscard]] std::expected<std::vector<function_definition *>, type_error> get_zero_value_constructors(const type_expression &type) const;
 

@@ -54,8 +54,10 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 | The number and types of the arguments of a call, and the type of an index that is not constant, are not checked. These belong to the later code-checking subsystem. | `compiler/parser/parsing/expression_parser.cpp` | read |
 | Whether the value after `:=` can be referred to, as in `ref i32 r := 5;`, whether a `const` is moved, and whether a variable is used after a move, is not checked. These belong to the later code-checking subsystem. | `compiler/parser/parsing/expression_parser.cpp` | read |
 | A constructor that gives a value to a `const` field more than once is not reported (Q174). This needs the control flow, so it belongs to the later code-checking subsystem. | `compiler/meta/type_checker.cpp` | read |
-| Initializer lists are not parsed | `compiler/parser/parsing/expression_parser.cpp` | read |
-| `new` is not parsed; the AST has nodes for allocating and for freeing, but the specification has no `free` | `compiler/ast/ast_node.hpp` | read |
+| A list with the elements of an array, such as `{ 1, 2, 3 }` or `{ }` for an `i32[]`, gives the error "not supported yet". | `compiler/parser/parsing/expression_parser.cpp` | run |
+| An object from `new` without an owner is only reported in an assignment, a declaration, a field in an initializer list, and when choosing between several functions. As a statement, before a `.`, as an operand, after `return` and as an argument for the only function with a name, it is not. This belongs to the later code-checking subsystem. | `compiler/meta/type_checker.cpp` | read |
+| A list without a name as an argument for which the function has no parameter keeps an unknown type, without an error. The wrong number of arguments must be reported by the later code-checking subsystem. | `compiler/parser/parsing/expression_parser.cpp` | read |
+| The AST has node types for freeing (`free_statement`) and for `array_alloc`, but the specification has no `free`, and nothing uses them | `compiler/ast/ast_node.hpp` | read |
 | `exit` and `sizeof` have an AST node, but are not parsed | `compiler/ast/ast_node.hpp` | read |
 | `break` and `continue` have AST nodes, but are not parsed | `compiler/parser/parsing/body_parser.cpp` | read |
 | `foreach` is not parsed | `compiler/parser/parsing/body_parser.cpp` | read |

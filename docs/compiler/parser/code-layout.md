@@ -76,6 +76,8 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `expression_parser_tests.cpp` | The AST of an expression |
 | `assignment_tests.cpp` | `=`, `:=`, `<-` and the compound operators, their targets, and moved arguments |
 | `inferred_type_tests.cpp` | Variables that are declared with `var` |
+| `initializer_list_tests.cpp` | Initializer lists, with and without a name |
+| `allocation_tests.cpp` | `new`, with a constructor, an initializer list and a zero value |
 | `member_access_tests.cpp` | Chains of `.`, `[ ]` and `( )`, `this` and `private` |
 | `overload_tests.cpp` | Choosing between functions with the same name |
 | `generic_arguments_tests.cpp` | Written generic arguments, and the difference with a comparison |

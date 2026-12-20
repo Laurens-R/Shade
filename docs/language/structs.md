@@ -70,6 +70,8 @@ draw(point { x = 1, y = 2 });
 - Each field can be in the list only once.
 - A field with a default value can be left out. Every other field is required.
 - The name of the struct comes before the list when the context does not determine the type. It is optional otherwise.
+- The list can give a value to a `const` field, also instead of its default value. The field cannot change afterwards.
+- A private field can only be in the list inside its struct, see [Visibility](modules.md#visibility).
 
 ```shade
 struct node {
@@ -157,11 +159,13 @@ This only holds for the field itself, not for a part of it, and not for a field 
 
 ## Objects with their own memory
 
-`new` before a struct value creates the value in its own memory and gives an `owned ref`. It works with a constructor and with an initializer list.
+`new` before a struct value creates the value in its own memory and gives an `owned ref`. It works with a constructor, with an initializer list, and with `()` for the [zero value](variables.md#zero-value) of a struct without a constructor.
 
 ```shade
 owned ref node a := new node(5);
 owned ref point p := new point { x = 1, y = 2 };
+owned ref point q := new { x = 1, y = 2 };  // the variable determines the type
+owned ref point z := new point();           // the zero value
 
 ref node b := a;            // refers to the object that a owns
 ref node c := node(6);      // a local value, until the end of the block
@@ -259,6 +263,7 @@ Struct values cannot be compared with `==` or `!=`. This is a compile error; use
 | Field is given twice | An initializer list contains the same field more than once | compile |
 | Wrong operator for a field | A field in an initializer list does not use the operator that its declaration would need, such as `=` for a `ref` | compile |
 | Struct is not known | An initializer list has no name before it, and the context does not determine the type | compile |
+| List for another type | An initializer list is used for a type that is not a struct, such as a number | compile |
 | Constructor already exists | Two constructors of a struct have the same parameter types | compile |
 | Destructor already exists | A struct has more than one destructor | compile |
 | Invalid constructor or destructor | It is written with `func`, a name or a return type, or a destructor has parameters | compile |
@@ -266,7 +271,7 @@ Struct values cannot be compared with `==` or `!=`. This is a compile error; use
 | `const` field is given twice | A constructor gives a value to a `const` field that may already have got one in that constructor, on any path | compile |
 | Field without a value | A constructor uses a field that has no zero value before it has been assigned, or ends without assigning it | compile |
 | New object without an owner | The result of `new` does not go to an `owned ref`, but for example to a regular `ref` or a `ptr` | compile |
-| `new` without a struct value | `new` is not followed by a constructor call or an initializer list | compile |
+| `new` without a struct value | `new` is not followed by a constructor call, an initializer list or the zero value of a struct, as in `new i32(5)` | compile |
 | Use of a released object | A `ref` is used after the object that it refers to has been released. A compile error only if the compiler can see it for certain. See [Using a released object](#using-a-released-object). | compile, debug |
 | Struct cannot be copied | `=` is used with an existing variable or field of a struct that has a destructor or an `owned ref` field, directly or in a nested struct | compile |
 | Unknown member | The type of the value has no field or method with this name. Types other than structs have no members. | compile |

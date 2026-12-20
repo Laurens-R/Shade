@@ -541,6 +541,111 @@ TEST_F(type_checker_tests, inferred_type) {
     }
 }
 
+//see /docs/compiler/type-checker.md#initializer-lists
+TEST_F(type_checker_tests, initializer_lists) {
+    point_type.is_struct = true;
+    point_type.add_field("x", i32_value);
+    point_type.add_field("y", i32_value);
+    point_type.fields.back().variable_expression = std::make_shared<ast_node>();
+
+    const auto create_list = [this](const std::vector<std::string_view> &names) {
+        ast_node list;
+        list.type = ast_node_types::initializer_list;
+
+        for (const auto name : names) {
+            ast_node field;
+            field.type = ast_node_types::variable_reference;
+            field.value = name;
+
+            ast_node assignment;
+            assignment.type = ast_node_types::assignment;
+            assignment.value = "=";
+            assignment.set_left_node(field);
+            assignment.set_right_node(create_node(i32_value));
+            list.add_argument_node(assignment);
+        }
+
+        return list;
+    };
+    const auto get_reason = [&create_list](const type_expression &type, const std::vector<std::string_view> &names) {
+        const auto result = type_checker::check_list_fields(type, create_list(names));
+        return result ? std::nullopt : std::optional(result.error().reason);
+    };
+
+    EXPECT_EQ(get_reason(point_value, {"x"}), std::nullopt);
+    EXPECT_EQ(get_reason(point_value, {"y", "x"}), std::nullopt);
+    EXPECT_EQ(get_reason(point_value, {"y"}), type_error_reason::missing_field);
+    EXPECT_EQ(get_reason(point_value, {"x", "z"}), type_error_reason::unknown_field);
+    EXPECT_EQ(get_reason(point_value, {"x", "x"}), type_error_reason::repeated_field);
+
+    for (const auto &type : {i32_value, array_value, function_value, generic_value, no_value, type_expression{.type = &point_type, .is_ref = true}, type_expression{.type = &point_type, .array_parts = {{.is_dynamic = true}}}}) {
+        SCOPED_TRACE(type.get_name().to_c_string());
+        EXPECT_EQ(get_reason(type, {"x"}), type_error_reason::list_for_other_type);
+    }
+
+    //without a name, only the place where the list is used gives it a type
+    const auto list = create_list({"x"});
+    ast_node allocation;
+    allocation.type = ast_node_types::alloc;
+    allocation.add_child_node(list);
+    ast_node moved_list;
+    moved_list.type = ast_node_types::move;
+    moved_list.add_child_node(list);
+
+    const type_expression reference = {.type = &point_type, .is_ref = true};
+    const type_expression owned_reference = {.type = &point_type, .is_owned = true, .is_ref = true};
+
+    for (const auto &[value, fits_value, fits_reference, fits_owner] : std::vector<std::tuple<const ast_node *, bool, bool, bool>>{{&list, true, true, false}, {&moved_list, true, false, false}, {&allocation, false, false, true}}) {
+        EXPECT_TRUE(type_checker::is_list_without_type(*value));
+        EXPECT_EQ(type_checker::can_convert(*value, point_value), fits_value);
+        EXPECT_EQ(type_checker::can_convert(*value, reference), fits_reference);
+        EXPECT_EQ(type_checker::can_convert(*value, owned_reference), fits_owner);
+        EXPECT_FALSE(type_checker::can_convert(*value, i32_value));
+        EXPECT_EQ(type_checker(program).get_inferred_type(ops_and_actions::assignment, *value).error().reason, type_error_reason::list_without_type);
+    }
+
+    EXPECT_FALSE(type_checker::is_list_without_type(create_node(point_value)));
+}
+
+//see /docs/language/structs.md#objects-with-their-own-memory
+TEST_F(type_checker_tests, allocations) {
+    type_expression owned_reference = {.type = &point_type, .is_owned = true, .is_ref = true};
+    const type_expression reference = {.type = &point_type, .is_ref = true};
+    const type_expression constant_reference = {.type = &point_type, .is_const = true, .is_ref = true};
+    const type_expression pointer = {.type = &point_type, .is_ptr = true};
+
+    auto allocation = create_node(owned_reference, ast_node_types::alloc);
+    allocation.add_child_node(create_node(point_value, ast_node_types::function_call));
+
+    const auto get_reason = [&allocation](const ops_and_actions operation, const type_expression &type, const bool is_declaration) {
+        const auto result = type_checker::check_assignment(operation, type, allocation, is_declaration);
+        return result ? std::nullopt : std::optional(result.error().reason);
+    };
+
+    for (const bool is_declaration : {true, false}) {
+        EXPECT_EQ(get_reason(ops_and_actions::reference_assignment, owned_reference, is_declaration), std::nullopt);
+        EXPECT_EQ(get_reason(ops_and_actions::move_assignment, owned_reference, is_declaration), std::nullopt);
+        EXPECT_EQ(get_reason(ops_and_actions::assignment, owned_reference, is_declaration), is_declaration ? type_error_reason::needs_move_operator : type_error_reason::new_without_owner);
+
+        for (const auto operation : {ops_and_actions::assignment, ops_and_actions::reference_assignment, ops_and_actions::move_assignment}) {
+            for (const auto &type : {reference, constant_reference, pointer, point_value}) {
+                SCOPED_TRACE(type.get_name().to_c_string());
+                EXPECT_EQ(get_reason(operation, type, is_declaration), type_error_reason::new_without_owner);
+            }
+        }
+    }
+
+    EXPECT_TRUE(type_checker::can_convert(allocation, owned_reference));
+
+    for (const auto &type : {reference, constant_reference, pointer, point_value}) {
+        EXPECT_FALSE(type_checker::can_convert(allocation, type));
+    }
+
+    const type_checker checker(program);
+    EXPECT_EQ(checker.get_inferred_type(ops_and_actions::reference_assignment, allocation)->get_name(), "owned ref point");
+    EXPECT_EQ(checker.get_inferred_type(ops_and_actions::move_assignment, allocation)->get_name(), "owned ref point");
+}
+
 TEST_F(type_checker_tests, type_names) {
     type_expression reference = array_value;
     reference.is_const = true;

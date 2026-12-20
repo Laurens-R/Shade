@@ -160,6 +160,8 @@ The overload for a call is chosen as follows:
 3. With several arguments, an overload is better if it is at least as good for every argument, and better for at least one.
 4. If no overload matches, or if none is better than all others, it is a compile error.
 
+An [initializer list](structs.md#creating-a-struct-value) without a name fits a parameter of which the type is a struct without a constructor, if that struct has all fields in the list, and the list leaves out no field without a default value. It then counts as exactly the same type. The types of the values in the list play no part. If several overloads remain, the name of the struct must be written.
+
 For generic functions, see [Overloading](generics/calls.md#overloading) in the chapter on generics.
 
 ```shade
@@ -171,6 +173,14 @@ show(10);       // i64: the default type of the literal
 i16 b = 1;
 show(b);        // error: both overloads are equally good
 show(i32(b));   // i32
+
+struct point { i32 x; i32 y; }
+struct size { i32 width; i32 height; }
+
+func draw(point p) { }
+func draw(size s) { }
+
+draw({ x = 1, y = 2 }); // point: size has no field x
 
 func print(i32 value) { }
 func print(string value) { }
