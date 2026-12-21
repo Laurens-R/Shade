@@ -89,6 +89,7 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `overload_tests.cpp` | Choosing between functions with the same name |
 | `generic_arguments_tests.cpp` | Written generic arguments, and the difference with a comparison |
 | `function_instance_tests.cpp` | Instances of generic functions and methods |
+| `generated_definition_tests.cpp` | Bodies and errors of [generated definitions](../generated-definitions.md) |
 
 The parser depends on these subsystems, which have their own tests:
 
@@ -100,6 +101,7 @@ The parser depends on these subsystems, which have their own tests:
 | `meta/program_structure_tests.cpp` | Registering definitions, and errors |
 | `meta/type_checker_tests.cpp`, `meta/constant_evaluator_tests.cpp` | See [Type checker](../type-checker.md#tests) |
 | `parser/instance_parser_tests.cpp` | Instances of generic structs: identity, layout, used methods, errors and limits |
+| `meta/definition_builder_tests.cpp` | Building [generated definitions](../generated-definitions.md) |
 | `meta/type_definition_tests.cpp` | The layout of types, methods and monomorphizing |
 | `meta/struct_layout_tests.cpp` | Offsets, size and alignment of structs, compared with structs in C |
 | `meta/function_definition_tests.cpp` | Arguments, and the offsets and visibility of variables |

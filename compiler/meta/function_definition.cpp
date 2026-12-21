@@ -56,7 +56,36 @@ namespace shade {
     }
 
     bool function_definition::is_generic() const {
-        return !generic_parameters.empty() || (related_type != nullptr && related_type->is_generic_type);
+        const auto *const surrounding_function = get_surrounding_function();
+
+        return !generic_parameters.empty() || (related_type != nullptr && related_type->is_generic_type) || (surrounding_function != nullptr && surrounding_function->is_generic());
+    }
+
+    const std::optional<generated_origin> &function_definition::get_generated_origin() const {
+        return related_type != nullptr ? related_type->generated_from : generated_from;
+    }
+
+    const function_definition *function_definition::get_surrounding_function() const {
+        const auto &origin_of_definition = get_generated_origin();
+
+        return origin_of_definition ? origin_of_definition->surrounding_function : nullptr;
+    }
+
+    type_expression function_definition::create_this_type() const {
+        type_expression type;
+
+        if (!is_method || related_type == nullptr) {
+            return type;
+        }
+
+        type.type = related_type;
+        type.is_ref = true;
+
+        for (const auto &parameter : related_type->generic_parameters) {
+            type.generic_arguments.push_back({.type = parameter.get()});
+        }
+
+        return type;
     }
 
     std::expected<type_expression, type_error> function_definition::fill_in_generics(const type_expression &type, const std::vector<type_expression> &type_arguments) const {

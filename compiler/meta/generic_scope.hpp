@@ -13,6 +13,7 @@ namespace shade {
     struct type_expression;
 
     /// The generic parameters that can be used at some point in the source. Outside a generic struct or function there are none.
+    /// A generated function can use those of the function that it was generated for.
     struct generic_scope {
         const type_definition *type = nullptr;
         const function_definition *function = nullptr;

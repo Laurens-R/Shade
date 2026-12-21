@@ -2031,7 +2031,14 @@ namespace shade {
     }
 
     bool type_checker::can_access_private(const type_definition &owner, const function_definition *function) {
-        return function != nullptr && is_inside_struct(owner, function->related_type);
+        //generated code has the same access as the code that it was generated for
+        for (const auto *current_function = function; current_function != nullptr; current_function = current_function->get_surrounding_function()) {
+            if (is_inside_struct(owner, current_function->related_type)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     bool type_checker::is_inside_struct(const type_definition &owner, const type_definition *surrounding_type) {

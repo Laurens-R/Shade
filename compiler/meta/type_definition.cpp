@@ -18,6 +18,11 @@
 #include "module_definition.hpp"
 
 namespace shade {
+    bool type_definition::is_template() const {
+        const bool is_in_generic_code = generated_from && generated_from->surrounding_function != nullptr && generated_from->surrounding_function->is_generic();
+        return is_generic_type || is_in_generic_code;
+    }
+
     size_t type_definition::get_size() const {
         if (is_primitive) {
             switch (primitive_type) {

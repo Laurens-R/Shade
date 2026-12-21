@@ -87,6 +87,9 @@ SET( LIB_SHADE_COMPILER
        compiler/meta/array_part.cpp
        compiler/meta/array_part.hpp
        compiler/meta/function_type.hpp
+       compiler/meta/definition_builder.cpp
+       compiler/meta/definition_builder.hpp
+       compiler/meta/generated_origin.hpp
        compiler/meta/generic_scope.cpp
        compiler/meta/generic_scope.hpp
        compiler/meta/program_structure.cpp
@@ -207,6 +210,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/meta/function_definition_tests.cpp
         tests/meta/program_structure_tests.cpp
         tests/meta/constant_evaluator_tests.cpp
+        tests/meta/definition_builder_tests.cpp
         tests/meta/type_checker_tests.cpp
         tests/parser/type_expression_parser_tests.cpp
         tests/parser/function_parser_tests.cpp
@@ -225,6 +229,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/instance_parser_tests.cpp
         tests/parser/expression_types_tests.cpp
         tests/parser/overload_tests.cpp
+        tests/parser/generated_definition_tests.cpp
         tests/parser/generic_arguments_tests.cpp
         tests/parser/function_instance_tests.cpp
         tests/parser/body_parser_tests.cpp

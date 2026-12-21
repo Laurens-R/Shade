@@ -45,7 +45,13 @@ namespace shade {
             return parameter;
         }
 
-        return find_in(type != nullptr && type->generic_type != nullptr ? type->generic_type : type);
+        if (auto *const parameter = find_in(type != nullptr && type->generic_type != nullptr ? type->generic_type : type)) {
+            return parameter;
+        }
+
+        const auto *const surrounding_function = function != nullptr ? function->get_surrounding_function() : nullptr;
+
+        return surrounding_function != nullptr ? create(*surrounding_function).find_parameter(name) : nullptr;
     }
 
     const type_expression *generic_scope::find_argument(const cstring &name) const {
@@ -58,6 +64,10 @@ namespace shade {
             if (const auto *const argument = find_argument_of(parameters, function->generic_arguments, name, get_name)) {
                 return argument;
             }
+        }
+
+        if (const auto *const surrounding_function = function != nullptr ? function->get_surrounding_function() : nullptr) {
+            return create(*surrounding_function).find_argument(name);
         }
 
         if (type == nullptr || type->generic_type == nullptr) {

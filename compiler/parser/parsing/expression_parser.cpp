@@ -1566,7 +1566,7 @@ namespace shade {
             list_node.value = created_type.type->name;
         }
 
-        const auto *const surrounding_type = scope.function != nullptr ? scope.function->related_type : scope.type;
+        const bool can_access_private = scope.function != nullptr ? type_checker::can_access_private(*created_type.type, scope.function) : type_checker::is_inside_struct(*created_type.type, scope.type);
         bool is_valid = true;
 
         for (size_t index = 0; index < list_node.get_argument_node_count(); ++index) {
@@ -1574,7 +1574,7 @@ namespace shade {
             auto &field_node = assignment_node.get_child_node(0);
             auto &field = *created_type.type->find_field(field_node.value);
 
-            if (field.is_private && !type_checker::is_inside_struct(*created_type.type, surrounding_type)) {
+            if (field.is_private && !can_access_private) {
                 context.log_error(field_node.token->line, field_node.token->column, private_member_message);
                 is_valid = false;
                 continue;

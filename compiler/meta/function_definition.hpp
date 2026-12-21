@@ -9,12 +9,14 @@
 #include <deque>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "../../shared/utils/cstring.hpp"
 
 #include "attribute.hpp"
 #include "function_kind.hpp"
+#include "generated_origin.hpp"
 #include "instance_origin.hpp"
 #include "type_error.hpp"
 #include "type_expression.hpp"
@@ -79,8 +81,19 @@ namespace shade {
         bool is_signature_complete = false;
         /// For a function in an instance or an instance itself: whether its body is in the queue, or has been parsed.
         bool is_used = false;
+        /// Why this function exists if it is not in the source. Empty for every other function, and for a method of a generated struct.
+        std::optional<generated_origin> generated_from;
 
-        /// Whether the function has generic parameters, or belongs to a struct that has them. Its types are then not complete.
+        /// Why this function, or the struct of a method, exists if it is not in the source.
+        [[nodiscard]] const std::optional<generated_origin> &get_generated_origin() const;
+
+        /// The function with the construct that this function, or its struct, was generated for. Returns nullptr if there is none.
+        [[nodiscard]] const function_definition *get_surrounding_function() const;
+
+        /// The type of `this`: a `ref` to the struct of a method. A generic struct has its own parameters as arguments. Void outside a method.
+        [[nodiscard]] type_expression create_this_type() const;
+
+        /// Whether the function has generic parameters, belongs to a struct that has them, or was generated for such a function. Its types are then not complete.
         [[nodiscard]] bool is_generic() const;
 
         static function_definition create(const cstring &full_path, bool is_method);

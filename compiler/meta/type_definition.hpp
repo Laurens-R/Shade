@@ -10,11 +10,13 @@
 #include <deque>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <shared/utils/cstring.hpp>
 
 #include "function_definition.hpp"
+#include "generated_origin.hpp"
 #include "instance_origin.hpp"
 #include "layout_state.hpp"
 #include "type_error.hpp"
@@ -73,8 +75,8 @@ namespace shade {
             /// They are shared between copies of the type, so that those types stay valid.
             std::vector<std::shared_ptr<type_definition>> generic_parameters;
 
-            /// All the fields that belong to the type.
-            std::vector<variable_definition> fields;
+            /// All the fields that belong to the type. A deque, because AST nodes keep pointers to their types.
+            std::deque<variable_definition> fields;
 
             /// Whether `fields` is complete. Only used for a struct.
             bool are_fields_known = false;
@@ -138,6 +140,12 @@ namespace shade {
 
             /// Why this instance exists. Only used for an instance.
             instance_origin origin;
+
+            /// Why this type exists if it is not in the source. Empty for every other type.
+            std::optional<generated_origin> generated_from;
+
+            /// Whether a later step must skip the type, because it is generic or was generated for generic code.
+            [[nodiscard]] bool is_template() const;
 
             [[nodiscard]] bool is_signed_integer() const {
                 return is_primitive && primitive_type >= primitive_types::i8 && primitive_type <= primitive_types::i64;

@@ -10,6 +10,7 @@
 #include <variant>
 
 #include "../../meta/function_definition.hpp"
+#include "../../meta/generated_origin.hpp"
 #include "../../meta/module_definition.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_definition.hpp"
@@ -64,6 +65,11 @@ namespace shade {
         }
     }
 
+    /// Whether the code that a definition was generated for has an error.
+    static bool has_marked_surroundings(const generated_origin &origin, const module_definition &module) {
+        return origin.surrounding_function != nullptr ? origin.surrounding_function->has_errors : module.has_errors;
+    }
+
     void error_marker::mark(const definition_pointer &definition, const source_position &position, const std::vector<language_token> &tokens) {
         std::visit([&tokens, &position](auto *const marked_definition) { mark_definition(*marked_definition, tokens, position); }, definition);
     }
@@ -99,6 +105,17 @@ namespace shade {
             if (function->generic_function != nullptr) {
                 function->has_errors = function->has_errors || function->generic_function->has_errors;
                 take_over_marks(function->arguments, function->generic_function->arguments);
+            }
+
+            //a surrounding function is always added before the definitions that are generated for it
+            if (const auto &origin = function->get_generated_origin()) {
+                function->has_errors = function->has_errors || has_marked_surroundings(*origin, *function->related_module);
+            }
+        }
+
+        for (auto *const type : program_structure.get_types()) {
+            if (type->generated_from) {
+                type->has_errors = type->has_errors || has_marked_surroundings(*type->generated_from, *type->related_module);
             }
         }
     }

@@ -18,6 +18,8 @@ This also holds for `null`:
 
 All other operators that calculate or compare, such as `+`, `<` and `+=`, work on the value. `<-` [moves](#moving) the complete value of a variable, which for a `ref` is the reference itself.
 
+Two [functions as values](../functions.md#functions-as-values) are the same for `:==` if both the function and the object that it belongs to are the same. Two lambdas that were created by the same code, but at different moments, are therefore different.
+
 ## Null
 
 `null` means that there is no value.

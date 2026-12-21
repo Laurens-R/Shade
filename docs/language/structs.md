@@ -70,7 +70,7 @@ A function defined inside a struct is a method. It has the same syntax as any ot
 - A method always works on a value. There are no static methods; a function that does not need a value belongs in the module.
 - The path of a method is the path of the struct, followed by the name of the method: `m::c::f2`.
 - A method can use the fields of its struct by name, without a prefix. A parameter or local variable with the same name takes precedence.
-- `this` is a `ref` to the current value. It is available in methods, constructors and destructors. Use it to reach a field that is hidden by a parameter (`this.x = x;`), or to pass on the whole value. It is optional otherwise.
+- `this` is a `ref` to the current value. It is available in methods, constructors and destructors. Use it to reach a field that is hidden by a parameter (`this.x = x;`), or to pass on the whole value. It is optional otherwise. In a lambda, it is the object of the surrounding method, see [`this` in a lambda](functions.md#this-in-a-lambda).
 - A method can call other methods of its struct by name. These take precedence over functions in the module.
 - A method cannot have the same name as a field of the same struct.
 

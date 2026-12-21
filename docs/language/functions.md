@@ -224,16 +224,18 @@ apply((i32 x) -> i32 { return x + 1; }, 5);     // 6
 
 - A function or lambda is always passed as a `ref`. Its type is therefore always written with `ref`: `ref func(i32) -> i32`.
 - A function that shares its name with other functions cannot be used as a value. The required type is not used to choose one, so it is a compile error. Use a lambda that calls the right one instead.
-- Internally, a lambda refers to a struct with a predefined interface. That struct also owns the captured variables.
+- Internally, a lambda refers to a struct with a predefined interface: a method with the parameters and return type of the lambda, and a way to release the struct without knowing which lambda it belongs to. That struct also owns the captured variables. See [Layout](types/layout.md#functions).
 
 ### Captured variables
 
-A lambda can use the variables of the surrounding function.
+A lambda can use the variables and parameters of the surrounding function. In a block of a module-level statement, it can use the variables of that block in the same way. A variable of a module is never captured, because it can be used directly.
 
-- Without a capture list, every variable that the lambda uses is captured by reference.
+- Without a capture list, every variable that the lambda uses is captured by reference. The only exception is a `ptr`, which is captured as a copy of its address, see [Capturing a reference](#capturing-a-reference).
 - A capture list between `[` and `]`, before the parameters, states exactly what is captured: `ref a` captures by reference, and `a` captures a copy.
 - With a capture list, nothing is captured automatically. Every variable that the lambda uses must be in the list. `[]` captures nothing.
 - A variable can be in the list only once.
+- A lambda can change its own copy. The change remains for the next call of that lambda, and the original variable does not change.
+- `this` can only be captured by reference, as `ref this`. See [`this` in a lambda](#this-in-a-lambda).
 
 ```shade
 i32 a = 1;
@@ -245,6 +247,58 @@ i32 b = 2;
 ```
 
 A variable cannot be moved into a lambda: `[<- a]` is an error. Pass something that is owned as an argument instead.
+
+```shade
+i32 n = 0;
+ref func() -> i32 next := [n]() -> i32 { n += 1; return n; };
+
+next();     // 1
+next();     // 2
+n;          // 0
+```
+
+### Capturing a reference
+
+A variable that is a reference itself is captured as follows:
+
+| Variable | Without a capture list, or with `ref a` | With `a` |
+|---|---|---|
+| `ref T`, `owned ref T` | a `ref` to the same value | the normal rules for a [copy](structs.md#copying-and-moving) |
+| `const ref T` | a `const ref` to the same value | the normal rules for a copy |
+| `ptr T`, `const ptr T` | without a list: a copy of the address. `ref a` is an error, because `ref ptr` [does not exist](types/type-expressions.md#modifiers). | a copy of the address |
+
+The lambda refers to the value, and not to the variable. If the variable gets another address with `:=` afterwards, the lambda still uses the old one. A `:=` inside the lambda does not change the variable either.
+
+```shade
+i32 a = 1;
+i32 b = 2;
+ref i32 r := a;
+
+ref func() -> i32 f := () -> i32 { return r; };
+r := b;
+f();        // 1: the lambda still refers to a
+```
+
+### `this` in a lambda
+
+In a method, constructor or destructor, `this` in a lambda is the object of that method, and not the lambda itself. It is captured by reference. The same happens if the lambda uses a field or method of the struct by its name, without `this`.
+
+With a capture list, `ref this` must be in the list. Without it, the lambda cannot use `this`, or a field or method by its name.
+
+```shade
+struct counter {
+    i32 total = 0;
+
+    func add_all(i32[] items) {
+        each(items, (i32 x) { total += x; });               // this by reference
+        each(items, [ref this](i32 x) { total += x; });     // the same
+        each(items, [](i32 x) { total += x; });             // error: this is not in the list
+        each(items, [this](i32 x) { total += x; });         // error: this cannot be copied
+    }
+}
+```
+
+A lambda can use the private members of the struct around it, just as the method can.
 
 ### Lifetime of a lambda
 
@@ -343,8 +397,10 @@ Shade does not release the memory of a string that C returns. That remains the r
 | Ambiguous call | Several overloads fit, and none is better than all others | compile |
 | Function type without `ref` | The type of a function is written without `ref`, as in `func(i32) -> i32 f` | compile |
 | Overloaded function as a value | A function that shares its name with other functions is used as a value | compile |
-| Variable is not captured | A lambda with a capture list uses a variable of the surrounding function that is not in the list | compile |
-| Variable is captured twice | A capture list contains the same variable more than once | compile |
+| Variable is not captured | A lambda with a capture list uses a variable of the surrounding function or block that is not in the list. For `this`, also if it uses a field or method by its name. | compile |
+| `this` is captured as a copy | A capture list contains `this` without `ref` | compile |
+| Variable is captured twice | A capture list contains the same variable, or `this`, more than once | compile |
+| `ptr` is captured by reference | A capture list contains `ref` before a variable that is a `ptr` | compile |
 | Move into a lambda | A capture list contains a move, as in `[<- a]` | compile |
 | Copy in a capture list is not possible | A variable is captured as a copy, and its type cannot be [copied](structs.md#copying-and-moving) | compile |
 | Lambda or captured variable no longer exists | A lambda is called after the end of its block without an `owned ref func` that owns it, or after a variable that it captured by reference has been released. See [Using a released object](structs.md#using-a-released-object). | compile, debug |

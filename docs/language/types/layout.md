@@ -19,6 +19,13 @@ A `string` and a dynamic array each take 16 bytes: an address and a length, as i
 
 A type must fit in a 64-bit address space. A struct or fixed array that is larger is a compile error.
 
+## Functions
+
+A [function as a value](../functions.md#functions-as-values), such as a `ref func(i32) -> i32`, also takes 16 bytes: the address of the code that is called, and the address of an object.
+
+- For a lambda, the object is the struct with its captured variables. It starts with the address of the code that releases it. An `owned ref func` uses that address, because its type does not tell which lambda it owns.
+- For every other function, there is no object, and its address is null.
+
 ## Errors
 
 | Error state | Raised when | Reported |
