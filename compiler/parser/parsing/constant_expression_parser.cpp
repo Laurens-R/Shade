@@ -22,6 +22,7 @@
 #include "../scanning/range_keys.hpp"
 
 #include "expression_parser.hpp"
+#include "lambda_parser.hpp"
 #include "struct_parser.hpp"
 #include "type_expression_parser.hpp"
 
@@ -84,6 +85,11 @@ namespace shade {
         while (token_index < expression.end_token_index) {
             const auto &token = tokens[token_index];
 
+            //its struct can only be generated while a body is parsed. The `(` is enough, because a `[` also starts a size
+            if (token.has_spelling(spelling::groups::begin_group) && lambda_parser::is_lambda(tokens, token_index, expression.end_token_index - 1)) {
+                return token_index;
+            }
+
             if (token.kind != token_kind::name || symbol_utils::is_bool(token.text) || token.has_spelling(spelling::variables::literal_null)) {
                 ++token_index;
                 continue;
@@ -95,6 +101,12 @@ namespace shade {
 
             //only the type is used, so there can be any name between the parentheses
             if (measured_range) {
+                for (size_t measured_index = measured_range->from_token_index; measured_index < measured_range->to_token_index; ++measured_index) {
+                    if (tokens[measured_index].has_spelling(spelling::groups::begin_group) && lambda_parser::is_lambda(tokens, measured_index, measured_range->to_token_index)) {
+                        return measured_index;
+                    }
+                }
+
                 token_index = measured_range->to_token_index + 1;
                 continue;
             }

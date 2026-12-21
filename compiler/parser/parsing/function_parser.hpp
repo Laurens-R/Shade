@@ -5,6 +5,7 @@
 #ifndef SHADE_FUNCTIONPARSER_HPP
 #define SHADE_FUNCTIONPARSER_HPP
 
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -14,6 +15,7 @@
 #include "../../meta/function_kind.hpp"
 #include "../scanning/parsed_ranges.hpp"
 
+#include "host_type.hpp"
 #include "token_utils.hpp"
 
 namespace shade {
@@ -23,12 +25,16 @@ namespace shade {
             static std::string_view get_body_key(function_kind kind);
             static bool validate_function_name(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
             static bool parse_generic_parameters(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
+        public:
             /// Divides the tokens between the parentheses into arguments.
             static std::vector<token_part> split_arguments(const std::vector<language_token> &tokens, const token_part &arguments);
-            /// Adds the argument, also if it has an error, so that the others keep their position. Returns false after logging an error.
-            static bool parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func);
-            static bool parse_return_type(const std::vector<language_token> &tokens, const parsed_range &return_type_range, compile_context &context, function_definition &func);
-        public:
+
+            /// Adds the argument, also if it has an error, so that the others keep their position. The host is only needed for a function in a body. Returns false after logging an error.
+            static bool parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func, const std::optional<code_host> &host = std::nullopt);
+
+            /// Parses the type between the `->` and the `{`, which is the last token of the range. The host is only needed for a function in a body. Returns false after logging an error.
+            static bool parse_return_type(const std::vector<language_token> &tokens, const parsed_range &return_type_range, compile_context &context, function_definition &func, const std::optional<code_host> &host = std::nullopt);
+
             /// The key of the range with the name. For a constructor or destructor, that is its keyword.
             static std::string_view get_name_key(function_kind kind);
 

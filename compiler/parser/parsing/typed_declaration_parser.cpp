@@ -100,7 +100,7 @@ namespace shade {
         return check_default_value(tokens, type, value, context) ? *value : expression_parser::create_error_node();
     }
 
-    typed_declaration_parser::typed_declaration typed_declaration_parser::parse(const std::vector<language_token> &tokens, const token_part &part, const declaration_kinds kind, compile_context &context, const cstring &module_path, const generic_scope &generics) {
+    typed_declaration_parser::typed_declaration typed_declaration_parser::parse(const std::vector<language_token> &tokens, const token_part &part, const declaration_kinds kind, compile_context &context, const cstring &module_path, const generic_scope &generics, const std::optional<code_host> &host) {
         typed_declaration declaration = {.type = type_expression::create_unknown(part.from_token_index, part.end_token_index)};
 
         if (part.is_empty()) {
@@ -111,7 +111,7 @@ namespace shade {
 
         const size_t last_token_index = part.end_token_index - 1;
         const bool is_type_inferred = tokens[part.from_token_index].has_spelling(spelling::variables::keyword_auto_type);
-        const auto type = type_expression_parser::parse(tokens, part.from_token_index, last_token_index, context, module_path, generics);
+        const auto type = type_expression_parser::parse(tokens, part.from_token_index, last_token_index, context, module_path, generics, host);
 
         if (type) {
             //the type expression parser has already logged what is wrong with the type itself

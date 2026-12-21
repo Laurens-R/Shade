@@ -25,6 +25,7 @@
 #include "../../meta/variable_definition.hpp"
 #include "../scanning/parsed_ranges.hpp"
 
+#include "found_variable.hpp"
 #include "host_type.hpp"
 #include "token_utils.hpp"
 
@@ -45,22 +46,6 @@ namespace shade {
                 bool is_measured = false;
                 /// Whether the code is a constant expression. A constant of a module can then be used before its declaration.
                 bool is_constant = false;
-            };
-
-            /// A local variable, parameter, field or variable of a module.
-            struct found_variable {
-                cstring name;
-                /// Empty if the type is unknown.
-                type_expression *type;
-                /// Only set for a variable of a module without an error in its declaration.
-                const variable_definition *module_variable = nullptr;
-                /// The variable certainly has no value before this token. Zero if that is not known, or does not matter.
-                size_t declaration_end_token_index = 0;
-                /// The local variable or variable of a module. Empty for a parameter or field.
-                variable_definition *definition = nullptr;
-
-                /// The type is empty if it is not known yet, because it must still be inferred or depends on a generic parameter.
-                static found_variable create(variable_definition &variable);
             };
 
             /// The generic arguments after the name of a function, such as `<i32, u8>`.
@@ -94,6 +79,24 @@ namespace shade {
             /// Gives a calculation with literals another type as a whole.
             static void set_literal_type(ast_node &value, const type_expression &type);
             static ast_node build_expression_tree(const std::vector<ast_node> &nodes, compile_context &context);
+            /// Finds a variable or parameter of a function, or of a block of a module-level statement, or something that a lambda has captured. Does not look in the code around a lambda.
+            static std::optional<found_variable> find_variable_in_scope(const cstring &name, const name_scope &scope);
+            /// The scope around the body of a lambda. Empty for every other code.
+            static std::optional<name_scope> get_surroundings(const name_scope &scope);
+            /// The innermost function around the code that is in the source, so not that of a lambda. Returns nullptr in a module-level statement.
+            static function_definition *get_source_function(const name_scope &scope);
+            /// Whether a function or block, or one around a lambda, has a visible variable or parameter with the name.
+            static bool is_local_name_in_use(const cstring &name, const name_scope &scope);
+            /// Whether the value of a variable at this place is used, so that a lambda must capture it.
+            static bool is_value_used(const name_scope &scope);
+            /// The node for a use of a variable, which a lambda captures first if it is from the surrounding code. Returns nothing after logging an error.
+            static std::optional<ast_node> create_variable_node(const found_variable &variable, const std::vector<language_token> &tokens, size_t token_index, const name_scope &scope, compile_context &context);
+            /// The node for a field of the object that `this` refers to.
+            static std::optional<ast_node> create_field_node(const cstring &name, const std::vector<language_token> &tokens, size_t token_index, const name_scope &scope, compile_context &context);
+            /// The node for `this`, which a lambda captures first. Returns nothing after logging an error.
+            static std::optional<ast_node> create_this_node(const std::vector<language_token> &tokens, size_t token_index, const name_scope &scope, compile_context &context);
+            /// Whether a variable can be used at this place: it is not private, and has its value. Returns false after logging an error.
+            static bool check_variable_use(const found_variable &variable, const std::vector<language_token> &tokens, size_t token_index, const name_scope &scope, compile_context &context);
             /// In a call, a generic parameter or a method of the same struct is nearer than a variable of a module.
             static std::optional<found_variable> find_variable(const cstring &path, bool is_call, const name_scope &scope, compile_context &context);
             /// All functions with the name, from the first struct or module that has one.
@@ -177,7 +180,9 @@ namespace shade {
             static bool apply_list(ast_node &list_node, const type_expression &type, const name_scope &scope, compile_context &context);
             /// Lets a parsed array list create an array of the type. Returns false after logging an error.
             static bool apply_array_list(ast_node &list_node, const type_expression &type, const name_scope &scope, compile_context &context);
-            /// Gives an initializer list without a name or an array list the type that the place where it is used needs. Does nothing for every other value, or if the type is unknown. Returns false after logging an error.
+            /// Makes every lambda in a value for which `type_checker::is_lambda` is true an `owned ref`. Returns false after logging an error.
+            static bool apply_owner(ast_node &value, const name_scope &scope, compile_context &context);
+            /// Gives an initializer list without a name or an array list the type that the place where it is used needs, and a lambda its owner. Does nothing for every other value, or if the type is unknown. Returns false after logging an error.
             static bool apply_expected_type(ast_node &value, const type_expression *type, const name_scope &scope, compile_context &context);
             /// Does the same for the arguments of a call. The owner is the type of the value that has the method. Returns false after logging an error.
             static bool apply_parameter_types(ast_node &call_node, const function_definition &function, const chosen_function &choice, const type_expression *owner_type, const name_scope &scope, compile_context &context);
@@ -223,6 +228,23 @@ namespace shade {
             /// Whether the type of the value does not depend on the place where it is used. Returns false after logging an error.
             static bool check_has_type(const ast_node &value, compile_context &context);
         public:
+            static constexpr std::string_view name_in_use_message = "A variable or parameter with this name already exists in this scope.";
+
+            /// Finds a variable, parameter or field that a lambda in the given code could capture.
+            static std::optional<found_variable> find_variable_around_lambda(const cstring &name, const code_host &surroundings, compile_context &context);
+
+            /// Whether a name in a capture list can be used at that place. Returns false after logging an error.
+            static bool check_captured_variable(const found_variable &variable, const std::vector<language_token> &tokens, size_t name_token_index, const code_host &surroundings, compile_context &context);
+
+            /// The node that gives a captured variable its value, in the code around the lambda. If that is a lambda too, it captures the variable first. Returns nothing after logging an error.
+            static std::optional<ast_node> create_captured_value(const found_variable &variable, const std::vector<language_token> &tokens, size_t token_index, const code_host &surroundings, compile_context &context);
+
+            /// Does the same for `this`.
+            static std::optional<ast_node> create_captured_this(const std::vector<language_token> &tokens, size_t token_index, const code_host &surroundings, compile_context &context);
+
+            /// Whether a parameter of a lambda in the given code cannot have the name, because a variable or parameter around it has it.
+            static bool is_name_used_around_lambda(const cstring &name, const code_host &surroundings);
+
             /// The result for an expression that is invalid. The error must be logged separately.
             static ast_node create_error_node();
 

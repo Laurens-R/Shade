@@ -77,6 +77,7 @@ The operator decides the kind of type:
 | `var a = b;` | a plain value of the type of `b`, without `const`; if `b` is a reference, the type of its underlying value |
 | `var a := b;` | a `ref` to the type of `b`, see below |
 | `var a := new b(5);` | `owned ref b`, because a new object needs an owner |
+| `var a := () { };` | `ref func()`, see [Lifetime of a lambda](../functions.md#lifetime-of-a-lambda) |
 | `var a <- b;` | the complete type of `b`, such as `owned ref node` |
 | `foreach (var a in b)` | a `ref` to the element type of `b`, see [foreach](../statements.md#foreach) |
 

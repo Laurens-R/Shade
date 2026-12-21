@@ -139,13 +139,13 @@ namespace shade {
             return value.type == ast_node_types::alloc || (value.type == ast_node_types::conditional_expression && std::ranges::any_of(get_branches(value), [](const ast_node *branch) { return can_be_allocated(*branch); }));
         }
 
-        /// Whether the value is an object from `new`, or `null` in a branch of a `? :`.
-        bool has_only_allocated_branches(const ast_node &value) {
+        /// Whether the value is an object from `new` or a lambda, or `null` in a branch of a `? :`.
+        bool has_only_new_objects(const ast_node &value) {
             if (value.type == ast_node_types::conditional_expression) {
-                return is_true_for_branches(value, [](const ast_node &branch) { return is_null(branch) || has_only_allocated_branches(branch); });
+                return is_true_for_branches(value, [](const ast_node &branch) { return is_null(branch) || has_only_new_objects(branch); });
             }
 
-            return value.type == ast_node_types::alloc;
+            return value.type == ast_node_types::alloc || value.type == ast_node_types::lambda;
         }
 
         /// Whether the type of a value is a generic parameter, or follows from one. Also true after an error in the type that has been logged.
@@ -277,7 +277,8 @@ namespace shade {
             return value.type == ast_node_types::function_call
                    || value.type == ast_node_types::zero_value
                    || value.type == ast_node_types::initializer_list
-                   || value.type == ast_node_types::alloc;
+                   || value.type == ast_node_types::alloc
+                   || value.type == ast_node_types::lambda;
         }
 
         /// Whether a `ref` or `ptr` can refer to a value of the same type. See /docs/language/functions.md#passing-arguments.
@@ -288,7 +289,7 @@ namespace shade {
 
             //an object that already has an owner must be moved
             if (target.is_owned) {
-                return is_new_value(value) && value.related_type_expression->is_owned;
+                return type_checker::is_lambda(value) || (is_new_value(value) && value.related_type_expression->is_owned);
             }
 
             if (target.is_function()) {
@@ -803,6 +804,11 @@ namespace shade {
 
         if (value.type == ast_node_types::move) {
             const auto *moved_type = value.related_type_expression;
+
+            //a lambda only becomes an `owned ref` when its place is known
+            if (target.is_owned && is_lambda(value)) {
+                return can_convert(get_moved_value(value), target);
+            }
 
             if (moved_type == nullptr || !is_same_kind(*moved_type, target)) {
                 return false;
@@ -2081,7 +2087,7 @@ namespace shade {
         const bool is_null_value = is_null(value);
         const bool is_allocated = can_be_allocated(value);
         //with `:=`, nothing can be taken from another owner, whichever branch of a `? :` is chosen
-        const bool has_no_other_owner = is_null_value || (is_allocated && has_only_allocated_branches(value));
+        const bool has_no_other_owner = is_null_value || has_only_new_objects(value);
         const bool changes_variable = operation == ops_and_actions::reference_assignment || operation == ops_and_actions::move_assignment;
 
         //a declaration with the wrong operator gets the error that tells which one to use
@@ -2174,9 +2180,41 @@ namespace shade {
         }
 
         //a new object needs an owner, so the variable cannot be an ordinary `ref` to it
-        const bool refers_to_value = operation == ops_and_actions::reference_assignment && !has_only_allocated_branches(value);
+        const bool refers_to_value = operation == ops_and_actions::reference_assignment && !has_only_new_objects(value);
 
         return refers_to_value ? combine_modifiers({.is_ref = true}, *value.related_type_expression) : *value.related_type_expression;
+    }
+
+    std::expected<type_expression, type_error> type_checker::get_captured_type(const capture_kind kind, const ast_node &variable) const {
+        if (is_type_unknown(variable)) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        const auto &type = *variable.related_type_expression;
+
+        if (type.is_ptr) {
+            return kind == capture_kind::reference ? std::expected<type_expression, type_error>(fail(type_error_reason::captured_address, nullptr, variable.value)) : type;
+        }
+
+        if (kind != capture_kind::copy) {
+            return get_inferred_type(ops_and_actions::reference_assignment, variable);
+        }
+
+        if (type.is_function()) {
+            return type.is_owned ? std::expected<type_expression, type_error>(fail(type_error_reason::captured_owner, nullptr, variable.value)) : type;
+        }
+
+        return get_inferred_type(ops_and_actions::assignment, variable);
+    }
+
+    bool type_checker::is_lambda(const ast_node &value) {
+        const auto &moved_value = get_moved_value(value);
+
+        if (moved_value.type == ast_node_types::conditional_expression) {
+            return is_true_for_branches(moved_value, [](const ast_node &branch) { return is_null(branch) || is_lambda(branch); }) && !is_null(moved_value);
+        }
+
+        return moved_value.type == ast_node_types::lambda;
     }
 
     bool type_checker::has_valid_modifiers(const type_expression &type) {

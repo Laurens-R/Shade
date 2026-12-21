@@ -27,6 +27,7 @@ In each scope, the parser tries the rules in a fixed order and uses the first on
 - A `;` directly after a closing `}` is skipped.
 - If no rule matches, pass 1 logs an error and skips the rest of that scope. The scopes around it are still mapped.
 - The statement rule comes last, because it accepts everything up to the next `;`. It would otherwise also accept the start of any other construct.
+- The body of a lambda is part of the statement that contains it. It gets a code map when that statement is parsed, see [Lambdas](lambdas.md#code-map-of-the-body).
 - A field in a struct is captured as a statement. Pass 2 decides what it means.
 - `else if` and `else` are only tried directly after an `if`. In the code map they are not children of the `if`, but follow it in the same list. The keys and functions for `else if` are called `if_else`.
 

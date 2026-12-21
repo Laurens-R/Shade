@@ -156,8 +156,9 @@ primary             = literal
                     | "(" expression ")" ;
 
 lambda              = [ "[]" | "[" capture { "," capture } "]" ]
-                      "(" [ parameter { "," parameter } ] ")"
+                      "(" [ lambda_parameter { "," lambda_parameter } ] ")"
                       [ "->" type_expression ] block ;
+lambda_parameter    = type_expression identifier ;
 capture             = "ref" "this" | [ "ref" ] identifier ;
 
 conversion          = ( primitive_type | "ptr" ) "(" expression ")"

@@ -162,6 +162,10 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/block_scope.cpp
         compiler/parser/parsing/block_scope.hpp
         compiler/parser/parsing/host_type.hpp
+        compiler/parser/parsing/found_variable.cpp
+        compiler/parser/parsing/found_variable.hpp
+        compiler/parser/parsing/lambda_parser.cpp
+        compiler/parser/parsing/lambda_parser.hpp
         compiler/parser/parsing/loop_parser.cpp
         compiler/parser/parsing/loop_parser.hpp
         compiler/parser/scanning/parsed_ranges.cpp
@@ -230,6 +234,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/expression_types_tests.cpp
         tests/parser/overload_tests.cpp
         tests/parser/generated_definition_tests.cpp
+        tests/parser/lambda_tests.cpp
         tests/parser/generic_arguments_tests.cpp
         tests/parser/function_instance_tests.cpp
         tests/parser/body_parser_tests.cpp

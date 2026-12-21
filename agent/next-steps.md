@@ -1,13 +1,13 @@
 # Next steps
 
-Handover for a new session, last changed on 2026-12-21. Start here, and only open the other files when a step needs them.
+Handover for a new session, last changed on 2026-12-22. Start here, and only open the other files when a step needs them.
 
 ## Where things stand
 
-- The user committed all code up to `00ac792`, including constants.
-- **Current subject: lambdas.** The user first wants a reusable mechanism for definitions that the compiler generates. Its design is in [generated-definitions.md](../docs/compiler/generated-definitions.md) and [function-values.md](../docs/compiler/function-values.md), approved by the user on 2026-12-21, see Q212 to Q218. The builder is built, **uncommitted**: `compiler/meta/definition_builder` and `generated_origin.hpp`. All 645 tests pass. Next: write the parser design for lambdas, which does not exist yet, and discuss it before building.
+- The user committed all code up to `e31d800`, including generated definitions.
+- **Built last: lambdas** in the parser and type checker, on 2026-12-22, and not committed yet. See [lambdas.md](../docs/compiler/parser/lambdas.md), Q212 to Q232 and the last entry in [progress.md](progress.md). They use the [generated definitions](../docs/compiler/generated-definitions.md). The full build has no warnings, and all 674 tests pass. How a lambda is stored, see [function-values.md](../docs/compiler/function-values.md), belongs to code generation and is not built.
 - New arrays such as `i32[n]`, `foreach`, `break`, `continue`, `length`, `? :`, blocks, `++`, `--` and `sizeof` are built: see [New arrays](../docs/compiler/parser/expressions.md#new-arrays), [foreach](../docs/compiler/parser/bodies.md#foreach), [Size of a type](../docs/compiler/parser/expressions.md#size-of-a-type) and Q183 to Q200.
-- Built last: [constants](../docs/compiler/parser/constants.md) in constant expressions, see Q205 to Q211 and the last entry in [progress.md](progress.md). The full build has no warnings, and all 631 tests pass.
+- Built before that: [constants](../docs/compiler/parser/constants.md) in constant expressions, see Q205 to Q211 and the last entry in [progress.md](progress.md). The full build has no warnings, and all 631 tests pass.
 - Built before that: [enums](../docs/compiler/parser/enums.md), see Q202 to Q204: registration with name conflicts (Q137), the integer type, names with their values (`enum_parser`), enum values such as `color::red`, conversions such as `color(1)` and `i32(c)`, comparisons, and enum values and conversions of integer constants in constant expressions, such as `u8[i32(color::count)]`. A conversion of an integer constant, such as `i32(4)`, is now a constant as well. What is left is in [implementation-gaps.md](implementation-gaps.md): assignments between enums and numbers belong to the checks of complete code, and a conversion of a value that is not constant needs the generated code.
 - Built before that: blocks, `++` and `--`, and `sizeof`, also in array sizes, with [early layouts](../docs/compiler/parser/definitions.md#sizes-that-are-needed-early) and [sizes that depend on `T`](../docs/compiler/parser/type-expressions.md#sizes-with-a-generic-parameter). Before that: `length` and `? :`. Before that: new arrays, `foreach`, `break` and `continue`. Before that: array lists, and lists as default values. Before that: `new` and initializer lists. Before that: assignments with `:=`, `<-`, `var` and the compound operators, moved arguments and errors for a `const`. Before that: `has_errors` on every definition, fields and parameters with an error stay in the program structure, module-level statements, the rule for `=` in the declaration of a `ref` or `ptr`, and `private` for modules, structs, functions and variables. See the last entries under "Parser" in [progress.md](progress.md).
 - Built before that: chains such as `a.items[0].next().x`, the type checker, overloads, and instances of generic structs and functions such as `box<i32>` and `max<u8>`.
@@ -26,7 +26,7 @@ Built on 2026-12-19 and 2026-12-20: choosing between overloads, written generic 
 
 ## Step 2: questions for the user
 
-There are no open questions, except the three that the user deferred. Q212 to Q218, about lambdas and generated definitions, were closed on 2026-12-21. Q137 to Q161, about missing error states, explicit conversions, zero values, constructors and destructors, Q162 to Q166, about module-level statements, default values of parameters and private modules, Q167 to Q174, about assignments and `const` fields, and Q175 to Q178, about `new` and initializer lists, Q179 to Q182, about array lists and lists as default values, Q183 to Q190, about new arrays and `foreach`, Q191 to Q194, about `? :`, and Q195 to Q200, about `++`, `--` and `sizeof`, and Q205 to Q211, about constants, were closed on 2026-12-20. Q96 (`import`), Q104 (arrays of references) and Q106 (arrays of functions) were deferred by the user. Do not raise them again until the user does.
+There are no open questions, except the three that the user deferred. Q212 to Q232, about lambdas and generated definitions, were closed on 2026-12-21 and 2026-12-22. Q137 to Q161, about missing error states, explicit conversions, zero values, constructors and destructors, Q162 to Q166, about module-level statements, default values of parameters and private modules, Q167 to Q174, about assignments and `const` fields, and Q175 to Q178, about `new` and initializer lists, Q179 to Q182, about array lists and lists as default values, Q183 to Q190, about new arrays and `foreach`, Q191 to Q194, about `? :`, and Q195 to Q200, about `++`, `--` and `sizeof`, and Q205 to Q211, about constants, were closed on 2026-12-20. Q96 (`import`), Q104 (arrays of references) and Q106 (arrays of functions) were deferred by the user. Do not raise them again until the user does.
 
 ## Step 3: what is still missing for generics
 
@@ -34,7 +34,6 @@ Generic code can be declared, used, resolved and type-checked, up to the AST. A 
 
 For every part, check whether `/docs/compiler` has a design. If not, discuss one before building. Missing, without a proposed order:
 
-- **Lambdas** (current subject, see above) are not parsed, so `map(items, (i32 x) -> string { ... })` does not work. A named function does.
 - **Structs with the same name** and a different number of generic parameters, such as `result<T>` and `result<T, E>`, give an error, although the language allows them.
 - **Arrays of references** wait for Q104. Until then, the `T[]` field in `list<ref point>` has no known type, and the size of that struct is wrong, without an error.
 - If only one function has a name, the number and types of its arguments are not checked. This belongs to the code-checking subsystem below.
@@ -79,6 +78,7 @@ Leave out `--target tests` to build everything, and `--gtest_filter` to run the 
 | `tests/parser/increment_tests.cpp`, `tests/parser/sizeof_tests.cpp` | `++`, `--` and `sizeof` |
 | `tests/parser/enum_tests.cpp` | Enums: names and values, registration, values in expressions, conversions, comparisons and constants |
 | `tests/parser/constant_tests.cpp` | Constants: local, of a module, in sizes, default values and enum values, circles and errors |
+| `tests/parser/lambda_tests.cpp` | Lambdas: signature, captured variables, `this`, ownership and generic code |
 | `tests/meta/definition_builder_tests.cpp`, `tests/parser/generated_definition_tests.cpp` | Generated definitions |
 | `tests/parser/member_access_tests.cpp` | Chains |
 | `tests/parser/overload_tests.cpp` | Choosing between functions with the same name |

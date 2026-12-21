@@ -117,6 +117,10 @@ Next steps:
 
 **Generated definitions built, 2026-12-21:** after the user approved the design. New: `definition_builder`, `generated_origin`, `generated_from` on types and functions, `function_definition::get_generated_origin`, `get_surrounding_function` and `create_this_type` (moved from `function_parser.cpp`), and `type_definition::is_template`. `type_definition::fields` is now a `deque`. No construct uses the builder yet. Tests are in `definition_builder_tests.cpp` and `generated_definition_tests.cpp`. 645 tests pass, and the full build has no warnings.
 
+**Design of lambdas, 2026-12-22:** written at the user's request, after Q219 to Q232 were answered: [lambdas.md](../docs/compiler/parser/lambdas.md), with links from the other parser documents. Nothing is built yet.
+
+**Lambdas built, 2026-12-22:** at the user's request, following [lambdas.md](../docs/compiler/parser/lambdas.md), up to the AST. New: `lambda_parser`, `range_scanner::scan_body` and `type_checker::get_captured_type`. `found_variable` moved from `expression_parser` to its own file, because `lambda_parser` uses it too. Two details were added to the document: with a capture list, the struct is completed before the body is parsed, and the message for a default value. Attribute arguments are not parsed at all yet, so a lambda in one is not tested. Tests: `tests/parser/lambda_tests.cpp`, and additions in `code_map_tests.cpp` and `type_checker_tests.cpp`.
+
 ## Working notes
 
 - Put each test in the subfolder of `tests` for the subsystem that it tests: `lang`, `lexer`, `meta`, `parser` or `shared`. Add a folder for a new subsystem. (Instruction from the user, 2026-12-19.)

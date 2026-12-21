@@ -919,3 +919,52 @@ TEST_F(type_checker_tests, measured_types) {
     element.type = ast_node_types::subscript;
     EXPECT_EQ(type_checker::get_measured_type(element).error().reason, type_error_reason::depends_on_generic);
 }
+
+//see /docs/compiler/parser/lambdas.md#types-of-the-fields
+TEST_F(type_checker_tests, captured_type) {
+    using shade::capture_kind;
+
+    const type_checker checker(program);
+    const auto expect_type = [&checker](const capture_kind kind, type_expression variable_type, const std::string_view expected) {
+        SCOPED_TRACE(expected);
+        const auto type = checker.get_captured_type(kind, create_node(variable_type));
+        ASSERT_TRUE(type.has_value());
+        EXPECT_EQ(std::string(type->get_name().to_c_string()), expected);
+    };
+    const auto expect_error = [&checker](const capture_kind kind, type_expression variable_type, const type_error_reason reason) {
+        const auto type = checker.get_captured_type(kind, create_node(variable_type));
+        ASSERT_FALSE(type.has_value());
+        EXPECT_EQ(type.error().reason, reason);
+    };
+    const type_expression pointer = {.type = &point_type, .is_ptr = true};
+    const type_expression constant_pointer = {.type = &point_type, .is_const = true, .is_ptr = true};
+    auto owned_function = function_value;
+    owned_function.is_owned = true;
+
+    for (const auto kind : {capture_kind::automatic, capture_kind::reference}) {
+        expect_type(kind, i32_value, "ref i32");
+        expect_type(kind, {.type = i32_type, .is_const = true}, "const ref i32");
+        expect_type(kind, {.type = &point_type, .is_ref = true}, "ref point");
+        expect_type(kind, {.type = &point_type, .is_const = true, .is_ref = true}, "const ref point");
+        expect_type(kind, {.type = &point_type, .is_owned = true, .is_ref = true}, "ref point");
+        expect_type(kind, function_value, "ref func() -> point");
+        expect_type(kind, owned_function, "ref func() -> point");
+        expect_error(kind, generic_value, type_error_reason::depends_on_generic);
+    }
+
+    expect_type(capture_kind::automatic, pointer, "ptr point");
+    expect_type(capture_kind::automatic, constant_pointer, "const ptr point");
+    expect_error(capture_kind::reference, pointer, type_error_reason::captured_address);
+    expect_error(capture_kind::reference, constant_pointer, type_error_reason::captured_address);
+
+    expect_type(capture_kind::copy, i32_value, "i32");
+    expect_type(capture_kind::copy, {.type = i32_type, .is_const = true}, "i32");
+    expect_type(capture_kind::copy, {.type = &point_type, .is_ref = true}, "point");
+    expect_type(capture_kind::copy, {.type = &point_type, .is_owned = true, .is_ref = true}, "point");
+    expect_type(capture_kind::copy, array_value, "i32[3][]");
+    expect_type(capture_kind::copy, pointer, "ptr point");
+    expect_type(capture_kind::copy, constant_pointer, "const ptr point");
+    expect_type(capture_kind::copy, function_value, "ref func() -> point");
+    expect_error(capture_kind::copy, owned_function, type_error_reason::captured_owner);
+    expect_error(capture_kind::copy, generic_value, type_error_reason::depends_on_generic);
+}

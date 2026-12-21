@@ -34,6 +34,16 @@ namespace shade {
         after_null
     };
 
+    /// How a lambda captures a variable.
+    enum class capture_kind {
+        /// Without a capture list.
+        automatic,
+        /// As `ref a`.
+        reference,
+        /// As `a`.
+        copy
+    };
+
     /// The only place with type rules. See /docs/compiler/type-checker.md.
     /// It never logs and never changes anything: it answers questions, and the caller decides what to do with the answer.
     class type_checker {
@@ -174,6 +184,12 @@ namespace shade {
 
             /// The type of a variable that is declared with `var`, this operator and this value.
             [[nodiscard]] std::expected<type_expression, type_error> get_inferred_type(ops_and_actions operation, const ast_node &value) const;
+
+            /// The type of the field in which a lambda captures a variable or field. See /docs/compiler/parser/lambdas.md#types-of-the-fields.
+            [[nodiscard]] std::expected<type_expression, type_error> get_captured_type(capture_kind kind, const ast_node &variable) const;
+
+            /// Whether the value is a lambda, so that the place where it is used can still make it an `owned ref`. Also if `<-` comes before it, or if every branch of a `? :` is a lambda or `null`.
+            static bool is_lambda(const ast_node &value);
 
             static bool has_valid_modifiers(const type_expression &type);
 

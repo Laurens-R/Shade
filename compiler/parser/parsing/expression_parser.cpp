@@ -31,6 +31,7 @@
 #include "constant_expression_parser.hpp"
 #include "enum_parser.hpp"
 #include "instance_parser.hpp"
+#include "lambda_parser.hpp"
 #include "type_expression_parser.hpp"
 #include "typed_declaration_parser.hpp"
 
@@ -50,6 +51,10 @@ namespace shade {
         constexpr std::string_view unknown_token_message = "Could not parse expression. Unknown token found.";
         constexpr std::string_view unsupported_constant_message = "A conversion of a floating-point value or a `? :` cannot be used after the first size yet. Write the number itself, or use a constant.";
 
+        /// What is wrong with an invalid type has already been logged.
+        type_expression *get_known_type(type_expression &type) {
+            return type.is_valid ? &type : nullptr;
+        }
     }
 
     expression_parser::name_scope expression_parser::get_name_scope(const host_type host_environment_type, void *host_environment) {
@@ -383,54 +388,71 @@ namespace shade {
         return context.get_program_structure().get_global_module();
     }
 
-    expression_parser::found_variable expression_parser::found_variable::create(variable_definition &variable) {
-        const bool is_type_known = variable.type_declaration.is_valid;
-        //an error in the type has already been logged, so using the variable too early must not give another one
-        const bool can_be_used_too_early = is_type_known || (variable.is_type_inferred && !variable.has_errors);
+    std::optional<expression_parser::name_scope> expression_parser::get_surroundings(const name_scope &scope) {
+        const auto host = scope.function != nullptr ? lambda_parser::get_surroundings(*scope.function) : std::nullopt;
 
-        return {
-            .name = variable.name,
-            .type = variable.is_type_inferred && !is_type_known ? nullptr : &variable.type_declaration,
-            .declaration_end_token_index = can_be_used_too_early ? variable.declaration_end_token_index : 0,
-            .definition = &variable
-        };
+        return host ? std::optional(get_name_scope(host->type, host->environment)) : std::nullopt;
     }
 
-    std::optional<expression_parser::found_variable> expression_parser::find_variable(const cstring &path, const bool is_call, const name_scope &scope, compile_context &context) {
-        //what is wrong with the type has already been logged
-        const auto get_known_type = [](type_expression &type) {
-            return type.is_valid ? &type : nullptr;
-        };
+    function_definition *expression_parser::get_source_function(const name_scope &scope) {
+        auto source_scope = scope;
 
-        if (scope.function != nullptr) {
-            if (auto *const variable = scope.function->find_variable(path)) {
-                return found_variable::create(*variable);
+        while (const auto surroundings = get_surroundings(source_scope)) {
+            source_scope = *surroundings;
+        }
+
+        return source_scope.function;
+    }
+
+    std::optional<found_variable> expression_parser::find_variable_in_scope(const cstring &name, const name_scope &scope) {
+        if (scope.function == nullptr) {
+            auto *const variable = scope.module != nullptr ? scope.module->find_variable_in_block(name) : nullptr;
+            return variable != nullptr ? std::optional(found_variable::create(*variable)) : std::nullopt;
+        }
+
+        if (auto *const variable = scope.function->find_variable(name)) {
+            return found_variable::create(*variable);
+        }
+
+        if (auto *const argument = scope.function->find_argument(name)) {
+            return found_variable{.name = argument->name, .type = get_known_type(argument->type)};
+        }
+
+        //the fields of a lambda are everything that it has captured
+        auto *const captured_field = get_surroundings(scope) ? scope.function->related_type->find_field(name) : nullptr;
+
+        return captured_field != nullptr ? std::optional(found_variable{.name = captured_field->name, .type = get_known_type(captured_field->type_declaration)}) : std::nullopt;
+    }
+
+    std::optional<found_variable> expression_parser::find_variable(const cstring &path, const bool is_call, const name_scope &scope, compile_context &context) {
+        if (auto variable = find_variable_in_scope(path, scope)) {
+            return variable;
+        }
+
+        for (auto surroundings = get_surroundings(scope); surroundings; surroundings = get_surroundings(*surroundings)) {
+            if (auto variable = find_variable_in_scope(path, *surroundings)) {
+                variable->place = variable_place::around_lambda;
+                return variable;
+            }
+        }
+
+        if (const auto *const function = get_source_function(scope); function != nullptr && function->is_method) {
+            auto *const parent_type = context.get_program_structure().get_type_definition(function->parent_path);
+
+            if (auto *const field = parent_type != nullptr ? parent_type->find_field(path) : nullptr) {
+                return found_variable{.name = field->name, .type = get_known_type(field->type_declaration), .place = variable_place::field};
             }
 
-            if (auto *const argument = scope.function->find_argument(path)) {
-                return found_variable{.name = argument->name, .type = get_known_type(argument->type)};
-            }
-
-            if (scope.function->is_method) {
-                auto *const parent_type = context.get_program_structure().get_type_definition(scope.function->parent_path);
-
-                if (auto *const field = parent_type != nullptr ? parent_type->find_field(path) : nullptr) {
-                    return found_variable{.name = field->name, .type = get_known_type(field->type_declaration)};
-                }
-
-                if (is_call && parent_type != nullptr && !parent_type->find_methods(path).empty()) {
-                    return std::nullopt;
-                }
-            }
-
-            if (is_call && get_generic_scope(scope).find_parameter(path) != nullptr) {
+            if (is_call && parent_type != nullptr && !parent_type->find_methods(path).empty()) {
                 return std::nullopt;
             }
-        } else if (scope.module != nullptr) {
-            if (auto *const variable = scope.module->find_variable_in_block(path)) {
-                return found_variable::create(*variable);
-            }
-        } else if (scope.type != nullptr && scope.is_measured) {
+        }
+
+        if (scope.function != nullptr && is_call && get_generic_scope(scope).find_parameter(path) != nullptr) {
+            return std::nullopt;
+        }
+
+        if (scope.type != nullptr && scope.is_measured) {
             //only its type is used, see /docs/language/functions.md#default-values
             auto *const type = context.get_program_structure().get_type_definition(scope.type->full_path);
 
@@ -457,9 +479,13 @@ namespace shade {
         return std::nullopt;
     }
 
+    std::optional<found_variable> expression_parser::find_variable_around_lambda(const cstring &name, const code_host &surroundings, compile_context &context) {
+        return find_variable(name, false, get_name_scope(surroundings.type, surroundings.environment), context);
+    }
+
     std::vector<function_definition *> expression_parser::find_functions(const cstring &path, const name_scope &scope, compile_context &context) {
-        if (scope.function != nullptr && scope.function->is_method) {
-            auto *const parent_type = context.get_program_structure().get_type_definition(scope.function->parent_path);
+        if (const auto *const function = get_source_function(scope); function != nullptr && function->is_method) {
+            auto *const parent_type = context.get_program_structure().get_type_definition(function->parent_path);
             auto methods = parent_type != nullptr ? parent_type->find_methods(path) : std::vector<function_definition *>{};
 
             if (!methods.empty()) {
@@ -467,6 +493,123 @@ namespace shade {
             }
         }
         return get_module(scope, context)->find_functions_by_relative_path(path);
+    }
+
+    bool expression_parser::is_value_used(const name_scope &scope) {
+        return !scope.is_measured && !scope.is_constant;
+    }
+
+    std::optional<ast_node> expression_parser::create_this_node(const std::vector<language_token> &tokens, const size_t token_index, const name_scope &scope, compile_context &context) {
+        const auto &token = tokens[token_index];
+        auto *const function = get_source_function(scope);
+
+        if (function == nullptr || function->this_type.is_void()) {
+            context.log_error(token.line, token.column, "`this` can only be used in a method.");
+            return std::nullopt;
+        }
+
+        auto *type = &function->this_type;
+
+        if (function != scope.function && is_value_used(scope)) {
+            auto *const field = lambda_parser::capture_this(*scope.function, tokens, token_index, context);
+
+            if (field == nullptr) {
+                return std::nullopt;
+            }
+
+            type = &field->type_declaration;
+        }
+
+        ast_node node;
+        node.type = ast_node_types::this_reference;
+        node.token = &token;
+        node.value = spelling::structs::keyword_this;
+        node.related_type_expression = type;
+        node.related_type = type->type;
+
+        return node;
+    }
+
+    std::optional<ast_node> expression_parser::create_field_node(const cstring &name, const std::vector<language_token> &tokens, const size_t token_index, const name_scope &scope, compile_context &context) {
+        const auto this_node = create_this_node(tokens, token_index, scope, context);
+
+        if (!this_node) {
+            return std::nullopt;
+        }
+
+        ast_node node;
+        node.type = ast_node_types::member_access;
+        node.token = &tokens[token_index];
+        node.value = name;
+        node.add_child_node(*this_node);
+        set_field_type(node, *this_node->related_type->find_field(name), *this_node->related_type_expression);
+
+        return node;
+    }
+
+    std::optional<ast_node> expression_parser::create_variable_node(const found_variable &variable, const std::vector<language_token> &tokens, const size_t token_index, const name_scope &scope, compile_context &context) {
+        if (variable.place == variable_place::field && get_surroundings(scope)) {
+            return create_field_node(variable.name, tokens, token_index, scope, context);
+        }
+
+        auto used_variable = variable;
+
+        if (variable.place == variable_place::around_lambda && !variable.is_constant() && is_value_used(scope)) {
+            auto *const field = lambda_parser::capture(*scope.function, variable.name, tokens, token_index, context);
+
+            if (field == nullptr) {
+                return std::nullopt;
+            }
+
+            used_variable = {.name = field->name, .type = get_known_type(field->type_declaration)};
+        }
+
+        ast_node node;
+        set_variable(node, used_variable, tokens[token_index]);
+
+        return node;
+    }
+
+    std::optional<ast_node> expression_parser::create_captured_value(const found_variable &variable, const std::vector<language_token> &tokens, const size_t token_index, const code_host &surroundings, compile_context &context) {
+        const auto scope = get_name_scope(surroundings.type, surroundings.environment);
+
+        return variable.place == variable_place::field ? create_field_node(variable.name, tokens, token_index, scope, context) : create_variable_node(variable, tokens, token_index, scope, context);
+    }
+
+    std::optional<ast_node> expression_parser::create_captured_this(const std::vector<language_token> &tokens, const size_t token_index, const code_host &surroundings, compile_context &context) {
+        return create_this_node(tokens, token_index, get_name_scope(surroundings.type, surroundings.environment), context);
+    }
+
+    bool expression_parser::check_declaration_access(const auto &declaration, const language_token &name_token, const name_scope &scope, compile_context &context) {
+        const auto access = type_checker::check_declaration_access(declaration.name, declaration.is_private, *declaration.related_module, *get_module(scope, context));
+
+        if (!access) {
+            log_type_error(access.error(), name_token, context);
+        }
+
+        return access.has_value();
+    }
+
+    bool expression_parser::check_variable_use(const found_variable &variable, const std::vector<language_token> &tokens, const size_t token_index, const name_scope &scope, compile_context &context) {
+        const auto &token = tokens[token_index];
+
+        if (variable.module_variable != nullptr && !check_declaration_access(*variable.module_variable, token, scope, context)) {
+            return false;
+        }
+
+        //see /docs/compiler/parser/constants.md#using-a-constant
+        const bool can_be_used_early = scope.is_constant && variable.is_in_module() && variable.is_constant();
+
+        if (token_index < variable.declaration_end_token_index && !can_be_used_early) {
+            context.log_error(token.line, token.column, "This variable has no value yet, because its declaration has not run at this point.");
+            return false;
+        }
+
+        return true;
+    }
+
+    bool expression_parser::check_captured_variable(const found_variable &variable, const std::vector<language_token> &tokens, const size_t name_token_index, const code_host &surroundings, compile_context &context) {
+        return check_variable_use(variable, tokens, name_token_index, get_name_scope(surroundings.type, surroundings.environment), context);
     }
 
     std::vector<token_part> expression_parser::split_call_arguments(const std::vector<language_token> &tokens, const token_part &arguments) {
@@ -608,15 +751,33 @@ namespace shade {
         return type ? std::optional(*type) : std::nullopt;
     }
 
+    bool expression_parser::is_local_name_in_use(const cstring &name, const name_scope &scope) {
+        const bool is_in_use = scope.function != nullptr
+                                   ? scope.function->find_variable(name) != nullptr || scope.function->find_argument(name) != nullptr
+                                   : scope.module->find_variable_in_block(name) != nullptr;
+        const auto surroundings = get_surroundings(scope);
+
+        return is_in_use || (surroundings && is_local_name_in_use(name, *surroundings));
+    }
+
+    bool expression_parser::is_name_used_around_lambda(const cstring &name, const code_host &surroundings) {
+        return is_local_name_in_use(name, get_name_scope(surroundings.type, surroundings.environment));
+    }
+
     bool expression_parser::is_name_in_use(const cstring &name, const size_t name_token_index, const name_scope &scope) {
+        if (is_local_name_in_use(name, scope)) {
+            return true;
+        }
+
+        //a local variable can hide a variable of a module
         if (scope.function != nullptr) {
-            return scope.function->find_variable(name) != nullptr || scope.function->find_argument(name) != nullptr;
+            return false;
         }
 
         //just as in a function, a variable that is declared after the block is not visible in it yet
         const auto *const module_variable = scope.module->find_variable(name);
 
-        return scope.module->find_variable_in_block(name) != nullptr || (module_variable != nullptr && module_variable->type_declaration.token_index_to < name_token_index);
+        return module_variable != nullptr && module_variable->type_declaration.token_index_to < name_token_index;
     }
 
     variable_definition *expression_parser::declare_variable(const std::vector<language_token> &tokens, const type_expression &type, const token_part &statement, const name_scope &scope, compile_context &context) {
@@ -631,7 +792,7 @@ namespace shade {
         }
 
         if (is_name_in_use(name_token.text, type.token_index_to, scope)) {
-            context.log_error(name_token.line, name_token.column, "A variable or parameter with this name already exists in this scope.");
+            context.log_error(name_token.line, name_token.column, name_in_use_message);
             return nullptr;
         }
 
@@ -726,16 +887,6 @@ namespace shade {
     void expression_parser::log_type_error(const type_error &error, const language_token &value_token, compile_context &context) {
         const auto &token = error.node != nullptr ? *error.node->token : value_token;
         context.log_error(token.line, token.column, error.get_message());
-    }
-
-    bool expression_parser::check_declaration_access(const auto &declaration, const language_token &name_token, const name_scope &scope, compile_context &context) {
-        const auto access = type_checker::check_declaration_access(declaration.name, declaration.is_private, *declaration.related_module, *get_module(scope, context));
-
-        if (!access) {
-            log_type_error(access.error(), name_token, context);
-        }
-
-        return access.has_value();
     }
 
     void expression_parser::set_type(ast_node &node, const std::optional<type_expression> &type) {
@@ -1624,8 +1775,41 @@ namespace shade {
         return is_valid;
     }
 
+    bool expression_parser::apply_owner(ast_node &value, const name_scope &scope, compile_context &context) {
+        if (value.type == ast_node_types::move) {
+            const auto &moved_value = value.get_child_node(0);
+            const bool is_valid = apply_owner(value.get_child_node(0), scope, context);
+            value.related_type_expression = moved_value.related_type_expression;
+            value.owned_type_expression = moved_value.owned_type_expression;
+            return is_valid;
+        }
+
+        if (value.type == ast_node_types::conditional_expression) {
+            for (const size_t branch_index : {first_branch_index, second_branch_index}) {
+                auto &branch = value.get_argument_node(branch_index);
+
+                //a branch can also be `null`
+                if (type_checker::is_lambda(branch) && !apply_owner(branch, scope, context)) {
+                    return false;
+                }
+            }
+
+            return apply_conditional_type(value, scope, context);
+        }
+
+        auto type = *value.related_type_expression;
+        type.is_owned = true;
+        set_type(value, type);
+
+        return true;
+    }
+
     bool expression_parser::apply_expected_type(ast_node &value, const type_expression *type, const name_scope &scope, compile_context &context) {
         const bool is_type_known = type != nullptr && type->is_valid && !type->is_void();
+
+        if (is_type_known && type->is_owned && type->is_function() && type_checker::is_lambda(value)) {
+            return apply_owner(value, scope, context);
+        }
 
         if (!is_type_known || !type_checker::is_list_without_type(value)) {
             return true;
@@ -1690,7 +1874,7 @@ namespace shade {
         for (size_t index = 0; index < std::min(call_node.get_argument_node_count(), function.arguments.size()); ++index) {
             auto &argument = call_node.get_argument_node(index);
 
-            if (!type_checker::is_list_without_type(argument)) {
+            if (!type_checker::is_list_without_type(argument) && !type_checker::is_lambda(argument)) {
                 continue;
             }
 
@@ -2245,16 +2429,34 @@ namespace shade {
             }
 
             if (current_token.has_spelling(spelling::structs::keyword_this)) {
-                if (scope.function == nullptr || scope.function->this_type.is_void()) {
-                    context.log_error(current_token.line, current_token.column, "`this` can only be used in a method.");
+                const auto this_node = create_this_node(tokens, current_token_index, scope, context);
+
+                if (!this_node) {
                     return false;
                 }
 
-                node.type = ast_node_types::this_reference;
-                node.related_type_expression = &scope.function->this_type;
-                node.related_type = scope.function->this_type.type;
-                nodes.push_back(node);
+                nodes.push_back(*this_node);
                 current_token_index++;
+                continue;
+            }
+
+            if (lambda_parser::is_lambda(tokens, current_token_index, last_token_index)) {
+                const auto host = get_body_host(scope);
+
+                //outside a body, there is nothing that could run a lambda
+                if (!host) {
+                    context.log_error(current_token.line, current_token.column, unknown_token_message);
+                    return false;
+                }
+
+                const auto end_token_index = lambda_parser::parse(node, tokens, current_token_index, last_token_index, *host, context);
+
+                if (!end_token_index) {
+                    return false;
+                }
+
+                nodes.push_back(node);
+                current_token_index = *end_token_index;
                 continue;
             }
 
@@ -2374,24 +2576,17 @@ namespace shade {
                     return false;
                 }
 
-                const auto *const module_variable = variable->module_variable;
-
-                if (module_variable != nullptr && !check_declaration_access(*module_variable, current_token, scope, context)) {
+                if (!check_variable_use(*variable, tokens, current_token_index, scope, context)) {
                     return false;
                 }
 
-                const auto *const definition = variable->definition;
+                const auto variable_node = create_variable_node(*variable, tokens, current_token_index, scope, context);
 
-                //see /docs/compiler/parser/constants.md#using-a-constant
-                const bool can_be_used_early = scope.is_constant && definition != nullptr && definition->related_module != nullptr && !definition->is_in_block && definition->is_constant();
-
-                if (current_token_index < variable->declaration_end_token_index && !can_be_used_early) {
-                    context.log_error(current_token.line, current_token.column, "This variable has no value yet, because its declaration has not run at this point.");
+                if (!variable_node) {
                     return false;
                 }
 
-                set_variable(node, *variable, current_token);
-                nodes.push_back(node);
+                nodes.push_back(*variable_node);
                 current_token_index = symbol_to_token_index + 1;
                 continue;
             }
@@ -2434,7 +2629,9 @@ namespace shade {
                 //all functions with the same path belong to the same struct or module
                 const auto &first_function = *functions.front();
 
-                if (first_function.is_method && (scope.function == nullptr || scope.function->related_type != first_function.related_type)) {
+                const auto *const source_function = get_source_function(scope);
+
+                if (first_function.is_method && (source_function == nullptr || source_function->related_type != first_function.related_type)) {
                     context.log_error(current_token.line, current_token.column, "A method needs a value to work on. Call it with `.` after that value.");
                     return false;
                 }
@@ -2459,9 +2656,23 @@ namespace shade {
                     continue;
                 }
 
+                const type_expression *owner_type = nullptr;
+
+                //the method of a lambda has another `this`, so the object must be a part of the call
+                if (first_function.is_method && source_function != scope.function) {
+                    const auto this_node = create_this_node(tokens, current_token_index, scope, context);
+
+                    if (!this_node) {
+                        return false;
+                    }
+
+                    node.add_child_node(*this_node);
+                    owner_type = this_node->related_type_expression;
+                }
+
                 const auto end_token_index = parse_call(node, tokens, next_index, last_token_index, scope, context);
 
-                if (!end_token_index || !apply_function(node, functions, *generic_arguments, nullptr, scope, context)) {
+                if (!end_token_index || !apply_function(node, functions, *generic_arguments, owner_type, scope, context)) {
                     return false;
                 }
 
@@ -2681,7 +2892,7 @@ namespace shade {
         return parse_value_with_type(tokens, {expression_from_index, expression_to_index + 1}, scope, context);
     }
 
-    std::optional<expression_parser::found_variable> expression_parser::find_constant(const std::vector<language_token> &tokens, const cstring &path, const code_host &host, const std::optional<size_t> declared_before_token_index, compile_context &context) {
+    std::optional<found_variable> expression_parser::find_constant(const std::vector<language_token> &tokens, const cstring &path, const code_host &host, const std::optional<size_t> declared_before_token_index, compile_context &context) {
         const auto variable = find_variable(path, false, get_name_scope(host.type, host.environment), context);
 
         if (!variable) {

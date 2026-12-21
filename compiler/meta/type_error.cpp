@@ -29,6 +29,10 @@ namespace shade {
                 return cstring(std::format("The result of this calculation does not fit in the type `{}`.", type));
             case type_error_reason::calculation_without_integer:
                 return "The result of this operator is not an integer.";
+            case type_error_reason::captured_address:
+                return cstring(std::format("`{}` is a `ptr`, so it can only be captured as a copy.", type));
+            case type_error_reason::captured_owner:
+                return cstring(std::format("`{0}` owns a lambda, which cannot be copied. Write `ref {0}`.", type));
             case type_error_reason::conflicting_generic_arguments:
                 return cstring(std::format("A generic argument cannot be both `{}` and `{}`.", type, other_type));
             case type_error_reason::constant_target:

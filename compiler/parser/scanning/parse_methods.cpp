@@ -90,6 +90,15 @@ namespace shade {
             .match_and_capture_token(spelling::actions::end_of_statement, range_keys::external_function_end)
             .set_type(range_keys::external_function_type_key);
 
+        //the lexer gives `[]` as a single token
+        lambdas.optional_match_and_capture_token(spelling::types::dynamic_array, range_keys::lambda_empty_capture_list)
+               .optional_capture_range(spelling::functions::lambda_begin_capture, spelling::functions::lambda_end_capture, range_keys::lambda_capture_list)
+               .capture_range(spelling::functions::begin_arguments, spelling::functions::end_arguments, range_keys::function_arguments);
+
+        with_return_type(lambdas)
+            .capture_range(spelling::functions::begin_body, spelling::functions::end_body, range_keys::lambda_body)
+            .set_type(range_keys::lambda_type_key);
+
         if_conditional.match_and_capture_token(spelling::conditional::keyword_if, range_keys::if_keyword)
                       .capture_range(spelling::conditional::begin_condition_group, spelling::conditional::end_condition_group, range_keys::if_condition)
                       .capture_range(spelling::conditional::begin_body, spelling::conditional::end_body, range_keys::if_body)

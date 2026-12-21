@@ -2,8 +2,6 @@
 
 A generated definition is a struct or function that the compiler makes itself, because a construct in the source needs it. The first use is the struct behind a [lambda](../language/functions.md#functions-as-values). The mechanism knows nothing about lambdas, so that other constructs, such as attributes, can use it later.
 
-The mechanism is built, but no construct uses it yet.
-
 ## Principles
 
 - A generated definition is an ordinary `type_definition` or `function_definition`, stored in the program structure in the same place as every other one. Later steps handle it without knowing that it was generated.

@@ -19,7 +19,6 @@
 
 #include "body_parser.hpp"
 #include "generic_parameter_parser.hpp"
-#include "host_type.hpp"
 #include "instance_parser.hpp"
 #include "type_expression_parser.hpp"
 #include "typed_declaration_parser.hpp"
@@ -137,8 +136,8 @@ namespace shade {
         }
     }
 
-    bool function_parser::parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func) {
-        const auto argument = typed_declaration_parser::parse(tokens, argument_part, declaration_kinds::parameter, context, func.related_module->full_path, generic_scope::create(func));
+    bool function_parser::parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func, const std::optional<code_host> &host) {
+        const auto argument = typed_declaration_parser::parse(tokens, argument_part, declaration_kinds::parameter, context, func.related_module->full_path, generic_scope::create(func), host);
 
         const auto &name_token = tokens[argument.name_token_index];
         const bool is_name_in_use = !argument.name.is_empty() && func.find_argument(argument.name) != nullptr;
@@ -156,7 +155,7 @@ namespace shade {
         return argument.is_valid && !is_name_in_use && !is_default_value_missing;
     }
 
-    bool function_parser::parse_return_type(const std::vector<language_token> &tokens, const parsed_range &return_type_range, compile_context &context, function_definition &func) {
+    bool function_parser::parse_return_type(const std::vector<language_token> &tokens, const parsed_range &return_type_range, compile_context &context, function_definition &func, const std::optional<code_host> &host) {
         //the last token of the range is the `{` of the body
         const size_t end_token_index = return_type_range.to_token_index;
         const auto &first_token = tokens[return_type_range.from_token_index];
@@ -166,7 +165,7 @@ namespace shade {
             return false;
         }
 
-        const auto type = type_expression_parser::parse_complete(tokens, {return_type_range.from_token_index, end_token_index}, context, func.related_module->full_path, generic_scope::create(func));
+        const auto type = type_expression_parser::parse_complete(tokens, {return_type_range.from_token_index, end_token_index}, context, func.related_module->full_path, generic_scope::create(func), host);
 
         if (!type) {
             return false;

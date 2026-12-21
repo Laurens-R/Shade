@@ -17,12 +17,12 @@ A value with a function type takes 16 bytes, which is `address_with_length_size`
 
 ## The struct of a lambda
 
-The struct is a [generated definition](generated-definitions.md). Its fields are, in this order:
+The struct is a [generated definition](generated-definitions.md). [Lambdas](parser/lambdas.md) describes how the parser makes it. Its fields are, in this order:
 
 | Field | Type | Contents |
 |---|---|---|
 | release address | `ptr` without a type, see `type_expression::is_raw_address` | the code that releases the captured variables, or null if none of them needs that |
-| one for each captured variable | `ref T`, `const ref T`, or the type of the variable | the reference or the copy, see [Capturing a reference](../language/functions.md#capturing-a-reference) |
+| one for each captured variable | `ref T`, `const ref T`, or the type of the variable | the reference or the copy, see [Types of the fields](parser/lambdas.md#types-of-the-fields) |
 
 The release address is always at offset 0. It can therefore be found through the object address alone, without knowing the struct.
 

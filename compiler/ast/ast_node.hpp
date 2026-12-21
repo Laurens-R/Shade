@@ -45,6 +45,7 @@ namespace shade {
         function_definition,
         increment,
         initializer_list,
+        lambda,
         length_of_statement,
         loop_for,
         loop_foreach,

@@ -55,7 +55,8 @@ namespace shade {
             static std::optional<ast_node> parse_default_list(const std::vector<language_token> &tokens, const type_expression &type, const std::shared_ptr<ast_node> &default_value, size_t declaration_end_token_index, host_type host_environment_type, void *host_environment, compile_context &context);
 
             /// Parses tokens that must be exactly one declaration. Everything that is correct is in the result, also if another part is wrong. A default value with a list or a new array is an empty node until `parse_default_list` is used.
-            static typed_declaration parse(const std::vector<language_token> &tokens, const token_part &part, declaration_kinds kind, compile_context &context, const cstring &module_path, const generic_scope &generics);
+            /// The host is only needed inside a body, so that the size of an array can use a local constant.
+            static typed_declaration parse(const std::vector<language_token> &tokens, const token_part &part, declaration_kinds kind, compile_context &context, const cstring &module_path, const generic_scope &generics, const std::optional<code_host> &host = std::nullopt);
     };
 } // shade
 

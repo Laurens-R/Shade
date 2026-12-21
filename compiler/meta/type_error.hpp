@@ -20,6 +20,8 @@ namespace shade {
         array_of_references,
         calculation_overflow,
         calculation_without_integer,
+        captured_address,
+        captured_owner,
         conflicting_generic_arguments,
         constant_target,
         conversion_not_possible,
@@ -82,7 +84,7 @@ namespace shade {
         type_error_reason reason;
         /// The part of the expression that caused it. Empty if that is the value that the question was about.
         const ast_node *node = nullptr;
-        /// The names that the message is about: one or two types, a field and its struct, or an array and the number of elements in its list.
+        /// The names that the message is about: one or two types, a captured variable, a field and its struct, or an array and the number of elements in its list.
         cstring type_name = cstring::empty();
         cstring other_type_name = cstring::empty();
 

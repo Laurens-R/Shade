@@ -56,6 +56,11 @@ namespace shade {
         static constexpr std::string_view external_function_reference = "external_function_reference";
         static constexpr std::string_view external_function_end = "external_function_end";
 
+        static constexpr std::string_view lambda_type_key = "lambda";
+        static constexpr std::string_view lambda_empty_capture_list = "lambda_empty_capture_list";
+        static constexpr std::string_view lambda_capture_list = "lambda_capture_list";
+        static constexpr std::string_view lambda_body = "lambda_body";
+
         static constexpr std::string_view generic_type_key = "generic";
         static constexpr std::string_view generic_range = "generic_range";
 

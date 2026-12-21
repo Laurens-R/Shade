@@ -34,6 +34,8 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `conditional_parser` | `if`, `else if` and `else` |
 | `loopparser` | `for`, `foreach` and `while` |
 | `expressionparser` | Expressions, assignments and variable declarations |
+| `lambda_parser` | Lambdas and their captured variables, see [Lambdas](lambdas.md) |
+| `found_variable` | The result of looking up the name of a variable, shared by `expression_parser` and `lambda_parser` |
 | `token_utils` | Finds or divides at a symbol in a range of tokens, without looking between nested brackets |
 | `host_type.hpp` | The kind of definition that contains an expression |
 

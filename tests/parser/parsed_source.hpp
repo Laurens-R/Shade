@@ -216,6 +216,7 @@ std::string describe_nodes(const size_t node_count, const auto &get_node) {
 /// - a function that is used as a value becomes its name, without `[]`
 /// - a conversion becomes `i64(a)`, also if it is not written in the source
 /// - an enum value becomes `color::red`, with the full path of the enum
+/// - a lambda becomes `(lambda (:= a a))`, with every variable that it captures and the value of it in the surrounding code
 /// - a node that could not be parsed becomes `<error>`
 inline std::string describe_node(const shade::ast_node &node) {
     using shade::ast_node_types;
@@ -248,6 +249,7 @@ inline std::string describe_node(const shade::ast_node &node) {
         case ast_node_types::enum_value: return describe_type_of(node) + "::" + value;
         case ast_node_types::initializer_list: return value + "{" + arguments() + "}";
         case ast_node_types::array_list: return (node.related_type_expression == nullptr ? "" : describe_type_of(node)) + "{" + arguments() + "}";
+        case ast_node_types::lambda: return "(lambda" + (node.get_argument_node_count() == 0 ? "" : " " + arguments()) + ")";
         case ast_node_types::increment: return node.is_postfix ? "(" + children() + " " + value + ")" : "(" + value + " " + children() + ")";
         case ast_node_types::length_of_statement: return "(length " + children() + ")";
         case ast_node_types::sizeof_statement: return "(sizeof " + (node.measured_type == nullptr ? "<unknown>" : describe_type(*node.measured_type)) + ")";

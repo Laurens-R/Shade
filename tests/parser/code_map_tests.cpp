@@ -12,6 +12,7 @@
 #include <compiler/parser/parser.hpp>
 #include <compiler/parser/scanning/parsed_ranges.hpp>
 #include <compiler/parser/scanning/range_keys.hpp>
+#include <compiler/parser/scanning/range_scanner.hpp>
 
 namespace {
     /// The result of pass 1 for a source, including everything that the result refers to.
@@ -222,6 +223,23 @@ TEST(code_map, statement_with_a_body_inside) {
 
     expect_code_map("apply((i32 x) -> i32 { i32 y = x; return y; }, 5); a;", "statement statement");
     expect_code_map("point p = { x = 1, y = 2 }; a;", "statement statement");
+}
+
+//see /docs/compiler/parser/lambdas.md#code-map-of-the-body
+TEST(code_map, body_of_a_lambda) {
+    const auto scan_body = [](const std::string_view code, const std::string_view expected, const size_t error_count) {
+        SCOPED_TRACE(code);
+        shade::compile_context context;
+        const auto tokens = shade::lexer(code, context).tokenize();
+        EXPECT_EQ(describe(shade::range_scanner::scan_body(tokens, 0, tokens.size() - 1, context)), expected);
+        EXPECT_EQ(context.get_errors().size(), error_count);
+    };
+
+    scan_body("{ }", "", 0);
+    scan_body("{ i32 y = x; return y; }", "statement statement", 0);
+    scan_body("{ if (a) { b; } else { c; } while (d) { break; } { e; } }", "if(statement) else(statement) while(statement) raw(statement)", 0);
+    scan_body("{ g(() { a; b; }); c; }", "statement statement", 0);
+    scan_body("{ a; b }", "statement", 1);
 }
 
 TEST(code_map, simple_statements) {

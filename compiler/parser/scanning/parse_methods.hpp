@@ -18,6 +18,7 @@ namespace shade {
         range_parser destructors;
         range_parser functions;
         range_parser external_functions;
+        range_parser lambdas;
         range_parser if_conditional;
         range_parser if_else_conditional;
         range_parser else_conditional;

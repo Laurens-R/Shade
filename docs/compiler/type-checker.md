@@ -41,6 +41,7 @@ The type checker answers the questions that the parser needs to give every expre
 | `derive_list_arguments` | Which generic arguments does a struct get from an initializer list? | [Creating a generic struct](../language/generics/creating-structs.md#creating-a-generic-struct) |
 | `get_zero_value_constructors` | Does this type have a zero value, and which constructors give it? | [Zero value](../language/variables.md#zero-value) |
 | `choose_function_value` | Which function is meant if its name is used without a call, and with which generic arguments? | [Functions as values](../language/functions.md#functions-as-values), [Generic functions as values](../language/generics/calls.md#generic-functions-as-values) |
+| `get_captured_type` | Which type does a captured variable have in a lambda? See [Types of the fields](parser/lambdas.md#types-of-the-fields). | [Capturing a reference](../language/functions.md#capturing-a-reference) |
 | `has_same_parameters` | Do two functions with the same name have the same parameter types, so that they cannot exist together? | [Name conflicts](../language/modules.md#name-conflicts) |
 
 One question can use another, so each rule has one implementation.

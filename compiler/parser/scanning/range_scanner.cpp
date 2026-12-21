@@ -134,4 +134,11 @@ namespace shade {
 
         return code_map;
     }
+
+    std::vector<parsed_ranges> range_scanner::scan_body(const std::vector<language_token> &tokens, const size_t begin_token_index, const size_t end_token_index, compile_context &context) {
+        std::vector<parsed_ranges> code_map;
+        map_scope(tokens, begin_token_index + 1, end_token_index - 1, code_map, context, map_statement);
+
+        return code_map;
+    }
 } // shade

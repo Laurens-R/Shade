@@ -25,6 +25,7 @@ The design is divided over the files in `parser/`. Only open the file that you n
 | [parser/bodies.md](parser/bodies.md) | Bodies, Host |
 | [parser/expressions.md](parser/expressions.md) | Expressions, 1. Declaration or assignment, Compound operators, Inferred types, 2. From tokens to a flat list of nodes, Moved arguments, Written generic arguments, 3. From a flat list to a tree |
 | [parser/chains.md](parser/chains.md) | Chains |
+| [parser/lambdas.md](parser/lambdas.md) | Lambdas: recognising, code map of the body, steps, names in the body, captured variables, AST, errors |
 | [parser/ast.md](parser/ast.md) | AST nodes, Errors, Ownership and lifetime |
 
 ## Overview

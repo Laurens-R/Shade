@@ -136,7 +136,7 @@ This also holds for fields, for the [default value](../functions.md#default-valu
 
 `=` works on the value here as well: `a = b;` assigns the value of `b` to the object that `a` owns. `a` keeps owning the same object.
 
-An object has exactly one owner, so `:=` cannot make an `owned ref` refer to something that exists already. Only two values are allowed after it. Everything else needs `<-`.
+An object has exactly one owner, so `:=` cannot make an `owned ref` refer to something that exists already. Only `null` and a new object are allowed after it. A new object comes from `new`, or is a [lambda](../functions.md#lifetime-of-a-lambda). Everything else needs `<-`.
 
 | Statement | Meaning if `a` is an `owned ref` |
 |---|---|
@@ -293,7 +293,7 @@ r :== x + 1;    // error
 | Use of a null value | The value of a `ref` is used while the `ref` is null, or the content of a `string` or dynamic array that is null is accessed, see the [table](#null) | runtime |
 | `=` in the declaration of a reference | A variable, field or parameter with the type `ref`, `ptr` or `owned ref` is declared with `=`, whatever the value is | compile |
 | `:=` with a target that cannot refer | The target of `:=` is not a `ref` or `ptr` | compile |
-| `:=` with an `owned ref` | The target of `:=` is an `owned ref`, and the value is not `null` or `new` | compile |
+| `:=` with an `owned ref` | The target of `:=` is an `owned ref`, and the value is not `null`, `new` or a lambda | compile |
 | Address of a temporary reference | The target of `:=` or `<-` is the result of a call, or `this` | compile |
 | Reference to another type | The underlying types differ, as in `ref i64 r := a;` if `a` is an `i32`. See [Passing arguments](../functions.md#passing-arguments). | compile |
 | `ref` to a temporary value | A `ref` that is not `const` is made to refer to a literal or another temporary value that is not a new struct value, as in `ref i32 r := 5;` | compile |

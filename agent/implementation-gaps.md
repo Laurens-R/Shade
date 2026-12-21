@@ -25,7 +25,6 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 | Gap | Location | Source |
 |---|---|---|
 | `import` has no parse rule. It gives the error "not supported yet" (Q96). | `compiler/parser/parsing/expression_parser.cpp` | read |
-| Lambdas are not parsed. The [generated definitions](../docs/compiler/generated-definitions.md) that they need are built. | `compiler/parser/parsing/expression_parser.cpp` | read |
 | `length` in a constant expression (array size, default value) gives the error for a name, as in `u64 a = length("abc")` for a field. Constants and `sizeof` are accepted. An array size also does not accept `bool`s and comparisons, such as `i32[5 + true]`. | `compiler/parser/parsing/constant_expression_parser.cpp` | run |
 | A local constant of which the value depends on a generic parameter, as in `const u64 s = sizeof(T);` in a generic function, is not a constant, so `u8[s] a;` gives "The value of `s` is not known during compilation.". The body of a generic function is parsed once, and `array_part::fill_in_generics` does not calculate the value of a constant. See [Generic code](../docs/compiler/parser/constants.md#generic-code). | `compiler/parser/parsing/expression_parser.cpp`, `compiler/meta/array_part.cpp` | run |
 | Structs with the same name and a different number of generic parameters give the error "Struct with name already exists" | `compiler/parser/parsing/definition_parser.cpp` | read |
