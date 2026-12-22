@@ -1,0 +1,379 @@
+//
+// Created by Laurens Ruijtenberg on 22/12/2026.
+//
+
+#include <algorithm>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <compiler/compile_context.hpp>
+#include <compiler/meta/attribute_instance.hpp>
+#include <compiler/meta/function_definition.hpp>
+#include <compiler/meta/module_definition.hpp>
+#include <compiler/meta/program_structure.hpp>
+#include <compiler/meta/type_definition.hpp>
+#include <compiler/meta/variable_definition.hpp>
+
+#include "parsed_source.hpp"
+
+namespace {
+    constexpr std::string_view not_constant = "Expected a constant expression. Only literals, constants, `sizeof`, enum values, integer conversions and calculations with them can be used.";
+    constexpr std::string_view no_name = "Every argument of an attribute needs a name, as in `library = \"libc\"`.";
+    constexpr std::string_view missing_library = "The attribute `external_c` needs the argument `library`.";
+    constexpr std::string_view missing_body = "This function needs a body. Only a function with `@external_host` or `@external_c` has none.";
+    constexpr std::string_view wrong_place = "An attribute must be directly before a declaration.";
+    constexpr std::string_view external_array = "An external function cannot return an array. It can only return a `ptr` or `ref` to a single value.";
+
+    std::string error(const std::string_view position, const std::string_view message) {
+        return std::string(position) + " " + std::string(message) + "\n";
+    }
+
+    std::string only_for_functions(const std::string_view position, const std::string_view name) {
+        return error(position, "The attribute `" + std::string(name) + "` can only be used for a function in a module.");
+    }
+
+    std::string not_exchangeable(const std::string_view position, const std::string_view type) {
+        return error(position, "A value of the type `" + std::string(type) + "` cannot be exchanged with an external function.");
+    }
+
+    /// Writes attributes such as `@external_c(library = "libm": string, name = "cos": string)`. A type that is not known is a `?`.
+    std::string describe_attributes(const std::vector<shade::attribute_instance> &attributes) {
+        std::string result;
+
+        for (const auto &attribute : attributes) {
+            std::string arguments;
+
+            for (const auto &argument : attribute.arguments) {
+                const std::string type = argument.type != nullptr ? argument.type->full_path.to_c_string() : "?";
+                arguments += (arguments.empty() ? "" : ", ") + argument.name.to_std_string() + " = \"" + argument.value.to_std_string() + "\": " + type;
+            }
+
+            result += (result.empty() ? "@" : " @") + attribute.name.to_std_string() + "(" + arguments + ")";
+        }
+
+        return result;
+    }
+
+    /// The attributes of the external function `f` with the given arguments of `@external_c`, or all errors. The attribute is on line 2.
+    std::string describe_arguments(const std::string_view arguments, const std::string_view code = "") {
+        parsed_source source(shade::cstring((std::string(code) + "\n@external_c(" + std::string(arguments) + ")\nref func f();").c_str()));
+        return source.context.get_errors().empty() ? describe_attributes(source.get_function("f")->attributes) : source.describe_errors();
+    }
+
+    /// The marked functions, structs, modules, fields and variables, in that order. The global module is `::`.
+    std::string describe_marks(parsed_source &source) {
+        auto &program_structure = source.context.get_program_structure();
+        std::string marks;
+
+        const auto add_mark = [&marks](const auto &definition, const std::string_view path) {
+            if (definition.has_errors) {
+                marks += (marks.empty() ? "" : " ") + std::string(path.empty() ? "::" : path);
+            }
+        };
+
+        for (const auto *const function : program_structure.get_functions()) {
+            add_mark(*function, function->full_path.to_c_string());
+        }
+
+        for (const auto *const type : program_structure.get_types()) {
+            add_mark(*type, type->full_path.to_c_string());
+        }
+
+        add_mark(*program_structure.get_global_module(), "");
+
+        for (const auto *const module : program_structure.get_modules()) {
+            add_mark(*module, module->full_path.to_c_string());
+        }
+
+        for (const auto *const type : program_structure.get_types()) {
+            for (const auto &field : type->fields) {
+                add_mark(field, type->full_path.to_std_string() + "." + field.name.to_c_string());
+            }
+        }
+
+        for (const auto &variable : program_structure.get_global_module()->variables) {
+            add_mark(variable, variable.name.to_c_string());
+        }
+
+        return marks;
+    }
+
+    /// Expects exactly these errors and marks, see `describe_marks`.
+    void expect_errors_and_marks(const std::string_view code, const std::string_view errors, const std::string_view marks) {
+        SCOPED_TRACE(code);
+        parsed_source source(code);
+        EXPECT_EQ(source.describe_errors(), errors);
+        EXPECT_EQ(describe_marks(source), marks);
+    }
+}
+
+//see /docs/compiler/parser/attributes.md#what-is-stored
+TEST(attributes, what_is_stored) {
+    parsed_source source("@external_host func print(const ref string text);\n"
+                         "@external_c(library = \"libc\") ref func abs(i32 value) -> i32;\n"
+                         "module m { @external_c(name = \"cos\", library = \"libm\") private ref func cosine(f64 x) -> f64; @external_host() func g(); }\n"
+                         "func h() { }");
+    ASSERT_EQ(source.describe_errors(), "");
+
+    const auto expect_function = [&source](const std::string_view path, const std::string_view attributes, const std::string_view signature) {
+        SCOPED_TRACE(path);
+        const auto *const function = source.get_function(path);
+        ASSERT_NE(function, nullptr);
+        EXPECT_EQ(describe_attributes(function->attributes), attributes);
+        EXPECT_EQ(describe_signature(function), signature);
+        EXPECT_TRUE(function->is_external);
+        EXPECT_EQ(function->ast, nullptr);
+    };
+
+    expect_function("print", "@external_host()", "(const ref string text)");
+    //the name of the function is filled in, without its module
+    expect_function("abs", "@external_c(library = \"libc\": string, name = \"abs\": string)", "(i32 value) -> i32");
+    expect_function("m::cosine", "@external_c(name = \"cos\": string, library = \"libm\": string)", "(f64 x) -> f64");
+    expect_function("m::g", "@external_host()", "()");
+
+    EXPECT_TRUE(source.get_function("m::cosine")->is_private);
+    EXPECT_FALSE(source.get_function("h")->is_external);
+    EXPECT_TRUE(source.get_function("h")->attributes.empty());
+}
+
+//see /docs/language/attributes.md#attributes: the value is a constant expression
+TEST(attributes, constant_values) {
+    const auto with_library = [](const std::string_view library) {
+        return "@external_c(library = \"" + std::string(library) + "\": string, name = \"f\": string)";
+    };
+
+    EXPECT_EQ(describe_arguments("library = \"lib\" + \"m\""), with_library("libm"));
+    EXPECT_EQ(describe_arguments("library = \"lib\" + 4 * 2"), with_library("lib8"));
+    EXPECT_EQ(describe_arguments("library = (\"a,b\" + (\"=\"))"), with_library("a,b="));
+    EXPECT_EQ(describe_arguments("library = lib", "const string lib = \"libm\" + 5;"), with_library("libm5"));
+    EXPECT_EQ(describe_arguments("library = m::lib", "module m { const string lib = \"libm\"; }"), with_library("libm"));
+    EXPECT_EQ(describe_arguments("library = \"lib\" + sizeof(box<i32>)", "struct box<T> { T x; }"), with_library("lib4"));
+
+    //a constant can be declared anywhere in its module, and is found from the module of the function
+    parsed_source source("module m { @external_c(library = lib) ref func f(); const string lib = \"libm\"; }");
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_attributes(source.get_function("m::f")->attributes), with_library("libm"));
+}
+
+//see /docs/language/attributes.md#errors
+TEST(attributes, wrong_names) {
+    expect_errors_and_marks("@missing func f() { }", error("1:2", "There is no attribute with the name `missing`."), "f");
+    expect_errors_and_marks("@5 func f() { }", error("1:2", "There is no attribute with the name `5`."), "f");
+    expect_errors_and_marks("@external_host @external_host func f();", error("1:17", "This declaration already has the attribute `external_host`."), "f");
+    expect_errors_and_marks("@external_host @external_c func f();", error("1:17", "A function cannot have both `external_host` and `external_c`."), "f");
+    expect_errors_and_marks("@external_c(library = \"libc\") @external_host ref func f();", error("1:32", "A function cannot have both `external_c` and `external_host`."), "f");
+
+    //each error belongs to one attribute, and an unknown one does not make the others wrong
+    expect_errors_and_marks("@external_host @missing func f();", error("1:17", "There is no attribute with the name `missing`."), "f");
+    expect_errors_and_marks("func g() { } @missing\nfunc f() { }", error("1:15", "There is no attribute with the name `missing`."), "f");
+}
+
+//see /docs/language/attributes.md#errors: attribute does not fit the declaration
+TEST(attributes, other_declarations) {
+    expect_errors_and_marks("@external_c struct s { }", only_for_functions("1:2", "external_c"), "s");
+    expect_errors_and_marks("@external_host private enum e { x }", only_for_functions("1:2", "external_host"), "e");
+    expect_errors_and_marks("@external_host module m { }", only_for_functions("1:2", "external_host"), "m");
+    expect_errors_and_marks("@external_host i32 x;", only_for_functions("1:2", "external_host"), ":: x");
+    expect_errors_and_marks("i32 a; @external_host private const i32 x = 1; i32 b;", only_for_functions("1:9", "external_host"), ":: x");
+    expect_errors_and_marks("struct s { i32 a; @external_host i32 x; i32 b; }", only_for_functions("1:20", "external_host"), "s s.x");
+    expect_errors_and_marks("struct s { @external_host func f() { } }", only_for_functions("1:13", "external_host"), "s::f");
+    expect_errors_and_marks("struct s { @external_host constructor() { } @external_host destructor() { } }", only_for_functions("1:13", "external_host") + only_for_functions("1:46", "external_host"), "s::constructor s::destructor");
+
+    //a declaration that is not registered marks the definition around it
+    expect_errors_and_marks("struct s { } @missing struct s { }", error("1:15", "There is no attribute with the name `missing`.") + error("1:30", "Struct with name already exists."), "::");
+
+    //the type of the variable is still derived
+    parsed_source source("@missing var x = 1; i32 y = x;");
+    EXPECT_EQ(source.describe_errors(), error("1:2", "There is no attribute with the name `missing`."));
+    EXPECT_EQ(describe_variables(source.get_module("")), "i64 x; i32 y;");
+    EXPECT_EQ(describe_marks(source), ":: x");
+}
+
+//see /docs/compiler/parser/attributes.md#steps: an attribute with an error is still stored, with what is known of it
+TEST(attributes, stored_with_an_error) {
+    parsed_source source("enum e { a, b = 5 } const string text = \"t\";\n"
+                         "@a(x = \"t\" + 1, y = -5, z = u64(5)) @b struct s { @c(x = true, y = e::b) i32 x; @d(x = null, y = 1.5) func f() { } }\n"
+                         "@g(x = text) enum n { a } @h(x = 9000000000) i32 v; @external_host(x = 'b') const i32 w = 1;");
+    ASSERT_EQ(source.context.get_errors().size(), 8) << source.describe_errors();
+
+    auto &program_structure = source.context.get_program_structure();
+    const auto *const type = program_structure.get_type_definition("s");
+    EXPECT_EQ(describe_attributes(type->attributes), "@a(x = \"t1\": string, y = \"-5\": i64, z = \"5\": u64) @b()");
+    EXPECT_EQ(describe_attributes(type->fields.front().attributes), "@c(x = \"true\": bool, y = \"5\": e)");
+    //the compiler cannot calculate a floating-point value yet
+    EXPECT_EQ(describe_attributes(source.get_function("s::f")->attributes), "@d(x = \"\": ?, y = \"\": f64)");
+    EXPECT_EQ(describe_attributes(program_structure.get_type_definition("n")->attributes), "@g(x = \"t\": string)");
+    EXPECT_EQ(describe_attributes(source.get_module("")->find_variable("v")->attributes), "@h(x = \"9000000000\": i64)");
+    EXPECT_EQ(describe_attributes(source.get_module("")->find_variable("w")->attributes), "@external_host(x = \"98\": i64)");
+}
+
+//see /docs/compiler/parser/attributes.md#steps: an instance has the attributes of its template
+TEST(attributes, instances) {
+    //the instance `box<i32>` already exists when the arguments are parsed, and `box<u8>` does not
+    parsed_source source("struct user { box<i32> a; }\n"
+                         "@a(x = 1) struct box<T> { @b(x = 2) T x; @c(x = 3) func get() -> T { return this.x; } }\n"
+                         "@d(x = 4) func g<T>(T x) { }\n"
+                         "func f(user u) { u.a.get(); box<u8> b; g(1); }");
+    ASSERT_EQ(source.context.get_errors().size(), 4) << source.describe_errors();
+
+    for (const std::string_view path : {"box<i32>", "box<u8>"}) {
+        SCOPED_TRACE(path);
+        const auto *const instance = source.context.get_program_structure().get_type_definition(path);
+        ASSERT_NE(instance, nullptr);
+        EXPECT_EQ(describe_attributes(instance->attributes), "@a(x = \"1\": i64)");
+        EXPECT_EQ(describe_attributes(instance->fields.front().attributes), "@b(x = \"2\": i64)");
+        EXPECT_EQ(describe_attributes(instance->methods.front().attributes), "@c(x = \"3\": i64)");
+        EXPECT_TRUE(instance->has_errors);
+        EXPECT_TRUE(instance->fields.front().has_errors);
+        EXPECT_TRUE(instance->methods.front().has_errors);
+    }
+
+    ASSERT_NE(source.get_function("g<i64>"), nullptr);
+    EXPECT_EQ(describe_attributes(source.get_function("g<i64>")->attributes), "@d(x = \"4\": i64)");
+    EXPECT_FALSE(source.get_function("f")->has_errors);
+}
+
+//see /docs/language/attributes.md#errors: attribute in the wrong place
+TEST(attributes, wrong_place) {
+    expect_errors_and_marks("func f() { } @external_host", error("1:14", wrong_place), "::");
+    expect_errors_and_marks("func f() { } @external_host f();", error("1:14", wrong_place), "::");
+    expect_errors_and_marks("i32 a; @external_host a = 1;", error("1:8", wrong_place), "::");
+    expect_errors_and_marks("@external_host if (true) { }", error("1:1", wrong_place), "::");
+    expect_errors_and_marks("@external_host ; func f() { }", error("1:1", wrong_place), "::");
+    expect_errors_and_marks("module m { @missing @external_host } func f() { }", error("1:12", wrong_place) + error("1:21", wrong_place), "m");
+    expect_errors_and_marks("struct s { i32 x; @external_host }", error("1:19", wrong_place), "s");
+
+    //pass 1 has already reported what comes after the attribute
+    expect_errors("@external_host func f(i32 x", error("1:16", "Expected a declaration or statement. Check for a missing ';' or bracket."));
+}
+
+//see /docs/language/attributes.md#errors: the errors in the arguments
+TEST(attributes, wrong_arguments) {
+    for (const auto &[arguments, errors] : std::vector<std::pair<std::string_view, std::string>>{
+        //without a name, it is not certain which argument is missing
+        {"\"libc\"", error("2:13", no_name)},
+        {"\"libm\", \"cos\"", error("2:13", no_name) + error("2:21", no_name)},
+        {"libc", error("2:13", no_name)},
+        {"library = \"a\", name", error("2:28", no_name)},
+        {"library := \"libc\"", error("2:13", no_name)},
+        {"library = \"libc\",", error("2:30", no_name)},
+        {"library =", error("2:21", "Expected a value after `=`.")},
+        {"library = \"a\", library = \"b\"", error("2:28", "This attribute already has the argument `library`.")},
+        {"library = \"a\", path = \"b\"", error("2:28", "The attribute `external_c` has no argument with the name `path`.")},
+        {"", error("2:2", missing_library)},
+        {"name = \"a\"", error("2:2", missing_library)},
+        {"library = 5", error("2:13", "This argument must have the type `string`, but its value has the type `i64`.")},
+        {"library = 1.5", error("2:13", "This argument must have the type `string`, but its value has the type `f64`.")},
+        {"library = \"a\", name = true", error("2:28", "This argument must have the type `string`, but its value has the type `bool`.")},
+        {"library = \"\"", error("2:13", "The argument `library` cannot be empty or null.")},
+        {"library = null", error("2:13", "The argument `library` cannot be empty or null.")},
+        {"library = \"a\", name = \"\" + \"\"", error("2:28", "The argument `name` cannot be empty or null.")},
+        {"library = missing", error("2:23", not_constant)},
+        {"library = string(5)", error("2:23", not_constant)},
+        {"library = 1 < 2", error("2:13", "This argument must have the type `string`, but its value has the type `bool`.")},
+        {"library = \"a\" + 0.5", error("2:29", "The value of `0.5` is not known during compilation.")},
+        {"library = \"a\" + 1 / 0", error("2:31", "Division by zero.")}
+    }) {
+        SCOPED_TRACE(arguments);
+        EXPECT_EQ(describe_arguments(arguments), errors);
+    }
+
+    EXPECT_EQ(describe_arguments("library = v", "string v = \"a\";"), error("2:23", not_constant));
+    EXPECT_EQ(describe_arguments("library = v", "string t = \"a\"; const string v = t;"), error("2:23", "The value of `v` is not known during compilation."));
+    EXPECT_EQ(describe_arguments("library = v", "const string v = null;"), error("2:13", "The argument `library` cannot be empty or null."));
+    EXPECT_EQ(describe_arguments("library = m::v", "module m { private const string v = \"a\"; }"), error("2:23", "`m::v` is private, so it can only be used inside the module `m`."));
+
+    expect_errors_and_marks("@external_c ref func f();", error("1:2", missing_library), "f");
+    expect_errors_and_marks("@external_host(a = 1) func f();", error("1:16", "The attribute `external_host` has no argument with the name `a`."), "f");
+
+    //what is known is stored, also without a name
+    parsed_source source("@external_c(\"libc\", name = missing) ref func f();");
+    EXPECT_EQ(describe_attributes(source.get_function("f")->attributes), "@external_c( = \"libc\": string, name = \"\": ?)");
+}
+
+//see /docs/language/functions.md#errors
+TEST(external_functions, wrong_declarations) {
+    expect_errors_and_marks("func f();", error("1:6", missing_body), "f");
+    expect_errors_and_marks("ref func f(i32 x) -> i32;", error("1:10", missing_body), "f");
+    expect_errors_and_marks("@external_host func f() { }", error("1:21", "A function with `@external_host` cannot have a body."), "f");
+    expect_errors_and_marks("@external_c(library = \"a\") func f() { }", error("1:33", "A function with `@external_c` cannot have a body."), "f");
+    expect_errors_and_marks("@external_c(library = \"a\") func f();", error("1:28", "A function with `@external_c` must be declared with `ref func`."), "f");
+    expect_errors_and_marks("@external_host ref func f();", error("1:16", "A function with `@external_host` must be declared with `func`, without `ref`."), "f");
+    expect_errors_and_marks("@external_host func main();", error("1:21", "The function `main` in the global module cannot be an external function."), "main");
+    expect_errors_and_marks("@external_host func main() { }", error("1:21", "The function `main` in the global module cannot be an external function."), "main");
+    expect_errors_and_marks("module m { @external_host func main(); }", "", "");
+    expect_errors_and_marks("@external_host func if();", error("1:21", "Invalid function name"), "if");
+
+    //the body and signature of a function with a wrong attribute are still parsed
+    parsed_source source("@external_host func f(ref func() x) -> i32[] { return missing; }");
+    EXPECT_EQ(source.describe_errors(), error("1:21", "A function with `@external_host` cannot have a body.") + error("1:55", "Could not parse expression. Unknown token found."));
+    EXPECT_EQ(describe_signature(source.get_function("f")), "(ref func() x) -> i32[]");
+}
+
+//see /docs/compiler/type-checker.md#types-of-external-functions
+TEST(external_functions, types) {
+    const std::string_view code = "struct point { i32 x; ref func() action; } enum e { a } func f() { }\n";
+
+    for (const std::string_view signature : {
+        "(i32 a, bool b, e c, string d, point p)", "(ptr point a, ref point b, const ref string c)", "(i32[] a, i32[4] b, ref i32[] c)",
+        "() -> i32", "() -> string", "() -> point", "() -> ptr point", "() -> ref point", "() -> ref string"
+    }) {
+        expect_errors(std::string(code) + "@external_host func g" + std::string(signature) + ";", "");
+        expect_errors(std::string(code) + "@external_c(library = \"a\") ref func g" + std::string(signature) + ";", "");
+    }
+
+    for (const auto &[signature, errors] : std::vector<std::pair<std::string_view, std::string>>{
+        {"(i32 a, owned ref point p)", not_exchangeable("2:30", "owned ref point")},
+        {"(ref func(i32) -> i32 a)", not_exchangeable("2:23", "ref func(i32) -> i32")},
+        {"() -> owned ref point", not_exchangeable("2:28", "owned ref point")},
+        {"() -> ref func()", not_exchangeable("2:28", "ref func()")},
+        {"() -> i32[]", error("2:28", external_array)},
+        {"() -> i32[4]", error("2:28", external_array)},
+        {"() -> ref i32[]", error("2:28", external_array)},
+        {"() -> ref i32[4]", error("2:28", external_array)},
+        {"() -> ptr i32[]", error("2:28", external_array)}
+    }) {
+        expect_errors_and_marks(std::string(code) + "@external_host func g" + std::string(signature) + ";", errors, "g");
+    }
+
+    //the rules only hold for a function with one of the attributes
+    expect_errors("func g() -> i32[];", error("1:6", missing_body));
+}
+
+//see /docs/language/functions.md#external-functions: it is called like any other function
+TEST(external_functions, calls) {
+    parsed_source source("module m { @external_host func print(string text, i32 count = 1 + 1); @external_host func print(bool value); func print(point p) { } struct point { } }\n"
+                         "@external_c(library = \"libc\") ref func abs(i32 value) -> i32;\n"
+                         "func f() { m::print(\"a\"); m::print(true); i32 a = abs(-5); ref func(i32) -> i32 g := abs; g(1); }");
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_function(source.get_function("f")),
+              "print[\"a\"] print[true] (define a (= a abs[(- 5)])) (define g (:= g abs)) (call g 1)");
+
+    const auto print_functions = source.context.get_program_structure().get_function_definitions("m::print");
+    ASSERT_EQ(print_functions.size(), 3);
+    EXPECT_EQ(source.get_function("f")->ast->at(1).related_function_definition, print_functions[1]);
+
+    expect_errors("module m { @external_host private func g(); func h() { g(); } }\nfunc f() { m::g(); }", error("2:12", "`m::g` is private, so it can only be used inside the module `m`."));
+    expect_errors("@external_host func g(i32 a); func g(i32 b) { }", error("1:36", "A function with this name and the same parameter types already exists."));
+    expect_errors("struct g { } @external_host func g();", error("1:34", "This name is already used for a struct."));
+    expect_errors("i32 g; @external_host func g();", error("1:28", "Function name conflicts with variable in parent scope."));
+}
+
+//see /docs/compiler/parser/attributes.md#external-functions
+TEST(external_functions, calls_give_no_further_errors) {
+    const std::string call = "\nfunc f() { i32 a = g(1); }";
+
+    for (const std::string_view declaration : {
+        "func g(i32 x) -> i32;", "@missing func g(i32 x) -> i32 { return x; }", "@external_c ref func g(i32 x) -> i32;", "@external_host ref func g(i32 x) -> i32;",
+        "@external_host func g(ref func() x) -> i32;", "@external_host func g(i32 x) -> i32[];", "@external_host func g(owned ref i32 x) -> i32 { return 1; }"
+    }) {
+        SCOPED_TRACE(declaration);
+        parsed_source source(shade::cstring((std::string(declaration) + call).c_str()));
+        get_only_error_message(source);
+        EXPECT_EQ(describe_marks(source), "g");
+    }
+}
