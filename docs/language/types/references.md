@@ -292,7 +292,7 @@ r :== x + 1;    // error
 | Comparison with `null` that is always the same | `null` is compared with `==` or `!=` to a value that cannot be null, also through a reference, or with `:==` or `!==` to something that is not a `ref` or `ptr` | compile |
 | Use of a null value | The value of a `ref` is used while the `ref` is null, or the content of a `string` or dynamic array that is null is accessed, see the [table](#null) | runtime |
 | `=` in the declaration of a reference | A variable, field or parameter with the type `ref`, `ptr` or `owned ref` is declared with `=`, whatever the value is | compile |
-| `:=` with a target that cannot refer | The target of `:=` is not a `ref` or `ptr` | compile |
+| `:=` with a target that cannot refer | The target of `:=` is not a `ref` or `ptr`. In a lambda, a variable that is [captured by reference](../functions.md#capturing-a-reference) counts as what it is outside the lambda. | compile |
 | `:=` with an `owned ref` | The target of `:=` is an `owned ref`, and the value is not `null`, `new` or a lambda | compile |
 | Address of a temporary reference | The target of `:=` or `<-` is the result of a call, or `this` | compile |
 | Reference to another type | The underlying types differ, as in `ref i64 r := a;` if `a` is an `i32`. See [Passing arguments](../functions.md#passing-arguments). | compile |

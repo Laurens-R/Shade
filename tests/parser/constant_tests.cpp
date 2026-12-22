@@ -4,6 +4,7 @@
 
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -11,10 +12,12 @@
 
 #include <compiler/ast/ast_node.hpp>
 #include <compiler/compile_context.hpp>
+#include <compiler/meta/constant_evaluator.hpp>
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/meta/module_definition.hpp>
 #include <compiler/meta/program_structure.hpp>
 #include <compiler/meta/type_definition.hpp>
+#include <compiler/meta/type_error.hpp>
 #include <compiler/meta/variable_definition.hpp>
 #include <shared/utils/cstring.hpp>
 
@@ -76,6 +79,24 @@ namespace {
 
     const shade::variable_definition *find_global(parsed_source &source, const std::string_view name) {
         return source.get_module("")->find_variable(shade::cstring(std::string(name).c_str()));
+    }
+
+    /// The text of an expression in `f` between quotes, `null`, or the reason and position of the error. The expression is on line 3.
+    std::string evaluate_string(const std::string_view expression, const std::string_view code = "") {
+        parsed_source source(shade::cstring((std::string(code) + "\nfunc f(i32 n, string t) {\n" + std::string(expression) + "; }").c_str()));
+
+        if (!source.context.get_errors().empty()) {
+            return source.describe_errors();
+        }
+
+        const auto text = shade::constant_evaluator::evaluate_string(source.get_function("f")->ast->front());
+
+        if (!text) {
+            const auto &token = *text.error().node->token;
+            return error(std::to_string(token.line) + ":" + std::to_string(token.column), text.error().get_message().to_c_string());
+        }
+
+        return *text ? "\"" + (*text)->to_std_string() + "\"" : "null";
     }
 }
 
@@ -254,4 +275,117 @@ TEST(constants, default_values_and_enum_values) {
 TEST(constants, constants_in_a_module_block) {
     expect_errors("if (true) { const i32 c = 3; u8[c] a; }", "");
     expect_errors("if (true) { const i32 c = 3; } u8[c] a;", error("1:35", not_constant));
+}
+
+//see /docs/compiler/type-checker.md#constant-strings
+TEST(constants, constant_strings) {
+    for (const auto &[expression, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
+        {"\"abc\"", "\"abc\""},
+        {"\"\"", "\"\""},
+        {"null", "null"},
+        {"\"lib\" + \"m\"", "\"libm\""},
+        {"\"a\" + (\"b\" + \"c\") + \"\"", "\"abc\""},
+        {"\"total: \" + 5", "\"total: 5\""},
+        {"1 + 2 + \"a\"", "\"3a\""},
+        {"\"a\" + 1 + 2", "\"a12\""},
+        {"\"a\" + -1", "\"a-1\""},
+        {"\"a\" + 0xFF", "\"a255\""},
+        {"\"a\" + sizeof(i32)", "\"a4\""},
+        {"\"a\" + u8(300)", "\"a44\""},
+        {"\"a\" + true + false", "\"atruefalse\""},
+        //a character literal next to a string is the character itself, but in a calculation it is a number
+        {"\"a\" + 'b'", "\"ab\""},
+        {"'b' + \"a\"", "\"ba\""},
+        {"\"a\" + 'é' + '€' + '😀'", "\"aé€😀\""},
+        {"\"a\" + ('b' + 1)", "\"a99\""},
+        //a string literal can look like another kind of value
+        {"\"98\" + \"true\" + \"null\"", "\"98truenull\""}
+    }) {
+        SCOPED_TRACE(expression);
+        EXPECT_EQ(evaluate_string(expression), expected);
+    }
+}
+
+//see /docs/compiler/type-checker.md#constant-strings
+TEST(constants, constant_strings_with_constants) {
+    for (const auto &[expression, code, expected] : std::vector<std::tuple<std::string_view, std::string_view, std::string_view>>{
+        {"s", "const string s = \"x\";", "\"x\""},
+        {"s", "const string s = \"\";", "\"\""},
+        {"s", "const string s = null;", "null"},
+        {"s + \"c\"", "const string r = \"a\"; const string s = r + \"b\";", "\"abc\""},
+        {"m::s", "module m { const string s = \"x\"; }", "\"x\""},
+        //the initial value is converted to a string
+        {"s", "const string s = 5;", "\"5\""},
+        {"s", "const string s = 'b';", "\"b\""},
+        {"s", "const string s = true;", "\"true\""},
+        //a constant that is not a string is always joined as a number or `bool`
+        {"\"a\" + c", "const u8 c = 'b';", "\"a98\""},
+        {"c + \"a\"", "const i8 c = -5;", "\"-5a\""},
+        {"\"a\" + c", "const u64 c = 18446744073709551615;", "\"a18446744073709551615\""},
+        {"\"a\" + (c + 1)", "const i32 c = 5;", "\"a6\""},
+        {"\"a\" + b", "const bool b = false;", "\"afalse\""},
+        {"\"a\" + b", "const bool c = true; const bool b = c;", "\"atrue\""},
+        {"\"a\" + b", "const bool b = 5;", "\"atrue\""},
+        {"\"a\" + b", "const bool b = 0;", "\"afalse\""}
+    }) {
+        SCOPED_TRACE(std::string(code) + " " + std::string(expression));
+        EXPECT_EQ(evaluate_string(expression, code), expected);
+    }
+}
+
+//see /docs/compiler/type-checker.md#constant-strings
+TEST(constants, strings_that_are_not_constant) {
+    EXPECT_EQ(evaluate_string("t"), not_known("3:1", "t"));
+    EXPECT_EQ(evaluate_string("\"a\" + t"), not_known("3:7", "t"));
+    EXPECT_EQ(evaluate_string("\"a\" + n"), not_known("3:7", "n"));
+    EXPECT_EQ(evaluate_string("s", "string s = \"x\";"), not_known("3:1", "s"));
+
+    //the text must be the same as in the running program
+    EXPECT_EQ(evaluate_string("\"a\" + 0.5"), not_known("3:7", "0.5"));
+    EXPECT_EQ(evaluate_string("\"a\" + d", "const f64 d = 4;"), not_known("3:7", "d"));
+
+    //`null` is a constant without a text, so it cannot be joined
+    EXPECT_EQ(evaluate_string("s + \"a\"", "const string s = null;"), not_known("3:1", "s"));
+
+    EXPECT_EQ(evaluate_string("\"a\" + (1 < 2)"), not_known("3:10", "<"));
+    EXPECT_EQ(evaluate_string("true ? \"a\" : \"b\""), not_known("3:6", "?"));
+    EXPECT_EQ(evaluate_string("string(5)"), not_known("3:1", ""));
+    EXPECT_EQ(evaluate_string("\"a\" + string(5)"), not_known("3:7", ""));
+
+    //an integer gives the error of its own calculation
+    EXPECT_EQ(evaluate_string("\"a\" + 1 / 0"), error("3:9", "Division by zero."));
+}
+
+//see /docs/compiler/type-checker.md#constant-strings
+TEST(constants, joined_values_in_a_constant_string) {
+    for (const auto &[expression, code, expected] : std::vector<std::tuple<std::string_view, std::string_view, std::string_view>>{
+        {"s", "const string s = \"a\" + 5;", "\"a5\""},
+        {"s", "const string s = 1 + 2 + \"a\";", "\"3a\""},
+        {"s", "const string s = \"a\" + true + 'b';", "\"atrueb\""},
+        {"s", "const string s = \"a\" + sizeof(i32) + u8(300);", "\"a444\""},
+        {"s", "const i32 c = 5; const bool b = false; const string s = \"a\" + c + b;", "\"a5false\""},
+        {"s + 6", "const string r = \"a\" + 5; const string s = r;", "\"a56\""}
+    }) {
+        SCOPED_TRACE(code);
+        EXPECT_EQ(evaluate_string(expression, code), expected);
+    }
+
+    for (const std::string_view value : {"\"a\" + 0.5", "\"a\" + d", "\"a\" + string(5)", "string(5)", "\"a\" + n", "\"a\" + (1 < 2)"}) {
+        SCOPED_TRACE(value);
+        EXPECT_EQ(evaluate_string("s", "i32 n = 1; const f64 d = 4; const string s = " + std::string(value) + ";"), not_known("3:1", "s"));
+    }
+
+    parsed_source source("func f() { const string s = \"a\" + 5; const string t = \"a\" + 0.5; }");
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_TRUE(source.get_function("f")->variables.at(0).is_constant());
+    EXPECT_FALSE(source.get_function("f")->variables.at(1).is_constant());
+}
+
+//see /docs/compiler/type-checker.md#literals-and-constants: a constant string is never an integer
+TEST(constants, joined_strings_are_not_integers) {
+    expect_errors("u8[\"a\" + 5] a;", error("1:10", "Expected an integer."));
+    expect_errors("func g<T>() { u8[\"a\" + sizeof(T)] a; }", error("1:24", "Expected an integer."));
+    expect_errors("enum e { x = \"a\" + 5 }", error("1:14", "Expected a constant expression with an integer value."));
+    expect_errors("func f(i32[] a) { a[\"a\" + 5]; }", error("1:27", "Expected an integer."));
+    expect_errors("func f(i32 n) { i32[n][\"a\" + 5]; }", error("1:30", "Expected an integer."));
 }

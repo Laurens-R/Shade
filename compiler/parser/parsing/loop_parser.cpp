@@ -72,6 +72,10 @@ namespace shade {
             return log_error(parts[update_index].from_token_index, "The update of a for loop cannot be a `return`.");
         }
 
+        if (update_node.type == ast_node_types::exit_statement) {
+            return log_error(parts[update_index].from_token_index, "The update of a for loop cannot be an `exit`.");
+        }
+
         return true;
     }
 

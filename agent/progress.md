@@ -121,6 +121,10 @@ Next steps:
 
 **Lambdas built, 2026-12-22:** at the user's request, following [lambdas.md](../docs/compiler/parser/lambdas.md), up to the AST. New: `lambda_parser`, `range_scanner::scan_body` and `type_checker::get_captured_type`. `found_variable` moved from `expression_parser` to its own file, because `lambda_parser` uses it too. Two details were added to the document: with a capture list, the struct is completed before the body is parsed, and the message for a default value. Attribute arguments are not parsed at all yet, so a lambda in one is not tested. Tests: `tests/parser/lambda_tests.cpp`, and additions in `code_map_tests.cpp` and `type_checker_tests.cpp`.
 
+**`exit`, attributes, external functions and structs with the same name built, 2026-12-22:** by three subagents, one after another, following Q237 to Q250. New: `attribute_parser`, `attribute_instance.hpp`, `constant_evaluator::evaluate_string`, `type_checker::choose_list_struct` and `check_external_type`. `program_structure` keeps a list of types per path, and a method finds its struct through `related_type`. The steps of `choose_function` that structs need as well moved to `match_values` and `choose_best_match`. All 726 tests pass.
+
+**Q251 to Q254 built, 2026-12-22:** an empty `<>` after a type is an error, and an initializer list without exactly one fitting struct has its own errors about structs (`no_matching_struct`, `ambiguous_struct`). Q251 and Q252 only changed the documentation. All 727 tests pass.
+
 ## Working notes
 
 - Put each test in the subfolder of `tests` for the subsystem that it tests: `lang`, `lexer`, `meta`, `parser` or `shared`. Add a folder for a new subsystem. (Instruction from the user, 2026-12-19.)

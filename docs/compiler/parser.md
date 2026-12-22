@@ -22,6 +22,7 @@ The design is divided over the files in `parser/`. Only open the file that you n
 | [parser/constants.md](parser/constants.md) | Constants: what is stored, local constants, constants of a module, using and calculating them, new arrays, generic code, errors |
 | [parser/struct-instances.md](parser/struct-instances.md) | Instances of generic structs, Finding or creating an instance, Fields and signatures, Method bodies, Errors in an instance, Limits |
 | [parser/function-instances.md](parser/function-instances.md) | Instances of generic functions, Finding or creating an instance, Methods with their own generic parameters, Bodies, Errors and limits |
+| [parser/attributes.md](parser/attributes.md) | Attributes and external functions: what is stored, steps, external functions, errors |
 | [parser/bodies.md](parser/bodies.md) | Bodies, Host |
 | [parser/expressions.md](parser/expressions.md) | Expressions, 1. Declaration or assignment, Compound operators, Inferred types, 2. From tokens to a flat list of nodes, Moved arguments, Written generic arguments, 3. From a flat list to a tree |
 | [parser/chains.md](parser/chains.md) | Chains |

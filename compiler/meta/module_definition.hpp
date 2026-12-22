@@ -74,9 +74,13 @@ namespace shade {
 
             module_definition *find_namespace_by_relative_path(const cstring &relative_path);
 
-            type_definition *find_type_by_absolute_path(const cstring &path);
+            type_definition *find_type_by_absolute_path(const cstring &path, size_t generic_parameter_count = 0);
 
-            type_definition *find_type_by_relative_path(const cstring &path);
+            /// Skips a type with another number of generic parameters, also if it is in a nearer module.
+            type_definition *find_type_by_relative_path(const cstring &path, size_t generic_parameter_count = 0);
+
+            /// All types with the name, from the first module that has one. They differ in the number of generic parameters.
+            std::vector<type_definition *> find_types_by_relative_path(const cstring &path);
 
             function_definition *find_function_by_absolute_path(const cstring &path);
 
@@ -96,7 +100,7 @@ namespace shade {
             /// Adds a copy of the type to the module in its `module_path`. Returns nullptr if that module does not exist.
             type_definition *add_child_type(const type_definition &type);
 
-            /// Adds a copy of the function to the module, or the type of a method, in its `parent_path`. Returns nullptr if that does not exist.
+            /// Adds a copy of the function to the module in its `parent_path`, or of a method to its `related_type`. Returns nullptr if that does not exist.
             function_definition *add_child_function(const function_definition &func);
 
             /// Adds a copy of the variable behind the existing ones. Throws if it has no type.

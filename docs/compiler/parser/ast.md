@@ -35,11 +35,12 @@ An `ast_node` has two lists of nodes: *children* and *arguments*. Their meaning 
 | `loop_foreach` | 0: the `variable_definition` of the variable, 1: the array | the body |
 | `loop_while` | 0: condition | the body |
 | `return_statement` | | 1: the value, if there is one |
+| `exit_statement` | | 1: the exit code, if there is one |
 | `sizeof_statement` | | |
 | `zero_value` | | |
 | `empty` | | |
 
-- An operator with a single operand, such as a unary operator or `return`, stores it as the right operand. Child 0 is then a node of type `unknown`.
+- An operator with a single operand, such as a unary operator, `return` or `exit`, stores it as the right operand. Child 0 is then a node of type `unknown`.
 - `conditional` is an `if` statement and `conditional_expression` is the operator `? :`. Only the second one has a value. Its type is empty if neither branch has one, see [Conditional expressions](expressions.md#conditional-expressions).
 - As in the code map, `conditional_else_if` and `conditional_else` follow the `conditional` node in the same list.
 - In an `initializer_list`, child 0 of each `assignment` is a `variable_reference` with the name and type of the field. A field that is left out is not in the AST: a later step uses its default value.

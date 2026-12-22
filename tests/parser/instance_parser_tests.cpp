@@ -19,8 +19,8 @@
 
 #include "parsed_source.hpp"
 
-static shade::type_definition *get_type(parsed_source &source, const std::string_view path) {
-    return source.context.get_program_structure().get_type_definition(path);
+static shade::type_definition *get_type(parsed_source &source, const std::string_view path, const size_t generic_parameter_count = 0) {
+    return source.context.get_program_structure().get_type_definition(path, generic_parameter_count);
 }
 
 static std::string describe_fields(const shade::type_definition &type) {
@@ -48,7 +48,7 @@ TEST(instance_parser, one_instance_for_each_combination) {
     EXPECT_NE(function.arguments[2].type.type, instance);
     EXPECT_NE(function.arguments[3].type.type, instance);
 
-    const auto *box = get_type(source, "box");
+    const auto *box = get_type(source, "box", 1);
     EXPECT_EQ(instance->generic_type, box);
     EXPECT_FALSE(instance->is_generic_type);
     EXPECT_TRUE(instance->generics.empty() && instance->generic_parameters.empty());
@@ -79,7 +79,7 @@ TEST(instance_parser, generic_code_refers_to_the_generic_struct) {
     parsed_source source("struct box<T> { T value; ref box<T> next; func get() -> box<T> { box<T> a; } }");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    const auto *box = get_type(source, "box");
+    const auto *box = get_type(source, "box", 1);
     EXPECT_EQ(box->fields[1].type_declaration.type, box);
     EXPECT_EQ(source.get_function("box::get")->return_type.type, box);
     EXPECT_EQ(source.get_function("box::get")->variables[0].type_declaration.type, box);
@@ -256,7 +256,7 @@ TEST(instance_parser, reference_with_a_default_value) {
     EXPECT_EQ(describe_fields(*get_type(source, "box<ref i32>")), "ref i32 value 0; 16");
     EXPECT_EQ(describe_node(*get_type(source, "box<ref i32>")->fields[0].variable_expression), "<error>");
     EXPECT_EQ(describe_node(*get_type(source, "box<i32>")->fields[0].variable_expression), "5");
-    EXPECT_EQ(describe_node(*get_type(source, "box")->fields[0].variable_expression), "5");
+    EXPECT_EQ(describe_node(*get_type(source, "box", 1)->fields[0].variable_expression), "5");
     EXPECT_EQ(describe_function(source.get_function("f")), "(define a) a.value (define b) (define c)");
 
     expect_errors("struct box<T> { T value <- null; } func f(box<ref i32> a, box<owned ref i32> b, box<ptr i32> c) { }", "");

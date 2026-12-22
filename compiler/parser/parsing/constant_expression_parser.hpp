@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <vector>
 
@@ -14,6 +15,7 @@
 #include "../../compile_context.hpp"
 #include "../../lexer/language_token.hpp"
 #include "../../meta/array_part.hpp"
+#include "../../meta/type_error.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../../meta/variable_definition.hpp"
 
@@ -52,6 +54,9 @@ namespace shade {
 
             /// Calculates a constant expression that has been parsed in an integer type, as the bits of that type. Returns nothing after logging an error.
             static std::optional<uint64_t> calculate_bits(const std::vector<language_token> &tokens, const ast_node &value, primitive_types integer_type, compile_context &context);
+
+            /// Calculates a constant expression that has been parsed as text, see `constant_evaluator::evaluate_text`. An error with the reason `depends_on_generic` has already been logged.
+            static std::expected<std::optional<cstring>, type_error> calculate_text(const std::vector<language_token> &tokens, const ast_node &value, compile_context &context);
 
             /// Parses the type of a variable of a module that step 1 of pass 2 has registered. After an error, the type is unknown and `has_errors` is set.
             static void parse_constant_type(const std::vector<language_token> &tokens, variable_definition &variable, compile_context &context);

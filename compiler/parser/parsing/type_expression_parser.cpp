@@ -4,6 +4,7 @@
 
 #include "type_expression_parser.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <utility>
@@ -110,7 +111,7 @@ namespace shade {
     }
 
     void type_expression_parser::parse_generic_arguments(type_expression &type, const std::optional<parsed_range> &argument_range, const source_scope &scope) {
-        const size_t parameter_count = type.type->generics.size();
+        const size_t parameter_count = type.type->generic_parameter_count;
 
         if (!argument_range) {
             if (parameter_count != 0) {
@@ -120,10 +121,21 @@ namespace shade {
             return;
         }
 
+        if (argument_range->from_token_index + 1 == argument_range->to_token_index) {
+            reject(type, argument_range->from_token_index, empty_generic_list_message, scope);
+            return;
+        }
+
         type.generic_arguments = parse_type_list(type, {argument_range->from_token_index + 1, argument_range->to_token_index}, scope);
 
         //an invalid argument has already been reported, and would make the number of arguments wrong as well
-        if (!type.is_valid || type.generic_arguments.size() == parameter_count) {
+        if (!type.is_valid) {
+            return;
+        }
+
+        if (type.generic_arguments.size() == parameter_count) {
+            //an invalid generic parameter in the declaration has already been reported, and was left out
+            type.generic_arguments.resize(type.type->generics.size());
             return;
         }
 
@@ -178,9 +190,18 @@ namespace shade {
         auto &program_structure = scope.context.get_program_structure();
         auto *core_type = scope.generics.find_parameter(type_path);
         const bool is_generic_parameter = core_type != nullptr;
+        const auto argument_range = parse_result->get_captured_range(range_keys::type_expression_generic_range);
 
         if (!is_generic_parameter) {
-            core_type = program_structure.find_type_definition(type_path, scope.module_path);
+            core_type = program_structure.find_type_definition(type_path, scope.module_path, token_utils::count_generics(scope.tokens, argument_range));
+        }
+
+        const bool is_count_wrong = core_type == nullptr;
+
+        if (is_count_wrong) {
+            //the one with the most parameters shows best what is wrong with the number of arguments
+            const auto types = program_structure.find_type_definitions(type_path, scope.module_path);
+            core_type = types.empty() ? nullptr : std::ranges::max(types, {}, &type_definition::generic_parameter_count);
         }
 
         //from here on it is certain that this is a type, so anything that is wrong with it is an error in the source
@@ -192,7 +213,7 @@ namespace shade {
         result.type = core_type;
 
         //the name of a generic parameter is never private, whatever its argument is
-        if (!is_generic_parameter) {
+        if (!is_generic_parameter && !is_count_wrong) {
             const auto access = type_checker::check_declaration_access(core_type->name, core_type->is_private, *core_type->related_module, *program_structure.get_module_definition(scope.module_path));
 
             if (!access) {
@@ -204,7 +225,7 @@ namespace shade {
             reject(result, from_token_index, type_error{type_error_reason::invalid_modifiers}.get_message().to_c_string(), scope);
         }
 
-        parse_generic_arguments(result, parse_result->get_captured_range(range_keys::type_expression_generic_range), scope);
+        parse_generic_arguments(result, argument_range, scope);
         parse_array_parts(result, to_token_index, scope);
 
         if (const auto *argument = scope.generics.find_argument(type_path); argument != nullptr && result.is_valid) {

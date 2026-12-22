@@ -73,7 +73,7 @@ namespace shade {
         return code_host{.type = host_type::function, .environment = const_cast<function_definition *>(origin->surrounding_function)};
     }
 
-    variable_definition *lambda_parser::add_field(type_definition &type, const cstring &name, const ast_node &value, const capture_kind kind, const size_t token_index, const language_token &token, compile_context &context) {
+    variable_definition *lambda_parser::add_field(function_definition &lambda, const cstring &name, const ast_node &value, const capture_kind kind, const size_t token_index, const language_token &token, compile_context &context) {
         auto field_type = type_checker(context.get_program_structure()).get_captured_type(kind, value);
 
         if (!field_type && field_type.error().reason != type_error_reason::depends_on_generic) {
@@ -90,7 +90,16 @@ namespace shade {
         field_type->token_index_from = token_index;
         field_type->token_index_to = token_index + 1;
 
-        return &definition_builder::add_field(type, name, *field_type);
+        auto &field = definition_builder::add_field(*lambda.related_type, name, *field_type);
+
+        if (field_type->is_valid && field_type->is_ref) {
+            const auto surroundings = *get_surroundings(lambda);
+            const auto *const surrounding_function = surroundings.type == host_type::function ? static_cast<const function_definition *>(surroundings.environment) : nullptr;
+            const auto &value_type = *value.related_type_expression;
+            field.refers_to_plain_variable = (!value_type.is_ref && !value_type.is_ptr) || type_checker::refers_to_plain_variable(value, surrounding_function);
+        }
+
+        return &field;
     }
 
     variable_definition *lambda_parser::capture(function_definition &lambda, const cstring &name, const std::vector<language_token> &tokens, const size_t token_index, compile_context &context) {
@@ -107,7 +116,7 @@ namespace shade {
         const auto variable = expression_parser::find_variable_around_lambda(name, surroundings, context);
         const auto value = variable ? expression_parser::create_captured_value(*variable, tokens, token_index, surroundings, context) : std::nullopt;
 
-        return value ? add_field(type, name, *value, capture_kind::automatic, token_index, token, context) : nullptr;
+        return value ? add_field(lambda, name, *value, capture_kind::automatic, token_index, token, context) : nullptr;
     }
 
     variable_definition *lambda_parser::capture_this(function_definition &lambda, const std::vector<language_token> &tokens, const size_t token_index, compile_context &context) {
@@ -125,7 +134,7 @@ namespace shade {
 
         const auto value = expression_parser::create_captured_this(tokens, token_index, *get_surroundings(lambda), context);
 
-        return value ? add_field(type, spelling::structs::keyword_this, *value, capture_kind::reference, token_index, token, context) : nullptr;
+        return value ? add_field(lambda, spelling::structs::keyword_this, *value, capture_kind::reference, token_index, token, context) : nullptr;
     }
 
     bool lambda_parser::parse_capture(const std::vector<language_token> &tokens, const token_part &part, function_definition &lambda, const code_host &surroundings, compile_context &context) {
@@ -188,7 +197,7 @@ namespace shade {
 
         const auto value = expression_parser::create_captured_value(*variable, tokens, name_index, surroundings, context);
 
-        return value && add_field(*lambda.related_type, name, *value, is_reference ? capture_kind::reference : capture_kind::copy, name_index, name_token, context) != nullptr;
+        return value && add_field(lambda, name, *value, is_reference ? capture_kind::reference : capture_kind::copy, name_index, name_token, context) != nullptr;
     }
 
     bool lambda_parser::parse_capture_list(const std::vector<language_token> &tokens, const parsed_range &list_range, function_definition &lambda, const code_host &surroundings, compile_context &context) {

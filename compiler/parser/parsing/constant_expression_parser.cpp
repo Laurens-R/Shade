@@ -17,7 +17,7 @@
 #include "../../meta/module_definition.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
-#include "../../meta/type_error.hpp"
+#include "../../meta/type_definition.hpp"
 #include "../scanning/parse_methods.hpp"
 #include "../scanning/range_keys.hpp"
 
@@ -66,9 +66,10 @@ namespace shade {
         const auto [path, to_token_index] = token_utils::read_path(tokens, name_index, expression.end_token_index - 1);
         const size_t next_index = to_token_index + 1;
         const bool is_before_parenthesis = next_index < expression.end_token_index && tokens[next_index].has_spelling(spelling::functions::begin_arguments);
-        const auto *const type = is_before_parenthesis ? program_structure.find_type_definition(path, module_path) : nullptr;
+        const auto types = is_before_parenthesis ? program_structure.find_type_definitions(path, module_path) : std::vector<type_definition *>{};
 
-        if (type != nullptr && (type->is_integer() || type->is_enum)) {
+        //only structs can share a name
+        if (!types.empty() && (types.front()->is_integer() || types.front()->is_enum)) {
             return next_index;
         }
 
@@ -237,6 +238,14 @@ namespace shade {
         }
 
         return *bits;
+    }
+
+    std::expected<std::optional<cstring>, type_error> constant_expression_parser::calculate_text(const std::vector<language_token> &tokens, const ast_node &value, compile_context &context) {
+        if (!complete_sizes(tokens, value, context)) {
+            return std::unexpected(type_error{type_error_reason::depends_on_generic, &value});
+        }
+
+        return constant_evaluator::evaluate_text(value);
     }
 
     std::optional<array_part> constant_expression_parser::parse_array_size(const std::vector<language_token> &tokens, const token_part &expression, const code_host &host, compile_context &context) {

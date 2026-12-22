@@ -21,10 +21,14 @@ namespace shade {
                 return "The type of the value at this address is not known. Assign the address to a `ptr` first.";
             case type_error_reason::ambiguous_call:
                 return "Several functions with this name match these arguments equally well.";
+            case type_error_reason::ambiguous_struct:
+                return "Several structs with this name fit this list equally well.";
             case type_error_reason::array_has_no_members:
                 return "An array has no members.";
             case type_error_reason::array_of_references:
                 return "An array of references is not supported yet.";
+            case type_error_reason::attribute_argument_type:
+                return cstring(std::format("This argument must have the type `{}`, but its value has the type `{}`.", other_type, type));
             case type_error_reason::calculation_overflow:
                 return cstring(std::format("The result of this calculation does not fit in the type `{}`.", type));
             case type_error_reason::calculation_without_integer:
@@ -47,6 +51,8 @@ namespace shade {
                 return "The type of this array is not known here. Store it in a variable with a type first.";
             case type_error_reason::explicit_conversion_not_possible:
                 return cstring(std::format("A value of the type `{}` cannot be converted to `{}`.", type, other_type));
+            case type_error_reason::external_array:
+                return "An external function cannot return an array. It can only return a `ptr` or `ref` to a single value.";
             case type_error_reason::fixed_address:
                 return "Only a variable, field or element can be used before `:=` and `<-`. The result of a call only exists during the statement, and `this` always refers to the same value.";
             case type_error_reason::function_has_no_members:
@@ -99,6 +105,8 @@ namespace shade {
                 return "This function has no generic parameters, so it cannot have generic arguments.";
             case type_error_reason::no_matching_function:
                 return "None of the functions with this name accepts these arguments.";
+            case type_error_reason::no_matching_struct:
+                return "None of the structs with this name fits this list.";
             case type_error_reason::no_length:
                 return "`length` can only be used for an array or a string.";
             case type_error_reason::no_members:
@@ -113,6 +121,8 @@ namespace shade {
                 return "Expected an integer.";
             case type_error_reason::not_assignable:
                 return "`++` and `--` can only change a variable, field or element, or the result of a call that returns a `ref` or `ptr`.";
+            case type_error_reason::not_exchangeable:
+                return cstring(std::format("A value of the type `{}` cannot be exchanged with an external function.", type));
             case type_error_reason::not_nullable:
                 return other_type_name.is_empty()
                            ? cstring(std::format("A value of the type `{}` cannot be null.", type))

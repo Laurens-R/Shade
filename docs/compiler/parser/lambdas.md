@@ -113,6 +113,7 @@ These are not captured, and can also be used with a capture list that does not c
 | `a` | `owned ref func(...)` | an error |
 | `a` | every other type | the same as for `var x = a;`. For a `ptr` and a `ref func(...)`, the type itself. |
 
+- If the variable is not a `ref` or `ptr` itself, but its field is, `variable_definition::refers_to_plain_variable` is set. `type_checker::check_target` then gives an error for `:=` and `<-`: "The address of a `i32` cannot change. Use `=` to change the value.". A lambda in a lambda takes over the value from the field that it captures.
 - If the type of the variable is unknown, because of an error or because it depends on a generic parameter, the type of the field is unknown as well. This gives no other error.
 - Whether a value can be copied belongs to the checks of complete code, as for every other `=`.
 

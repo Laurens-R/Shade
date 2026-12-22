@@ -143,7 +143,7 @@ namespace shade {
             return nullptr;
         }
 
-        return function.is_method ? program_structure.add_function_to_type(function.parent_path, instance) : program_structure.add_function_to_module(function.parent_path, instance);
+        return function.is_method ? program_structure.add_function_to_type(*function.related_type, instance) : program_structure.add_function_to_module(function.parent_path, instance);
     }
 
     void instance_parser::use_instances(type_expression &type, const language_token &token, compile_context &context) {
@@ -280,7 +280,7 @@ namespace shade {
         }
 
         for (const auto &method : contents->methods) {
-            context.get_program_structure().add_function_to_type(instance.full_path, method);
+            context.get_program_structure().add_function_to_type(instance, method);
         }
 
         //nothing in the source calls a destructor, so it is checked for every instance

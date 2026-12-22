@@ -19,12 +19,13 @@ enum color<T> { red }       // error
 module m<T> { }             // error
 ```
 
-There can be any number of generic parameters, separated by commas. An empty list is an error, in a declaration and in a call: leave out the brackets instead.
+There can be any number of generic parameters, separated by commas. An empty list is an error, in a declaration, in a call and in a type: leave out the brackets instead.
 
 ```shade
 struct map<K, V> { }        // ok
 func f<>() { }              // error
 max<>(1, 2);                // error: write max(1, 2)
+point<> p;                  // error: write point p
 ```
 
 The name of a generic parameter must be new. It is an error if that name is already visible as a type: a struct, an enum, or another generic parameter, including one of the surrounding struct.
@@ -79,7 +80,7 @@ struct box<T> {
 | Error state | Raised when | Reported |
 |---|---|---|
 | Generic parameters in the wrong place | A constructor, destructor, field, lambda, enum, module or external function has generic parameters of its own | compile |
-| Empty list | A declaration contains `<>` | compile |
+| Empty list | A declaration or a type contains `<>` | compile |
 | Name is already a type | The name of a generic parameter is already visible as a struct, an enum, a primitive type or another generic parameter, including one of the surrounding struct | compile |
 | Generic parameter that is not a type | A value is used as a generic argument, as in `buffer<u8, 16>` | compile |
 | Default value | A generic parameter has a default value | compile |

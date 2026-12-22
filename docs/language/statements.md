@@ -150,7 +150,7 @@ Both apply to the innermost loop, and are a compile error outside a loop. They c
 
 ## Ending the program
 
-`exit` ends the program immediately. It can be followed by an exit code; without one, the code is 0. The code is an `i32`, and is [converted](types/conversions.md#automatic-conversions) with the normal rules. How much of it the operating system keeps is not defined by Shade.
+`exit` ends the program immediately. It can be followed by an exit code; without one, the code is 0. The code is an `i32`, and is [converted](types/conversions.md#automatic-conversions) with the normal rules. How much of it the operating system keeps is not defined by Shade. `exit` can be used in every function, and in a [module-level statement](modules.md#module-level-statements), but not as the update of a `for`.
 
 ```shade
 func f(i32 x) -> i32 {

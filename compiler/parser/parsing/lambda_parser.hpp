@@ -28,7 +28,7 @@ namespace shade {
     class lambda_parser {
         private:
             /// Adds the field for a captured variable, of which the value is the node in the surrounding code. Returns nullptr after logging an error.
-            static variable_definition *add_field(type_definition &type, const cstring &name, const ast_node &value, capture_kind kind, size_t token_index, const language_token &token, compile_context &context);
+            static variable_definition *add_field(function_definition &lambda, const cstring &name, const ast_node &value, capture_kind kind, size_t token_index, const language_token &token, compile_context &context);
             /// Adds the field for one part of a capture list. Returns false after logging an error.
             static bool parse_capture(const std::vector<language_token> &tokens, const token_part &part, function_definition &lambda, const code_host &surroundings, compile_context &context);
             static bool parse_capture_list(const std::vector<language_token> &tokens, const parsed_range &list_range, function_definition &lambda, const code_host &surroundings, compile_context &context);

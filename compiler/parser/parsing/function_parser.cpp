@@ -13,10 +13,12 @@
 #include "../../meta/generic_scope.hpp"
 #include "../../meta/module_definition.hpp"
 #include "../../meta/program_structure.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_definition.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../scanning/range_keys.hpp"
 
+#include "attribute_parser.hpp"
 #include "body_parser.hpp"
 #include "generic_parameter_parser.hpp"
 #include "instance_parser.hpp"
@@ -68,14 +70,12 @@ namespace shade {
         auto &program_structure = context.get_program_structure();
 
         if (func.is_method) {
-            auto *const parent_type = program_structure.get_type_definition(func.parent_path);
-
-            if (parent_type == nullptr) {
+            if (func.related_type == nullptr) {
                 context.log_error(line, column, "Could not resolve parent type.");
                 return false;
             }
 
-            if (parent_type->find_field(func.name) != nullptr) {
+            if (func.related_type->find_field(func.name) != nullptr) {
                 context.log_error(line, column, "Function name conflicts with field in parent scope.");
                 return false;
             }
@@ -136,8 +136,28 @@ namespace shade {
         }
     }
 
+    bool function_parser::check_external_type(const std::vector<language_token> &tokens, const type_expression &type, const bool is_return_type, const function_definition &func, compile_context &context) {
+        if (!type.is_valid || !attribute_parser::is_implemented_elsewhere(func)) {
+            return true;
+        }
+
+        const auto result = type_checker::check_external_type(type, is_return_type);
+
+        if (!result) {
+            const auto &token = tokens[type.token_index_from];
+            context.log_error(token.line, token.column, result.error().get_message());
+        }
+
+        return result.has_value();
+    }
+
     bool function_parser::parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func, const std::optional<code_host> &host) {
-        const auto argument = typed_declaration_parser::parse(tokens, argument_part, declaration_kinds::parameter, context, func.related_module->full_path, generic_scope::create(func), host);
+        auto argument = typed_declaration_parser::parse(tokens, argument_part, declaration_kinds::parameter, context, func.related_module->full_path, generic_scope::create(func), host);
+
+        if (!check_external_type(tokens, argument.type, false, func, context)) {
+            argument.type = type_expression::create_unknown(argument.type.token_index_from, argument.type.token_index_to);
+            argument.is_valid = false;
+        }
 
         const auto &name_token = tokens[argument.name_token_index];
         const bool is_name_in_use = !argument.name.is_empty() && func.find_argument(argument.name) != nullptr;
@@ -167,7 +187,7 @@ namespace shade {
 
         const auto type = type_expression_parser::parse_complete(tokens, {return_type_range.from_token_index, end_token_index}, context, func.related_module->full_path, generic_scope::create(func), host);
 
-        if (!type) {
+        if (!type || !check_external_type(tokens, *type, true, func, context)) {
             return false;
         }
 

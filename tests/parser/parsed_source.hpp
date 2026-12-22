@@ -275,7 +275,7 @@ inline std::string describe_node(const shade::ast_node &node) {
     }
 
     //an operator with a single operand has a left operand of the type unknown.
-    const bool has_single_operand = (node.is_unary_operation || node.type == ast_node_types::return_statement) && get_child(0).type == ast_node_types::unknown;
+    const bool has_single_operand = (node.is_unary_operation || node.type == ast_node_types::return_statement || node.type == ast_node_types::exit_statement) && get_child(0).type == ast_node_types::unknown;
 
     return "(" + value + " " + (has_single_operand ? describe_node(get_child(1)) : children()) + ")";
 }

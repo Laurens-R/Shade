@@ -15,7 +15,7 @@ Arguments are *complete* if they contain no placeholder at any level, also not i
 | `generics`, `generic_parameters` | Empty |
 | `is_generic_type` | `false` |
 | `origin` | An `instance_origin`: the place of the first use, what needed the instance, and its level. See [Errors in an instance](#errors-in-an-instance) and [Limits](#limits). |
-| `related_token_capture`, `related_module`, `is_private` | The same as in the template |
+| `related_token_capture`, `related_module`, `is_private`, `attributes` | The same as in the template |
 
 The name of an instance is written as in the source, with the full path of every type in it and in a fixed form: `m::box<ref a::x, i32[3]>`. The modifiers are in the order `owned const ref ptr`, there is one space after each modifier and each `,`, and the size of an array is a decimal number. Two combinations therefore have the same name only if they are the same. The path of a method follows from it: `m::box<i32>::get`. In `path_utils`, a `::` between `<` and `>` does not divide a path.
 

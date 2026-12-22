@@ -15,6 +15,7 @@
 
 #include <shared/utils/cstring.hpp>
 
+#include "attribute_instance.hpp"
 #include "function_definition.hpp"
 #include "generated_origin.hpp"
 #include "instance_origin.hpp"
@@ -71,6 +72,10 @@ namespace shade {
             /// All generics that have been specified as potential arguments for the type.
             std::vector<cstring> generics;
 
+            /// The number of generic parameters in the source. Structs with the same path differ in it, see /docs/compiler/parser/definitions.md#structs-with-the-same-name.
+            /// It is known before `generics`, and also counts the invalid ones. An enum, a primitive type and an instance have 0.
+            size_t generic_parameter_count = 0;
+
             /// The placeholders for the generics, in the same order. Types inside the struct refer to them.
             /// They are shared between copies of the type, so that those types stay valid.
             std::vector<std::shared_ptr<type_definition>> generic_parameters;
@@ -89,6 +94,9 @@ namespace shade {
 
             /// All the enum entries that belong to the type.
             std::vector<enum_entry> enum_entries;
+
+            /// The attributes before the declaration, in the order of the source.
+            std::vector<attribute_instance> attributes;
 
             /// The name of the type without the path, such as `file`.
             cstring name = cstring::empty();

@@ -65,6 +65,8 @@ namespace shade {
             /// Determines the generic arguments of one function. An error if the written ones do not belong to it, or if they cannot be derived from the values.
             [[nodiscard]] std::expected<chosen_function, type_error> apply_generic_arguments(
                 function_definition &function, const std::optional<std::vector<type_expression>> &written_arguments, const std::vector<const ast_node *> &values, const type_expression *owner_type) const;
+            /// Chooses between constructors of which the values determine the arguments of their structs. A constructor of a struct without generic parameters counts as an ordinary function.
+            [[nodiscard]] std::expected<chosen_function, type_error> choose_deriving_constructor(const std::vector<function_definition *> &constructors, const std::vector<const ast_node *> &values) const;
             /// Adds the constructors for the zero value of a type. The structs of which the fields have been handled are kept, because a struct can be used many times.
             [[nodiscard]] std::expected<void, type_error> add_zero_value_constructors(const type_expression &type, std::vector<const type_definition *> &handled_types, std::vector<function_definition *> &constructors) const;
 
@@ -97,6 +99,9 @@ namespace shade {
 
             /// The constructor that creates a value of the type from these values. The generic arguments are those of the struct: the written ones, or derived from the values if a generic struct has none.
             [[nodiscard]] std::expected<chosen_function, type_error> choose_constructor(const type_expression &type, const std::vector<const ast_node *> &values) const;
+
+            /// The constructor that creates a value from these values, out of those of all structs with the same name. Its `related_type` is the struct that is meant. There must be at least one struct.
+            [[nodiscard]] std::expected<chosen_function, type_error> choose_constructor(const std::vector<type_definition *> &structs, const std::vector<const ast_node *> &values) const;
 
             /// The type of `++` and `--` for this operand, if they can change it. See /docs/compiler/type-checker.md#increment-and-decrement.
             static std::expected<type_expression, type_error> get_increment_type(const ast_node &operand);
@@ -134,6 +139,9 @@ namespace shade {
             /// The arguments of a generic struct that follow from the values in an initializer list. All fields in the list must exist.
             [[nodiscard]] std::expected<std::vector<type_expression>, type_error> derive_list_arguments(type_definition &generic_struct, const ast_node &list) const;
 
+            /// The struct that an initializer list creates, out of all structs with the same name. With only one struct, nothing is checked. See /docs/compiler/type-checker.md#choosing-a-struct.
+            [[nodiscard]] std::expected<type_definition *, type_error> choose_list_struct(const std::vector<type_definition *> &structs, const ast_node &list) const;
+
             /// All constructors that are called to create the zero value of a type. An error if it has no zero value.
             [[nodiscard]] std::expected<std::vector<function_definition *>, type_error> get_zero_value_constructors(const type_expression &type) const;
 
@@ -148,6 +156,12 @@ namespace shade {
 
             /// Whether `length` can be used for a value.
             static std::expected<void, type_error> check_length(const ast_node &value);
+
+            /// Whether the value of an argument of an attribute has the type of that argument by itself, because it is not converted. `null` has no type, and is accepted.
+            static std::expected<void, type_error> check_attribute_type(const ast_node &value, const type_expression &target);
+
+            /// Whether an external function can have a parameter or return value with this type. See /docs/compiler/type-checker.md#types-of-external-functions.
+            static std::expected<void, type_error> check_external_type(const type_expression &type, bool is_return_type);
 
             /// The type of the elements that a `foreach` goes through. Unlike an index, it cannot be used for a string.
             [[nodiscard]] std::expected<type_expression, type_error> get_foreach_type(const ast_node &value) const;
@@ -178,6 +192,9 @@ namespace shade {
 
             /// Whether an assignment operator fits the type of the target and the kind of value. In a declaration, a reference has no value yet that can change. Does not check whether the value fits the type.
             static std::expected<void, type_error> check_assignment(ops_and_actions operation, const type_expression &target, const ast_node &value, bool is_declaration);
+
+            /// Whether a variable is an ordinary value in the source, although a lambda that captured it uses a reference. The function is the one that contains the use, and is `nullptr` for a module-level statement.
+            static bool refers_to_plain_variable(const ast_node &variable, const function_definition *function);
 
             /// Whether an assignment operator can change something that already exists. The function is the one that contains the assignment, and is `nullptr` for a module-level statement.
             static std::expected<void, type_error> check_target(ops_and_actions operation, const ast_node &target, const function_definition *function);

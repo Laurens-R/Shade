@@ -65,6 +65,14 @@ namespace shade {
         return split_at(part, find_outside_brackets(tokens, part, separator, kinds));
     }
 
+    size_t token_utils::count_generics(const std::vector<language_token> &tokens, const std::optional<parsed_range> &list) {
+        if (!list || list->from_token_index + 1 == list->to_token_index) {
+            return 0;
+        }
+
+        return split_outside_brackets(tokens, {list->from_token_index + 1, list->to_token_index}, spelling::functions::func_argument_separator, bracket_kinds::including_generics).size();
+    }
+
     std::vector<token_part> token_utils::split_at(const token_part part, const std::vector<size_t> &separator_indexes) {
         std::vector<token_part> parts;
         size_t from_token_index = part.from_token_index;

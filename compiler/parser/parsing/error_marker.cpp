@@ -26,18 +26,18 @@ namespace shade {
         return get_position(tokens[from_token_index]) <= position && position <= get_position(tokens[to_token_index]);
     }
 
-    static const type_expression &get_declared_type(const variable_definition &variable) {
-        return variable.type_declaration;
+    static size_t get_first_token_index(const variable_definition &variable) {
+        return variable.attributes.empty() ? variable.type_declaration.token_index_from : variable.attributes.front().token_index;
     }
 
-    static const type_expression &get_declared_type(const function_argument &argument) {
-        return argument.type;
+    static size_t get_first_token_index(const function_argument &argument) {
+        return argument.type.token_index_from;
     }
 
     static void mark_declarations(auto &declarations, const std::vector<language_token> &tokens, const source_position &position) {
         for (auto &declaration : declarations) {
             //the token after the declaration is included, because an empty one is reported there
-            if (contains_position(tokens, get_declared_type(declaration).token_index_from, declaration.declaration_end_token_index, position)) {
+            if (contains_position(tokens, get_first_token_index(declaration), declaration.declaration_end_token_index, position)) {
                 declaration.has_errors = true;
             }
         }
@@ -83,7 +83,7 @@ namespace shade {
             //the last definition around the position is the innermost one
             const auto inside_to_outside = std::views::reverse(definitions);
             const auto innermost = std::ranges::find_if(inside_to_outside, [&tokens, &position](const located_definition &definition) {
-                return contains_position(tokens, definition.ranges->range_from_index, definition.ranges->range_to_index - 1, position);
+                return contains_position(tokens, definition.from_token_index, definition.ranges->range_to_index - 1, position);
             });
 
             mark(innermost != inside_to_outside.end() ? innermost->definition : program_structure.get_global_module(), position, tokens);

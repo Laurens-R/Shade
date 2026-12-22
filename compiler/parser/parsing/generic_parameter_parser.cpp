@@ -46,7 +46,7 @@ namespace shade {
 
             const bool is_used_in_list = std::ranges::any_of(parameters, [&name_token](const auto &parameter) { return parameter->name == name_token.text; });
 
-            if (is_used_in_list || surrounding_scope.find_parameter(name_token.text) != nullptr || context.get_program_structure().find_type_definition(name_token.text, module_path) != nullptr) {
+            if (is_used_in_list || surrounding_scope.find_parameter(name_token.text) != nullptr || !context.get_program_structure().find_type_definitions(name_token.text, module_path).empty()) {
                 is_valid = log_error(name_index, "The name of this generic parameter is already used for a type or another generic parameter.");
                 continue;
             }

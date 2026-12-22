@@ -18,6 +18,7 @@
 #include "../../lang/path_utils.hpp"
 #include "../../lang/spelling.hpp"
 #include "../../lang/symbol_utils.hpp"
+#include "../../meta/attribute_instance.hpp"
 #include "../../meta/function_definition.hpp"
 #include "../../meta/function_kind.hpp"
 #include "../../meta/layout_state.hpp"
@@ -28,6 +29,7 @@
 #include "../../meta/variable_definition.hpp"
 #include "../scanning/range_keys.hpp"
 
+#include "attribute_parser.hpp"
 #include "body_parser.hpp"
 #include "constant_expression_parser.hpp"
 #include "enum_parser.hpp"
@@ -55,11 +57,24 @@ namespace shade {
         const module_definition *module;
     };
 
+    /// The attributes before a declaration, of which the arguments still have to be parsed.
+    struct registered_attributes {
+        std::span<const parsed_ranges> ranges;
+        std::vector<attribute_instance> attributes;
+        module_definition *module;
+        function_definition *function = nullptr;
+        /// The struct or enum, or the struct that contains the field.
+        type_definition *type = nullptr;
+        /// Only set for a field or a variable of a module: the first token of its declaration. The variable itself is registered later.
+        std::optional<size_t> variable_token_index;
+    };
+
     struct registered_definitions {
         std::vector<registered_type> types;
         /// The enums of which the names still have to be parsed.
         std::vector<type_definition *> enums;
         std::vector<registered_function> functions;
+        std::vector<registered_attributes> attributes;
         /// Everything that has been registered, in the order of the source, including each part of a module.
         std::vector<error_marker::located_definition> all;
     };
@@ -96,7 +111,7 @@ namespace shade {
 
     /// Empty if the construct is not a function, constructor or destructor.
     static std::optional<function_kind> get_function_kind(const parsed_ranges &construct) {
-        if (construct.type_key == range_keys::function_type_key) {
+        if (construct.type_key == range_keys::function_type_key || construct.type_key == range_keys::external_function_type_key) {
             return function_kind::function;
         }
 
@@ -111,13 +126,44 @@ namespace shade {
         return std::nullopt;
     }
 
-    /// Logs an error for a construct that is in the code map, but that cannot be registered.
-    static void report_unregistered_construct(const parsed_ranges &construct, const std::vector<language_token> &tokens, compile_context &context) {
-        const auto &first_token = tokens[construct.range_from_index];
+    /// The first token of a field or a variable of a module. Empty if the construct is something else.
+    static std::optional<size_t> find_variable_declaration(const parsed_ranges &construct, const std::vector<language_token> &tokens, const bool is_in_struct) {
+        const auto statement_range = construct.type_key == range_keys::statement_type_key ? construct.get_captured_range(range_keys::statement_expression) : std::nullopt;
 
-        context.log_error(first_token.line, first_token.column, is_module_statement(construct)
-                                                                    ? "Statements are not allowed in a struct: use a method instead."
-                                                                    : "This declaration is not supported yet.");
+        if (!statement_range) {
+            return std::nullopt;
+        }
+
+        //the last token of the range is the `;`
+        const token_part statement = {statement_range->from_token_index, statement_range->to_token_index};
+        //every statement in a struct is a field
+        const bool is_declaration = is_in_struct ? !statement.is_empty() : expression_parser::find_declared_name(tokens, statement).has_value();
+
+        return is_declaration ? std::optional(statement.from_token_index) : std::nullopt;
+    }
+
+    /// Registers the attributes before a construct that is not a function. Returns nullptr if there are none, or if they are not before a declaration.
+    static registered_attributes *register_attributes(const std::span<const parsed_ranges> ranges, const parsed_ranges &construct, const std::vector<language_token> &tokens, compile_context &context, module_definition &parent_module, type_definition *parent_type, registered_definitions &definitions) {
+        if (ranges.empty()) {
+            return nullptr;
+        }
+
+        const auto variable_token_index = find_variable_declaration(construct, tokens, parent_type != nullptr);
+
+        if (!variable_token_index && is_module_statement(construct)) {
+            attribute_parser::report_wrong_place(tokens, ranges, context);
+            return nullptr;
+        }
+
+        definitions.attributes.push_back({
+            .ranges = ranges,
+            .attributes = attribute_parser::parse_names(tokens, ranges, nullptr, context),
+            .module = &parent_module,
+            .type = parent_type,
+            .variable_token_index = variable_token_index
+        });
+
+        return &definitions.attributes.back();
     }
 
     /// Reports a name that a definition of another kind already has. The new definition must still be registered, so that code that uses it gives no further errors.
@@ -126,9 +172,9 @@ namespace shade {
 
         if (construct.type_key != range_keys::module_type_key && program_structure.contains_module_definition(full_path)) {
             context.log_error(name_token.line, name_token.column, "This name is already used for a module.");
-        } else if (const auto *const type = program_structure.get_type_definition(full_path); type != nullptr && construct.type_key != range_keys::struct_type_key && construct.type_key != range_keys::enum_type_key) {
-            context.log_error(name_token.line, name_token.column, type->is_enum ? "This name is already used for an enum." : "This name is already used for a struct.");
-        } else if (construct.type_key != range_keys::function_type_key && construct.type_key != range_keys::statement_type_key && program_structure.contains_function_definition(full_path)) {
+        } else if (const auto types = program_structure.get_type_definitions(full_path); !types.empty() && construct.type_key != range_keys::struct_type_key && construct.type_key != range_keys::enum_type_key) {
+            context.log_error(name_token.line, name_token.column, types.front()->is_enum ? "This name is already used for an enum." : "This name is already used for a struct.");
+        } else if (!get_function_kind(construct) && construct.type_key != range_keys::statement_type_key && program_structure.contains_function_definition(full_path)) {
             //a function with the name of a variable is reported together with the rest of its signature
             context.log_error(name_token.line, name_token.column, "This name is already used for a function.");
         }
@@ -164,7 +210,22 @@ namespace shade {
     static void register_definitions(std::vector<parsed_ranges> &constructs, const std::vector<language_token> &tokens, compile_context &context, module_definition &parent_module, type_definition *parent_type, registered_definitions &definitions) {
         auto &program_structure = context.get_program_structure();
 
-        for (auto &construct : constructs) {
+        size_t attribute_count = 0;
+
+        for (size_t index = 0; index < constructs.size(); ++index) {
+            auto &construct = constructs[index];
+
+            if (construct.type_key == range_keys::attribute_type_key) {
+                ++attribute_count;
+                continue;
+            }
+
+            const auto attribute_ranges = std::span<const parsed_ranges>(constructs).subspan(index - attribute_count, attribute_count);
+            const size_t from_token_index = constructs[index - attribute_count].range_from_index;
+            const auto kind = get_function_kind(construct);
+            auto *const attributes = kind ? nullptr : register_attributes(attribute_ranges, construct, tokens, context, parent_module, parent_type, definitions);
+            attribute_count = 0;
+
             if (construct.type_key == range_keys::struct_type_key) {
                 const auto *const name_token = get_valid_name(construct, range_keys::struct_name, tokens, context);
 
@@ -174,18 +235,29 @@ namespace shade {
 
                 const auto full_path = get_full_path(parent_module.full_path, name_token->text);
 
-                //two types cannot have the same path, so the later one is not registered
-                if (const auto *const existing_type = program_structure.get_type_definition(full_path)) {
-                    context.log_error(name_token->line, name_token->column, existing_type->is_enum ? "This name is already used for an enum." : "Struct with name already exists.");
+                const size_t generic_parameter_count = token_utils::count_generics(tokens, construct.get_captured_range(range_keys::generic_range));
+                const auto same_path = program_structure.get_type_definitions(full_path);
+                const bool is_name_of_enum = !same_path.empty() && same_path.front()->is_enum;
+
+                //these two types cannot be told apart, so the later one is not registered
+                if (is_name_of_enum || program_structure.get_type_definition(full_path, generic_parameter_count) != nullptr) {
+                    context.log_error(name_token->line, name_token->column, is_name_of_enum ? "This name is already used for an enum." : "Struct with name already exists.");
                     continue;
                 }
 
                 report_name_of_other_kind(construct, *name_token, full_path, context);
-                auto *const added_type = program_structure.add_type_definition(type_definition::create(full_path, nullptr));
+                auto struct_definition = type_definition::create(full_path, nullptr);
+                struct_definition.generic_parameter_count = generic_parameter_count;
+                auto *const added_type = program_structure.add_type_definition(struct_definition);
                 added_type->related_token_capture = &construct;
                 added_type->is_private = construct.contains_key(range_keys::private_keyword);
                 definitions.types.push_back({&construct, added_type, &parent_module});
-                definitions.all.push_back({&construct, added_type});
+                definitions.all.push_back({&construct, added_type, from_token_index});
+
+                if (attributes != nullptr) {
+                    attributes->type = added_type;
+                }
+
                 register_definitions(construct.child_results, tokens, context, parent_module, added_type, definitions);
             } else if (construct.type_key == range_keys::enum_type_key) {
                 const auto *const name_token = get_valid_name(construct, range_keys::enum_name, tokens, context);
@@ -196,8 +268,8 @@ namespace shade {
 
                 const auto full_path = get_full_path(parent_module.full_path, name_token->text);
 
-                if (const auto *const existing_type = program_structure.get_type_definition(full_path)) {
-                    context.log_error(name_token->line, name_token->column, existing_type->is_enum ? "An enum with this name already exists in this module." : "This name is already used for a struct.");
+                if (const auto same_path = program_structure.get_type_definitions(full_path); !same_path.empty()) {
+                    context.log_error(name_token->line, name_token->column, same_path.front()->is_enum ? "An enum with this name already exists in this module." : "This name is already used for a struct.");
                     continue;
                 }
 
@@ -216,7 +288,11 @@ namespace shade {
                 }
 
                 definitions.enums.push_back(added_type);
-                definitions.all.push_back({&construct, added_type});
+                definitions.all.push_back({&construct, added_type, from_token_index});
+
+                if (attributes != nullptr) {
+                    attributes->type = added_type;
+                }
             } else if (construct.type_key == range_keys::module_type_key) {
                 const auto *const name_token = get_valid_name(construct, range_keys::module_name, tokens, context);
 
@@ -242,9 +318,9 @@ namespace shade {
                     module->is_private = false;
                 }
 
-                definitions.all.push_back({&construct, module});
+                definitions.all.push_back({&construct, module, from_token_index});
                 register_definitions(construct.child_results, tokens, context, *module, nullptr, definitions);
-            } else if (const auto kind = get_function_kind(construct)) {
+            } else if (kind) {
                 const auto name_range = construct.get_captured_range(function_parser::get_name_key(*kind));
 
                 if (!name_range) {
@@ -257,24 +333,82 @@ namespace shade {
                 const auto full_path = get_full_path(parent_path, name_token.text);
                 auto definition = function_definition::create(full_path, parent_type != nullptr);
                 definition.kind = *kind;
+                definition.is_external = construct.type_key == range_keys::external_function_type_key;
+                definition.attributes = attribute_parser::parse_names(tokens, attribute_ranges, &definition, context);
+
+                if (parent_type == nullptr) {
+                    attribute_parser::check_function(tokens, construct, definition, context);
+                }
 
                 if (parent_type == nullptr && symbol_utils::is_valid_identifier(name_token.text)) {
                     report_name_of_other_kind(construct, name_token, full_path, context);
                 }
 
                 auto *const added_function = parent_type != nullptr
-                                                 ? program_structure.add_function_to_type(parent_path, definition)
+                                                 ? program_structure.add_function_to_type(*parent_type, definition)
                                                  : program_structure.add_function_to_module(parent_path, definition);
                 added_function->related_token_capture = &construct;
                 added_function->is_private = construct.contains_key(range_keys::private_keyword);
                 definitions.functions.push_back({&construct, added_function});
-                definitions.all.push_back({&construct, added_function});
+                definitions.all.push_back({&construct, added_function, from_token_index});
+
+                if (!attribute_ranges.empty()) {
+                    definitions.attributes.push_back({.ranges = attribute_ranges, .attributes = added_function->attributes, .module = &parent_module, .function = added_function});
+                }
             } else if (parent_type == nullptr && is_module_statement(construct)) {
                 parent_module.module_statements.push_back(construct);
                 register_constant(construct, tokens, parent_module);
             } else if (construct.type_key != range_keys::statement_type_key) {
                 //a statement in a struct is a field, which is parsed when all types are known
-                report_unregistered_construct(construct, tokens, context);
+                const auto &first_token = tokens[construct.range_from_index];
+                context.log_error(first_token.line, first_token.column, "Statements are not allowed in a struct: use a method instead.");
+            }
+        }
+
+        const auto last_attributes = std::span<const parsed_ranges>(constructs).last(attribute_count);
+        const size_t next_token_index = last_attributes.empty() ? tokens.size() : last_attributes.back().range_to_index;
+
+        //if there is something else, pass 1 has reported it, and it can be the declaration
+        if (next_token_index == tokens.size() || tokens[next_token_index].has_spelling(spelling::scopes::end_body)) {
+            attribute_parser::report_wrong_place(tokens, last_attributes, context);
+        }
+    }
+
+    /// The list in the definition that the attributes belong to. Returns nullptr if the definition was not registered because of an error.
+    static std::vector<attribute_instance> *find_attribute_list(const registered_attributes &registered) {
+        if (registered.function != nullptr) {
+            return &registered.function->attributes;
+        }
+
+        if (!registered.variable_token_index) {
+            return registered.type != nullptr ? &registered.type->attributes : nullptr;
+        }
+
+        auto &variables = registered.type != nullptr ? registered.type->fields : registered.module->variables;
+        const auto variable = std::ranges::find(variables, *registered.variable_token_index, [](const variable_definition &candidate) { return candidate.type_declaration.token_index_from; });
+
+        return variable != variables.end() ? &variable->attributes : nullptr;
+    }
+
+    /// Parses the arguments of all attributes, and stores the attributes in their definitions and in the instances that already exist.
+    static void parse_attributes(std::vector<registered_attributes> &all_attributes, const std::vector<language_token> &tokens, compile_context &context) {
+        for (auto &registered : all_attributes) {
+            attribute_parser::parse_arguments(tokens, registered.ranges, registered.attributes, *registered.module, registered.function, context);
+
+            if (auto *const attributes = find_attribute_list(registered)) {
+                *attributes = registered.attributes;
+            }
+        }
+
+        for (auto *const type : context.get_program_structure().get_types()) {
+            if (type->generic_type == nullptr) {
+                continue;
+            }
+
+            type->attributes = type->generic_type->attributes;
+
+            for (auto &&[field, generic_field] : std::views::zip(type->fields, type->generic_type->fields)) {
+                field.attributes = generic_field.attributes;
             }
         }
     }
@@ -405,7 +539,8 @@ namespace shade {
             const auto same_path = context.get_program_structure().get_function_definitions(definition->full_path);
             const auto earlier_functions = std::ranges::subrange(same_path.begin(), std::ranges::find(same_path, definition));
             const bool is_same = std::ranges::any_of(earlier_functions, [definition](const function_definition *earlier_function) {
-                return earlier_function->is_signature_valid && type_checker::has_same_parameters(*earlier_function, *definition);
+                //structs with the same name can have the same path for their methods
+                return earlier_function->related_type == definition->related_type && earlier_function->is_signature_valid && type_checker::has_same_parameters(*earlier_function, *definition);
             });
 
             if (is_same && definition->is_signature_valid) {
@@ -490,6 +625,8 @@ namespace shade {
             }
         }
 
+        parse_attributes(definitions.attributes, tokens, context);
+
         auto &functions = definitions.functions;
 
         std::erase_if(functions, [&tokens, &context](const registered_function &function) {
@@ -514,7 +651,9 @@ namespace shade {
         parse_module_statements(modules, tokens, context);
 
         for (const auto &function : functions) {
-            function_parser::parse_body(tokens, *function.ranges, context, *function.definition);
+            if (!function.definition->is_external) {
+                function_parser::parse_body(tokens, *function.ranges, context, *function.definition);
+            }
         }
 
         //the body of an instance is only parsed if its template has no errors

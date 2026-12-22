@@ -117,6 +117,7 @@ A path that starts with `::` starts at the global module: `::m::b`. Use this to 
 
 - Declaration order does not matter. A type, function or module can be used before the place where it is defined.
 - A relative path is looked up in the current module first, then in each enclosing module, up to and including the global module. The first match is used.
+- For the type of a struct, the number of generic arguments is part of the match. A struct with the same name and another number of generic parameters is skipped, and the search continues in the next enclosing module. If the arguments are not written but derived, only the structs in the nearest module that has the name are considered. See [Structs with the same name](generics/creating-structs.md#structs-with-the-same-name).
 - Primitive types are found from every module.
 
 Inside a function, a variable name is looked up in this order:
@@ -183,7 +184,7 @@ i32 limit = 10;
 print(get_limit());     // 10
 ```
 
-`main` has no parameters and no return type: `func main() { }` is the only form. Setting an exit code is left to a library function.
+`main` has no parameters and no return type: `func main() { }` is the only form. An exit code is set with [`exit`](statements.md#ending-the-program).
 
 For a program of several files, the order in the [big source](#importing-files) counts.
 

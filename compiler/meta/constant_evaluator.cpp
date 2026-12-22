@@ -12,6 +12,8 @@
 #include <string_view>
 #include <utility>
 
+#include <shared/utils/unicode.hpp>
+
 #include "../ast/ast_node.hpp"
 #include "../compiler_exception.hpp"
 #include "../lang/spelling.hpp"
@@ -160,6 +162,99 @@ namespace shade {
 
             return (node.is_unary_operation || is_true_for_operands(node.get_child_node(0), condition)) && is_true_for_operands(node.get_child_node(1), condition);
         }
+
+        bool has_primitive_type(const ast_node &node, const primitive_types primitive_type) {
+            return node.related_type != nullptr && node.related_type->primitive_type == primitive_type;
+        }
+
+        /// Whether the node is an integer of which the value is known. An enum value is not an integer.
+        bool is_integer_constant(const ast_node &node) {
+            return constant_evaluator::get_integer_type(node.related_type) && !node.related_type->is_enum && constant_evaluator::is_constant(node);
+        }
+
+        /// Whether the parser has added the conversion. It then has the token of its value, and an explicit conversion has that of the type.
+        bool is_automatic_conversion(const ast_node &node) {
+            return node.type == ast_node_types::conversion && node.token == node.get_child_node(0).token;
+        }
+
+        /// Whether the node is the automatic conversion to `string` of an operand with a value that is known. The text of a floating-point value is not.
+        bool is_constant_text(const ast_node &node) {
+            if (!is_automatic_conversion(node) || !has_primitive_type(node, primitive_types::string)) {
+                return false;
+            }
+
+            const auto &value = node.get_child_node(0);
+            const bool is_bool_constant = has_primitive_type(value, primitive_types::boolean) && (value.type == ast_node_types::constant_value || has_constant_value(value));
+
+            return is_bool_constant || is_integer_constant(value);
+        }
+
+        /// The value of an integer constant. Empty if the node is something else, such as an enum value.
+        std::optional<std::expected<uint64_t, type_error>> evaluate_integer_constant(const ast_node &node) {
+            if (!is_integer_constant(node)) {
+                return std::nullopt;
+            }
+
+            return constant_evaluator::evaluate_bits(node, node.related_type->primitive_type);
+        }
+
+        /// The value of a `bool` literal or constant. Empty if it is not known.
+        std::optional<bool> evaluate_bool(const ast_node &node) {
+            if (node.type == ast_node_types::constant_value) {
+                return node.value.to_bool();
+            }
+
+            if (!has_constant_value(node)) {
+                return std::nullopt;
+            }
+
+            const auto &value = *node.constant_value;
+
+            if (has_primitive_type(value, primitive_types::boolean)) {
+                return evaluate_bool(value);
+            }
+
+            //the initial value keeps its own type, as in `const bool b = 1;`
+            const auto bits = evaluate_integer_constant(value);
+
+            return bits && *bits ? std::optional(**bits != 0) : std::nullopt;
+        }
+
+        /// The text after an automatic conversion to `string`: that of an operand of a `+`, or of the initial value of a constant.
+        std::expected<std::optional<cstring>, type_error> evaluate_converted_string(const ast_node &node) {
+            if (is_automatic_conversion(node)) {
+                return evaluate_converted_string(node.get_child_node(0));
+            }
+
+            if (node.type == ast_node_types::constant_value && node.token->kind == token_kind::character) {
+                const auto code_point = symbol_utils::get_integer_value(node.value);
+
+                if (!code_point) {
+                    throw compiler_exception("evaluate_converted_string: the character literal has no code point.");
+                }
+
+                auto text = cstring::empty();
+                unicode::append_character(text, static_cast<char32_t>(*code_point));
+
+                return text;
+            }
+
+            if (const auto bits = evaluate_integer_constant(node)) {
+                if (!*bits) {
+                    return std::unexpected(bits->error());
+                }
+
+                return constant_evaluator::get_text(**bits, node.related_type->primitive_type);
+            }
+
+            if (has_primitive_type(node, primitive_types::boolean)) {
+                if (const auto value = evaluate_bool(node)) {
+                    return cstring::from_bool(*value);
+                }
+            }
+
+            return constant_evaluator::evaluate_string(node);
+        }
     }
 
     bool constant_evaluator::is_literal(const ast_node &node) {
@@ -168,7 +263,7 @@ namespace shade {
 
     bool constant_evaluator::is_constant(const ast_node &node) {
         return is_true_for_operands(node, [](const ast_node &operand) {
-            return is_literal(operand) || has_known_size(operand) || operand.type == ast_node_types::enum_value || has_constant_value(operand) || (is_integer_conversion(operand) && is_constant(operand.get_child_node(0)));
+            return is_literal(operand) || has_known_size(operand) || operand.type == ast_node_types::enum_value || has_constant_value(operand) || is_constant_text(operand) || (is_integer_conversion(operand) && is_constant(operand.get_child_node(0)));
         });
     }
 
@@ -442,6 +537,71 @@ namespace shade {
         }
 
         return keep_lowest_bits(*bits, integer_type);
+    }
+
+    std::expected<std::optional<cstring>, type_error> constant_evaluator::evaluate_string(const ast_node &node) {
+        const auto fail = [](const ast_node &unknown_node) {
+            return std::unexpected(type_error{type_error_reason::value_not_constant, &unknown_node, unknown_node.value});
+        };
+
+        if (node.type == ast_node_types::null_value) {
+            return std::nullopt;
+        }
+
+        if (!has_primitive_type(node, primitive_types::string)) {
+            return fail(node);
+        }
+
+        if (node.type == ast_node_types::constant_value && node.token->kind == token_kind::string) {
+            return node.value;
+        }
+
+        if (has_constant_value(node)) {
+            return evaluate_converted_string(*node.constant_value);
+        }
+
+        if (node.type != ast_node_types::operation || node.is_unary_operation || node.value != spelling::operators::operator_add) {
+            return fail(node);
+        }
+
+        auto text = cstring::empty();
+
+        for (size_t index = 0; index < node.get_child_node_count(); ++index) {
+            const auto &operand = node.get_child_node(index);
+            const auto operand_text = evaluate_converted_string(operand);
+
+            if (!operand_text) {
+                return operand_text;
+            }
+
+            if (!*operand_text) {
+                return fail(operand);
+            }
+
+            text.append(**operand_text);
+        }
+
+        return text;
+    }
+
+    std::expected<std::optional<cstring>, type_error> constant_evaluator::evaluate_text(const ast_node &node) {
+        if (const auto integer_type = get_integer_type(node.related_type)) {
+            const auto bits = evaluate_conversion(node, *integer_type);
+
+            if (!bits) {
+                return std::unexpected(bits.error());
+            }
+
+            return get_text(*bits, *integer_type);
+        }
+
+        if (has_primitive_type(node, primitive_types::boolean)) {
+            if (const auto value = evaluate_bool(node)) {
+                return cstring::from_bool(*value);
+            }
+        }
+
+        return evaluate_string(node);
     }
 
     std::optional<uint64_t> constant_evaluator::get_next_value(const uint64_t bits, const primitive_types integer_type) {

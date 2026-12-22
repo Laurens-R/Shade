@@ -97,7 +97,7 @@ open("a.txt", true);
 ```
 
 - After a parameter with a default value, every following parameter needs one too.
-- A default value is a constant expression, the same as an argument of an [attribute](attributes.md): anything that the compiler can calculate. It can use [constants](variables.md#constants) of a module, but not other parameters, fields or function calls. A [`sizeof`](expressions.md#size-of-a-type) can name another parameter or field, because it only uses the type, and never the value.
+- A default value is a constant expression, the same as the value of an argument of an [attribute](attributes.md): anything that the compiler can calculate. It can use [constants](variables.md#constants) of a module, but not other parameters, fields or function calls. A [`sizeof`](expressions.md#size-of-a-type) can name another parameter or field, because it only uses the type, and never the value.
 - An [initializer list](structs.md#creating-a-struct-value) and a [list with the elements of an array](types/arrays.md#arrays) are constant expressions if every value in them is one. The type of the parameter determines the type of the list.
 - A [new array](types/arrays.md#arrays) such as `i32[10]` is a constant expression if every size is one, and no constructor is needed for its elements.
 - A default value follows the same rules as an argument that is [passed](#passing-arguments) to that parameter, also for a `ref` or `ptr`.
@@ -302,6 +302,8 @@ An `owned ref func` cannot be captured as a copy, because a lambda cannot be cop
 
 The lambda refers to the value, and not to the variable. If the variable gets another address with `:=` afterwards, the lambda still uses the old one. A `:=` inside the lambda does not change the variable either.
 
+A variable that is not a reference itself does not become one in the lambda. For an `i32 a` that is captured by reference, `a = 5` changes the variable, and `a := b` is an error, the same as outside the lambda. The same holds for `<-`, and for a field that is captured with `ref`.
+
 ```shade
 i32 a = 1;
 i32 b = 2;
@@ -369,10 +371,10 @@ A function that is implemented outside Shade is declared without a body, with an
 @external_host
 func print(const ref string text);
 
-@external_c("libc")
+@external_c(library = "libc")
 ref func abs(i32 value) -> i32;
 
-@external_c("libm", "cos")
+@external_c(library = "libm", name = "cos")
 ref func cosine(f64 x) -> f64;
 
 print("hello");
@@ -380,8 +382,9 @@ i32 a = abs(-5);
 ```
 
 - A C function is declared as a `ref func`, because it is stored in a function pointer internally.
-- The first argument of `@external_c` is the library, without the file extension of the platform. The second argument is the name of the function in that library. It can be left out if the name is the same as in Shade.
-- An external function is called like any other function.
+- The argument `library` of `@external_c` is the library, without the file extension of the platform. The argument `name` is the name of the function in that library. It can be left out if the name is the same as in Shade.
+- An external function is called like any other function. Its parameters can have [default values](#default-values), and it can share its name with other functions.
+- A function cannot have both attributes, and [`main`](modules.md#program-start) cannot be external.
 - If the library or the function does not exist, it is a runtime error when the function is first called. A function that is never called is not reported.
 
 ### Exchanging values with C
@@ -393,7 +396,7 @@ Arguments:
 | numbers, `bool`, enums | the value |
 | `ptr T` | the pointer |
 | `ref T` | a pointer to the value |
-| struct | a copy or a pointer, depending on the parameter of the C function |
+| struct | a copy. Use `ref` or `ptr` if the C function has a pointer as its parameter. |
 | `string` | a `char *` to the text of the string itself, not to a copy |
 | `T[]`, `T[n]` | a pointer to the first element; pass the length separately if C needs it |
 
@@ -403,14 +406,20 @@ Return values:
 |---|---|
 | a number | the value |
 | a struct | a copy |
-| a pointer to a struct | the pointer, as a `ptr` to a struct |
+| a pointer to a struct or another value | the pointer, as a `ptr T` or a `ref T`, whichever the declaration has as its return type |
 | a string (`char *`) | a new string with a copy of the whole text, or null if C returns null |
 
-Structs can be exchanged directly, because they have the same [layout](types/layout.md#layout) as in C. The struct in Shade must be the counterpart of the one in C, with an identical layout. The compiler cannot check this.
+Structs can be exchanged directly, because they have the same [layout](types/layout.md#layout) as in C. The struct in Shade must be the counterpart of the one in C, with an identical layout. The compiler cannot check this. The same holds for the choice between a copy and a pointer: the declaration in Shade must match the C function.
 
 A string can be passed to C directly, because a [null character is always stored after its text](types/primitive-types.md#strings). If the text itself contains `\0`, the string ends there for C.
 
-Shade does not release the memory of a string that C returns. That remains the responsibility of the C side. A C function cannot return an array, only a `ptr`.
+Shade does not release the memory of a string that C returns. That remains the responsibility of the C side. A C function cannot return an array, only a `ptr` or a `ref` to a value. A `ref` to an array, such as `ref i32[]` or `ref i32[4]`, is not possible either.
+
+An `owned ref` and a [function type](#functions-as-values) cannot be used as a parameter or return type of a C function. C does not know ownership, and a function value consists of more than one address. Passing a function to C may be added later.
+
+### Exchanging values with the host
+
+A function with `@external_host` can use the same types as one with `@external_c`, both for its parameters and for its return type.
 
 ## Errors
 
@@ -452,7 +461,9 @@ Shade does not release the memory of a string that C returns. That remains the r
 | Lambda or captured variable no longer exists | A lambda is called after the end of its block without an `owned ref func` that owns it, or after a variable that it captured by reference has been released. See [Using a released object](structs.md#using-a-released-object). | compile, debug |
 | External function with a body | A function with `@external_host` or `@external_c` has a body | compile |
 | Wrong declaration of an external function | A function with `@external_c` is not declared with `ref func`, or one with `@external_host` is not declared with `func` | compile |
-| Array from C | A function with `@external_c` has an array as its return type | compile |
+| Array from an external function | A function with `@external_c` or `@external_host` has an array, or a `ref` to one, as its return type | compile |
+| Type cannot be exchanged | A parameter or the return type of a function with `@external_c` or `@external_host` is an `owned ref` or a function type | compile |
+| External `main` | `main` in the global module has `@external_c` or `@external_host` | compile |
 | External function not found | A function with `@external_c` or `@external_host` is called, and the library, the function in it, or the function of the host does not exist | runtime |
 
 Not checked: whether a struct has the same layout as its counterpart in C.

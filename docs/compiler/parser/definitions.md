@@ -17,6 +17,7 @@ The first three steps only change the program structure. Only step 4 creates AST
 | Struct | `add_type_definition` | path of the module, `::`, name |
 | Enum | `add_type_definition`, see [Enums](enums.md#registering) | path of the module, `::`, name |
 | Function in a module | `add_function_to_module` | path of the module, `::`, name |
+| External function | `add_function_to_module`, see [External functions](attributes.md#external-functions) | path of the module, `::`, name |
 | Method | `add_function_to_type` | path of the struct, `::`, name |
 | Constructor, destructor | `add_function_to_type` | path of the struct, `::constructor` or `::destructor` |
 
@@ -39,6 +40,19 @@ Functions can have the same path if their parameter types differ. All of them ar
 - The expression parser passes this list to `choose_function` of the [type checker](../type-checker.md#choosing-a-function), after the arguments of the call have been parsed. Whether a private method can be used is checked for the method that is chosen.
 - Whether the parameter types differ is checked with `has_same_parameters`, when the signatures of all functions are known. If they do not, the later function gives the error, and calls use the first one.
 
+### Structs with the same name
+
+Structs can have the same path if they have a [different number of generic parameters](../../language/generics/creating-structs.md#structs-with-the-same-name). As for functions, the table of paths in `program_structure` refers to a list of types for each path. All of them have the same `full_path`, such as `m::result`.
+
+- `generic_parameter_count` of the `type_definition` is set in step 1, by counting the parts between the `<` and `>` in the source. The parameters themselves are only parsed in step 2, but the path must be registered before that. An enum, a primitive type and an instance have 0.
+- A second struct with the same path and the same count is an error, and is not registered.
+- `get_type_definition` and `find_type_definition` receive the count, which is 0 if it is left out. `find_type_definition` skips a type with another count, and continues in the next enclosing module.
+- `find_type_definitions` gives all structs with a name from the nearest module that has one. It is used if the generic arguments are not written but [derived](expressions.md#constructors-of-structs-with-the-same-name).
+- If no type has the right count, but the name exists, the error is that the number of generic arguments is wrong, and not that the type is unknown.
+- An instance has its arguments in its path, such as `m::result<i32>`, so its path always belongs to one type.
+
+A method does not have a unique path either: `m::result::get` can belong to several structs. The struct of a method is therefore always found through `related_type`, never through `parent_path`, and `add_function_to_type` receives the `type_definition` itself. `has_same_parameters` is only asked for two methods of the same struct.
+
 ### Private declarations
 
 `is_private` plays no part in a lookup: the first match is used, also if it is private. The parser then asks the type checker with [`check_declaration_access`](../type-checker.md#private-declarations) whether the name can be used, and logs the error at the start of the path:
@@ -46,7 +60,7 @@ Functions can have the same path if their parameter types differ. All of them ar
 | Name | Checked by |
 |---|---|
 | A struct in a type, also as a generic argument or in a function type | `type_expression_parser`. The type is then invalid. |
-| A struct in `m::box(5)`, of which the generic arguments are derived from the values | `expression_parser`, because there is no complete type to parse |
+| A struct in `m::box(5)`, of which the generic arguments are derived from the values | `expression_parser`, for the struct that is chosen, because there is no complete type to parse |
 | A function that is called or used as a value | `expression_parser`, for the function that is chosen |
 | A variable of a module that is read or assigned to | `expression_parser` |
 

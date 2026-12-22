@@ -25,6 +25,8 @@ namespace shade {
             static std::string_view get_body_key(function_kind kind);
             static bool validate_function_name(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
             static bool parse_generic_parameters(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
+            /// Checks whether an external function can have this type for a parameter or its return value. Returns false after logging an error.
+            static bool check_external_type(const std::vector<language_token> &tokens, const type_expression &type, bool is_return_type, const function_definition &func, compile_context &context);
         public:
             /// Divides the tokens between the parentheses into arguments.
             static std::vector<token_part> split_arguments(const std::vector<language_token> &tokens, const token_part &arguments);

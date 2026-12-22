@@ -363,7 +363,7 @@ TEST(enums, conversions_in_sizes_that_depend_on_a_generic_parameter) {
     ASSERT_EQ(source.describe_errors(), "");
     EXPECT_EQ(describe_signature(source.get_function("f")), "<T>(u8[i32(sizeof(T))] a)");
 
-    const auto *const template_type = source.context.get_program_structure().get_type_definition("box");
+    const auto *const template_type = source.context.get_program_structure().get_type_definition("box", 1);
     ASSERT_NE(template_type, nullptr);
     EXPECT_EQ(describe_type(template_type->fields.at(0).type_declaration), "u8[(i32(sizeof(T)) + i32(e::b))]");
 

@@ -25,7 +25,8 @@ namespace shade {
             std::vector<type_definition *> p_registered_types;
             std::vector<function_definition *> p_registered_functions;
             std::vector<module_definition *> p_registered_modules;
-            std::unordered_map<std::string, size_t> p_registered_type_mapping;
+            /// Structs can have the same path if they have a different number of generic parameters.
+            std::unordered_map<std::string, std::vector<type_definition *>> p_registered_type_mapping;
             /// Functions can have the same path if their parameter types differ.
             std::unordered_map<std::string, std::vector<function_definition *>> p_registered_function_mapping;
             std::unordered_map<std::string, size_t> p_registered_module_mapping;
@@ -52,15 +53,15 @@ namespace shade {
             /// Returns a pointer to the added function definition, or nullptr if the module does not exist.
             function_definition *add_function_to_module(const cstring &module_path, const function_definition &func);
 
-            /// Adds a copy of the function to the type (a struct) with the given complete path, such as `std::io::file`.
-            /// Returns a pointer to the added function definition, or nullptr if the type does not exist.
-            function_definition *add_function_to_type(const cstring &type_path, const function_definition &func);
+            /// Adds a copy of the function to the type (a struct). Several structs can have the same path, so the path is not enough to find it.
+            /// Returns a pointer to the added function definition, or nullptr if the type is not part of the program structure.
+            function_definition *add_function_to_type(type_definition &type, const function_definition &func);
 
             /// Adds a module to the program structure. Its name is a complete path, such as `std::io`. Throws if the module already exists.
             /// Returns a pointer to the added module definition, or nullptr if its parent module does not exist.
             module_definition *add_module_definition(const cstring &name);
 
-            /// Adds a copy of the type to the program structure, including its methods. Throws if the type already exists.
+            /// Adds a copy of the type to the program structure, including its methods. Throws if there is already a type with the same path and the same number of generic parameters.
             /// Ensure that its `full_path` is correct, because it determines the location of the type in the program structure.
             /// Returns a pointer to the added type definition, or nullptr if the module in its path does not exist.
             type_definition *add_type_definition(const type_definition &type);
@@ -72,7 +73,7 @@ namespace shade {
             /// Returns the work that still has to be done for the instances of generic structs.
             instance_queue &get_instance_queue();
 
-            /// Whether there is a type at the specified path, such as `std::io::file`.
+            /// Whether there is a type at the specified path, such as `std::io::file`, with any number of generic parameters.
             bool contains_type_definition(const cstring &type_path) const;
 
             /// Whether there is a function at the specified path, such as `std::io::file::read`. It can be inside a module or a type.
@@ -86,11 +87,17 @@ namespace shade {
             function_definition *find_function_definition(const cstring &relative_path, const cstring &module_start_path);
 
             /// Finds a type by its path as stated in the code, such as `string_builder`, from the module where it is being requested, such as `std::io`.
-            /// Returns nullptr if it does not exist.
-            type_definition *find_type_definition(const cstring &relative_path, const cstring &module_start_path);
+            /// A type with another number of generic parameters is skipped. Returns nullptr if it does not exist.
+            type_definition *find_type_definition(const cstring &relative_path, const cstring &module_start_path, size_t generic_parameter_count = 0);
 
-            /// Gets the type at the specified path, such as `string_builder`. Returns nullptr if it does not exist.
-            type_definition *get_type_definition(const cstring &type_path) const;
+            /// Finds all types with a path as stated in the code, from the nearest module that has one. They differ in the number of generic parameters. Empty if there are none.
+            std::vector<type_definition *> find_type_definitions(const cstring &relative_path, const cstring &module_start_path);
+
+            /// Gets the type at the specified path, such as `string_builder`, with this number of generic parameters. Returns nullptr if it does not exist.
+            type_definition *get_type_definition(const cstring &type_path, size_t generic_parameter_count = 0) const;
+
+            /// Gets all types at the specified path, such as `m::result`, in the order in which they were added. Empty if there are none.
+            std::span<type_definition *const> get_type_definitions(const cstring &type_path) const;
 
             /// Gets the first function that was added at the specified path, such as `std::io::print`. Returns nullptr if there is none.
             function_definition *get_function_definition(const cstring &function_path) const;

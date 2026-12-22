@@ -8,6 +8,8 @@ This step is skipped for a sub-expression.
 
 A statement that starts with `return` becomes a `return_statement`. Everything after the keyword is parsed as a sub-expression, and stored as its operand. It is an error outside a function, without a value in a function with a return type, and with a value in a function without one. The parser does not check whether every path of a function ends with `return`, or whether the value fits the return type.
 
+A statement that starts with `exit` becomes an `exit_statement` in the same way, with the exit code as its operand, if there is one. It is allowed in every function and in a module-level statement. As the update of a `for`, it is an error, as `return` is. Whether the code can be converted to an `i32` belongs to the checks of complete code.
+
 For every other statement, the parser searches the statement for an assignment operator, outside brackets, and checks whether it starts with a type or `var`. The operators are `=`, `:=`, `<-` and the [compound](../../language/expressions.md#assignment-operators) ones, such as `+=`. All of them follow the same path:
 
 | The statement | Meaning |
@@ -261,6 +263,17 @@ A `zero_value` node has no children: its type says everything. In an instance, `
 
 A zero value can need constructors: for the fields of a struct, or for the elements of an array. This also holds for a `variable_definition` without a child. These calls are not in the AST: a later step finds the constructors with `get_zero_value_constructors` of the type checker. The parser asks the same question, to report a type without a zero value, and to mark the constructors of an instance as used.
 
+### Constructors of structs with the same name
+
+If the generic arguments are not written, several [structs with the same name](definitions.md#structs-with-the-same-name) can be meant:
+
+1. `find_type_definitions` gives the structs. If there is one, nothing changes.
+2. The arguments, or the values in the list, are parsed.
+3. For `result(5)`, the type checker chooses with `choose_constructor` from the constructors of all these structs. For a list, it chooses the struct with [`choose_list_struct`](../type-checker.md#choosing-a-struct).
+4. From then on, everything is done as for the only struct with the name, including the check whether it is private.
+
+`result()` without values is always the struct without generic parameters, because nothing can be derived.
+
 ### Initializer lists
 
 `parse_list` handles `point { x = 1, y = 2 }` and `{ x = 1, y = 2 }`. The content is divided at each `,` in the same way as the arguments of a call. Each part is the name of a field, one of `=`, `:=` and `<-`, and a value that is parsed as a sub-expression:
@@ -287,6 +300,7 @@ A list without a name has no type when it is parsed. Its node then has an empty 
 | initial value, or the value of an assignment | that of the variable, field or element |
 | argument | that of the parameter, after the function or constructor has been chosen |
 | `return` | the return type of the function |
+| `exit` | an `i32` |
 | field in another list | that of the field |
 | element in an array list | that of the element |
 | after the `in` of a [`foreach`](bodies.md#foreach) | a dynamic array with the type of the variable, without its modifiers |
@@ -373,7 +387,7 @@ The lexer produces `<<` and `>>` as two separate tokens. Combining them is the t
 `build_expression_tree` uses the shunting yard algorithm. It first puts the nodes in postfix order, in which an operator comes after its operands. It then builds the tree by combining each operator with the operands before it.
 
 - The levels and the associativity come from the [precedence table](../../language/expressions.md#precedence) in the language specification. `get_precedence` and `is_right_associative` must match it.
-- A unary operator takes one operand, and all other operators take two. A `++` or `--` before its operand has the same level as the other unary operators, and stores the operand as child 0. `return` is not part of the list, because it takes the whole expression after it, see [step 1](#1-declaration-or-assignment).
+- A unary operator takes one operand, and all other operators take two. A `++` or `--` before its operand has the same level as the other unary operators, and stores the operand as child 0. `return` and `exit` are not part of the list, because each takes the whole expression after it, see [step 1](#1-declaration-or-assignment).
 - The conditional expression `? :` is not an operator in this algorithm. It takes the condition from the list, and both branches are complete expressions, see [Conditional expressions](#conditional-expressions). Operators around it therefore do not affect the branches.
 - As soon as an operator has its operands, the [type checker](../type-checker.md#operators) gives its type. Operands that need another type get a `conversion` node around them.
 - Exactly one node must remain. If there are more, an operator or `,` is missing, as in `1 2`, and this is logged as an error.

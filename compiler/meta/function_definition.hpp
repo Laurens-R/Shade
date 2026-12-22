@@ -14,7 +14,7 @@
 
 #include "../../shared/utils/cstring.hpp"
 
-#include "attribute.hpp"
+#include "attribute_instance.hpp"
 #include "function_kind.hpp"
 #include "generated_origin.hpp"
 #include "instance_origin.hpp"
@@ -45,7 +45,8 @@ namespace shade {
         /// The placeholders for the generic parameters of the function itself, without those of its struct.
         std::vector<std::shared_ptr<type_definition>> generic_parameters;
         std::vector<function_argument> arguments;
-        std::vector<attribute> attributes;
+        /// The attributes before the declaration, in the order of the source.
+        std::vector<attribute_instance> attributes;
         /// A deque, because AST nodes keep pointers to the types of the variables.
         std::deque<variable_definition> variables;
         cstring name;
@@ -64,6 +65,8 @@ namespace shade {
         bool has_return_type = false;
         /// Also true for a constructor or destructor.
         bool is_method = false;
+        /// Whether the function is declared without a body. Its implementation follows from `attributes`, see /docs/compiler/parser/attributes.md#external-functions.
+        bool is_external = false;
         /// Whether the function can only be used inside its struct or module.
         bool is_private = false;
         /// False if an error has been logged for the signature, so that the number, names and types of the parameters are not certain.

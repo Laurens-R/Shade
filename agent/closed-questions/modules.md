@@ -19,3 +19,4 @@
 | Q149 | And if that type has no zero value? (Follows from Q148) | A runtime error, only for these types. See [Program start](../../docs/language/modules.md#program-start). | 2026-12-20 |
 | Q164 | Does "Variable has no value yet" also hold for `i32 a = a;`, and for `a = 1; i32 a;` in a module? | Yes, both are errors. `i32 a = a;` is also an error for a local variable. See [Program start](../../docs/language/modules.md#program-start) and [Scope](../../docs/language/variables.md#scope). | 2026-12-20 |
 | Q166 | What does `private` mean for a module that is opened again, if only some of its parts are marked with it? | An error: all parts must have the same visibility. See [Defining a module](../../docs/language/modules.md#defining-a-module). | 2026-12-20 |
+| Q251 | Is an exit code set with `exit` or by a library function? | With `exit`. See [Program start](../../docs/language/modules.md#program-start). | 2026-12-22 |

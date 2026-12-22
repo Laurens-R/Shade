@@ -30,6 +30,9 @@ The type checker answers the questions that the parser needs to give every expre
 | `derive_generic_arguments` | What are the generic arguments for this call? | [Calling a generic function](../language/generics/calls.md#calling-a-generic-function) |
 | `choose_function` | Which of the functions with this name is called, and with which generic arguments? | [Overloading](../language/functions.md#overloading), [Overloading of generic functions](../language/generics/calls.md#overloading) |
 | `choose_constructor` | Which constructor creates this value, and what are the generic arguments of the struct? | [Constructors](../language/structs.md#constructors-and-destructors), [Creating a generic struct](../language/generics/creating-structs.md#creating-a-generic-struct) |
+| `choose_list_struct` | Which of the structs with this name does an initializer list create? | [Structs with the same name](../language/generics/creating-structs.md#structs-with-the-same-name) |
+| `check_attribute_type` | Does the value of this argument have the type that the attribute needs, without a conversion? | [Attributes](../language/attributes.md) |
+| `check_external_type` | Can an external function have this parameter or return type? | [Exchanging values with C](../language/functions.md#exchanging-values-with-c) |
 | `check_list_fields` | Can an initializer list with these fields create this struct? | [Creating a struct value](../language/structs.md#creating-a-struct-value) |
 | `check_list_elements` | Can a list with this number of elements create this array? | [Arrays](../language/types/arrays.md#arrays) |
 | `check_array_size` | Can a new array have this size? | [Arrays](../language/types/arrays.md#arrays) |
@@ -100,6 +103,7 @@ Only the operator is checked here. Everything about the value that does not depe
 | the value | `=` and the compound operators | A value that no longer exists after the statement, such as the result of a call, unless it is a `ref` or `ptr` that is not `owned` | `released_target` |
 | | | A function | `function_has_no_value` |
 | the variable itself | `:=` and `<-` | The result of a call, also if it is a reference. `this`. | `fixed_address` |
+| | | In a lambda, a variable that it refers to, and that is not a reference itself. See [Types of the fields](parser/lambdas.md#types-of-the-fields). | `target_without_address` |
 | | | A field or element of a value that no longer exists after the statement | `released_target` |
 
 A target that is `const` is not allowed, for any operator: the `reason` is `constant_target`. The target is `const` if its type is, or if it is a part of something that is `const`. What a reference refers to is not a part of the constant that contains it. If `s` is a `const` struct with a field `ref i32 r`, `s.r = 5` is therefore allowed, and `s.r := x` is not. This is the same rule as for an argument, in `is_constant_variable`.
@@ -320,11 +324,31 @@ A character literal next to a string gets the type `string`, because it is joine
 | `is_generic_constant` | The same, but a `sizeof` can depend on a generic parameter: the value is known as soon as the generic arguments are |
 | `for_each_size` | Calls a function for every `sizeof` in a constant expression |
 | `evaluate_integer` | The value as an `i64`, or an error, such as an overflow or a division by zero. A calculation of the type `u64` is calculated as a `u64`. An `enum_value` gives the value of its name, and a conversion keeps the lowest bits of the target type, as in [Explicit conversions](../language/types/conversions.md#explicit-conversions). A `variable_reference` gives the value of its constant, or `value_not_constant` if it has none. |
+| `evaluate_string` | The text of a constant `string`, see [Constant strings](#constant-strings) |
+| `evaluate_text` | The value of any constant as text, for an argument of an [attribute](parser/attributes.md#what-is-stored) |
 | `check_fits` | Whether every step of the calculation fits in a given integer type |
 
 A `sizeof` is a constant with the fixed type `u64`. In `sizeof(p) * 2`, the 2 therefore becomes a `u64`, and every step must fit in a `u64`: `sizeof(p) - 100` is an overflow if `p` is smaller. An index and the size of an array are checked with `is_constant`, so `items[sizeof(p)]` is checked against the bounds.
 
 It does not log either. The parser also uses it for the size of an array. `constant_expression_parser` only parses constant expressions.
+
+### Constant strings
+
+`evaluate_string` calculates the text of a node with the type `string`:
+
+| Node | Text |
+|---|---|
+| a string literal | the literal |
+| a `variable_reference` to a constant | the text of its `constant_value` |
+| `+` with the type `string` | the text of the left operand, followed by that of the right one |
+
+An operand of the `+` can also be an integer constant, written as a decimal number, a `bool` literal or constant, written as `true` or `false`, or a character literal, joined as the character itself. The rules are those of [Strings](../language/types/primitive-types.md#strings), so `1 + 2 + "a"` gives `3a`, and a constant `u8` is always joined as a number.
+
+- A floating-point value gives `value_not_constant`: its text must be exactly the same as in the running program, which belongs to code generation. See [implementation-gaps.md](../../agent/implementation-gaps.md).
+- `null` is a constant without a text. The answer tells it apart from an empty text. In a `+`, it gives `value_not_constant`.
+- Every other node gives `value_not_constant`, such as a comparison, a `? :` or an explicit conversion like `string(5)`.
+- `is_constant` is also `true` for the automatic conversion of such an operand to a `string`, so `const string s = "a" + 5;` is a [constant](../language/variables.md#constants). It is not for that of a floating-point value. An explicit conversion and an automatic one give the same node; the token of an automatic one is that of its value.
+- The text is only calculated where it is needed, which is now only the argument of an [attribute](parser/attributes.md).
 
 ## Choosing a function
 
@@ -350,6 +374,8 @@ If the type of an argument depends on a generic parameter, steps 2 and 4 only le
 
 `choose_constructor` uses the same steps for the constructors of a struct. If the arguments of a generic struct are not written, the generic parameters of the struct take the place of those of the function. Without values, only constructors that can be called without them take part, also if there is just one: otherwise the struct has no zero value.
 
+If several structs have the name, `choose_constructor` receives the constructors of all of them. A constructor of a struct without generic parameters then counts as an ordinary function, and every other one as a generic function with the parameters of its struct.
+
 `choose_function_value` has no arguments to choose with. Written generic arguments leave out the functions with another number of generic parameters. It is an error if more than one function is left, or if a generic function has no written arguments.
 
 For a `ref` or `ptr` parameter that is not `const`, `can_convert` is false for a constant or a part of one. For such a `ref`, and for every `ptr`, it is also false for a temporary value that is not a new struct value. The exception is an integer literal for a `ptr`, which is a raw address, whatever the type of the `ptr` is. A reference in a constant struct refers to something that is not a part of that constant. See [Passing arguments](../language/functions.md#passing-arguments).
@@ -357,6 +383,16 @@ For a `ref` or `ptr` parameter that is not `const`, `can_convert` is false for a
 `has_same_parameters` compares generic parameters by their position, not by their name: `f<T>(T x)` and `f<U>(U x)` have the same parameters. This includes the [calculation of a size](parser/type-expressions.md#sizes-with-a-generic-parameter).
 
 `derive_generic_arguments` derives nothing from such a size. `T[sizeof(T)]` matches every fixed array, and gives `T` from the elements. After the arguments have been filled in, the size is known, and the type is compared like every other.
+
+## Choosing a struct
+
+`choose_list_struct` receives all structs with the name and the node of an initializer list. If there is only one struct, there is nothing to choose, and `check_list_fields` gives its errors. Otherwise a struct remains if `check_list_fields` has no objection and, for a generic struct, `derive_list_arguments` succeeds.
+
+Steps 4 to 7 of [Choosing a function](#choosing-a-function) are then used with these structs. The named fields take the place of the parameters, each with the value for that name, and a field that is left out counts as a missing argument. If no struct remains, the `reason` is `no_matching_struct`, and if several are equally good, it is `ambiguous_struct`. These have their own messages, because a list does not call a function.
+
+## Types of external functions
+
+`check_external_type` receives the type and whether it is a return type. The same rules hold for `@external_c` and `@external_host`. An `owned ref`, a function type, and an array as a return type are not allowed, also with other modifiers, such as `ref i32[]` as a return type. Only the type itself is checked, not the fields of a struct: whether a struct matches its counterpart cannot be checked.
 
 ## Generic code
 

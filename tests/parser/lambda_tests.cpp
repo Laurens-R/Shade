@@ -118,6 +118,7 @@ TEST(lambdas, recognised) {
     expect_lambdas("func f() { ref func() g := []() { }; }", {"[]()"});
     expect_lambdas("func f() { ref func() g := [ ]() { }; }", {"[]()"});
     expect_lambdas("func f() { ref func() -> i32 g := () -> i32 { return 1; }; }", {"[]() -> i32 (return 1)"});
+    expect_lambdas("func f() { () -> i32 { exit 1; }(); }", {"[]() -> i32 (exit 1)"});
     expect_lambdas("func f() { ref func(i32, string) g := (i32 a, string b) { }; }", {"[](i32 a, string b)"});
     expect_lambdas("struct pair<A, B> { } func g(ref func() -> pair<i32, u8> h, i32 x) { } func f() { g(() -> pair<i32, u8> { return pair<i32, u8>(); }, 5); }", {"[]() -> pair<i32, u8> (return pair<i32, u8>())"});
 
@@ -242,6 +243,32 @@ TEST(lambdas, types_of_the_fields) {
     expect_lambdas(code + "[ref v, ref c, ref r, ref o, ref g, ref h]() { }(); }", {"[ref i32 v, const ref p c, ref p r, ref p o, ref func() g, ref func() h]()"});
     expect_lambdas(code + "[v, c, r, o, a, b, g]() { }(); }", {"[i32 v, p c, p r, p o, ptr p a, const ptr p b, ref func() g]()"});
     expect_function(code + "[v, ref r, a, g]() { }(); }", "f", "(call (lambda (= v v) (:= r r) (:= a a) (:= g g)))");
+}
+
+//see /docs/language/functions.md#capturing-a-reference
+TEST(lambdas, address_of_a_captured_variable) {
+    const std::string begin = "struct p { i32 x; } struct s { i32 total; func f(i32 a, i32 b, ref i32 r, ref i32 q, p v, p w, ptr i32 o, ref func() g, ref func() h) { ";
+    const std::string end = " } }";
+    const std::string_view number_message = "The address of a `i32` cannot change. Use `=` to change the value.";
+
+    for (const std::string_view assignment : {"a := b;", "a := r;", "a <- r;", "a := null;"}) {
+        const std::string body = "{ " + std::string(assignment) + " }();";
+        expect_message(begin + "() " + body + end, number_message);
+        expect_message(begin + "[ref a, ref b, ref r]() " + body + end, number_message);
+        expect_message(begin + "() { () " + body + " }();" + end, number_message);
+    }
+
+    expect_message(begin + "[ref total, ref r]() { total := r; }();" + end, number_message);
+    expect_message(begin + "() { v <- w; }();" + end, "The address of a `p` cannot change. Use `=` to change the value.");
+
+    expect_message("func g() -> i32 { return 1; } func f(ref i32 r) { const i32 c = g(); () { c := r; }(); }", "This is `const`, or a part of something that is, so it cannot be changed.");
+
+    //the value can change, and so can the address in a reference
+    expect_lambdas(begin + "() { a = b; a = r; v = w; v.x = a; }();" + end, {"[ref i32 a, ref i32 b, ref i32 r, ref p v, ref p w]() (= a b) (= a r) (= v w) (= v.x a)"});
+    expect_lambdas(begin + "() { r := a; r := q; r <- q; o := a; g := h; }();" + end, {"[ref i32 r, ref i32 a, ref i32 q, ptr i32 o, ref func() g, ref func() h]() (:= r a) (:= r q) (<- r q) (:= o a) (:= g h)"});
+
+    //a generic argument can be a reference
+    expect_errors("struct p { i32 x; } func f<T>(T a, T b) { () { a := b; }(); } func g(ref p v) { f<ref p>(v, v); }", "");
 }
 
 //see /docs/compiler/parser/lambdas.md#capture-list
@@ -438,6 +465,33 @@ TEST(lambdas, generic_code) {
     ASSERT_EQ(method_lambdas.size(), 4);
     EXPECT_EQ(describe_lambda(*method_lambdas[2]), "[ref box<i32> this]() this.x this.add[this.x] this.x");
     EXPECT_EQ(describe_lambda(*method_lambdas[3]), "[i32 x]()");
+}
+
+//see /docs/language/generics/declarations.md#what-can-be-generic
+TEST(lambdas, generic_parameters_of_the_surroundings) {
+    //of the struct and of the method, in the signature and body, and in a lambda in a lambda
+    parsed_source source("struct box<T> { T x; func m<U>(U u) { (T a, U b) -> T { T c = a; U[] d; box<T> e; () { T g = c; U h = b; sizeof(T); }(); return x; }(x, u); } } func g(box<i32> b) { b.m(\"a\"); }");
+    ASSERT_EQ(source.describe_errors(), "");
+
+    std::vector<std::string> descriptions;
+
+    for (auto *const type : get_lambdas(source)) {
+        if (!type->is_template()) {
+            descriptions.push_back(describe_lambda(*type));
+            const auto &variables = type->find_method("<call>")->variables;
+            ASSERT_GE(variables.size(), 2);
+            EXPECT_EQ(describe_type(variables[0].type_declaration), "i32");
+            EXPECT_EQ(describe_type(variables[1].type_declaration), descriptions.size() == 1 ? "string[]" : "string");
+        }
+    }
+
+    EXPECT_EQ(descriptions, (std::vector<std::string>{
+        "[ref box<i32> this](i32 a, string b) -> i32 (define c (= c a)) (define d) (define e) (call (lambda (:= c c) (:= b b))) (return this.x)",
+        "[ref i32 c, ref string b]() (define g (= g c)) (define h (= h b)) (sizeof i32)"
+    }));
+
+    //the constructor of a generic struct
+    expect_errors("struct box<T> { T x; constructor(T v) { x <- v; () { T a = x; }(); } } func g() { box<i32> b = box<i32>(1); }", "");
 }
 
 TEST(lambdas, derived_generic_arguments) {

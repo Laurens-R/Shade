@@ -54,6 +54,7 @@ namespace shade {
             static std::optional<type_expression> parse_complete_type(const token_part &part, const source_scope &scope);
         public:
             static constexpr std::string_view array_too_large_message = "This array is too large.";
+            static constexpr std::string_view empty_generic_list_message = "The list of generic arguments is empty. Leave out the brackets.";
 
             /// Parses the type at the start of the tokens, which can be followed by other tokens. An unknown type is not logged as an error.
             /// The host is the body that the type is written in. An array size can use its variables in a `sizeof`.

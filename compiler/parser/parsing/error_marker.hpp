@@ -5,6 +5,7 @@
 #ifndef SHADE_ERROR_MARKER_HPP
 #define SHADE_ERROR_MARKER_HPP
 
+#include <cstddef>
 #include <vector>
 
 #include "../../compile_context.hpp"
@@ -21,6 +22,8 @@ namespace shade {
             struct located_definition {
                 const parsed_ranges *ranges;
                 definition_pointer definition;
+                /// The first token of the declaration, including the attributes before it.
+                size_t from_token_index;
             };
 
             /// Marks a definition, and the parameter, field or variable in it of which the declaration contains the position.

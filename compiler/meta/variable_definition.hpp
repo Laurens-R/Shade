@@ -7,10 +7,12 @@
 
 #include <cstddef>
 #include <memory>
+#include <vector>
 
 #include "../../shared/utils/cstring.hpp"
 #include "../compiler_exception.hpp"
 
+#include "attribute_instance.hpp"
 #include "layout_state.hpp"
 #include "type_expression.hpp"
 
@@ -21,6 +23,8 @@ namespace shade {
     struct variable_definition {
         cstring name = cstring::empty();
         type_expression type_declaration;
+        /// The attributes before the declaration, in the order of the source. Always empty for a local variable.
+        std::vector<attribute_instance> attributes;
         size_t offset = 0;
         /// Whether the block in which the variable is declared has not ended yet. Only used while parsing.
         bool is_visible = true;
@@ -32,6 +36,8 @@ namespace shade {
         bool has_errors = false;
         /// Whether the variable is declared with `var`. Its type is unknown until its initial value has been parsed, and stays so after an error, or if it depends on a generic parameter.
         bool is_type_inferred = false;
+        /// For a field of a lambda: whether it is a reference to a captured variable that is not a reference itself, so that `:=` and `<-` cannot change it. See /docs/compiler/parser/lambdas.md#types-of-the-fields.
+        bool refers_to_plain_variable = false;
         /// The first token after the declaration. A local variable or a variable of a module has no value yet before it, so its own initial value cannot use it, and for a variable of a module, neither can an earlier module-level statement.
         size_t declaration_end_token_index = 0;
         /// The module that the variable belongs to. Empty for a local variable or a field.

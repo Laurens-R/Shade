@@ -97,8 +97,7 @@ SET( LIB_SHADE_COMPILER
        compiler/compiler_exception.hpp
        compiler/meta/function_definition.cpp
        compiler/meta/function_definition.hpp
-       compiler/meta/attribute.cpp
-       compiler/meta/attribute.hpp
+       compiler/meta/attribute_instance.hpp
        compiler/ast/ast_node.cpp
        compiler/ast/ast_node.hpp
         compiler/lang/ops_and_actions.hpp
@@ -107,6 +106,8 @@ SET( LIB_SHADE_COMPILER
        compiler/lang/path_utils.hpp
         compiler/parser/scanning/range_keys.hpp
         compiler/lang/path_utils.cpp
+        compiler/parser/parsing/attribute_parser.cpp
+        compiler/parser/parsing/attribute_parser.hpp
         compiler/parser/parsing/struct_parser.cpp
         compiler/parser/parsing/struct_parser.hpp
         compiler/parser/parsing/typed_declaration_parser.cpp
@@ -219,6 +220,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/type_expression_parser_tests.cpp
         tests/parser/function_parser_tests.cpp
         tests/parser/struct_parser_tests.cpp
+        tests/parser/same_name_struct_tests.cpp
         tests/parser/constructor_tests.cpp
         tests/parser/initializer_list_tests.cpp
         tests/parser/allocation_tests.cpp
@@ -242,6 +244,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/module_statement_tests.cpp
         tests/parser/private_declaration_tests.cpp
         tests/parser/assignment_tests.cpp
+        tests/parser/attribute_tests.cpp
         tests/parser/inferred_type_tests.cpp
         tests/parser/definition_error_tests.cpp
         tests/parser/expression_parser_tests.cpp)

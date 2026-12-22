@@ -154,7 +154,7 @@ namespace shade {
         }
 
         //an instance needs the fields of its generic struct
-        auto *const generic_type = type.generic_type != nullptr ? context.get_program_structure().get_type_definition(type.generic_type->full_path) : nullptr;
+        auto *const generic_type = type.generic_type != nullptr ? context.get_program_structure().get_type_definition(type.generic_type->full_path, type.generic_type->generic_parameter_count) : nullptr;
 
         if (generic_type != nullptr && !complete_fields(tokens, *generic_type, context)) {
             return false;

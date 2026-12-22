@@ -96,7 +96,7 @@ namespace shade {
         auto method = function_definition::create(type.full_path + spelling::modules::module_separator + name, true);
         set_signature(method, arguments, return_type);
 
-        auto *const added_method = p_program_structure.add_function_to_type(type.full_path, method);
+        auto *const added_method = p_program_structure.add_function_to_type(type, method);
 
         if (added_method == nullptr) {
             throw compiler_exception("add_method: the struct is not registered.");

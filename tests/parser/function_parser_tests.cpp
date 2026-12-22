@@ -2,6 +2,7 @@
 // Created by Laurens Ruijtenberg on 25/10/2026.
 //
 
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -208,6 +209,68 @@ TEST(function_parser, return_outside_a_function) {
     EXPECT_EQ(context.get_errors().size(), 1);
 }
 
+//see /docs/language/statements.md#ending-the-program
+TEST(function_parser, exit_statement) {
+    for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
+        {"exit;", "exit"},
+        {"exit 1;", "(exit 1)"},
+        {"exit -1;", "(exit (- 1))"},
+        {"exit a + 1 * 2;", "(exit (+ a (* 1 2)))"},
+        {"exit (a + 1) * 2;", "(exit (* (+ a 1) 2))"},
+        {"exit g();", "(exit g[])"},
+        {"if (a > 1) { exit 1; } else { while (a) { exit; } }", "(if (> a 1) {(exit 1)}) (else {(while a {exit})})"},
+        {"{ exit 2; } exit 3;", "(block {(exit 2)}) (exit 3)"},
+        //whether the code can be converted to an `i32` belongs to the checks of complete code
+        {"exit \"a\";", "(exit \"a\")"}
+    }) {
+        SCOPED_TRACE(body);
+        parsed_source source(shade::cstring("func g() -> i32 { return 1; } func f(i32 a) { ") + shade::cstring(body) + " }");
+        EXPECT_EQ(source.describe_errors(), "");
+        EXPECT_EQ(describe_function(source.get_function("f")), expected);
+    }
+
+    parsed_source source(R"(
+        struct s { constructor() { exit 1; } destructor() { exit 2; } func g(i32 a) -> i32 { exit a; } }
+        func h<T>(T x) -> T { exit 3; }
+        func f() -> i32 { h(1); () { exit 4; }(); exit; }
+        exit 5;
+        module m { if (true) { exit; } }
+    )");
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_function(source.get_function("s::constructor")), "(exit 1)");
+    EXPECT_EQ(describe_function(source.get_function("s::destructor")), "(exit 2)");
+    EXPECT_EQ(describe_function(source.get_function("s::g")), "(exit a)");
+    EXPECT_EQ(describe_function(source.get_function("h<i64>")), "(exit 3)");
+    EXPECT_EQ(describe_function(source.get_function("f")), "h[1] (call (lambda)) exit");
+    EXPECT_EQ(describe_module(source.get_module("")), "(exit 5)");
+    EXPECT_EQ(describe_module(source.get_module("m")), "(if true {exit})");
+
+    const auto &node = source.get_module("")->ast->front();
+    EXPECT_EQ(node.type, shade::ast_node_types::exit_statement);
+    ASSERT_EQ(node.get_child_node_count(), 2);
+    EXPECT_EQ(node.get_child_node(0).type, shade::ast_node_types::unknown);
+    EXPECT_EQ(node.get_child_node(1).value, "5");
+}
+
+TEST(function_parser, invalid_exit) {
+    const std::string unknown_token = " Could not parse expression. Unknown token found.\n";
+
+    for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string>>{
+        {"exit unknown;", "2:6" + unknown_token},
+        {"exit exit 1;", "2:6" + unknown_token},
+        {"a = exit;", "2:5" + unknown_token},
+        {"i32 exit = 1;", "2:5 Invalid name. Expected an identifier.\n"},
+        {"exit { x = 1 };", "2:6 Only a struct can be created with an initializer list, and `i32` is not one.\n"},
+        {"for (a = 0; a < 1; exit) { }", "2:20 The update of a for loop cannot be an `exit`.\n"},
+        {"for (i32 i = 0; i < 10; exit 1) { }", "2:25 The update of a for loop cannot be an `exit`.\n"},
+        {"for (exit; a < 1; a = 1) { }", "2:6 The initializer of a for loop must be a declaration or an assignment.\n"}
+    }) {
+        expect_errors("func f(i32 a) {\n" + std::string(body) + " }", expected);
+    }
+
+    expect_errors("for (i32 i = 0; i < 10; exit 1) { }", "1:25 The update of a for loop cannot be an `exit`.\n");
+}
+
 TEST(function_parser, declaration_order_does_not_matter) {
     parsed_source source(R"(
         func first(late a) -> m::later { second(1); m::third(); }
@@ -405,7 +468,7 @@ TEST(function_parser, generic_methods) {
     )");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
 
-    const auto *box = source.context.get_program_structure().get_type_definition("box");
+    const auto *box = source.context.get_program_structure().get_type_definition("box", 1);
     ASSERT_EQ(box->generic_parameters.size(), 1);
     EXPECT_EQ(box->generics, (std::vector<shade::cstring>{"T"}));
     EXPECT_TRUE(box->is_generic_type);

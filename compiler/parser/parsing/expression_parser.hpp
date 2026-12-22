@@ -39,7 +39,7 @@ namespace shade {
                 /// Whether the code is in a block of a module-level statement, so that a new variable only exists there.
                 bool is_in_module_block = false;
                 /// Only for the default value of a field.
-                const type_definition *type = nullptr;
+                type_definition *type = nullptr;
                 /// Only for the type of a declaration outside a body. No variables and functions can be used there.
                 const declaration_scope *declaration = nullptr;
                 /// Whether the code is between the parentheses of a `sizeof`, which only uses the type of a value. A default value of a field can then name another field.
@@ -156,7 +156,9 @@ namespace shade {
             static void set_zero_value(ast_node &node, const type_expression &type);
             /// Lets the node represent the explicit conversion of a value. Returns false after logging an error.
             static bool apply_conversion(ast_node &node, const ast_node &value, const type_expression &type, compile_context &context);
-            /// Finds the type of a new value. A generic struct has no arguments if the values must determine them. Returns nothing after logging an error.
+            /// The structs that a new value can mean, if the values must determine the generic arguments. Empty if the name alone determines the type.
+            static std::vector<type_definition *> find_deriving_structs(const std::vector<language_token> &tokens, const cstring &type_path, const written_generic_arguments &generic_arguments, const name_scope &scope, compile_context &context);
+            /// Finds the type of a new value. There must not be several structs that it can mean. A generic struct has no arguments if the values must determine them. Returns nothing after logging an error.
             static std::optional<type_expression> find_new_type(const ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, const name_scope &scope, compile_context &context);
             /// Parses the new value of a struct or generic parameter, such as `file("a")`, `box<i32>()`, `T()` or `point { x = 1 }`. The `(` or `{` follows the generic arguments. After `new`, the type must be a struct. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_new_value(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, size_t last_token_index, bool is_allocated, const name_scope &scope, compile_context &context);
@@ -188,6 +190,8 @@ namespace shade {
             static bool apply_parameter_types(ast_node &call_node, const function_definition &function, const chosen_function &choice, const type_expression *owner_type, const name_scope &scope, compile_context &context);
             /// Fills in a type from the signature of a function that is called. Returns nothing if it is only known after monomorphizing.
             static std::optional<type_expression> get_type_in_call(const type_expression &type, const function_definition &function, const chosen_function &choice, const type_expression *owner_type, const language_token &token, compile_context &context);
+            /// Lets a node with parsed arguments, or a parsed list, create a value of one of several structs with the same name. Returns false after logging an error.
+            static bool apply_new_struct(ast_node &node, const std::vector<type_definition *> &structs, const name_scope &scope, compile_context &context);
             /// Lets a node with parsed arguments create a value of the type. Returns false after logging an error.
             static bool apply_new_value(ast_node &node, const type_expression &type, const name_scope &scope, compile_context &context);
             /// Lets a node with parsed arguments call a constructor. Returns false after logging an error.
@@ -221,6 +225,8 @@ namespace shade {
             static bool apply_foreach_type(variable_definition &variable, ast_node &array_node, const language_token &name_token, const language_token &array_token, const name_scope &scope, compile_context &context);
             /// Parses the statement that starts with the given `return`. The value is everything after it.
             static ast_node parse_return(const std::vector<language_token> &tokens, const token_part &statement, const name_scope &scope, compile_context &context);
+            /// Parses a statement of a keyword with an optional value after it, which is stored as its operand. An initializer list without a name gets the given type.
+            static ast_node parse_keyword_statement(ast_node_types type, const type_expression &value_type, const std::vector<language_token> &tokens, const token_part &statement, const name_scope &scope, compile_context &context);
             /// Parses a sub-expression. The type of an initializer list without a name must still be determined with `apply_expected_type`.
             static ast_node parse_value(const std::vector<language_token> &tokens, const token_part &expression, const name_scope &scope, compile_context &context);
             /// Parses a sub-expression in a place that does not determine the type of an initializer list.

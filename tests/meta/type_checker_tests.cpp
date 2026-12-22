@@ -968,3 +968,96 @@ TEST_F(type_checker_tests, captured_type) {
     expect_error(capture_kind::copy, owned_function, type_error_reason::captured_owner);
     expect_error(capture_kind::copy, generic_value, type_error_reason::depends_on_generic);
 }
+
+//see /docs/compiler/type-checker.md#choosing-a-struct
+TEST_F(type_checker_tests, choosing_between_structs_with_the_same_name) {
+    const type_checker checker(program);
+    const auto create_struct = [](const std::vector<std::string_view> &parameter_names) {
+        auto type = type_definition::create("result");
+        std::vector<std::shared_ptr<type_definition>> parameters;
+
+        for (const auto name : parameter_names) {
+            parameters.push_back(std::make_shared<type_definition>(type_definition::create_generic_parameter(name)));
+        }
+
+        type.generic_parameter_count = parameters.size();
+        type.set_generic_parameters(parameters);
+
+        return type;
+    };
+    const auto create_list = [this](const std::vector<std::string_view> &names) {
+        ast_node list;
+        list.type = ast_node_types::initializer_list;
+        list.value = "result";
+
+        for (const auto name : names) {
+            ast_node field;
+            field.type = ast_node_types::variable_reference;
+            field.value = name;
+
+            ast_node assignment;
+            assignment.type = ast_node_types::assignment;
+            assignment.value = "=";
+            assignment.set_left_node(field);
+            assignment.set_right_node(create_node(i32_value));
+            list.add_argument_node(assignment);
+        }
+
+        return list;
+    };
+    const auto add_constructor = [](type_definition &type, const std::vector<type_expression> &parameter_types) {
+        auto constructor = shade::function_definition::create("result::constructor", true);
+        constructor.kind = shade::function_kind::constructor;
+
+        for (const auto &parameter_type : parameter_types) {
+            constructor.arguments.push_back({.name = "x", .type = parameter_type});
+        }
+
+        return type.add_method(constructor);
+    };
+
+    auto plain = create_struct({});
+    auto with_one = create_struct({"T"});
+    auto with_two = create_struct({"T", "E"});
+    const std::vector structs = {&plain, &with_one, &with_two};
+
+    plain.add_field("a", {.type = string_type});
+    with_one.add_field("a", {.type = with_one.generic_parameters[0].get()});
+    with_two.add_field("a", {.type = with_two.generic_parameters[0].get()});
+    with_two.add_field("b", {.type = with_two.generic_parameters[1].get()});
+
+    //the exact type is better than the conversion to a string
+    EXPECT_EQ(checker.choose_list_struct(structs, create_list({"a"})), &with_one);
+    EXPECT_EQ(checker.choose_list_struct(structs, create_list({"b", "a"})), &with_two);
+    EXPECT_EQ(checker.choose_list_struct(structs, create_list({"b"})).error().reason, type_error_reason::no_matching_struct);
+    //if there is only one, there is nothing to choose
+    EXPECT_EQ(checker.choose_list_struct({&plain}, create_list({"b"})), &plain);
+
+    plain.fields.front().type_declaration = i32_value;
+    EXPECT_EQ(checker.choose_list_struct(structs, create_list({"a"})), &plain);
+
+    //a struct with a field that is left out comes last
+    plain.add_field("c", i32_value);
+    plain.fields.back().variable_expression = std::make_shared<ast_node>();
+    EXPECT_EQ(checker.choose_list_struct(structs, create_list({"a"})), &with_one);
+
+    //the struct with the error may be the one that is meant
+    with_two.fields.back().type_declaration.is_valid = false;
+    EXPECT_EQ(checker.choose_list_struct(structs, create_list({"a"})).error().reason, type_error_reason::depends_on_generic);
+
+    const auto value = create_node(i32_value);
+    EXPECT_EQ(checker.choose_constructor(structs, {&value}).error().reason, type_error_reason::no_constructor);
+
+    const auto *const text_constructor = add_constructor(plain, {{.type = string_type}});
+    const auto *const generic_constructor = add_constructor(with_one, {{.type = with_one.generic_parameters[0].get()}});
+    const auto *const pair_constructor = add_constructor(with_two, {{.type = with_two.generic_parameters[0].get()}, {.type = with_two.generic_parameters[1].get()}});
+    type_expression string_value = {.type = string_type};
+    const auto text = create_node(string_value);
+
+    EXPECT_EQ(checker.choose_constructor(structs, {&value})->function, generic_constructor);
+    EXPECT_EQ(checker.choose_constructor(structs, {&value, &text})->function, pair_constructor);
+    //an ordinary function comes before an equally good generic one
+    EXPECT_EQ(checker.choose_constructor(structs, {&text})->function, text_constructor);
+    EXPECT_EQ(checker.choose_constructor(structs, {&value, &value, &value}).error().reason, type_error_reason::no_matching_function);
+    EXPECT_EQ(type_expression::get_names(*checker.choose_constructor(structs, {&value, &text})->generic_arguments), "i32, string");
+}

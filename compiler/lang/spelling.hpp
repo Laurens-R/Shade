@@ -51,6 +51,10 @@ namespace shade {
             inline constexpr std::string_view attr_begin_arguments = groups::begin_group;
             inline constexpr std::string_view attr_end_arguments = groups::end_group;
             inline constexpr std::string_view attr_argument_separator = groups::group_separator_arguments;
+            inline constexpr std::string_view external_host = "external_host";
+            inline constexpr std::string_view external_c = "external_c";
+            inline constexpr std::string_view argument_library = "library";
+            inline constexpr std::string_view argument_name = "name";
         } // attributes
 
         namespace visibility {
@@ -89,6 +93,7 @@ namespace shade {
             inline constexpr std::string_view begin_arguments = groups::begin_group;
             inline constexpr std::string_view end_arguments = groups::end_group;
             inline constexpr std::string_view func_argument_separator = groups::group_separator_arguments;
+            inline constexpr std::string_view main_function = "main";
             inline constexpr std::string_view keyword_length = "length";
             inline constexpr std::string_view keyword_sizeof = "sizeof";
             inline constexpr std::string_view lambda_begin_capture = "[";

@@ -21,8 +21,8 @@
 #include "parsed_source.hpp"
 
 /// Writes all fields of a struct, such as `i32 x; private i32 y = 5;`.
-static std::string describe_fields(parsed_source &source, const std::string_view path) {
-    const auto *type = source.context.get_program_structure().get_type_definition(path);
+static std::string describe_fields(parsed_source &source, const std::string_view path, const size_t generic_parameter_count = 0) {
+    const auto *type = source.context.get_program_structure().get_type_definition(path, generic_parameter_count);
 
     if (type == nullptr) {
         return "<no struct>";
@@ -199,9 +199,9 @@ TEST(struct_parser, fields_in_methods) {
 TEST(struct_parser, generic_fields) {
     parsed_source source("module m { struct box<T> { T value; private T[2] items; ref box<T> next := null; pair<T, i32> other; } struct pair<K, V> { K a; V b; } }");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
-    EXPECT_EQ(describe_fields(source, "m::box"), "T value; private T[2] items; ref m::box<T> next = null; m::pair<T, i32> other;");
+    EXPECT_EQ(describe_fields(source, "m::box", 1), "T value; private T[2] items; ref m::box<T> next = null; m::pair<T, i32> other;");
 
-    const auto *box = source.context.get_program_structure().get_type_definition("m::box");
+    const auto *box = source.context.get_program_structure().get_type_definition("m::box", 1);
     EXPECT_EQ(box->fields[0].type_declaration.type, box->generic_parameters[0].get());
     EXPECT_EQ(box->fields[1].type_declaration.type, box->generic_parameters[0].get());
 }

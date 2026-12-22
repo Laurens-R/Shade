@@ -6,11 +6,13 @@
 #define SHADE_TOKEN_UTILS_HPP
 
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 #include <shared/utils/cstring.hpp>
 
 #include "../../lexer/language_token.hpp"
+#include "../scanning/parsed_ranges.hpp"
 
 namespace shade {
     /// A part of the list of tokens. The end is the first token after it, so an empty part is possible.
@@ -47,6 +49,9 @@ namespace shade {
 
             /// Divides the tokens at each separator that is not between nested brackets. There is always at least one part.
             static std::vector<token_part> split_outside_brackets(const std::vector<language_token> &tokens, token_part part, const cstring &separator, bracket_kinds kinds = bracket_kinds::regular);
+
+            /// The number of generic parameters or arguments in a list from `<` to `>`. 0 if there is no list, or if it is empty.
+            static size_t count_generics(const std::vector<language_token> &tokens, const std::optional<parsed_range> &list);
 
             /// Divides the tokens at the positions of the separators, which must be in order. There is always at least one part.
             static std::vector<token_part> split_at(token_part part, const std::vector<size_t> &separator_indexes);

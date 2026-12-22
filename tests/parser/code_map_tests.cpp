@@ -169,7 +169,7 @@ TEST(code_map, attributes) {
 TEST(code_map, external_functions) {
     //the body of a later function does not belong to an external function
     expect_code_map("@external_host func print(const ref string text); func g() { a; }", "attribute external_function function(statement)");
-    expect_code_map("@external_c(\"libc\") ref func abs(i32 value) -> i32; func g() { a; }", "attribute external_function function(statement)");
+    expect_code_map("@external_c(library = \"libc\") ref func abs(i32 value) -> i32; func g() { a; }", "attribute external_function function(statement)");
 
     const mapped_source mapped("func abs(i32 value) -> i32; ref func cosine(f64 x);");
     ASSERT_EQ(mapped.code_map.size(), 2);

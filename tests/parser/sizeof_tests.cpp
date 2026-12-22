@@ -32,8 +32,8 @@ namespace {
     }
 
     /// The types of the fields of a struct with its size, such as `u8[4] i32: 8`.
-    std::string describe_fields(parsed_source &source, const std::string_view path) {
-        const auto *const type = source.context.get_program_structure().get_type_definition(path);
+    std::string describe_fields(parsed_source &source, const std::string_view path, const size_t generic_parameter_count = 0) {
+        const auto *const type = source.context.get_program_structure().get_type_definition(path, generic_parameter_count);
 
         if (type == nullptr) {
             return "<no struct>";
@@ -378,7 +378,7 @@ TEST(size_of, sizes_that_depend_on_a_generic_parameter) {
         m<i32>(use);
     )");
     ASSERT_EQ(source.describe_errors(), "");
-    EXPECT_EQ(describe_fields(source, "buffer"), "u8[(sizeof(T) * 2)] T[sizeof(T)] u8[16] u8[sizeof(pair<T, u8>)]: 16");
+    EXPECT_EQ(describe_fields(source, "buffer", 1), "u8[(sizeof(T) * 2)] T[sizeof(T)] u8[16] u8[sizeof(pair<T, u8>)]: 16");
     EXPECT_EQ(describe_fields(source, "buffer<i32>"), "u8[8] i32[4] u8[16] u8[8]: 48");
     EXPECT_EQ(describe_fields(source, "buffer<f64>"), "u8[16] f64[8] u8[16] u8[16]: 112");
     EXPECT_EQ(describe_signature(source.get_function("g")), "<T>(u8[sizeof(T)] x) -> u8[(sizeof(T) + 1)]");

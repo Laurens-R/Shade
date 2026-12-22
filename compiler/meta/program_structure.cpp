@@ -4,6 +4,7 @@
 
 #include "program_structure.hpp"
 
+#include <algorithm>
 #include <array>
 
 #include "../compiler_exception.hpp"
@@ -24,12 +25,6 @@ namespace shade {
             primitive_types::f64,
             primitive_types::string
         };
-
-        /// Looks up a path with a method of the given module. Returns nullptr if there is no module.
-        template <typename definition>
-        definition *find_from_module(module_definition *start_module, definition *(module_definition::*find_by_relative_path)(const cstring &), const cstring &relative_path) {
-            return start_module == nullptr ? nullptr : (start_module->*find_by_relative_path)(relative_path);
-        }
     }
 
     program_structure::program_structure() {
@@ -89,18 +84,10 @@ namespace shade {
         return register_function(p_global_module.add_child_function(located_function));
     }
 
-    function_definition *program_structure::add_function_to_type(const cstring &type_path, const function_definition &func) {
-        if (type_path.is_empty()) {
-            return nullptr;
-        }
+    function_definition *program_structure::add_function_to_type(type_definition &type, const function_definition &func) {
+        const bool is_registered = std::ranges::contains(get_type_definitions(type.full_path), &type);
 
-        auto *const found_type = get_type_definition(type_path);
-
-        if (found_type == nullptr) {
-            return nullptr;
-        }
-
-        return register_function(found_type->add_method(func));
+        return is_registered ? register_function(type.add_method(func)) : nullptr;
     }
 
     function_definition *program_structure::register_function(function_definition *added_function) {
@@ -121,7 +108,7 @@ namespace shade {
             throw compiler_exception("A type must have a full path.");
         }
 
-        if (contains_type_definition(full_path)) {
+        if (get_type_definition(full_path, type.generic_parameter_count) != nullptr) {
             throw compiler_exception("Type already defined.");
         }
 
@@ -136,7 +123,7 @@ namespace shade {
         }
 
         p_registered_types.push_back(added_child);
-        p_registered_type_mapping[full_path.to_c_string()] = p_registered_types.size() - 1;
+        p_registered_type_mapping[full_path.to_c_string()].push_back(added_child);
 
         for (auto &method : added_child->methods) {
             register_function(&method);
@@ -176,18 +163,35 @@ namespace shade {
     }
 
     function_definition *program_structure::find_function_definition(const cstring &relative_path, const cstring &module_start_path) {
-        return find_from_module(get_module_definition(module_start_path), &module_definition::find_function_by_relative_path, relative_path);
+        auto *const start_module = get_module_definition(module_start_path);
+        return start_module == nullptr ? nullptr : start_module->find_function_by_relative_path(relative_path);
     }
 
-    type_definition *program_structure::find_type_definition(const cstring &relative_path, const cstring &module_start_path) {
-        return find_from_module(get_module_definition(module_start_path), &module_definition::find_type_by_relative_path, relative_path);
+    type_definition *program_structure::find_type_definition(const cstring &relative_path, const cstring &module_start_path, const size_t generic_parameter_count) {
+        auto *const start_module = get_module_definition(module_start_path);
+        return start_module == nullptr ? nullptr : start_module->find_type_by_relative_path(relative_path, generic_parameter_count);
     }
 
-    type_definition *program_structure::get_type_definition(const cstring &type_path) const {
-        if (!contains_type_definition(type_path)) {
-            return nullptr;
+    std::vector<type_definition *> program_structure::find_type_definitions(const cstring &relative_path, const cstring &module_start_path) {
+        auto *const start_module = get_module_definition(module_start_path);
+        return start_module == nullptr ? std::vector<type_definition *>{} : start_module->find_types_by_relative_path(relative_path);
+    }
+
+    type_definition *program_structure::get_type_definition(const cstring &type_path, const size_t generic_parameter_count) const {
+        const auto types = get_type_definitions(type_path);
+        const auto found_type = std::ranges::find(types, generic_parameter_count, &type_definition::generic_parameter_count);
+
+        return found_type == types.end() ? nullptr : *found_type;
+    }
+
+    std::span<type_definition *const> program_structure::get_type_definitions(const cstring &type_path) const {
+        const auto found_types = p_registered_type_mapping.find(type_path.to_c_string());
+
+        if (found_types == p_registered_type_mapping.end()) {
+            return {};
         }
-        return p_registered_types[p_registered_type_mapping.at(type_path.to_c_string())];
+
+        return found_types->second;
     }
 
     function_definition *program_structure::get_function_definition(const cstring &function_path) const {

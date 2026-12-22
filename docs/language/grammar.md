@@ -53,7 +53,8 @@ parameter           = type_expression identifier [ ( "=" | ":=" ) expression ] ;
 generic_parameters  = "<" identifier { "," identifier } ">" ;
 
 attribute           = "@" identifier
-                      [ "(" [ expression { "," expression } ] ")" ] ;   (* constant expressions *)
+                      [ "(" [ attribute_argument { "," attribute_argument } ] ")" ] ;
+attribute_argument  = identifier "=" expression ;             (* a constant expression *)
 ```
 
 ## Types

@@ -22,6 +22,7 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `functionparser` | Function name, parameters, return type and body |
 | `structparser` | The fields of a struct |
 | `enum_parser` | The integer type, names and values of an enum, see [Enums](enums.md#enums) |
+| `attribute_parser` | The attributes before a declaration, see [Attributes](attributes.md) |
 | `typed_declaration_parser` | A type, a name and an optional operator with a default value, for a field or a parameter. Its `check_name` checks the name in every declaration, also of a variable |
 | `typeexpressionparser` | Type expressions, such as `const ref i32` |
 | `generic_parameter_parser` | The generic parameters of a struct or function, such as `<T, U>` |

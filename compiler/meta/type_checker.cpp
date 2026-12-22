@@ -611,6 +611,11 @@ namespace shade {
             return function.generic_function != nullptr ? *function.generic_function : function;
         }
 
+        /// False if an error has been logged for one of the generic parameters, so that it was left out.
+        bool has_valid_generic_parameters(const type_definition &definition) {
+            return definition.generics.size() == definition.generic_parameter_count;
+        }
+
         bool has_generic_parameters_in_signature(const function_definition &function) {
             return std::ranges::any_of(function.arguments, [](const function_argument &argument) {
                 return argument.type.has_generic_parameter();
@@ -677,6 +682,77 @@ namespace shade {
                     return !has_generic_parameters_in_signature(get_template(match.get_function()));
                 });
             }
+        }
+
+        /// The function with the levels of the conversions of the values, or nothing if one of them cannot be converted. The parameter types do not have the generic arguments of the choice filled in yet.
+        std::optional<matching_function> match_values(const chosen_function &choice, const std::expected<std::vector<type_expression>, type_error> &parameter_types, const std::vector<const ast_node *> &values, const bool has_missing_arguments) {
+            matching_function match = {.choice = choice, .has_missing_arguments = has_missing_arguments, .depends_on_generic = !choice.generic_arguments};
+
+            if (!parameter_types) {
+                match.depends_on_generic = true;
+                return match;
+            }
+
+            const bool is_match = std::ranges::all_of(std::views::zip(values, *parameter_types), [&match](const auto &argument) {
+                const auto &[value, declared_type] = argument;
+                const auto &function_of_match = match.get_function();
+                const auto type = match.choice.generic_arguments ? function_of_match.fill_in_generics(declared_type, *match.choice.generic_arguments) : declared_type;
+
+                if (!type) {
+                    //the language allows an array of references, but a type expression cannot represent it yet
+                    match.depends_on_generic = match.depends_on_generic || type.error().reason == type_error_reason::array_of_references;
+                    return type.error().reason == type_error_reason::array_of_references;
+                }
+
+                if (can_use_value(*value, *type)) {
+                    match.levels.push_back(get_conversion_level(*value, *type));
+                    return true;
+                }
+
+                const bool is_unknown = depends_on_generic(*value, *type);
+                match.depends_on_generic = match.depends_on_generic || is_unknown;
+
+                return is_unknown;
+            });
+
+            return is_match ? std::optional(match) : std::nullopt;
+        }
+
+        /// Chooses the best one of the functions that can be called with the values.
+        std::expected<chosen_function, type_error> choose_best_match(std::vector<matching_function> matches, const size_t value_count) {
+            if (matches.empty()) {
+                return fail(type_error_reason::no_matching_function);
+            }
+
+            if (matches.size() > 1 && std::ranges::any_of(matches, &matching_function::depends_on_generic)) {
+                return fail(type_error_reason::depends_on_generic);
+            }
+
+            prefer(matches, [](const matching_function &match) {
+                return !match.has_missing_arguments;
+            });
+
+            const auto all_matches = matches;
+            std::erase_if(matches, [&all_matches](const matching_function &match) {
+                return std::ranges::any_of(all_matches, [&match](const matching_function &other) { return other.is_better_than(match); });
+            });
+
+            const bool are_equally_good = std::ranges::all_of(matches, [&matches](const matching_function &match) { return match.levels == matches.front().levels; });
+
+            if (are_equally_good) {
+                prefer_most_specific(matches, value_count);
+            }
+
+            //functions with the same parameters have already been reported, so any of them will do
+            const bool are_the_same = std::ranges::all_of(matches, [&matches](const matching_function &match) {
+                return type_checker::has_same_parameters(get_template(match.get_function()), get_template(matches.front().get_function()));
+            });
+
+            if (!are_the_same) {
+                return fail(type_error_reason::ambiguous_call);
+            }
+
+            return matches.front().choice;
         }
     }
 
@@ -1473,75 +1549,14 @@ namespace shade {
                 continue;
             }
 
-            matching_function match = {.choice = *choice, .has_missing_arguments = values.size() < parameter_count, .depends_on_generic = !choice->generic_arguments};
-            const auto parameter_types = get_parameter_types(*function, owner_type);
+            const auto match = match_values(*choice, get_parameter_types(*function, owner_type), values, values.size() < parameter_count);
 
-            if (!parameter_types) {
-                match.depends_on_generic = true;
-                matches.push_back(match);
-                continue;
-            }
-
-            const bool is_match = std::ranges::all_of(std::views::zip(values, *parameter_types), [&match](const auto &argument) {
-                const auto &[value, declared_type] = argument;
-                const auto &function_of_match = match.get_function();
-                const auto type = match.choice.generic_arguments ? function_of_match.fill_in_generics(declared_type, *match.choice.generic_arguments) : declared_type;
-
-                if (!type) {
-                    //the language allows an array of references, but a type expression cannot represent it yet
-                    match.depends_on_generic = match.depends_on_generic || type.error().reason == type_error_reason::array_of_references;
-                    return type.error().reason == type_error_reason::array_of_references;
-                }
-
-                if (can_use_value(*value, *type)) {
-                    match.levels.push_back(get_conversion_level(*value, *type));
-                    return true;
-                }
-
-                const bool is_unknown = depends_on_generic(*value, *type);
-                match.depends_on_generic = match.depends_on_generic || is_unknown;
-
-                return is_unknown;
-            });
-
-            if (is_match) {
-                matches.push_back(match);
+            if (match) {
+                matches.push_back(*match);
             }
         }
 
-        if (matches.empty()) {
-            return fail(type_error_reason::no_matching_function);
-        }
-
-        if (matches.size() > 1 && std::ranges::any_of(matches, &matching_function::depends_on_generic)) {
-            return fail(type_error_reason::depends_on_generic);
-        }
-
-        prefer(matches, [](const matching_function &match) {
-            return !match.has_missing_arguments;
-        });
-
-        const auto all_matches = matches;
-        std::erase_if(matches, [&all_matches](const matching_function &match) {
-            return std::ranges::any_of(all_matches, [&match](const matching_function &other) { return other.is_better_than(match); });
-        });
-
-        const bool are_equally_good = std::ranges::all_of(matches, [&matches](const matching_function &match) { return match.levels == matches.front().levels; });
-
-        if (are_equally_good) {
-            prefer_most_specific(matches, values.size());
-        }
-
-        //functions with the same parameters have already been reported, so any of them will do
-        const bool are_the_same = std::ranges::all_of(matches, [&matches](const matching_function &match) {
-            return has_same_parameters(get_template(match.get_function()), get_template(matches.front().get_function()));
-        });
-
-        if (!are_the_same) {
-            return fail(type_error_reason::ambiguous_call);
-        }
-
-        return matches.front().choice;
+        return choose_best_match(std::move(matches), values.size());
     }
 
     std::expected<chosen_function, type_error> type_checker::choose_constructor(const type_expression &type, const std::vector<const ast_node *> &values) const {
@@ -1570,13 +1585,36 @@ namespace shade {
             return choice;
         }
 
+        return choose_deriving_constructor(constructors, values);
+    }
+
+    std::expected<chosen_function, type_error> type_checker::choose_constructor(const std::vector<type_definition *> &structs, const std::vector<const ast_node *> &values) const {
+        std::vector<function_definition *> constructors;
+
+        for (auto *const definition : structs) {
+            constructors.append_range(definition->find_constructors());
+        }
+
+        if (constructors.empty()) {
+            return fail(type_error_reason::no_constructor, nullptr, structs.front()->full_path);
+        }
+
+        //the struct with the error may be the one that is meant
+        if (!std::ranges::all_of(constructors, [](const function_definition *constructor) { return has_valid_generic_parameters(*constructor->related_type); })) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        return choose_deriving_constructor(constructors, values);
+    }
+
+    std::expected<chosen_function, type_error> type_checker::choose_deriving_constructor(const std::vector<function_definition *> &constructors, const std::vector<const ast_node *> &values) const {
         //the values determine the arguments of the struct in the same way as those of a generic function
         std::deque<function_definition> generic_functions;
         std::vector<function_definition *> candidates;
 
         for (const auto *constructor : constructors) {
             generic_functions.push_back(*constructor);
-            generic_functions.back().generic_parameters = type.type->generic_parameters;
+            generic_functions.back().generic_parameters = constructor->related_type->generic_parameters;
             candidates.push_back(&generic_functions.back());
         }
 
@@ -1756,6 +1794,94 @@ namespace shade {
         return std::unexpected(error);
     }
 
+    std::expected<type_definition *, type_error> type_checker::choose_list_struct(const std::vector<type_definition *> &structs, const ast_node &list) const {
+        if (structs.empty()) {
+            throw compiler_exception("choose_list_struct: there are no structs to choose from.");
+        }
+
+        if (structs.size() == 1) {
+            return structs.front();
+        }
+
+        //the struct with the error may be the one that is meant
+        const bool are_all_valid = std::ranges::all_of(structs, [](type_definition *const definition) {
+            const bool are_fields_valid = std::ranges::all_of(definition->fields, [](const variable_definition &field) { return field.type_declaration.is_valid; });
+            return !definition->find_constructors().empty() || (are_fields_valid && has_valid_generic_parameters(*definition));
+        });
+
+        if (!are_all_valid) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        std::vector<const ast_node *> values;
+        //a deque, because the list of values keeps pointers to them
+        std::deque<ast_node> moved_values;
+
+        for (size_t index = 0; index < list.get_argument_node_count(); ++index) {
+            const auto &assignment = list.get_argument_node(index);
+            const auto &value = assignment.get_child_node(1);
+
+            if (get_operation_from_spelling(assignment.value) != ops_and_actions::move_assignment || has_no_type(value)) {
+                values.push_back(&value);
+                continue;
+            }
+
+            //an argument has its operator in front of it
+            auto &moved_value = moved_values.emplace_back();
+            moved_value.type = ast_node_types::move;
+            moved_value.related_type_expression = value.related_type_expression;
+            moved_value.add_child_node(value);
+            values.push_back(&moved_value);
+        }
+
+        //the named fields of a struct take the place of the parameters of a function
+        std::deque<function_definition> functions;
+        std::vector<matching_function> matches;
+
+        for (auto *const definition : structs) {
+            if (!check_list_fields({.type = definition}, list)) {
+                continue;
+            }
+
+            const auto generic_arguments = definition->is_generic_type ? derive_list_arguments(*definition, list) : std::vector<type_expression>{};
+
+            if (!generic_arguments && generic_arguments.error().reason != type_error_reason::depends_on_generic) {
+                continue;
+            }
+
+            auto &function = functions.emplace_back();
+            function.related_type = definition;
+            function.generic_parameters = definition->generic_parameters;
+
+            for (size_t index = 0; index < list.get_argument_node_count(); ++index) {
+                const auto *const field = definition->find_field(list.get_argument_node(index).get_child_node(0).value);
+                function.arguments.push_back({.name = field->name, .type = field->type_declaration});
+            }
+
+            const chosen_function choice = {.function = &function, .generic_arguments = generic_arguments ? std::optional(*generic_arguments) : std::nullopt};
+
+            if (const auto match = match_values(choice, get_parameter_types(function, nullptr), values, values.size() < definition->fields.size())) {
+                matches.push_back(*match);
+            }
+        }
+
+        const auto choice = choose_best_match(std::move(matches), values.size());
+
+        if (choice) {
+            return choice->function->related_type;
+        }
+
+        //a list does not call a function, so the error must not be about functions
+        switch (choice.error().reason) {
+            case type_error_reason::no_matching_function:
+                return fail(type_error_reason::no_matching_struct);
+            case type_error_reason::ambiguous_call:
+                return fail(type_error_reason::ambiguous_struct);
+            default:
+                return std::unexpected(choice.error());
+        }
+    }
+
     std::expected<void, type_error> type_checker::add_zero_value_constructors(const type_expression &type, std::vector<const type_definition *> &handled_types, std::vector<function_definition *> &constructors) const {
         //the zero value is then null
         if (!type.is_valid || type.is_void() || type.is_stored_by_address() || std::ranges::contains(handled_types, type.type)) {
@@ -1920,6 +2046,32 @@ namespace shade {
         }
 
         return value.related_type_expression->is_valid ? *value.related_type_expression : std::expected<type_expression, type_error>(fail(type_error_reason::depends_on_generic));
+    }
+
+    std::expected<void, type_error> type_checker::check_attribute_type(const ast_node &value, const type_expression &target) {
+        if (is_null(value)) {
+            return {};
+        }
+
+        const auto type = get_value_type(value);
+
+        if (!type) {
+            return std::unexpected(type.error());
+        }
+
+        return type->get_name() == target.get_name() ? std::expected<void, type_error>{} : fail(type_error_reason::attribute_argument_type, nullptr, type->get_name(), target.get_name());
+    }
+
+    std::expected<void, type_error> type_checker::check_external_type(const type_expression &type, const bool is_return_type) {
+        if (type.is_owned || type.is_function()) {
+            return fail(type_error_reason::not_exchangeable, nullptr, type.get_name());
+        }
+
+        if (is_return_type && !type.array_parts.empty()) {
+            return fail(type_error_reason::external_array);
+        }
+
+        return {};
     }
 
     std::expected<type_expression, type_error> type_checker::get_foreach_type(const ast_node &value) const {
@@ -2125,11 +2277,28 @@ namespace shade {
         return {};
     }
 
+    bool type_checker::refers_to_plain_variable(const ast_node &variable, const function_definition *function) {
+        if (function == nullptr || function->related_type == nullptr || variable.type != ast_node_types::variable_reference) {
+            return false;
+        }
+
+        //a local variable of the lambda can have the same name as a field, but never the same type expression
+        const auto is_captured = [&variable](const variable_definition &field) { return field.refers_to_plain_variable && &field.type_declaration == variable.related_type_expression; };
+
+        return std::ranges::any_of(function->related_type->fields, is_captured);
+    }
+
     std::expected<void, type_error> type_checker::check_target(const ops_and_actions operation, const ast_node &target, const function_definition *function) {
         const bool changes_variable = operation == ops_and_actions::reference_assignment || operation == ops_and_actions::move_assignment;
 
         if (changes_variable && (target.type == ast_node_types::function_call || target.type == ast_node_types::this_reference)) {
             return fail(type_error_reason::fixed_address);
+        }
+
+        if (changes_variable && refers_to_plain_variable(target, function)) {
+            auto type = *target.related_type_expression;
+            type.is_ref = false;
+            return type.is_const ? fail(type_error_reason::constant_target) : fail(type_error_reason::target_without_address, nullptr, type.get_name());
         }
 
         //a constant field has no value of its own yet when the constructor starts

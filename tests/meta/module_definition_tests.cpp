@@ -57,9 +57,10 @@ TEST(module_definition, combined) {
     global_module.add_child_function(f1);
 
     const shade::type_definition s1 = shade::type_definition::create("a::c::s1");
-    global_module.add_child_type(s1);
+    auto *added_type = global_module.add_child_type(s1);
 
-    const shade::function_definition f2 = shade::function_definition::create("a::c::s1::f2", true);
+    shade::function_definition f2 = shade::function_definition::create("a::c::s1::f2", true);
+    f2.related_type = added_type;
     global_module.add_child_function(f2);
 
     ASSERT_NE(nullptr, global_module.find_namespace_by_absolute_path("a"));
@@ -190,7 +191,9 @@ TEST(module_definition, added_method_refers_to_its_type) {
     shade::module_definition global_module;
     const auto *module = global_module.add_child_module("m");
     auto *type = global_module.add_child_type(shade::type_definition::create("m::a"));
-    const auto *method = global_module.add_child_function(shade::function_definition::create("m::a::f", true));
+    auto function = shade::function_definition::create("m::a::f", true);
+    function.related_type = type;
+    const auto *method = global_module.add_child_function(function);
 
     ASSERT_NE(method, nullptr);
     EXPECT_EQ(method->related_type, type);
@@ -203,8 +206,9 @@ TEST(module_definition, added_method_refers_to_its_type) {
 TEST(module_definition, method_of_a_struct_with_the_path_of_a_module) {
     shade::module_definition global_module;
     global_module.add_child_module("a");
-    global_module.add_child_type(shade::type_definition::create("a"));
-    const auto *method = global_module.add_child_function(shade::function_definition::create("a::f", true));
+    auto function = shade::function_definition::create("a::f", true);
+    function.related_type = global_module.add_child_type(shade::type_definition::create("a"));
+    const auto *method = global_module.add_child_function(function);
 
     ASSERT_NE(method, nullptr);
     EXPECT_EQ(global_module.find_function_by_absolute_path("a::f"), method);

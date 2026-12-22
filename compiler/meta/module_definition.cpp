@@ -122,7 +122,7 @@ namespace shade {
         });
     }
 
-    type_definition *module_definition::find_type_by_absolute_path(const cstring &path) {
+    type_definition *module_definition::find_type_by_absolute_path(const cstring &path, const size_t generic_parameter_count) {
         auto *const found_module = find_parent_module(path);
 
         if (found_module == nullptr) {
@@ -130,7 +130,7 @@ namespace shade {
         }
 
         for (auto &type : found_module->p_child_types) {
-            if (type.full_path == path) {
+            if (type.full_path == path && type.generic_parameter_count == generic_parameter_count) {
                 return &type;
             }
         }
@@ -138,15 +138,30 @@ namespace shade {
         return nullptr;
     }
 
-    type_definition *module_definition::find_type_by_relative_path(const cstring &path) {
-        return find_by_relative_path(path, [](module_definition &module, const cstring &type_name) -> type_definition * {
+    type_definition *module_definition::find_type_by_relative_path(const cstring &path, const size_t generic_parameter_count) {
+        return find_by_relative_path(path, [generic_parameter_count](module_definition &module, const cstring &type_name) -> type_definition * {
             for (auto &type : module.p_child_types) {
-                if (type.name == type_name) {
+                if (type.name == type_name && type.generic_parameter_count == generic_parameter_count) {
                     return &type;
                 }
             }
             return nullptr;
         });
+    }
+
+    std::vector<type_definition *> module_definition::find_types_by_relative_path(const cstring &path) {
+        std::vector<type_definition *> types;
+        find_by_relative_path(path, [&types](module_definition &module, const cstring &type_name) -> module_definition * {
+            for (auto &type : module.p_child_types) {
+                if (type.name == type_name) {
+                    types.push_back(&type);
+                }
+            }
+
+            return types.empty() ? nullptr : &module;
+        });
+
+        return types;
     }
 
     function_definition *module_definition::find_function_by_absolute_path(const cstring &path) {
@@ -159,10 +174,18 @@ namespace shade {
         }
 
         //a struct can have the same path as a module, so this is not an alternative for the module
-        if (auto *const found_type = find_type_by_absolute_path(path_utils::get_parent_namespace_from_path(path))) {
-            for (auto &child_method : found_type->methods) {
-                if (child_method.full_path == path) {
-                    return &child_method;
+        const auto type_path = path_utils::get_parent_namespace_from_path(path);
+
+        if (auto *const found_module = find_parent_module(type_path)) {
+            for (auto &type : found_module->p_child_types) {
+                if (type.full_path != type_path) {
+                    continue;
+                }
+
+                for (auto &child_method : type.methods) {
+                    if (child_method.full_path == path) {
+                        return &child_method;
+                    }
                 }
             }
         }
@@ -245,8 +268,7 @@ namespace shade {
 
     function_definition *module_definition::add_child_function(const function_definition &func) {
         if (func.is_method) {
-            auto *const found_type = find_type_by_absolute_path(func.parent_path);
-            return found_type != nullptr ? found_type->add_method(func) : nullptr;
+            return func.related_type != nullptr ? func.related_type->add_method(func) : nullptr;
         }
 
         auto *const found_module = find_namespace_by_absolute_path(func.parent_path);
