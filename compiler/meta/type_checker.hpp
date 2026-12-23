@@ -199,6 +199,66 @@ namespace shade {
             /// Whether an assignment operator fits the type of the target and the kind of value. In a declaration, a reference has no value yet that can change. A parameter can also borrow a new array. Does not check whether the value fits the type.
             static std::expected<void, type_error> check_assignment(ops_and_actions operation, const type_expression &target, const ast_node &value, bool is_declaration, bool is_parameter = false);
 
+            /// The operator with which a value goes to a parameter or an element of an array list. See /docs/language/functions.md#passing-arguments.
+            static ops_and_actions get_passing_operation(const ast_node &value, const type_expression &target);
+
+            /// The types that the arguments of a call must have. An error if they are only known after monomorphizing.
+            static std::expected<std::vector<type_expression>, type_error> get_parameter_types(const ast_node &call);
+
+            /// Whether a call has an argument for every parameter without a default value, and no other ones.
+            static std::expected<void, type_error> check_argument_count(const ast_node &call);
+
+            /// A value that behaves as an element of the array in a `foreach`, also if that array is temporary. The type is the one from `get_foreach_type`.
+            static ast_node get_foreach_element(const ast_node &array, const type_expression &element_type);
+
+            /// The type of the value after `exit`.
+            [[nodiscard]] type_expression get_exit_code_type() const;
+
+            /// An error if the value is `null`, for a place that does not determine a type.
+            static std::expected<void, type_error> check_has_type(const ast_node &value);
+
+            /// Whether `null` can go to the target with this operator. Accepts every other value.
+            static std::expected<void, type_error> check_null(ops_and_actions operation, const ast_node &value, const type_expression &target);
+
+            /// Whether a value can be moved to the target: it is not constant, and both are the same kind. Does not check whether the types fit. The function is the one that contains the move, and is `nullptr` for a module-level statement.
+            static std::expected<void, type_error> check_moved_value(const ast_node &value, const type_expression &target, const function_definition *function);
+
+            /// Whether other code can still use a variable, field or element after it was moved. The function is the one that contains the move, and is `nullptr` for a module-level statement.
+            [[nodiscard]] std::expected<void, type_error> check_zero_value_after_move(const ast_node &variable, const function_definition *function) const;
+
+            /// Whether an object from `new` gets an owner. The target is nullptr if the value does not go anywhere.
+            static std::expected<void, type_error> check_new_object(const ast_node &value, const type_expression *target);
+
+            /// Whether an object that a call returns as an `owned ref` gets an owner. With `=`, only its value is copied.
+            static std::expected<void, type_error> check_returned_object(ops_and_actions operation, const ast_node &value, const type_expression &target);
+
+            /// Whether the value is a new object that goes directly to a `ref` parameter. It is released after the call, so it does not need an owner.
+            static bool is_lent_to_parameter(ops_and_actions operation, const ast_node &value, const type_expression &parameter);
+
+            /// Whether the value is `owned` and not stored anywhere yet, such as the result of a call. It is then moved without a `<-`.
+            static bool is_new_owned_value(const ast_node &value);
+
+            /// Whether a new array gets an owner. A parameter does not need to be one, so this must not be used for an argument.
+            static std::expected<void, type_error> check_new_array(const ast_node &value, const type_expression &target);
+
+            /// Whether an argument that has an owner is moved to a parameter that becomes the new one.
+            static std::expected<void, type_error> check_owned_argument(ops_and_actions operation, const ast_node &value, const type_expression &target);
+
+            /// Whether a reference can refer to a value of which the type must be the same. Accepts every value for a plain target or a `const ref`, see `get_conversion`.
+            static std::expected<void, type_error> check_reference(ops_and_actions operation, const ast_node &value, const type_expression &target);
+
+            /// Whether `=` can copy a value with this type. See /docs/language/structs.md#copying-and-moving.
+            static bool can_be_copied(const type_expression &type);
+
+            /// Whether a value can go to the target with `=`: it is new, or it can be copied. Accepts a value of another type.
+            static std::expected<void, type_error> check_copy(const ast_node &value, const type_expression &target);
+
+            /// The same as `check_copy` for the value after `return`, where a local variable is moved.
+            static std::expected<void, type_error> check_returned_value(const ast_node &value, const type_expression &target);
+
+            /// The type to which a value must be converted for the target, or nothing if it already has the right one. An error if that is not possible.
+            static std::expected<std::optional<type_expression>, type_error> get_conversion(ops_and_actions operation, const ast_node &value, const type_expression &target);
+
             /// Whether a variable is an ordinary value in the source, although a lambda that captured it uses a reference. The function is the one that contains the use, and is `nullptr` for a module-level statement.
             static bool refers_to_plain_variable(const ast_node &variable, const function_definition *function);
 

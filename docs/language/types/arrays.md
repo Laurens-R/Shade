@@ -17,12 +17,13 @@ owned i32[] c := i32[n];            // n elements with the value zero
 - `T[n]` creates a dynamic array of `n` elements, each with the [zero value](../variables.md#zero-value) of `T`. `n` can be any integer expression. A negative size is a runtime error, or a compile error if the compiler can see it. Size 0 gives an empty array, which is not `null`.
 - If there is no memory left for a dynamic array, it is a runtime error.
 
-The elements in a list follow the same rules as the arguments of a [call](../functions.md#passing-arguments). A `ref` element refers to the value, without any notation. An `owned ref` element needs `new`, `null` or a move with `<-`.
+The elements in a list follow the same rules as the arguments of a [call](../functions.md#passing-arguments). A `ref` element refers to the value, without any notation. An `owned ref` element needs `new`, `null`, a call that returns an `owned ref`, or a move with `<-`.
 
 ```shade
 owned (ref node)[] a := { p, q };               // refers to p and q
 owned ref node[] b := { new node(1), <- n };    // n cannot be used afterwards
 owned ref node[] c := { n };                    // error: a move is required
+owned ref node[] d := { make() };               // ok: there is no variable that is moved
 ```
 
 For a new array of references, the modifiers of the elements come before the type name. All elements are null.
@@ -87,7 +88,7 @@ items[i];       // runtime error if i is greater than 4
 
 The [operators](references.md#value-and-address) work as for every other value and reference:
 
-- `=` copies the elements into the existing array. The numbers of elements must be equal: a difference is a runtime error, or a compile error if the compiler can see it. An element that is a `ref` or `ptr` is copied as a [field](../structs.md#copying-and-moving) is: it then refers to the same thing. Elements that cannot be copied can only be moved.
+- `=` copies the elements into the existing array. The numbers of elements must be equal: a difference is a runtime error, or a compile error if the compiler can see it. An element that is a `ref` or `ptr` is copied as a [field](../structs.md#copying-and-moving) is: it then refers to the same thing. Elements that cannot be copied can only be moved. A dynamic array can be copied to a fixed one, and the other way around.
 - `:=` makes a `T[]` refer to another array. For an `owned T[]`, only a new array, a list and `null` are allowed after it.
 - `<-` moves an array without copying.
 

@@ -125,7 +125,7 @@ return a + b;
 
 In a function without a return type, `return;` ends the function. `return` with a value is a compile error there, and `return;` is a compile error in a function with a return type.
 
-A local variable that is returned is moved to the caller automatically, without `<-`. The text of a `string` is therefore not copied, and an `owned ref` can be returned. Other values, such as a field, are copied as with `=`.
+A local variable that is returned is moved to the caller automatically, without `<-`. This also holds for an ordinary or `owned` parameter, and for either of these in a branch of a `? :`, because nothing can use them afterwards. The text of a `string` is therefore not copied, and an `owned ref` can be returned. Other values, such as a field, are copied as with `=`.
 
 ```shade
 func make() -> owned ref node {
@@ -181,7 +181,7 @@ Destructors no longer run after `exit`. Release an object first if it must still
 | `return` with a value | A function without a return type, a constructor or a destructor returns a value | compile |
 | `return` without a value | `return;` is used in a function with a return type | compile |
 | Returned value has another type | The value after `return` cannot be converted automatically to the return type | compile |
-| Returned value cannot be copied | The value after `return` exists already and is not a local variable, and its type can only be moved | compile |
+| Returned value cannot be copied | The value after `return` exists already and is not a local variable or parameter, and its type can only be moved | compile |
 | `break` or `continue` outside a loop | The statement is not in the body of a `for`, `foreach` or `while` | compile |
 | Invalid exit code | The value after `exit` cannot be converted automatically to an `i32` | compile |
 

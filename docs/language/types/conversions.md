@@ -64,6 +64,7 @@ These rules are a property of the type system. They are the same everywhere in t
 | `bool` | number | always; `false` is 0 and `true` is 1 |
 | `ptr`, `string`, `T[]` | `bool` | always; `true` if the value is not `null` |
 | `ref` | `bool` | always; follows the underlying value if that converts to `bool`, and is otherwise `true` if the reference is not `null` |
+| `T[]` | `T[n]` with the same elements | always; the elements are [copied](arrays.md#using-an-array). A different number of elements is a runtime error. |
 
 Every other conversion must be written explicitly.
 

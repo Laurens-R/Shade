@@ -25,16 +25,22 @@ namespace shade {
                 return "Several functions with this name match these arguments equally well.";
             case type_error_reason::ambiguous_struct:
                 return "Several structs with this name fit this list equally well.";
+            case type_error_reason::argument_not_moved:
+                return cstring(std::format("A `{}` becomes the owner of this value, so it must be moved. Write `<-` before it.", type));
             case type_error_reason::array_has_no_members:
                 return "An array has no members.";
             case type_error_reason::array_needs_move_operator:
                 return cstring(std::format("The type `{}` needs `:=` for `null`, a list and a new array, and `<-` for every other value.", type));
+            case type_error_reason::array_set_to_null:
+                return "The elements of an array cannot be null. Use `:= null` to refer to no array.";
             case type_error_reason::array_value_null:
                 return "A dynamic array is a reference. Use `:==` or `!==` to compare it with `null`.";
             case type_error_reason::array_without_owner:
                 return cstring(std::format("A new array needs an owner, and `{}` does not own its array. Use a type with `owned`.", type));
             case type_error_reason::attribute_argument_type:
                 return cstring(std::format("This argument must have the type `{}`, but its value has the type `{}`.", other_type, type));
+            case type_error_reason::calculated_address:
+                return "This is a value, and not an address. Write `ptr(...)` around a calculated address, or store the value in a variable first.";
             case type_error_reason::calculation_overflow:
                 return cstring(std::format("The result of this calculation does not fit in the type `{}`.", type));
             case type_error_reason::calculation_without_integer:
@@ -47,6 +53,8 @@ namespace shade {
                 return cstring(std::format("`{0}` owns a lambda, which cannot be copied. Write `ref {0}`.", type));
             case type_error_reason::conflicting_generic_arguments:
                 return cstring(std::format("A generic argument cannot be both `{}` and `{}`.", type, other_type));
+            case type_error_reason::constant_reference:
+                return cstring(std::format("This is `const`, or a part of something that is, and it could be changed through a `{}`. Use a type with `const`.", type));
             case type_error_reason::constant_target:
                 return "This is `const`, or a part of something that is, so it cannot be changed.";
             case type_error_reason::conversion_not_possible:
@@ -91,10 +99,16 @@ namespace shade {
                 return cstring(std::format("Only a struct can be created with an initializer list, and `{}` is not one.", type));
             case type_error_reason::list_without_type:
                 return "The struct of this list is not known here. Write its name before the `{`.";
+            case type_error_reason::literal_with_fraction:
+                return cstring(std::format("A floating-point literal is not rounded automatically. Write an integer, or `{}(...)`.", type));
             case type_error_reason::missing_field:
                 return cstring(std::format("The field `{}` of `{}` has no default value, so it must be in this list.", type, other_type));
             case type_error_reason::move_between_kinds:
                 return cstring(std::format("A value of the type `{}` cannot be moved to `{}`. Both must be a plain value, a `ref`, a `ptr` or an `owned ref`.", type, other_type));
+            case type_error_reason::moved_constant:
+                return "This is `const`, or a part of something that is, so it cannot be moved.";
+            case type_error_reason::moved_without_zero_value:
+                return cstring(std::format("Other code can still use this value after it is moved, and the type `{}` has no zero value to leave behind.", type));
             case type_error_reason::needs_move_operator:
                 return cstring(std::format("The type `{}` needs `:=` for `null` and `new`, and `<-` for every other value.", type));
             case type_error_reason::needs_reference_operator:
@@ -145,6 +159,8 @@ namespace shade {
                 return cstring(std::format("This number does not fit in the type `{}`.", type));
             case type_error_reason::overloaded_function_value:
                 return "Several functions have this name, so it cannot be used as a value. Use a lambda that calls the right one.";
+            case type_error_reason::owned_elements_lent:
+                return cstring(std::format("A `{}` owns its elements, so it can only be used for a `const` array, and `{}` is not one.", type, other_type));
             case type_error_reason::pointer_to_string:
                 return "A `ptr` cannot refer to a string, because a string has a length. Use a `ptr u8` for a text of C.";
             case type_error_reason::pointer_without_index:
@@ -153,6 +169,8 @@ namespace shade {
                 return cstring(std::format("This constructor of `{}` is private, so it can only be used inside that struct.", type));
             case type_error_reason::private_declaration:
                 return cstring(std::format("`{}` is private, so it can only be used inside the module `{}`.", type, other_type));
+            case type_error_reason::reference_to_other_type:
+                return cstring(std::format("A `{}` cannot refer to a value of the type `{}`.", other_type, type));
             case type_error_reason::released_target:
                 return "This value is released after the statement, so it cannot be assigned to. Only a call that returns a `ref`, `ptr` or dynamic array can be used here.";
             case type_error_reason::repeated_field:
@@ -161,6 +179,8 @@ namespace shade {
                 return "This function does not return a value, so there are no members.";
             case type_error_reason::target_without_address:
                 return cstring(std::format("The address of a `{}` cannot change. Use `=` to change the value.", type));
+            case type_error_reason::temporary_reference:
+                return cstring(std::format("A `{}` cannot refer to a temporary value. Store it in a variable first.", type));
             case type_error_reason::text_without_conversion:
                 return "A `ptr u8` is not converted to a `string` automatically. Use `string(...)` to copy a text of C, or an index for a single byte.";
             case type_error_reason::unknown_field:
@@ -169,8 +189,16 @@ namespace shade {
                 return "This size would not be used, because the arrays before it are null. Only `[]` or a size that is known during compilation can follow a `[]`.";
             case type_error_reason::value_not_constant:
                 return cstring(std::format("The value of `{}` is not known during compilation.", type));
+            case type_error_reason::result_not_copyable:
+                return cstring(std::format("This call returns an object with its own memory, and a value of the type `{}` cannot be copied out of it. Use an `owned ref` instead.", type));
+            case type_error_reason::result_without_owner:
+                return "The object that this call returns needs an owner, so it can only go to an `owned ref`.";
+            case type_error_reason::value_not_copyable:
+                return cstring(std::format("A value of the type `{}` cannot be copied. Use `<-` to move it.", type));
             case type_error_reason::value_without_address:
                 return "This value has no address, because it is not stored anywhere. Only a variable, field, element or reference can be compared with `:==` and `!==`.";
+            case type_error_reason::wrong_argument_count:
+                return cstring(std::format("The number of arguments is {}, but this function needs {}.", type, other_type));
             case type_error_reason::wrong_element_count:
                 return cstring(std::format("The number of elements in this list is {}, which is not the size of `{}`.", other_type, type));
         }

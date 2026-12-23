@@ -45,3 +45,4 @@
 | Q154 | What is `string('b')`? | The character itself, `"b"`. A variable still gives its number. See [Explicit conversions](../../docs/language/types/conversions.md#explicit-conversions). | 2026-12-20 |
 | Q171 | Which type does `var a := new node(5);` give? | `owned ref node`, because a new object needs an owner. See [Inferred types](../../docs/language/types/type-expressions.md#inferred-types). | 2026-12-20 |
 | Q203 | What can follow the `=` of a name in an enum? | A constant expression with an integer value: literals, `sizeof` and calculations with these. The other names of the enum cannot be used, because an enum value is not a number. See [Enums](../../docs/language/types/enums.md#enums). | 2026-12-20 |
+| Q314 | Can `=` copy a dynamic array to a fixed one, as in `i32[5] a; a = d;`? | Yes. A different number of elements is a runtime error. See [Automatic conversions](../../docs/language/types/conversions.md#automatic-conversions). | 2026-12-23 |

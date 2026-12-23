@@ -6,6 +6,7 @@
 #define SHADE_CODE_WALKER_HPP
 
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
 #include <ranges>
 #include <tuple>
@@ -21,10 +22,12 @@
 #include "../meta/module_definition.hpp"
 #include "../meta/source_position.hpp"
 #include "../meta/type_checker.hpp"
+#include "../meta/type_expression.hpp"
 
 #include "analysis_context.hpp"
 #include "flow_tracker.hpp"
 #include "module_statement.hpp"
+#include "value_use.hpp"
 #include "variable_use.hpp"
 
 namespace shade {
@@ -48,6 +51,10 @@ namespace shade {
         check.on_node(node);
     };
 
+    /// Returns whether the check has reported an error, so that the checks after it skip the value.
+    template <typename check_type>
+    concept handles_value_use = requires(check_type &check, const value_use &use) { { check.on_value_use(use) } -> std::same_as<bool>; };
+
     template <typename check_type>
     concept handles_variable_use = requires(check_type &check, const variable_use &use) { check.on_variable_use(use); };
 
@@ -58,8 +65,12 @@ namespace shade {
     template <typename check_type>
     concept handles_remembered_use = requires(check_type &check, const remembered_use &use) { check.on_remembered_use(use); };
 
+    /// After all code.
     template <typename check_type>
-    concept code_check = handles_module_statements_start<check_type> || handles_function_start<check_type> || handles_function_exit<check_type> || handles_function_end<check_type> || handles_node<check_type> || handles_variable_use<check_type> || handles_this_use<check_type> || handles_remembered_use<check_type>;
+    concept handles_program_end = requires(check_type &check) { check.on_program_end(); };
+
+    template <typename check_type>
+    concept code_check = handles_module_statements_start<check_type> || handles_function_start<check_type> || handles_function_exit<check_type> || handles_function_end<check_type> || handles_node<check_type> || handles_value_use<check_type> || handles_variable_use<check_type> || handles_this_use<check_type> || handles_remembered_use<check_type> || handles_program_end<check_type>;
 
     /// The list of checks, as a `std::tuple`.
     template <typename check_list>
@@ -125,6 +136,27 @@ namespace shade {
                 });
             }
 
+            /// Tells the checks about the value in the order of the list, until one of them reports an error.
+            void notify_value_use(const value_use &use) {
+                const auto check_value = [&use]<typename check_type>(check_type &check) {
+                    if constexpr (handles_value_use<check_type>) {
+                        return check.on_value_use(use);
+                    } else {
+                        return false;
+                    }
+                };
+
+                std::apply([&check_value](auto &...checks) { static_cast<void>((check_value(checks) || ...)); }, p_checks);
+            }
+
+            /// A value that goes to a parameter or an element of a list, with or without `<-` before it. The type is nullptr if it is not known.
+            void notify_passed_value(const ast_node &node, const type_expression *type, const value_place place) {
+                const bool is_moved = node.type == ast_node_types::move;
+                const auto operation = type != nullptr ? type_checker::get_passing_operation(node, *type) : is_moved ? ops_and_actions::move_assignment : ops_and_actions::unknown;
+
+                notify_value_use({.value = is_moved ? &node.get_child_node(0) : &node, .node = &node, .type = type, .operation = operation, .place = place});
+            }
+
             void notify_variable_use(const variable_action action, const ast_node &node) {
                 //such as a member of a generic parameter
                 if (node.variable.kind == variable_kind::none) {
@@ -162,13 +194,27 @@ namespace shade {
                 });
             }
 
-            void walk_parts(const ast_node &node) {
+            /// Walks through a value that goes nowhere: only the code around it uses it.
+            void walk_unused_value(const ast_node &node, const value_place place) {
+                walk(node);
+                notify_value_use({.value = &node, .node = &node, .place = place});
+            }
+
+            void walk_operand(const ast_node &node) {
+                walk_unused_value(node, value_place::operand);
+            }
+
+            void walk_child_nodes(const ast_node &node) {
                 for (size_t index = 0; index < node.get_child_node_count(); ++index) {
-                    walk(node.get_child_node(index));
+                    walk_operand(node.get_child_node(index));
                 }
+            }
+
+            void walk_parts(const ast_node &node) {
+                walk_child_nodes(node);
 
                 for (size_t index = 0; index < node.get_argument_node_count(); ++index) {
-                    walk(node.get_argument_node(index));
+                    walk_operand(node.get_argument_node(index));
                 }
             }
 
@@ -221,7 +267,47 @@ namespace shade {
                     notify_this_use(node);
                 }
 
-                walk_value<ast_node_types::function_call>(node);
+                walk_child_nodes(node);
+
+                if (node.get_argument_node_count() > 0) {
+                    walk_arguments(node);
+                }
+
+                notify_node<ast_node_types::function_call>(node);
+            }
+
+            void walk_arguments(const ast_node &call) {
+                const auto parameter_types = type_checker::get_parameter_types(call);
+
+                for (size_t index = 0; index < call.get_argument_node_count(); ++index) {
+                    const auto &argument = call.get_argument_node(index);
+                    walk(argument);
+
+                    //an argument without a parameter goes nowhere, and is an error itself
+                    if (!parameter_types || index < parameter_types->size()) {
+                        notify_passed_value(argument, parameter_types ? &(*parameter_types)[index] : nullptr, value_place::argument);
+                    }
+                }
+            }
+
+            void walk_array_list(const ast_node &node) {
+                const auto *const type = node.related_type_expression;
+                const bool is_type_known = type != nullptr && type->is_array();
+                const auto element_type = is_type_known ? type->get_element_type() : type_expression{};
+
+                for (size_t index = 0; index < node.get_argument_node_count(); ++index) {
+                    const auto &element = node.get_argument_node(index);
+                    walk(element);
+                    notify_passed_value(element, is_type_known ? &element_type : nullptr, value_place::element);
+                }
+
+                notify_node<ast_node_types::array_list>(node);
+            }
+
+            /// `new` gives the owner a value, so the value itself does not need one.
+            void walk_allocation(const ast_node &node) {
+                walk(node.get_child_node(0));
+                notify_node<ast_node_types::alloc>(node);
             }
 
             /// Walks through a value that is moved. If that is a variable, it is moved itself, and otherwise only what its parts give.
@@ -240,27 +326,36 @@ namespace shade {
                 notify_node<ast_node_types::move>(node);
             }
 
-            void walk_assigned_value(const ast_node &assignment) {
+            void walk_assigned_value(const ast_node &assignment, const value_place place = value_place::assignment) {
                 const auto &value = assignment.get_child_node(1);
+                const auto operation = get_operation_from_spelling(assignment.value);
+
+                //the parser has checked the types of the calculation
+                if (get_assigned_operation(operation) != ops_and_actions::unknown) {
+                    walk_operand(value);
+                    return;
+                }
 
                 if (assignment.value == spelling::variables::move_assignment) {
                     walk_moved_value(value);
                 } else {
                     walk(value);
                 }
+
+                notify_value_use({.value = &value, .node = &value, .type = assignment.get_child_node(0).related_type_expression, .operation = operation, .place = place});
             }
 
             /// The first value of something new: a declared variable, a field in an initializer list, or what a lambda captures. The target is not a use of an existing variable.
-            void walk_first_value(const ast_node &assignment) {
+            void walk_first_value(const ast_node &assignment, const value_place place = value_place::assignment) {
                 notify_node<ast_node_types::variable_reference>(assignment.get_child_node(0));
-                walk_assigned_value(assignment);
+                walk_assigned_value(assignment, place);
                 notify_node<ast_node_types::assignment>(assignment);
             }
 
             template <ast_node_types node_type>
             void walk_first_values(const ast_node &node) {
                 for (size_t index = 0; index < node.get_argument_node_count(); ++index) {
-                    walk_first_value(node.get_argument_node(index));
+                    walk_first_value(node.get_argument_node(index), node_type == ast_node_types::lambda ? value_place::captured_variable : value_place::assignment);
                 }
 
                 notify_node<node_type>(node);
@@ -317,9 +412,9 @@ namespace shade {
                 const bool can_skip_right_operand = node.value == spelling::logic::logic_and || node.value == spelling::logic::logic_or;
 
                 if (can_skip_right_operand) {
-                    walk(node.get_child_node(0));
+                    walk_operand(node.get_child_node(0));
                     flow.begin_branches();
-                    walk(node.get_child_node(1));
+                    walk_operand(node.get_child_node(1));
                     flow.end_branch();
                     flow.end_branches();
                 } else {
@@ -340,7 +435,7 @@ namespace shade {
                     }
                 };
 
-                walk(node.get_argument_node(0));
+                walk_operand(node.get_argument_node(0));
                 flow.begin_branches();
                 walk_branch(node.get_argument_node(1));
                 flow.end_branch();
@@ -365,7 +460,7 @@ namespace shade {
                         notify_node<ast_node_types::conditional_else_if>(node);
                     }
 
-                    walk(node.get_argument_node(0));
+                    walk_operand(node.get_argument_node(0));
                     flow.begin_branches();
                     walk_body(node);
                     flow.end_branch();
@@ -396,7 +491,7 @@ namespace shade {
                     if (node.type == ast_node_types::conditional) {
                         index = walk_conditional(index, statement_count, get_statement);
                     } else {
-                        walk(node);
+                        walk_unused_value(node, value_place::statement);
                         ++index;
                     }
                 }
@@ -420,7 +515,7 @@ namespace shade {
 
                 notify_node<ast_node_types::loop_while>(node);
                 flow.begin_loop();
-                walk(condition);
+                walk_operand(condition);
 
                 if (!is_endless) {
                     flow.may_leave_loop();
@@ -434,13 +529,13 @@ namespace shade {
             void walk_for(const ast_node &node) {
                 auto &flow = p_context.get_flow();
                 notify_node<ast_node_types::loop_for>(node);
-                walk(node.get_argument_node(0));
+                walk_unused_value(node.get_argument_node(0), value_place::statement);
                 flow.begin_loop();
-                walk(node.get_argument_node(1));
+                walk_operand(node.get_argument_node(1));
                 flow.may_leave_loop();
                 walk_body(node);
                 flow.end_loop_body();
-                walk(node.get_argument_node(2));
+                walk_unused_value(node.get_argument_node(2), value_place::statement);
                 end_loop();
             }
 
@@ -457,15 +552,47 @@ namespace shade {
                 }
 
                 flow.may_leave_loop();
+                notify_foreach_variable(node.get_argument_node(0), array);
                 walk(node.get_argument_node(0));
                 walk_body(node);
                 flow.end_loop_body();
                 end_loop();
             }
 
+            /// The variable of a `foreach` gets each element, as if it was assigned.
+            void notify_foreach_variable(const ast_node &variable, const ast_node &array) {
+                const auto element_type = p_context.get_type_checker().get_foreach_type(array);
+                const auto *const type = variable.related_type_expression;
+
+                if (!element_type || type == nullptr) {
+                    return;
+                }
+
+                const auto element = type_checker::get_foreach_element(array, *element_type);
+                notify_passed_value(element, type, value_place::foreach_variable);
+            }
+
             void walk_return(const ast_node &node) {
-                walk_value<ast_node_types::return_statement>(node);
+                if (node.get_child_node_count() > 0) {
+                    const auto &value = node.get_child_node(1);
+                    walk(value);
+                    notify_passed_value(value, &p_function->return_type, value_place::return_value);
+                }
+
+                notify_node<ast_node_types::return_statement>(node);
                 notify_function_exit({.line = node.token->line, .column = node.token->column});
+                p_context.get_flow().stop();
+            }
+
+            void walk_exit(const ast_node &node) {
+                if (node.get_child_node_count() > 0) {
+                    const auto &value = node.get_child_node(1);
+                    const auto type = p_context.get_type_checker().get_exit_code_type();
+                    walk(value);
+                    notify_passed_value(value, &type, value_place::exit_code);
+                }
+
+                notify_node<ast_node_types::exit_statement>(node);
                 p_context.get_flow().stop();
             }
 
@@ -473,9 +600,9 @@ namespace shade {
                 auto &flow = p_context.get_flow();
 
                 switch (node.type) {
-                    case ast_node_types::alloc: return walk_value<ast_node_types::alloc>(node);
+                    case ast_node_types::alloc: return walk_allocation(node);
                     case ast_node_types::array_alloc: return walk_value<ast_node_types::array_alloc>(node);
-                    case ast_node_types::array_list: return walk_value<ast_node_types::array_list>(node);
+                    case ast_node_types::array_list: return walk_array_list(node);
                     case ast_node_types::assignment: return walk_assignment(node);
                     case ast_node_types::constant_value: return walk_value<ast_node_types::constant_value>(node);
                     case ast_node_types::conversion: return walk_value<ast_node_types::conversion>(node);
@@ -502,9 +629,7 @@ namespace shade {
                     case ast_node_types::block:
                         notify_node<ast_node_types::block>(node);
                         return walk_body(node);
-                    case ast_node_types::exit_statement:
-                        walk_value<ast_node_types::exit_statement>(node);
-                        return flow.stop();
+                    case ast_node_types::exit_statement: return walk_exit(node);
                     case ast_node_types::break_statement:
                         notify_node<ast_node_types::break_statement>(node);
                         return flow.leave_loop();
@@ -522,6 +647,22 @@ namespace shade {
 
         public:
             explicit code_walker(analysis_context &context) : p_context(context), p_checks(check_types(context)...) {
+            }
+
+            /// Walks through the default value of a parameter or field. The parser has checked that it is constant.
+            void walk_default_value(const ast_node &value, const type_expression &type, const value_place place) {
+                p_context.get_flow().start();
+                walk(value);
+                notify_passed_value(value, &type, place);
+            }
+
+            /// Must be called after all other code.
+            void end_program() {
+                for_each_check([]<typename check_type>(check_type &check) {
+                    if constexpr (handles_program_end<check_type>) {
+                        check.on_program_end();
+                    }
+                });
             }
 
             /// Walks through the module-level statements of all modules together, as one body in the order of the source.

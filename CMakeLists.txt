@@ -127,15 +127,30 @@ SET( LIB_SHADE_COMPILER
         compiler/analysis/flow_tracker.hpp
         compiler/analysis/module_statement.cpp
         compiler/analysis/module_statement.hpp
+        compiler/analysis/value_use.hpp
         compiler/analysis/variable_use.hpp
+        compiler/analysis/checks/call_argument_check.cpp
+        compiler/analysis/checks/call_argument_check.hpp
         compiler/analysis/checks/constant_field_check.cpp
         compiler/analysis/checks/constant_field_check.hpp
         compiler/analysis/checks/constructor_field_check.cpp
         compiler/analysis/checks/constructor_field_check.hpp
+        compiler/analysis/checks/move_source_check.cpp
+        compiler/analysis/checks/move_source_check.hpp
         compiler/analysis/checks/moved_variable_check.cpp
         compiler/analysis/checks/moved_variable_check.hpp
+        compiler/analysis/checks/null_value_check.cpp
+        compiler/analysis/checks/null_value_check.hpp
+        compiler/analysis/checks/ownership_check.cpp
+        compiler/analysis/checks/ownership_check.hpp
+        compiler/analysis/checks/reference_target_check.cpp
+        compiler/analysis/checks/reference_target_check.hpp
         compiler/analysis/checks/return_path_check.cpp
         compiler/analysis/checks/return_path_check.hpp
+        compiler/analysis/checks/value_copy_check.cpp
+        compiler/analysis/checks/value_copy_check.hpp
+        compiler/analysis/checks/value_type_check.cpp
+        compiler/analysis/checks/value_type_check.hpp
         compiler/parser/parsing/instance_parser.cpp
         compiler/parser/parsing/instance_parser.hpp
         compiler/parser/parsing/constant_expression_parser.cpp
@@ -173,6 +188,8 @@ SET( LIB_SHADE_COMPILER
         compiler/meta/type_error.hpp
         compiler/parser/parsing/token_utils.cpp
         compiler/parser/parsing/token_utils.hpp
+        compiler/meta/value_converter.cpp
+        compiler/meta/value_converter.hpp
         compiler/meta/variable_definition.cpp
         compiler/meta/variable_definition.hpp
         compiler/parser/parsing/conditional_parser.cpp
@@ -268,12 +285,22 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/definition_error_tests.cpp
         tests/analysis/analyzed_source.hpp
         tests/analysis/analysis_context_tests.cpp
+        tests/analysis/call_argument_check_tests.cpp
+        tests/analysis/code_analyzer_tests.cpp
         tests/analysis/code_walker_tests.cpp
         tests/analysis/constant_field_check_tests.cpp
         tests/analysis/constructor_field_check_tests.cpp
+        tests/analysis/conversion_tests.cpp
         tests/analysis/flow_tracker_tests.cpp
+        tests/analysis/move_source_check_tests.cpp
         tests/analysis/moved_variable_check_tests.cpp
+        tests/analysis/null_value_check_tests.cpp
+        tests/analysis/ownership_check_tests.cpp
+        tests/analysis/reference_target_check_tests.cpp
         tests/analysis/return_path_check_tests.cpp
+        tests/analysis/specification_example_tests.cpp
+        tests/analysis/value_copy_check_tests.cpp
+        tests/analysis/value_type_check_tests.cpp
         tests/parser/variable_identity_tests.cpp
         tests/parser/expression_parser_tests.cpp)
 target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})

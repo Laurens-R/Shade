@@ -36,7 +36,7 @@ namespace {
 TEST(constant_field_check, one_value) {
     expect_second_values("");
     expect_second_values("r = 1; p := a; s := items; v = 1; v = 2;");
-    expect_second_values("r <- a; p <- other.p;");
+    expect_second_values("ref i32 x := v; r <- a; p <- x;");
     //the default value does not count
     expect_second_values("d = 1;");
 }

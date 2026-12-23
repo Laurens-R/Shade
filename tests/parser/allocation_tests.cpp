@@ -163,6 +163,20 @@ TEST(allocations, arguments) {
     }
 }
 
+TEST(allocations, overload_that_becomes_the_owner) {
+    const std::string code = std::string(declarations) + " func make() -> owned ref node { return new node(5); } func use(ref node n) { } func use(owned ref node n) { } func look(ref node n) { } func look(i32 x) { } func show(ref point p) { } func show(i32 x) { }";
+
+    //a `ref` parameter only borrows a new object, so it is the last choice
+    for (const auto &[call, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
+        {"use(new node(5));", "(owned ref node n)"}, {"use(make());", "(owned ref node n)"}, {"look(new node(5));", "(ref node n)"}, {"look(make());", "(ref node n)"}, {"show(new { x = 1 });", "(ref point p)"}
+    }) {
+        SCOPED_TRACE(call);
+        parsed_source source(shade::cstring((code + " func f() { " + call.data() + " }").c_str()));
+        ASSERT_EQ(source.describe_errors(), "");
+        EXPECT_EQ(describe_signature(source.get_function("f")->ast->at(0).related_function_definition), expected);
+    }
+}
+
 TEST(allocations, generic_structs) {
     const std::string code = "struct box<T> { T value; constructor(T v) { value <- v; } } struct cell<T> { T value; }";
 

@@ -48,11 +48,22 @@ The type checker answers the questions that the parser needs to give every expre
 | `get_zero_value_constructors` | Does this type have a zero value, and which constructors give it? | [Zero value](../language/variables.md#zero-value) |
 | `choose_function_value` | Which function is meant if its name is used without a call, and with which generic arguments? | [Functions as values](../language/functions.md#functions-as-values), [Generic functions as values](../language/generics/calls.md#generic-functions-as-values) |
 | `get_captured_type` | Which type does a captured variable have in a lambda? See [Types of the fields](parser/lambdas.md#types-of-the-fields). | [Capturing a reference](../language/functions.md#capturing-a-reference) |
+| `get_passing_operation` | With which operator does an argument or element get its value? | [Passing arguments](../language/functions.md#passing-arguments) |
+| `get_parameter_types` | Which types must the arguments of this call have? | [Passing arguments](../language/functions.md#passing-arguments) |
+| `check_argument_count` | Does this call have the right number of arguments? | [Functions](../language/functions.md#errors) |
+| `check_has_type`, `check_null` | Can `null` be used here, and with this operator? | [Null](../language/types/references.md#null) |
+| `check_moved_value` | Can this value be moved to this target? | [Moving](../language/types/references.md#moving) |
+| `check_zero_value_after_move` | Does this variable, field or element have a zero value to leave behind? | [Moving](../language/types/references.md#moving) |
+| `check_new_object`, `check_returned_object`, `check_new_array` | Does this new object or array get an owner? | [Owned references](../language/types/references.md#errors), [Arrays](../language/types/arrays.md#arrays) |
+| `check_owned_argument` | Is a value with an owner moved to a parameter that becomes the owner? | [Passing arguments](../language/functions.md#passing-arguments) |
+| `check_reference` | Can this reference refer to this value? | [References](../language/types/references.md#errors) |
+| `can_be_copied`, `check_copy`, `check_returned_value` | Can this value be copied, or returned? | [Copying and moving](../language/structs.md#copying-and-moving), [return](../language/statements.md#errors) |
+| `get_conversion` | To which type must this value be converted for its target, if that is possible? | [Automatic conversions](../language/types/conversions.md#automatic-conversions) |
 | `has_same_parameters` | Do two functions with the same name have the same parameter types, so that they cannot exist together? | [Name conflicts](../language/modules.md#name-conflicts) |
 
 One question can use another, so each rule has one implementation.
 
-The type checker does not check complete code. Whether every path returns, whether a variable is used after it was moved, and whether a value fits in every place where it is used, belong to a separate subsystem. That subsystem uses the type checker for its type rules.
+The type checker does not check complete code. Whether every path returns, whether a variable is used after it was moved, and whether a value fits in every place where it is used, belong to the [code analysis](code-analysis.md). That subsystem uses the type checker for its type rules.
 
 The type checker keeps no state, and never changes an AST or a definition. It does not look up names, create instances or calculate sizes: those stay in `program_structure`, `type_definition` and `type_expression`.
 
@@ -89,13 +100,13 @@ The question is about a name, not about a value. A value with a private type, su
 | `<-` | the value must be plain | the value must be the same kind | the value must be an `owned ref` |
 
 - The messages of `needs_reference_operator` and `needs_move_operator` tell which operator to use. For an `owned ref`, the message names both: `:=` for `null` and `new`, and `<-` for every other value.
-- An `alloc` node needs an owner. If the target is not an `owned ref`, or if an assignment uses `=`, the `reason` is `new_without_owner`.
+- An `alloc` node needs an owner. `can_convert` also accepts it for a `ref`, because a parameter can borrow the object during the call. If the target is not an `owned ref`, or if an assignment uses `=`, the `reason` is `new_without_owner`.
 - If both sides of `<-` are not the same kind, the `reason` is `move_between_kinds`. `null` has no kind, so it is allowed for every target that can be null. A `zero_value` node has the kind of its type.
 - The type of a function is always a reference, so it needs `:=`.
 - If the type of the value is unknown, only the rules that do not need it are checked.
 - In a template, a target or value of which the type is a generic parameter gives `depends_on_generic`. The answer follows in the instance. `ref T x = v` is an error in the template itself, because every `T` gives a reference.
 
-Only the operator is checked here. Everything about the value that does not depend on it belongs to the checks of complete code, see [Scope](#scope): whether its type can be converted, whether a `ref` can refer to it, whether `const` is missing, and whether it can be moved. The rules for the first three are already in `can_convert`.
+Only the operator is checked here. Everything about the value that does not depend on it belongs to the checks of complete code, see [Scope](#scope): whether its type can be converted, whether a `ref` can refer to it, whether `const` is missing, and whether it can be moved. See [Values and their targets](#values-and-their-targets).
 
 ### Targets
 
@@ -150,6 +161,8 @@ A list without a name has no type of its own, see [Initializer lists](parser/exp
 | The type is an array | `elements_for_other_type` |
 | A fixed array has the same number of elements as the list | `wrong_element_count` |
 
+`is_new_owned_value` tells whether an element is an `owned` value that is not stored anywhere yet, such as the result of a call.
+
 An `array_list` has no type of its own either, see [Array lists](parser/expressions.md#array-lists), so it is also skipped when generic arguments are derived. `can_convert` is true if all of these hold:
 
 - `check_list_elements` has no objection to the target. A new array can be passed to every dynamic array, and is moved to an owned one. An empty list without a name is an array if the target is one.
@@ -166,7 +179,7 @@ An array can be used for a dynamic array that is not owned if `can_lend` allows 
 - If the value or its elements are `const`, the target is too.
 - If something inside the array is owned, such as the nodes of an `owned ref node[]` or the rows of an `owned i32[][]`, the target is `const`.
 
-The parser does not check this for an assignment, as for every other value: whether a value fits belongs to the later code-checking subsystem. It plays a part in choosing between functions.
+The parser only uses this to choose between functions. For every other value, the [code analysis](code-analysis.md) asks `check_reference`.
 
 `check_assignment` reports a new array or a list that goes to an array without an owner with `array_without_owner`. This does not hold for the default value of a parameter, which is released after the call.
 
@@ -189,7 +202,7 @@ If a generic parameter has `ptr` before it, what is left of the value is the arg
 
 `ptr(...)` with a string or array gives a raw address, as for an integer. It has `is_const` if the value is constant or is a literal, and then only fits a `const ptr`. Every other temporary value gives `address_of_temporary`.
 
-A `ptr u8` where a `string` is needed gives `text_without_conversion` in every question that gives an error, except `check_explicit_conversion`. Whether an argument or returned value fits is checked by the later code-checking subsystem. For `choose_function`, `can_convert` is then false.
+A `ptr u8` where a `string` is needed gives `text_without_conversion` in every question that gives an error, except `check_explicit_conversion`. Whether an argument or returned value fits is checked by the [code analysis](code-analysis.md). For `choose_function`, `can_convert` is then false.
 
 ### New arrays
 
@@ -240,6 +253,28 @@ A `move` node has the complete type of its value. It makes a difference in two p
 - `can_convert` to an `owned ref` is only true for a `move` node with that type, for `null`, and for a new value that is an `owned ref`, such as the result of a call or an `alloc` node. An `alloc` node cannot be converted to anything else. Every other value would need a `<-`. A `move` to a parameter of another kind is false, with the same rule as `move_between_kinds`.
 
 For every other question, a `move` node is the same as the value in it. An ordinary parameter therefore accepts both, and a moved value has the same level when an [overload](#choosing-a-function) is chosen.
+
+### Values and their targets
+
+The code analysis asks whether a value fits the place that it [goes to](code-analysis.md#uses-of-a-value). Each question receives the operator, the value and the type of the target, and gives the most specific `reason`:
+
+| Method | `reason` |
+|---|---|
+| `check_null` | `not_nullable`, or `array_set_to_null` for `=` on a dynamic array |
+| `check_moved_value` | `moved_constant`, `move_between_kinds` |
+| `check_zero_value_after_move` | `moved_without_zero_value` |
+| `check_new_object`, `check_new_array` | `new_without_owner`, `array_without_owner` |
+| `check_returned_object` | `result_without_owner`, for an `owned ref` that a call returns. `=` is allowed, because it copies the value. |
+| `is_lent_to_parameter` | None: it tells whether a new object goes directly to a `ref` parameter, and is released after the call. `ownership_check` then skips the two questions about an object above. |
+| `check_owned_argument` | `argument_not_moved` |
+| `check_reference` | `constant_reference`, `temporary_reference`, `calculated_address`, `owned_elements_lent`, and otherwise `reference_to_other_type` |
+| `check_copy`, `check_returned_value` | `value_not_copyable`, or `result_not_copyable` for an `owned ref` that a call returns |
+| `get_conversion` | `text_without_conversion`, `literal_with_fraction`, `number_overflow`, and otherwise `conversion_not_possible` |
+
+- Whether a value fits is decided by `can_convert`, the same as for choosing a function. The methods only find out why it does not.
+- `check_reference` accepts every value for a plain target and for a `const ref`, because such a value can be converted. `get_conversion` answers those.
+- In a lambda, a variable that is captured by reference is a `ref` in the AST, but not in the source. `check_moved_value` and `check_zero_value_after_move` use the type in the source.
+- `can_be_copied` is false for a struct with a destructor, or with an `owned` field at any depth, and for an array with such elements.
 
 ## Operators
 
@@ -331,13 +366,15 @@ The type of the node is the type after the conversion, and child 0 is the value.
 
 A `ref` is used like the value itself, so reading through it gives no `conversion` node.
 
+The parser adds these nodes for operands, and the [code analysis](code-analysis.md#conversions) for every other value. Both use `value_converter`.
+
 An explicit conversion gives a node in every case, see [Explicit conversions](parser/expressions.md#explicit-conversions). An address from `ptr(...)` has no type of its own. Like `null`, it is skipped when generic arguments are derived, and it fits every `ptr`. A question that needs the type of the value at the address gives `address_without_type`.
 
 ## Enums
 
 An enum is a type of its own, see [Enums](../language/types/enums.md#enums). `is_enum` tells whether a type is one.
 
-- **Automatic conversions**: there are none. `can_convert` gives `false` for an enum to a number and for a number to an enum, also for a literal. Where that is asked, as for the [value of an enum](parser/enums.md#names-and-values), the error is `conversion_not_possible`. An assignment such as `color c = 1;` is not checked yet, because the value of an assignment belongs to the checks of complete code, see [Assignments](#assignments).
+- **Automatic conversions**: there are none. `can_convert` gives `false` for an enum to a number and for a number to an enum, also for a literal. Where that is asked, as for the [value of an enum](parser/enums.md#names-and-values), the error is `conversion_not_possible`. An assignment such as `color c = 1;` is checked by the code analysis, see [Values and their targets](#values-and-their-targets).
 - **Explicit conversions**: `check_explicit_conversion` allows a number to an enum, an enum to a number, and an enum to the same enum. A floating-point number is converted to the integer type of the enum first, as for `i32(1.5)`. Every other conversion, also between two enums, a `bool` and a `string`, gives `explicit_conversion_not_possible`.
 - **A constant without a name**: `check_enum_value` calculates a [constant](#literals-and-constants) with an integer or enum type with `evaluate_conversion` in the integer type of the enum, and compares it with `enum_entries`. No name with that value gives `no_enum_name`: "No name of the enum `color` has the value 5." A literal that does not fit keeps its lowest bits, so `small(267)` in a `u8` enum is checked as 11. A floating-point value is checked by the generated code.
 - **Operators**: `==` `!=` `<` `>` `<=` `>=` need two values of the same enum. `get_common_type` gives that enum, and every other combination, with a number or another enum, gives `no_common_type`. An arithmetic, bitwise or unary operator, `++` and `--` give `invalid_operand`, because an enum is not a number. `!`, `&&` and `||` give `conversion_not_possible` to `bool`.
@@ -391,7 +428,7 @@ An operand of the `+` can also be an integer constant, written as a decimal numb
 
 `choose_function` receives all functions that can be meant, the written generic arguments if there are any, and the nodes of the arguments. The caller looks up the functions, see [Functions with the same name](parser/definitions.md#functions-with-the-same-name). The answer is the function and its generic arguments, in the order of its parameters.
 
-If there is only one function, there is nothing to choose. Its generic arguments are determined, and it is an error if their number is wrong. The number and types of the other arguments are not checked: that belongs to the checks of complete code, see [Scope](#scope). With several functions, the following steps are done:
+If there is only one function, there is nothing to choose. Its generic arguments are determined, and it is an error if their number is wrong. The number and types of the other arguments are not checked here: the [code analysis](code-analysis.md) does that. With several functions, the following steps are done:
 
 1. **Written arguments**: if there are any, only functions with that number of generic parameters remain.
 2. **Number of arguments**: a function remains if it has a parameter for every argument, and every other parameter has a default value.
@@ -452,6 +489,7 @@ The expression parser asks for the type of a node as soon as that node is comple
 | `operation_types` | The types of the operands and the result of an operator |
 | `chosen_function` | The function that a call refers to, and its generic arguments |
 | `constant_evaluator` | The value of a constant expression |
+| `value_converter` | Adds an automatic conversion to the AST, see [Conversions](#conversions) |
 | `array_part` | One pair of brackets after a type, and the [calculation](parser/type-expressions.md#sizes-with-a-generic-parameter) of a size that depends on a generic parameter |
 
 They do not depend on the parser.

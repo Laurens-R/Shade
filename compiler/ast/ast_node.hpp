@@ -112,6 +112,9 @@ namespace shade {
             /// A copy that shares no child or argument nodes with this node, so that changing the copy does not change this node.
             [[nodiscard]] ast_node create_deep_copy() const;
 
+            /// Gives the node a type of its own, which is not stored in a definition.
+            void set_type(const type_expression &type);
+
             bool has_arguments() const;
 
             bool has_child_nodes() const;

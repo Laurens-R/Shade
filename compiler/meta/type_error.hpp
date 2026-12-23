@@ -18,17 +18,21 @@ namespace shade {
         address_without_type,
         ambiguous_call,
         ambiguous_struct,
+        argument_not_moved,
         array_has_no_members,
         array_needs_move_operator,
+        array_set_to_null,
         array_value_null,
         array_without_owner,
         attribute_argument_type,
+        calculated_address,
         calculation_overflow,
         calculation_without_integer,
         captured_address,
         captured_array,
         captured_owner,
         conflicting_generic_arguments,
+        constant_reference,
         constant_target,
         conversion_not_possible,
         division_by_zero,
@@ -51,8 +55,11 @@ namespace shade {
         list_for_constructor,
         list_for_other_type,
         list_without_type,
+        literal_with_fraction,
         missing_field,
         move_between_kinds,
+        moved_constant,
+        moved_without_zero_value,
         needs_move_operator,
         needs_reference_operator,
         negative_size,
@@ -77,19 +84,26 @@ namespace shade {
         null_without_type,
         number_overflow,
         overloaded_function_value,
+        owned_elements_lent,
         pointer_to_string,
         pointer_without_index,
         private_constructor,
         private_declaration,
+        reference_to_other_type,
         released_target,
         repeated_field,
         result_has_no_members,
+        result_not_copyable,
+        result_without_owner,
         target_without_address,
+        temporary_reference,
         text_without_conversion,
         unknown_field,
         unused_size,
         value_not_constant,
+        value_not_copyable,
         value_without_address,
+        wrong_argument_count,
         wrong_element_count
     };
 
@@ -98,7 +112,7 @@ namespace shade {
         type_error_reason reason;
         /// The part of the expression that caused it. Empty if that is the value that the question was about.
         const ast_node *node = nullptr;
-        /// The names that the message is about: one or two types, a captured variable, a field and its struct, or an array and the number of elements in its list.
+        /// The names that the message is about: one or two types, a captured variable, a field and its struct, an array and the number of elements in its list, or the number of arguments and the one that is needed.
         cstring type_name = cstring::empty();
         cstring other_type_name = cstring::empty();
 

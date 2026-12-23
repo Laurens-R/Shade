@@ -11,6 +11,8 @@
 #include "../meta/function_definition.hpp"
 #include "../meta/module_definition.hpp"
 #include "../meta/program_structure.hpp"
+#include "../meta/type_definition.hpp"
+#include "../meta/value_converter.hpp"
 
 namespace shade {
     analysis_context::analysis_context(compile_context &context) : p_context(context), p_type_checker(context.get_program_structure()) {
@@ -24,6 +26,10 @@ namespace shade {
         return p_type_checker;
     }
 
+    module_definition *analysis_context::get_module() const {
+        return p_module;
+    }
+
     void analysis_context::enter_module(module_definition &module) {
         p_module = &module;
     }
@@ -34,6 +40,42 @@ namespace shade {
 
     void analysis_context::add_error(const ast_node &node, const cstring &message) {
         add_error({.line = node.token->line, .column = node.token->column}, message);
+    }
+
+    bool analysis_context::has_error(const ast_node &node) const {
+        return std::ranges::contains(p_errors, source_position{.line = node.token->line, .column = node.token->column}, &found_error::position);
+    }
+
+    bool analysis_context::report(const type_error &error, const ast_node &value) {
+        if (error.reason == type_error_reason::depends_on_generic) {
+            return false;
+        }
+
+        add_error(error.node != nullptr ? *error.node : value, error.get_message());
+
+        return true;
+    }
+
+    bool analysis_context::report(const std::expected<void, type_error> &result, const ast_node &value) {
+        return !result && report(result.error(), value);
+    }
+
+    void analysis_context::add_conversion(const ast_node &node, const type_expression &type) {
+        p_conversions.push_back({.node = &node, .type = type, .module = p_module});
+    }
+
+    void analysis_context::apply_conversions(const bool has_errors) {
+        for (const auto &conversion : p_conversions) {
+            if (has_errors || (conversion.module != nullptr && conversion.module->has_errors)) {
+                continue;
+            }
+
+            //the walk only reads the AST, but it belongs to a definition that can be changed. A node stays in the same place, so the pointers to its parts remain valid.
+            auto &node = const_cast<ast_node &>(*conversion.node);
+            node = value_converter::convert_to_type(node, conversion.type);
+        }
+
+        p_conversions.clear();
     }
 
     void analysis_context::mark(function_definition &function) const {
@@ -72,14 +114,28 @@ namespace shade {
         p_errors.clear();
     }
 
-    void analysis_context::log_errors(function_definition &function) {
+    bool analysis_context::log_errors(type_definition &type) {
         if (p_errors.empty()) {
-            return;
+            return false;
+        }
+
+        const generic_use_scope use_scope(p_context, generic_use_scope::create_use(type));
+        log_sorted_errors();
+        type.has_errors = true;
+
+        return true;
+    }
+
+    bool analysis_context::log_errors(function_definition &function) {
+        if (p_errors.empty()) {
+            return false;
         }
 
         const generic_use_scope use_scope(p_context, generic_use_scope::create_use(function));
         log_sorted_errors();
         mark(function);
+
+        return true;
     }
 
     void analysis_context::log_module_errors() {

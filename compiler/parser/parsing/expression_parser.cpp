@@ -25,6 +25,7 @@
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_definition.hpp"
+#include "../../meta/value_converter.hpp"
 #include "../../meta/variable_definition.hpp"
 #include "../scanning/parse_methods.hpp"
 #include "../scanning/range_keys.hpp"
@@ -221,52 +222,6 @@ namespace shade {
         return true;
     }
 
-    void expression_parser::set_literal_type(ast_node &value, const type_expression &type) {
-        set_type(value, type);
-
-        if (value.type == ast_node_types::conditional_expression) {
-            set_literal_type(value.get_argument_node(first_branch_index), type);
-            set_literal_type(value.get_argument_node(second_branch_index), type);
-            return;
-        }
-
-        if (value.type != ast_node_types::operation) {
-            return;
-        }
-
-        const auto operation = get_operation_from_spelling(value.value);
-        const bool is_shift = operation == ops_and_actions::bitwise_left_shift || operation == ops_and_actions::bitwise_right_shift;
-
-        if (!value.is_unary_operation) {
-            set_literal_type(value.get_child_node(0), type);
-        }
-
-        //the number of positions of a shift has a type of its own
-        if (!is_shift) {
-            set_literal_type(value.get_child_node(1), type);
-        }
-    }
-
-    ast_node expression_parser::convert_to_type(const ast_node &value, const type_expression &target) {
-        if (target.is_void() || value.related_type_expression->get_underlying_type().get_name() == target.get_name()) {
-            return value;
-        }
-
-        if (type_checker::takes_type(value, target)) {
-            auto literal = value;
-            set_literal_type(literal, target);
-            return literal;
-        }
-
-        ast_node conversion;
-        conversion.type = ast_node_types::conversion;
-        conversion.token = value.token;
-        conversion.add_child_node(value);
-        set_type(conversion, target);
-
-        return conversion;
-    }
-
     bool expression_parser::apply_operation_type(ast_node &operation_node, compile_context &context) {
         const bool is_assignment = operation_node.type == ast_node_types::assignment;
         const bool is_negation = operation_node.is_unary_operation && operation_node.value == spelling::operators::operator_sub;
@@ -288,10 +243,10 @@ namespace shade {
 
         //the target is written as well, so a later step converts its value
         if (left != nullptr && !is_assignment) {
-            operation_node.set_left_node(convert_to_type(*left, types->left));
+            operation_node.set_left_node(value_converter::convert_to_type(*left, types->left));
         }
 
-        operation_node.set_right_node(convert_to_type(operation_node.get_child_node(1), types->right));
+        operation_node.set_right_node(value_converter::convert_to_type(operation_node.get_child_node(1), types->right));
         set_type(operation_node, types->result);
 
         return true;
@@ -895,9 +850,7 @@ namespace shade {
             return;
         }
 
-        node.owned_type_expression = std::make_shared<type_expression>(*type);
-        node.related_type_expression = node.owned_type_expression.get();
-        node.related_type = type->type;
+        node.set_type(*type);
     }
 
     bool expression_parser::parse_assignment_target(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t assignment_index, const name_scope &scope, compile_context &context, ast_node &variable_node) {
@@ -1003,7 +956,7 @@ namespace shade {
 
         //an unknown type cannot be converted yet
         if (!types->right.is_void()) {
-            condition = convert_to_type(condition, types->right);
+            condition = value_converter::convert_to_type(condition, types->right);
         }
 
         return true;
@@ -1041,7 +994,7 @@ namespace shade {
         for (auto *const branch : {&first, &second}) {
             //`null` has no type that can be converted
             if (branch->related_type_expression != nullptr) {
-                *branch = convert_to_type(*branch, *type);
+                *branch = value_converter::convert_to_type(*branch, *type);
             }
         }
 
@@ -1278,7 +1231,7 @@ namespace shade {
         auto converted_value = value;
 
         if (type_checker::takes_type(converted_value, literal_type)) {
-            set_literal_type(converted_value, literal_type);
+            value_converter::set_literal_type(converted_value, literal_type);
         }
 
         node.type = ast_node_types::conversion;
@@ -1827,7 +1780,8 @@ namespace shade {
             }
 
             const bool is_moved = element.type == ast_node_types::move;
-            const auto operation = is_moved ? ops_and_actions::move_assignment
+            const bool is_moved_implicitly = element_type.is_owned && type_checker::is_new_owned_value(element);
+            const auto operation = is_moved || is_moved_implicitly ? ops_and_actions::move_assignment
                                    : element_type.is_ref || element_type.is_ptr() ? ops_and_actions::reference_assignment
                                    : ops_and_actions::assignment;
             //an array that is only lent has elements that are only lent as well

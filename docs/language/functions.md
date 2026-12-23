@@ -55,6 +55,7 @@ func store(owned ref node n) { }
 change(a);          // can change a
 store(<- b);        // b cannot be used after this
 store(b);           // error: a move is required
+store(make());      // ok: the result of a call is not a variable, so no <- is needed
 ```
 
 An argument is [converted](types/conversions.md#automatic-conversions) to the type of an ordinary parameter if needed. This also works for `const ref`, which then refers to a temporary value. For `ref`, `owned ref` and `ptr`, the underlying type of the argument must be the same, because a change to a temporary value would be lost. For the same reason, a literal or a calculated value cannot be passed to a `ref` parameter. A `const` variable can only be passed to a reference parameter that is `const` too, see [Modifiers](types/type-expressions.md#modifiers).
@@ -164,6 +165,7 @@ The overload for a call is chosen as follows:
    3. any other conversion between numbers and `bool`, and conversions to `bool`
    4. a conversion to `string`
    5. an integer literal as a raw address, for a `ptr` parameter
+   6. a [new object](structs.md#objects-with-their-own-memory) for a `ref` parameter, which only borrows it. An `owned ref` parameter is therefore better.
 3. With several arguments, an overload is better if it is at least as good for every argument, and better for at least one.
 4. If no overload matches, or if none is better than all others, it is a compile error.
 

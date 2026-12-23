@@ -74,10 +74,6 @@ namespace shade {
             static bool validate_operand_order(const std::vector<ast_node> &nodes, compile_context &context);
             /// Gives an operator or compound assignment its type, and its operands the types that it needs. The target of an assignment keeps its own type. Returns false after logging an error.
             static bool apply_operation_type(ast_node &operation_node, compile_context &context);
-            /// Gives a literal the type itself, and puts a conversion around every other value. Does nothing if the type is the same or void.
-            static ast_node convert_to_type(const ast_node &value, const type_expression &target);
-            /// Gives a calculation with literals another type as a whole.
-            static void set_literal_type(ast_node &value, const type_expression &type);
             static ast_node build_expression_tree(const std::vector<ast_node> &nodes, compile_context &context);
             /// Finds a variable or parameter of a function, or of a block of a module-level statement, or something that a lambda has captured. Does not look in the code around a lambda.
             static std::optional<found_variable> find_variable_in_scope(const cstring &name, const name_scope &scope);

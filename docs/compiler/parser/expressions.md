@@ -323,7 +323,7 @@ i32[3] a = { 1, 2, x }      array_list                  i32[3]
 
 An `array_list` has no type when it is parsed, and its `value` is always empty. `apply_expected_type` gives it one in the same places as an [initializer list without a name](#initializer-lists). `apply_array_list` then does the following:
 
-1. The type checker checks the type and the number of elements with [`check_list_elements`](../type-checker.md#array-lists).
+1. The type checker checks the type and the number of elements with [`check_list_elements`](../type-checker.md#array-lists). An element that [`is_new_owned_value`](../type-checker.md#array-lists) counts as moved, because there is no variable that has to be marked with `<-`.
 2. Each element that is a list without a type gets the type of the elements. Lists can therefore contain each other, as in `{ { 1, 2 }, { 3, 4 } }` and `{ { x = 1 }, { x = 2 } }`.
 3. Each element is checked as an argument for a parameter with the type of the elements. An `owned ref` element therefore needs `new`, `null` or a `<-`, and a plain element cannot be a `new`.
 

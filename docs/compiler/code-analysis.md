@@ -64,7 +64,7 @@ class return_path_check {
 | `on_function_exit` | At each `return`, and at the end of the body if it can be reached. Not at an `exit`. | the function and the place |
 | `on_function_end` | After the complete body | the function |
 | `on_node` | At a node with one of the types in `node_types` of the check | the node |
-| `on_value_use` | When a value goes somewhere, see [Uses of a value](#uses-of-a-value) | a `value_use` |
+| `on_value_use` | When a value goes somewhere, see [Uses of a value](#uses-of-a-value). Returns whether the check reported an error. | a `value_use` |
 | `on_variable_use` | When a variable, parameter or field of `this` is read, assigned, moved or declared, see [Uses of a variable](#uses-of-a-variable) | a `variable_use` |
 | `on_this_use` | When `this` is used as a whole: `this` itself, but not `this.x`, and a call to a method of `this` by its name only | the node |
 | `on_remembered_use` | At the end of a loop, for a use of a fact that an earlier pass may have set, see [Loops](#loops) | a `remembered_use`: the fact and the node |
@@ -76,22 +76,36 @@ An event is added to the walker together with the first check that needs it.
 
 ### Uses of a value
 
-A `value_use` contains the node of the value, the type that is required, the operator, and the kind of place:
+A `value_use` contains:
+
+| Field | Contents |
+|---|---|
+| `value` | The node of the value itself, without the `move` node around it |
+| `node` | The node that a conversion must be added to: `value`, or the `move` node around it |
+| `type` | The type that is required. Empty if the value goes nowhere, or if the type is only known in an instance. |
+| `operation` | The operator |
+| `place` | The kind of place, as a `value_place` |
+
+The type and the operator depend on the place:
 
 | Place | Required type | Operator |
 |---|---|---|
-| declaration, assignment | the type of the target | as written |
+| declaration, assignment | the type of the target | as written. The value of a compound operator is an operand, because the parser has checked its type. |
 | field in an initializer list | the type of the field | as written |
 | argument | the type of the parameter | `<-` for a `move` node, and otherwise that of [Passing arguments](../language/functions.md#passing-arguments) |
 | element of an array list | the type of the elements | as for an argument |
-| default value of a parameter or field | the type of the parameter or field | as written |
-| `return` | the return type | as for `return` |
+| default value of a parameter or field | the type of the parameter or field | as for an argument. The parser has checked the operator that is written. |
+| `return` | the return type | as for an argument. `value_copy_check` and `reference_target_check` know that a local variable is moved. |
 | exit code | `i32` | `=` |
 | variable of a `foreach` | the type of the variable | `=` or `:=`, see [foreach](parser/bodies.md#foreach) |
 | captured variable of a lambda | the type of the field | as in the AST |
 | value that goes nowhere, such as a statement or an operand | none | none |
 
-The checks for a `value_use` run in a fixed order. The first one that reports an error stops the others for that value, so that `i32 a = null;` gives one error and not two.
+The checks for a `value_use` run in a fixed order. The first one that reports an error stops the others for that value, so that `i32 a = null;` gives one error and not two. `on_value_use` returns whether it reported one.
+
+- The variable of a `foreach` gets an element, which has no node in the AST. The walker makes a temporary `subscript` node for it. The elements of a temporary array are those of a variable, because the array [exists until the loop ends](../language/statements.md#foreach).
+- The type of a captured variable follows from the variable, so only whether it can be copied is checked.
+- An argument without a parameter goes nowhere. `call_argument_check` reports it.
 
 ### Uses of a variable
 
@@ -194,6 +208,8 @@ The walker follows the order in which the program runs, and not the order of the
 | 3 | Functions and methods that are not an instance, including templates and generated functions |
 | 4 | Instances of functions, and the used methods of instances |
 
+The default values are also analyzed in that order: first those of templates and ordinary definitions, and then those of instances. An instance shares its default values with the template, but `T a = 5;` needs another conversion for each type. `code_analyzer` therefore gives each instance a copy first. An error marks the field or parameter, and its struct or function. The default values of an instance of a function are only analyzed if it is used.
+
 Skipped: everything with `has_errors`, and the body of an external function, which has none.
 
 A template is analyzed too, because an error that does not depend on a generic parameter must be [reported at the declaration](../language/generics/using-parameters.md#when-errors-are-found), also if the template is never used. The type checker answers `depends_on_generic` for the rest, which is not logged. If a template has an error, its instances take over `has_errors` and are skipped, so the same error is not repeated for each type. A function that was [generated](generated-definitions.md) in an instance, such as a lambda, belongs to that instance, and takes over `has_errors` from the function around it.
@@ -215,6 +231,8 @@ Some checks depend on the path that the program takes. Shade has no `goto`, so t
 An error about `this` as a whole, or about the end of the constructor, names all fields that miss a value there. Each `return` with fields that miss a value is an error.
 
 A variable of a module that is moved in a function, and a captured variable that is moved in a lambda, get their [zero value](../language/types/references.md#moving) and have no fact. `move_source_check` verifies that their type has one.
+
+A `const` field or variable has no such move at all: `move_source_check` reports it. A field that misses its value in a constructor is only reported by `constructor_field_check`, also if it is moved and its type has no zero value.
 
 A variable that has a fact also gets its zero value if [other code can still reach it](../language/types/references.md#moving). If its type has none, `move_source_check` remembers the move. It reports it at `on_function_end` if a lambda in that function captures the variable by reference and it is not a reference itself, and at `on_program_end` if a function uses the variable of the module. Only then is all code that could reach it known.
 
@@ -274,7 +292,12 @@ A call to a function value is not followed, because it is not certain which func
 
 ### Conversions
 
-If a value needs an automatic conversion, the AST must get a `conversion` node, or a literal must get the required type, see [Conversions](type-checker.md#conversions). The walk itself does not change the AST, because other checks are still looking at it. `value_type_check` therefore stores each conversion with its node, and `code_analyzer` applies them after the walk through that definition.
+If a value needs an automatic conversion, the AST must get a `conversion` node, or a literal must get the required type, see [Conversions](type-checker.md#conversions). The walk itself does not change the AST, because other checks are still looking at it. `value_type_check` therefore stores each conversion with its node, and `code_analyzer` applies them after the walk through that definition. If the definition has an error, they are not applied. For module-level statements, that holds for each module separately.
+
+- `type_checker::get_conversion` gives the type after the conversion, and `value_converter` changes the AST. The parser uses the same class for operands.
+- A conversion of a moved value goes around the `move` node. A literal in a `move` node gets the type itself, and so does that node.
+- Before a literal gets another type, it is copied, because its parts can be shared with the value of a constant.
+- The variable of a `foreach` gets no `conversion` node, because its element is not in the AST. Code generation compares the type of the variable with that of the elements, and converts each element if they differ.
 
 ## Changes to existing code
 
@@ -284,6 +307,8 @@ If a value needs an automatic conversion, the AST must get a `conversion` node, 
 | `function_definition` | `first_use`, for a function in an instance or an instance itself | An error is reported there. The queue of the instances had this position before, but is empty after the parser. |
 | `function_definition` | `end_of_body`: the position of the closing `}` | A missing `return` is reported there. A generated function has no `related_token_capture`. |
 | `generic_use_scope` | From `compiler/parser/parsing` to `compiler`. Its `create_use` also accepts a function. | The code analysis must not depend on the parser |
+| `expression_parser` | Adding a conversion moved to `value_converter` in `compiler/meta` | The code analysis adds conversions too, and must not depend on the parser |
+| `ast_node` | `set_type`: gives a node a type of its own | Used by the parser and by `value_converter` |
 | `function_definition` | `get_source_function`: the function in the source, or its instance, that a generated function belongs to | An error in a lambda in an instance is reported where that instance is used |
 | `compiler` | Runs `code_analyzer` after the parser | |
 

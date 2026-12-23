@@ -161,6 +161,11 @@ namespace shade {
             return value.type == ast_node_types::alloc || (value.type == ast_node_types::conditional_expression && std::ranges::any_of(get_branches(value), [](const ast_node *branch) { return can_be_allocated(*branch); }));
         }
 
+        /// Whether a parameter of this type can refer to a new object, which is then released after the call.
+        bool can_borrow_new_object(const type_expression &parameter) {
+            return parameter.is_ref && !parameter.is_owned && !parameter.is_array();
+        }
+
         /// Whether the value can be a new array that has no owner yet.
         bool can_be_new_array(const ast_node &value) {
             const auto &created_value = get_moved_value(value);
@@ -255,6 +260,11 @@ namespace shade {
         /// Whether the value is a field or element of another value.
         bool is_part(const ast_node &value) {
             return value.type == ast_node_types::member_access || value.type == ast_node_types::subscript;
+        }
+
+        /// Whether the value is a variable, or a field or element of another value.
+        bool is_stored(const ast_node &value) {
+            return value.type == ast_node_types::variable_reference || is_part(value);
         }
 
         /// Whether the value is a constant, or a part of one.
@@ -616,13 +626,143 @@ namespace shade {
             always_fits,
             number_or_bool,
             text,
-            raw_address
+            raw_address,
+            /// A `ref` parameter only borrows a new object, so one that becomes the owner is better.
+            borrowed_object
         };
 
         /// Whether every integer of this type can be stored in the floating-point type without losing precision.
         bool is_always_exact(const type_expression &integer, const type_expression &floating_point) {
             const size_t exact_size = floating_point.type->primitive_type == primitive_types::f64 ? 4 : 2;
             return integer.type->get_size() <= exact_size;
+        }
+
+        /// Whether a value fits the target if it is moved to it.
+        bool can_move(const ast_node &value, const type_expression &target) {
+            //a lambda only becomes an `owned ref` when its place is known
+            if (target.is_owned && type_checker::is_lambda(value)) {
+                return type_checker::can_convert(value, target);
+            }
+
+            const auto *const type = value.related_type_expression;
+
+            if (type == nullptr || !is_same_kind(*type, target)) {
+                return false;
+            }
+
+            return target.is_owned ? has_type_of_owner(*type, target) : type_checker::can_convert(value, target);
+        }
+
+        /// The first object from `new` that the value can be, or nullptr if there is none.
+        const ast_node *find_allocated(const ast_node &value) {
+            if (value.type != ast_node_types::conditional_expression) {
+                return value.type == ast_node_types::alloc ? &value : nullptr;
+            }
+
+            const auto branches = get_branches(value);
+            const auto *const allocated = find_allocated(*branches[0]);
+
+            return allocated != nullptr ? allocated : find_allocated(*branches[1]);
+        }
+
+        /// Whether the value is an object with its own memory that a call returns.
+        bool is_returned_object(const ast_node &value) {
+            const auto *const type = value.related_type_expression;
+
+            return value.type == ast_node_types::function_call && !value.is_function_value && type != nullptr && type->is_owned && type->is_ref && !type->is_array();
+        }
+
+        /// The first object that a call returns and that the value can be, or nullptr if there is none.
+        const ast_node *find_returned_object(const ast_node &value) {
+            if (value.type != ast_node_types::conditional_expression) {
+                return is_returned_object(value) ? &value : nullptr;
+            }
+
+            const auto branches = get_branches(value);
+            const auto *const returned = find_returned_object(*branches[0]);
+
+            return returned != nullptr ? returned : find_returned_object(*branches[1]);
+        }
+
+        /// Whether the target only refers to a value that has the same type, so that nothing is converted. A `const ref` can refer to a converted value.
+        bool needs_same_type(const type_expression &target) {
+            return target.is_ptr() || target.is_owned || target.is_dynamic_array() || target.is_function() || (target.is_ref && !target.is_const);
+        }
+
+        /// Whether the elements of an array are the same as those of a dynamic one, or the other way around, so that `=` can copy them.
+        bool has_same_elements(const type_expression &type, const type_expression &target) {
+            return type.is_array() && target.is_array() && (type.is_dynamic_array() || target.is_dynamic_array()) && refers_to_same_type(type.get_borrowed_type(), target.get_borrowed_type());
+        }
+
+        /// Why a reference cannot refer to a value. Must only be used if it cannot, and if that does not depend on a generic parameter.
+        std::unexpected<type_error> fail_for_reference(const ast_node &value, const type_expression &target) {
+            const auto &type = *value.related_type_expression;
+
+            if (has_raw_address(value) && target.is_ptr()) {
+                return fail(type_error_reason::constant_reference, &value, target.get_name());
+            }
+
+            if (!is_pointer_to_pointer(value)) {
+                if (const auto value_type = get_value_type(value); !value_type) {
+                    return std::unexpected(value_type.error());
+                }
+            }
+
+            const auto fail_for_other_type = [&value, &type, &target] { return fail(type_error_reason::reference_to_other_type, &value, type.get_name(), target.get_name()); };
+
+            if (target.pointer_count > 1 && type.is_ptr() && type.pointer_count + 1 == target.pointer_count && refers_to_same_type(type, target)) {
+                const bool is_constant = is_constant_variable(value) || (is_part(value) && is_constant_variable(value.get_child_node(0)));
+                return fail(is_constant && !target.is_const ? type_error_reason::constant_reference : type_error_reason::temporary_reference, &value, target.get_name());
+            }
+
+            const bool is_lent = target.is_dynamic_array() && !target.is_owned && type.is_array();
+            const bool is_same = is_lent ? refers_to_same_type(type.get_borrowed_type(), target) : refers_to_same_type(type, target) && type.pointer_count <= 1 && target.pointer_count <= 1;
+
+            if (is_same && !target.is_const && is_constant_variable(value)) {
+                return fail(type_error_reason::constant_reference, &value, target.get_name());
+            }
+
+            if (is_same && is_lent) {
+                return fail(type_error_reason::owned_elements_lent, &value, type.get_name(), target.get_name());
+            }
+
+            if (is_same && target.is_owned) {
+                return fail_for_other_type();
+            }
+
+            const bool is_temporary = !is_reference(type) && !type.is_array() && !exists_after_statement(value) && !(is_new_value(value) && type.type->is_struct);
+
+            if (!is_temporary || target.is_owned) {
+                return fail_for_other_type();
+            }
+
+            return fail(target.is_ptr() && is_integer(type) ? type_error_reason::calculated_address : type_error_reason::temporary_reference, &value, target.get_name());
+        }
+
+        /// Why a value cannot be converted to a type without references. Must only be used if it cannot, and if that does not depend on a generic parameter.
+        std::unexpected<type_error> fail_for_conversion(const ast_node &value, const type_expression &target) {
+            if (is_string(target) && is_text_of_c(value)) {
+                return fail(type_error_reason::text_without_conversion, &value);
+            }
+
+            const auto value_type = get_value_type(value);
+
+            if (!value_type) {
+                return std::unexpected(value_type.error());
+            }
+
+            if (is_number_calculation(value) && is_integer(target)) {
+                if (is_floating_point(*value_type)) {
+                    return fail(type_error_reason::literal_with_fraction, &value, target.get_name());
+                }
+
+                if (const auto result = check_literal_fits(value, target.type->primitive_type); !result) {
+                    const auto &error = result.error();
+                    return fail(error.reason, error.node != nullptr ? error.node : &value, error.type_name, error.other_type_name);
+                }
+            }
+
+            return fail(type_error_reason::conversion_not_possible, &value, value_type->get_name(), target.get_name());
         }
 
         /// Whether a value can be used where this type is needed. Unlike `can_convert`, this also accepts `null`.
@@ -678,6 +818,10 @@ namespace shade {
         conversion_level get_conversion_level(const ast_node &value, const type_expression &target) {
             if (value.type == ast_node_types::move) {
                 return get_conversion_level(get_moved_value(value), target);
+            }
+
+            if (can_borrow_new_object(target) && !target.is_function() && (can_be_allocated(value) || type_checker::is_new_owned_value(value))) {
+                return conversion_level::borrowed_object;
             }
 
             if (value.type == ast_node_types::conditional_expression && type_checker::is_list_without_type(value)) {
@@ -1014,29 +1158,18 @@ namespace shade {
             }
 
             //moving needs the same kind on both sides, and a list without `new` is a plain value
-            const bool is_kind_valid = is_allocated ? target.is_owned : !target.is_owned && !(is_moved && is_reference(target));
+            const bool is_kind_valid = is_allocated ? target.is_owned || (!is_moved && can_borrow_new_object(target)) : !target.is_owned && !(is_moved && is_reference(target));
 
             return is_kind_valid && check_list_fields(created_type, is_allocated ? created_value.get_child_node(0) : created_value).has_value();
         }
 
-        //nothing else would release the object
-        if (can_be_allocated(value) && !target.is_owned) {
+        //nothing else would release the object. Only a parameter can borrow it, which is checked where the value is used.
+        if (can_be_allocated(value) && !target.is_owned && !can_borrow_new_object(target)) {
             return false;
         }
 
         if (value.type == ast_node_types::move) {
-            const auto *moved_type = value.related_type_expression;
-
-            //a lambda only becomes an `owned ref` when its place is known
-            if (target.is_owned && is_lambda(value)) {
-                return can_convert(get_moved_value(value), target);
-            }
-
-            if (moved_type == nullptr || !is_same_kind(*moved_type, target)) {
-                return false;
-            }
-
-            return target.is_owned ? has_type_of_owner(*moved_type, target) : can_convert(get_moved_value(value), target);
+            return can_move(get_moved_value(value), target);
         }
 
         if (has_only_address(value) && !target.is_ptr()) {
@@ -2524,6 +2657,341 @@ namespace shade {
         }
 
         return {};
+    }
+
+    ops_and_actions type_checker::get_passing_operation(const ast_node &value, const type_expression &target) {
+        if (value.type == ast_node_types::move) {
+            return ops_and_actions::move_assignment;
+        }
+
+        return is_reference(target) ? ops_and_actions::reference_assignment : ops_and_actions::assignment;
+    }
+
+    std::expected<std::vector<type_expression>, type_error> type_checker::get_parameter_types(const ast_node &call) {
+        const auto *const function = call.related_function_definition;
+        const bool has_owner = call.get_child_node_count() > 0;
+
+        if (function == nullptr) {
+            const auto *const type = has_owner && call.value.is_empty() ? call.get_child_node(0).related_type_expression : nullptr;
+            return type != nullptr && type->is_function() ? type->function->parameter_types : std::expected<std::vector<type_expression>, type_error>(fail(type_error_reason::depends_on_generic));
+        }
+
+        if (!function->is_signature_valid) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        const auto *const owner_type = function->kind == function_kind::constructor ? call.related_type_expression : has_owner ? call.get_child_node(0).related_type_expression : nullptr;
+
+        return get_parameter_types(*function, owner_type != nullptr && owner_type->type != nullptr ? owner_type : nullptr);
+    }
+
+    std::expected<void, type_error> type_checker::check_argument_count(const ast_node &call) {
+        const auto parameter_types = get_parameter_types(call);
+
+        if (!parameter_types) {
+            return std::unexpected(parameter_types.error());
+        }
+
+        const auto *const function = call.related_function_definition;
+        const size_t largest_count = parameter_types->size();
+        //every parameter after one with a default value has one as well
+        const size_t smallest_count = function == nullptr ? largest_count : static_cast<size_t>(std::ranges::count(function->arguments, nullptr, &function_argument::default_value));
+        const size_t count = call.get_argument_node_count();
+
+        if (count >= smallest_count && count <= largest_count) {
+            return {};
+        }
+
+        const auto expected_count = smallest_count == largest_count ? std::format("{}", largest_count) : std::format("{} to {}", smallest_count, largest_count);
+
+        return fail(type_error_reason::wrong_argument_count, &call, cstring(std::format("{}", count)), cstring(expected_count));
+    }
+
+    ast_node type_checker::get_foreach_element(const ast_node &array, const type_expression &element_type) {
+        auto array_type = *array.related_type_expression;
+        array_type.is_const = array_type.is_const || (is_part(array) && is_constant_variable(array));
+
+        //a temporary array exists until the loop ends, so its elements are those of a variable
+        ast_node variable;
+        variable.type = ast_node_types::variable_reference;
+        variable.token = array.token;
+        variable.value = array.value;
+        variable.set_type(array_type);
+
+        ast_node element;
+        element.type = ast_node_types::subscript;
+        element.token = array.token;
+        element.add_child_node(variable);
+        element.set_type(element_type);
+
+        return element;
+    }
+
+    type_expression type_checker::get_exit_code_type() const {
+        return get_primitive_type(spelling::types::signed_int_32);
+    }
+
+    std::expected<void, type_error> type_checker::check_has_type(const ast_node &value) {
+        return is_null(value) ? fail(type_error_reason::null_without_type, &value) : std::expected<void, type_error>{};
+    }
+
+    std::expected<void, type_error> type_checker::check_null(const ops_and_actions operation, const ast_node &value, const type_expression &target) {
+        if (!is_null(value) || !target.is_valid) {
+            return {};
+        }
+
+        if (!is_reference(target) && is_generic_parameter(target)) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        if (operation != ops_and_actions::assignment) {
+            return can_be_null(target) ? std::expected<void, type_error>{} : fail(type_error_reason::not_nullable, &value, target.get_name());
+        }
+
+        if (target.is_dynamic_array()) {
+            return fail(type_error_reason::array_set_to_null, &value);
+        }
+
+        const auto value_type = target.get_underlying_type();
+
+        if (is_generic_parameter(value_type)) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        return can_value_be_null(value_type) ? std::expected<void, type_error>{} : fail(type_error_reason::not_nullable, &value, value_type.get_name());
+    }
+
+    std::expected<void, type_error> type_checker::check_moved_value(const ast_node &value, const type_expression &target, const function_definition *function) {
+        if (is_null(value)) {
+            return {};
+        }
+
+        if (value.type == ast_node_types::conditional_expression) {
+            for (const auto *const branch : get_branches(value)) {
+                if (is_stored(*branch) && is_constant_variable(*branch)) {
+                    return fail(type_error_reason::moved_constant, branch);
+                }
+            }
+        } else if (is_stored(value) && is_constant_variable(value)) {
+            return fail(type_error_reason::moved_constant, &value);
+        }
+
+        if (!target.is_valid || is_type_unknown(value) || (!is_reference(target) && is_generic_parameter(target))) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        if (is_list_without_type(value) || is_lambda(value)) {
+            return {};
+        }
+
+        auto type = *value.related_type_expression;
+
+        //in the source, such a variable is not a reference
+        if (refers_to_plain_variable(value, function)) {
+            type.is_ref = false;
+        }
+
+        return is_same_kind(type, target) ? std::expected<void, type_error>{} : fail(type_error_reason::move_between_kinds, &value, type.get_name(), target.get_name());
+    }
+
+    std::expected<void, type_error> type_checker::check_zero_value_after_move(const ast_node &variable, const function_definition *function) const {
+        if (variable.related_type_expression == nullptr) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        auto type = *variable.related_type_expression;
+
+        //the variable outside the lambda is the one that is moved
+        if (refers_to_plain_variable(variable, function)) {
+            type.is_ref = false;
+        }
+
+        const auto constructors = get_zero_value_constructors(type);
+
+        if (constructors) {
+            return {};
+        }
+
+        const auto reason = constructors.error().reason == type_error_reason::depends_on_generic ? type_error_reason::depends_on_generic : type_error_reason::moved_without_zero_value;
+
+        return fail(reason, &variable, type.get_name());
+    }
+
+    std::expected<void, type_error> type_checker::check_new_object(const ast_node &value, const type_expression *target) {
+        const auto *const allocated = find_allocated(value);
+
+        if (allocated == nullptr || (target != nullptr && target->is_owned)) {
+            return {};
+        }
+
+        const bool can_be_owner = target != nullptr && (!target->is_valid || (!is_reference(*target) && is_generic_parameter(*target)));
+
+        return fail(can_be_owner ? type_error_reason::depends_on_generic : type_error_reason::new_without_owner, allocated);
+    }
+
+    std::expected<void, type_error> type_checker::check_returned_object(const ops_and_actions operation, const ast_node &value, const type_expression &target) {
+        const auto *const returned = find_returned_object(value);
+
+        if (returned == nullptr || operation == ops_and_actions::assignment || !target.is_valid || !is_reference(target) || target.is_owned) {
+            return {};
+        }
+
+        return fail(type_error_reason::result_without_owner, returned);
+    }
+
+    bool type_checker::is_lent_to_parameter(const ops_and_actions operation, const ast_node &value, const type_expression &parameter) {
+        return parameter.is_valid && can_borrow_new_object(parameter) && operation == ops_and_actions::reference_assignment && is_new_owned_value(value);
+    }
+
+    bool type_checker::is_new_owned_value(const ast_node &value) {
+        return value.related_type_expression != nullptr && value.related_type_expression->is_owned && is_new_value(value);
+    }
+
+    std::expected<void, type_error> type_checker::check_new_array(const ast_node &value, const type_expression &target) {
+        const bool is_borrowed = target.is_valid && target.is_dynamic_array() && !target.is_owned;
+
+        return is_borrowed && can_be_new_array(value) ? fail(type_error_reason::array_without_owner, &value, target.get_name()) : std::expected<void, type_error>{};
+    }
+
+    std::expected<void, type_error> type_checker::check_owned_argument(const ops_and_actions operation, const ast_node &value, const type_expression &target) {
+        const bool is_moved = operation == ops_and_actions::move_assignment;
+
+        if (is_moved || !target.is_valid || !target.is_owned || has_no_type(value) || is_type_unknown(value) || is_new_value(value) || is_lambda(value)) {
+            return {};
+        }
+
+        //a value of another kind cannot be moved either
+        return value.related_type_expression->is_owned ? fail(type_error_reason::argument_not_moved, &value, target.get_name()) : std::expected<void, type_error>{};
+    }
+
+    std::expected<void, type_error> type_checker::check_reference(const ops_and_actions operation, const ast_node &value, const type_expression &target) {
+        if (operation == ops_and_actions::assignment || !target.is_valid || !needs_same_type(target) || is_null(value)) {
+            return {};
+        }
+
+        if (operation == ops_and_actions::move_assignment ? can_move(value, target) : can_convert(value, target)) {
+            return {};
+        }
+
+        if (value.related_type_expression == nullptr || depends_on_generic(value, target)) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        return fail_for_reference(value, target);
+    }
+
+    bool type_checker::can_be_copied(const type_expression &type) {
+        if (type.is_owned) {
+            return false;
+        }
+
+        if (is_reference(type)) {
+            return true;
+        }
+
+        if (type.is_array()) {
+            return can_be_copied(type.get_element_type());
+        }
+
+        if (!type.is_valid || type.is_void() || !type.type->is_struct) {
+            return true;
+        }
+
+        return type.type->find_destructor() == nullptr && std::ranges::all_of(type.type->fields, &type_checker::can_be_copied, &variable_definition::type_declaration);
+    }
+
+    std::expected<void, type_error> type_checker::check_copy(const ast_node &value, const type_expression &target) {
+        if (value.type == ast_node_types::conditional_expression) {
+            for (const auto *const branch : get_branches(value)) {
+                if (const auto result = check_copy(*branch, target); !result) {
+                    return result;
+                }
+            }
+
+            return {};
+        }
+
+        if (has_no_type(value) || is_type_unknown(value) || has_only_address(value) || value.related_type_expression->is_void()) {
+            return {};
+        }
+
+        const auto &type = *value.related_type_expression;
+        const bool is_new = is_new_value(value) && (!is_reference(type) || type.is_owned) && !is_returned_object(value);
+
+        //a value of another type gets an error about its type
+        if (is_new || !(refers_to_same_type(type, target) || has_same_elements(type, target))) {
+            return {};
+        }
+
+        const bool can_be_copied_here = type.is_array() ? can_be_copied(type.get_element_type()) : can_be_copied(type.get_underlying_type());
+
+        if (can_be_copied_here) {
+            return {};
+        }
+
+        const auto reason = is_returned_object(value) ? type_error_reason::result_not_copyable : type_error_reason::value_not_copyable;
+
+        return fail(reason, &value, type.is_array() ? type.get_name() : type.get_underlying_type().get_name());
+    }
+
+    std::expected<void, type_error> type_checker::check_returned_value(const ast_node &value, const type_expression &target) {
+        if (value.type == ast_node_types::conditional_expression) {
+            for (const auto *const branch : get_branches(value)) {
+                if (const auto result = check_returned_value(*branch, target); !result) {
+                    return result;
+                }
+            }
+
+            return {};
+        }
+
+        if (!target.is_valid || has_no_type(value) || is_type_unknown(value)) {
+            return {};
+        }
+
+        const auto &type = *value.related_type_expression;
+        const bool is_local = value.type == ast_node_types::variable_reference && (value.variable.kind == variable_kind::local || value.variable.kind == variable_kind::parameter);
+
+        //it is moved to the caller, or goes directly there
+        if (is_same_kind(type, target) && (is_local || is_new_value(value))) {
+            return {};
+        }
+
+        if (!is_reference(target)) {
+            return check_copy(value, target);
+        }
+
+        return target.is_owned && type.is_owned && has_type_of_owner(type, target) ? fail(type_error_reason::value_not_copyable, &value, type.get_name()) : std::expected<void, type_error>{};
+    }
+
+    std::expected<std::optional<type_expression>, type_error> type_checker::get_conversion(const ops_and_actions operation, const ast_node &value, const type_expression &target) {
+        const bool is_address_used = operation != ops_and_actions::assignment && is_reference(target);
+
+        if (is_null(value) || !target.is_valid || (is_address_used && needs_same_type(target))) {
+            return std::nullopt;
+        }
+
+        const auto value_target = target.get_underlying_type();
+        const auto *const type = value.related_type_expression;
+        const bool is_copy_of_array = operation == ops_and_actions::assignment && type != nullptr && has_same_elements(*type, target);
+
+        if (is_copy_of_array || can_convert(value, is_address_used ? target : value_target)) {
+            //the elements would no longer be constant in the copy
+            if (operation == ops_and_actions::assignment && target.is_array() && is_reference(target.get_element_type()) && !target.is_const && !target.elements.is_const && (is_constant_variable(value) || type->elements.is_const)) {
+                return fail(type_error_reason::constant_reference, &value, target.get_name());
+            }
+
+            const bool has_converted_value = is_number(value_target) || is_bool(value_target) || is_string(value_target);
+            const bool is_converted = has_converted_value && type != nullptr && !is_same_type(type->get_underlying_type(), value_target);
+
+            return is_converted ? std::optional(value_target) : std::nullopt;
+        }
+
+        if (type == nullptr || depends_on_generic(value, value_target)) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        return fail_for_conversion(value, value_target);
     }
 
     bool type_checker::refers_to_plain_variable(const ast_node &variable, const function_definition *function) {

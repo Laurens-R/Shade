@@ -202,8 +202,21 @@ ref node c := node(6);      // a local value, until the end of the block
 ref node d := new node(7);  // error: nobody would release it
 ```
 
-- An object that is created with `new` always needs an owner. It cannot be assigned to a regular `ref` or a `ptr`.
+- An object that is created with `new` needs an owner. It cannot be assigned to a regular `ref` or a `ptr`.
 - If the `owned ref` already owns an object, that one is destroyed, and the new one takes its place. The values between the parentheses or braces are calculated first, so they can still use the old object: `a := new node(a.value);`.
+- An `owned ref` that a call returns needs an owner as well, so the same holds for it: `ref node e := make();` is an error. It can be used directly, as in `make().value`.
+- The exception is a `ref` parameter: a new object can be passed to it directly, and is released at the end of the statement. The same holds for a [new array](types/arrays.md#ownership). It does not hold for a `ptr` parameter, for a default value, or for a `? :` in which only one branch is a new object.
+
+```shade
+func look(ref node n) { }
+
+look(new node(5));          // ok: released after the call
+look(make());               // ok: the same
+look(c ? make() : a);       // error: a already has an owner
+```
+
+If there is also an [overload](functions.md#overloading) with an `owned ref` parameter, that one is used.
+
 - `<-` accepts every value, so it can be used with `new` too. `:=` is the normal way to write it, because nothing is moved.
 - A regular `ref` owns nothing. It can refer to an owned object, to a variable, or directly to a new value without `new`. Such a value exists until the end of the block.
 - Nothing has to be released by hand. An object is released when its [owner](types/type-expressions.md#modifiers) is, and there is no statement that does it separately.
@@ -250,6 +263,7 @@ func f() -> ref i32 {
 - `=` copies a struct value with all its fields. The source stays usable.
 - A struct that has a destructor, or a field that is an `owned ref` or an `owned T[]`, directly or in a nested struct, cannot be copied. Using `=` with an existing variable or field of such a struct is a compile error.
 - A new value, from a constructor, an initializer list or a function call, goes directly into the variable. Nothing is copied, so `=` is always allowed for it.
+- An `owned ref` that a call returns is not a new value in this sense: it is an object with its own memory. `=` copies the value out of it, so that is a compile error if the struct cannot be copied. Use an `owned ref` for the variable instead.
 - `<-` moves a struct value. A variable cannot be used until it gets a new value, and a field or array element gets its zero value. See [Moving](types/references.md#moving).
 
 ```shade
@@ -258,6 +272,9 @@ point b = a;                // copy: a stays usable
 file f = file("a.txt");     // new value: nothing is copied
 file g = f;                 // error: file has a destructor
 file g <- f;                // move: f cannot be used afterwards
+
+file h = make();            // error if make returns an owned ref file
+owned ref file i <- make(); // ok
 ```
 
 With a reference, `=` copies the struct value that it refers to, so the same rules apply. Ownership of an object is transferred with `<-`. See [Assigning to references](types/references.md#assigning-to-references).
@@ -308,10 +325,10 @@ Struct values cannot be compared with `==` or `!=`. This is a compile error; use
 | Destructor called by name | A destructor is called in the source | compile |
 | `const` field is given twice | A constructor gives a value to a `const` field that may already have got one in that constructor, on any path | compile |
 | Field without a value | A constructor uses a field that has no zero value, or `this` as a whole, before that field has been assigned, or ends without assigning it | compile |
-| New object without an owner | The result of `new` does not go to an `owned ref`, but for example to a regular `ref` or a `ptr` | compile |
+| New object without an owner | The result of `new`, or an `owned ref` that a call returns, does not go to an `owned ref`, but for example to a regular `ref` or a `ptr`, and is not passed directly to a `ref` parameter | compile |
 | `new` without a struct value | `new` is not followed by a constructor call, an initializer list or the zero value of a struct, as in `new i32(5)` | compile |
 | Use of a released object | A `ref` is used after the object that it refers to has been released. A compile error only if the compiler can see it for certain. See [Using a released object](#using-a-released-object). | compile, debug |
-| Struct cannot be copied | `=` is used with an existing variable or field of a struct that has a destructor or an `owned ref` field, directly or in a nested struct | compile |
+| Struct cannot be copied | `=` is used with an existing variable or field, or an `owned ref` that a call returns, of a struct that has a destructor or an `owned ref` field, directly or in a nested struct | compile |
 | Unknown member | The type of the value has no field or method with this name. Types other than structs have no members. | compile |
 | Method without parentheses | A method is used as a value, as in `p.sum` | compile |
 | Comparison of structs | `==` or `!=` is used with struct values | compile |

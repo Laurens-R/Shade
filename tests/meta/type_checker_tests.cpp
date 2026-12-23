@@ -3,6 +3,7 @@
 //
 
 #include <algorithm>
+#include <expected>
 #include <memory>
 #include <optional>
 #include <string>
@@ -699,7 +700,7 @@ TEST_F(type_checker_tests, initializer_lists) {
     const type_expression reference = {.type = &point_type, .is_ref = true};
     const type_expression owned_reference = {.type = &point_type, .is_owned = true, .is_ref = true};
 
-    for (const auto &[value, fits_value, fits_reference, fits_owner] : std::vector<std::tuple<const ast_node *, bool, bool, bool>>{{&list, true, true, false}, {&moved_list, true, false, false}, {&allocation, false, false, true}}) {
+    for (const auto &[value, fits_value, fits_reference, fits_owner] : std::vector<std::tuple<const ast_node *, bool, bool, bool>>{{&list, true, true, false}, {&moved_list, true, false, false}, {&allocation, false, true, true}}) {
         EXPECT_TRUE(type_checker::is_list_without_type(*value));
         EXPECT_EQ(type_checker::can_convert(*value, point_value), fits_value);
         EXPECT_EQ(type_checker::can_convert(*value, reference), fits_reference);
@@ -945,8 +946,16 @@ TEST_F(type_checker_tests, allocations) {
 
     EXPECT_TRUE(type_checker::can_convert(allocation, owned_reference));
 
-    for (const auto &type : {reference, constant_reference, pointer, point_value}) {
+    //a parameter can borrow the object during the call
+    for (const auto &type : {reference, constant_reference}) {
+        EXPECT_TRUE(type_checker::can_convert(allocation, type));
+        EXPECT_TRUE(type_checker::is_lent_to_parameter(ops_and_actions::reference_assignment, allocation, type));
+        EXPECT_FALSE(type_checker::is_lent_to_parameter(ops_and_actions::move_assignment, allocation, type));
+    }
+
+    for (const auto &type : {pointer, point_value}) {
         EXPECT_FALSE(type_checker::can_convert(allocation, type));
+        EXPECT_FALSE(type_checker::is_lent_to_parameter(ops_and_actions::reference_assignment, allocation, type));
     }
 
     const type_checker checker(program);
@@ -1155,4 +1164,103 @@ TEST_F(type_checker_tests, choosing_between_structs_with_the_same_name) {
     EXPECT_EQ(checker.choose_constructor(structs, {&text})->function, text_constructor);
     EXPECT_EQ(checker.choose_constructor(structs, {&value, &value, &value}).error().reason, type_error_reason::no_matching_function);
     EXPECT_EQ(type_expression::get_names(*checker.choose_constructor(structs, {&value, &text})->generic_arguments), "i32, string");
+}
+
+/// The reason of an error, or nothing if there is none.
+template<typename value_type>
+static std::optional<type_error_reason> get_reason(const std::expected<value_type, shade::type_error> &result) {
+    return result ? std::nullopt : std::optional(result.error().reason);
+}
+
+//see /docs/language/types/references.md#null
+TEST_F(type_checker_tests, null_for_a_target) {
+    ast_node null;
+    null.type = ast_node_types::null_value;
+    const type_expression text = {.type = string_type};
+    const type_expression reference = {.type = i32_type, .is_ref = true};
+    const type_expression text_reference = {.type = string_type, .is_ref = true};
+    const auto dynamic_array = type_expression::create_array({{.is_dynamic = true}}, i32_value, false, false);
+
+    for (const auto &[operation, target, reason] : std::vector<std::tuple<ops_and_actions, type_expression, std::optional<type_error_reason>>>{
+        {ops_and_actions::assignment, i32_value, type_error_reason::not_nullable},
+        {ops_and_actions::assignment, text, std::nullopt},
+        {ops_and_actions::assignment, reference, type_error_reason::not_nullable},
+        {ops_and_actions::assignment, text_reference, std::nullopt},
+        {ops_and_actions::assignment, dynamic_array, type_error_reason::array_set_to_null},
+        {ops_and_actions::assignment, generic_value, type_error_reason::depends_on_generic},
+        {ops_and_actions::reference_assignment, reference, std::nullopt},
+        {ops_and_actions::reference_assignment, dynamic_array, std::nullopt},
+        {ops_and_actions::move_assignment, point_value, type_error_reason::not_nullable},
+        {ops_and_actions::move_assignment, generic_value, type_error_reason::depends_on_generic}
+    }) {
+        EXPECT_EQ(get_reason(type_checker::check_null(operation, null, target)), reason) << target.get_name().to_c_string();
+    }
+
+    //every other value is checked elsewhere
+    EXPECT_TRUE(type_checker::check_null(ops_and_actions::assignment, create_node(point_value), i32_value));
+    EXPECT_EQ(get_reason(type_checker::check_has_type(null)), type_error_reason::null_without_type);
+    EXPECT_TRUE(type_checker::check_has_type(create_node(i32_value)));
+}
+
+//see /docs/language/types/references.md#moving
+TEST_F(type_checker_tests, moved_value) {
+    type_expression constant = {.type = i32_type, .is_const = true};
+    type_expression reference = {.type = i32_type, .is_ref = true};
+    EXPECT_TRUE(type_checker::check_moved_value(create_node(i32_value), i32_value, nullptr));
+    EXPECT_TRUE(type_checker::check_moved_value(create_node(reference), reference, nullptr));
+    EXPECT_EQ(get_reason(type_checker::check_moved_value(create_node(constant), i32_value, nullptr)), type_error_reason::moved_constant);
+    EXPECT_EQ(get_reason(type_checker::check_moved_value(create_node(reference), i32_value, nullptr)), type_error_reason::move_between_kinds);
+    EXPECT_EQ(get_reason(type_checker::check_moved_value(create_node(i32_value), generic_value, nullptr)), type_error_reason::depends_on_generic);
+}
+
+//see /docs/language/structs.md#copying-and-moving
+TEST_F(type_checker_tests, copied_value) {
+    const type_expression owner = {.type = &point_type, .is_owned = true, .is_ref = true};
+    EXPECT_TRUE(type_checker::can_be_copied(point_value));
+    EXPECT_FALSE(type_checker::can_be_copied(owner));
+    EXPECT_TRUE(type_checker::can_be_copied({.type = &point_type, .is_ref = true}));
+
+    //a field with an owner is enough, also in an array
+    point_type.add_field("next", owner);
+    EXPECT_FALSE(type_checker::can_be_copied(point_value));
+    EXPECT_FALSE(type_checker::can_be_copied({.type = &point_type, .array_parts = {{.size = 2}}}));
+    EXPECT_TRUE(type_checker::can_be_copied({.type = &point_type, .is_ref = true}));
+
+    EXPECT_EQ(get_reason(type_checker::check_copy(create_node(point_value), point_value)), type_error_reason::value_not_copyable);
+    EXPECT_TRUE(type_checker::check_copy(create_node(point_value, ast_node_types::function_call), point_value));
+    //the type is reported instead
+    EXPECT_TRUE(type_checker::check_copy(create_node(point_value), i32_value));
+}
+
+//see /docs/compiler/type-checker.md#conversions
+TEST_F(type_checker_tests, conversion_for_a_target) {
+    type_expression text = {.type = string_type};
+    type_expression reference = {.type = i32_type, .is_ref = true};
+    const type_expression constant_text = {.type = string_type, .is_const = true, .is_ref = true};
+
+    const auto to_text = type_checker::get_conversion(ops_and_actions::assignment, create_node(i32_value), text);
+    ASSERT_TRUE(to_text.has_value());
+    ASSERT_TRUE(to_text->has_value());
+    EXPECT_EQ((*to_text)->type, string_type);
+
+    //a `const ref` refers to the converted value
+    const auto to_constant = type_checker::get_conversion(ops_and_actions::reference_assignment, create_node(i32_value), constant_text);
+    ASSERT_TRUE(to_constant.has_value());
+    ASSERT_TRUE(to_constant->has_value());
+    EXPECT_FALSE((*to_constant)->is_ref);
+
+    //reading through a reference is no conversion
+    EXPECT_EQ(type_checker::get_conversion(ops_and_actions::assignment, create_node(reference), i32_value).value(), std::nullopt);
+    EXPECT_EQ(get_reason(type_checker::get_conversion(ops_and_actions::assignment, create_node(point_value), i32_value)), type_error_reason::conversion_not_possible);
+    EXPECT_EQ(get_reason(type_checker::get_conversion(ops_and_actions::assignment, create_node(generic_value), i32_value)), type_error_reason::depends_on_generic);
+}
+
+//see /docs/language/functions.md#passing-arguments
+TEST_F(type_checker_tests, passing_operation) {
+    const type_expression reference = {.type = i32_type, .is_ref = true};
+    auto move = create_node(i32_value, ast_node_types::move);
+    move.add_child_node(create_node(i32_value));
+    EXPECT_EQ(type_checker::get_passing_operation(create_node(i32_value), i32_value), ops_and_actions::assignment);
+    EXPECT_EQ(type_checker::get_passing_operation(create_node(i32_value), reference), ops_and_actions::reference_assignment);
+    EXPECT_EQ(type_checker::get_passing_operation(move, i32_value), ops_and_actions::move_assignment);
 }

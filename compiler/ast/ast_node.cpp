@@ -4,6 +4,8 @@
 
 #include "ast_node.hpp"
 
+#include "../meta/type_expression.hpp"
+
 namespace shade {
     ast_node ast_node::create_deep_copy() const {
         ast_node copy = *this;
@@ -26,6 +28,12 @@ namespace shade {
         }
 
         return copy;
+    }
+
+    void ast_node::set_type(const type_expression &type) {
+        owned_type_expression = std::make_shared<type_expression>(type);
+        related_type_expression = owned_type_expression.get();
+        related_type = type.type;
     }
 
     bool ast_node::has_arguments() const {
