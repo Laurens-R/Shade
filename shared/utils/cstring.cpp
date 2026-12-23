@@ -1,5 +1,6 @@
 #include "cstring.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <concepts>
 #include <cstdint>
@@ -205,15 +206,16 @@ namespace shade {
     }
 
     auto cstring::operator==(const char *other) const -> bool {
-        return cstring(other) == *this;
+        return *this == std::string_view(other);
     }
 
     auto cstring::operator==(const std::string_view other) const -> bool {
-        return cstring(other) == *this;
+        //with the length, because the content can contain a null character
+        return std::string_view(p_characters.get(), p_length) == other;
     }
 
     auto cstring::operator==(const std::string &other) const -> bool {
-        return cstring(other) == *this;
+        return *this == std::string_view(other);
     }
 
     auto cstring::operator==(const cstring &other) const -> bool {
@@ -493,7 +495,11 @@ namespace shade {
     }
 
     auto cstring::is_bool() const -> bool {
-        return to_lower() == "true" || to_lower() == "false" || *this == "1" || *this == "0";
+        const auto is_equal_in_any_casing = [this](const std::string_view text) {
+            return std::ranges::equal(std::string_view(p_characters.get(), p_length), text, {}, [](const unsigned char character) { return std::tolower(character); });
+        };
+
+        return is_equal_in_any_casing("true") || is_equal_in_any_casing("false") || *this == "1" || *this == "0";
     }
 
     auto cstring::is_float() const -> bool {

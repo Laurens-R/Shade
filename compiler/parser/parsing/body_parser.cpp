@@ -49,44 +49,36 @@ namespace shade {
             if (range.type_key == range_keys::statement_type_key) {
                 const auto &first_token = tokens[range.range_from_index];
                 const bool is_jump = first_token.has_spelling(spelling::loops::keyword_break) || first_token.has_spelling(spelling::loops::keyword_continue);
-                const ast_node node = is_jump ? parse_jump(range, tokens, context, is_in_loop) : expression_parser::parse(tokens, range.range_from_index, range.range_to_index, host_environment_type, host_environment, context);
-                results.push_back(node);
+                results.push_back(is_jump ? parse_jump(range, tokens, context, is_in_loop) : expression_parser::parse(tokens, range.range_from_index, range.range_to_index, host_environment_type, host_environment, context));
             }
 
             if (range.type_key == range_keys::if_type_key) {
-                const ast_node if_node = conditional_parser::parse_if(tokens, range, host_environment_type, host_environment, context, is_in_loop);
-                results.push_back(if_node);
+                results.push_back(conditional_parser::parse_if(tokens, range, host_environment_type, host_environment, context, is_in_loop));
             }
 
             //an if_else and else are checked here as well, because they are child blocks of the regular if block
             if (range.type_key == range_keys::if_else_type_key) {
-                const ast_node if_else_node = conditional_parser::parse_if_else(tokens, range, host_environment_type, host_environment, context, is_in_loop);
-                results.push_back(if_else_node);
+                results.push_back(conditional_parser::parse_if_else(tokens, range, host_environment_type, host_environment, context, is_in_loop));
             }
 
             if (range.type_key == range_keys::else_type_key) {
-                const ast_node else_node = conditional_parser::parse_else(tokens, range, host_environment_type, host_environment, context, is_in_loop);
-                results.push_back(else_node);
+                results.push_back(conditional_parser::parse_else(tokens, range, host_environment_type, host_environment, context, is_in_loop));
             }
 
             if (range.type_key == range_keys::for_type_key) {
-                const ast_node for_node = loop_parser::parse_for(tokens, range, host_environment_type, host_environment, context);
-                results.push_back(for_node);
+                results.push_back(loop_parser::parse_for(tokens, range, host_environment_type, host_environment, context));
             }
 
             if (range.type_key == range_keys::foreach_type_key) {
-                const ast_node foreach_node = loop_parser::parse_foreach(tokens, range, host_environment_type, host_environment, context);
-                results.push_back(foreach_node);
+                results.push_back(loop_parser::parse_foreach(tokens, range, host_environment_type, host_environment, context));
             }
 
             if (range.type_key == range_keys::while_type_key) {
-                const ast_node while_node = loop_parser::parse_while(tokens, range, host_environment_type, host_environment, context);
-                results.push_back(while_node);
+                results.push_back(loop_parser::parse_while(tokens, range, host_environment_type, host_environment, context));
             }
 
             if (range.type_key == range_keys::raw_type_key) {
-                const ast_node block_node = parse_block(range, tokens, context, host_environment_type, host_environment, is_in_loop);
-                results.push_back(block_node);
+                results.push_back(parse_block(range, tokens, context, host_environment_type, host_environment, is_in_loop));
             }
         }
 

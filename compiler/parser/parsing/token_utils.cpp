@@ -4,6 +4,8 @@
 
 #include "token_utils.hpp"
 
+#include <string_view>
+
 #include "../../lang/ops_and_actions.hpp"
 #include "../../lang/path_utils.hpp"
 #include "../../lang/spelling.hpp"
@@ -53,7 +55,7 @@ namespace shade {
         return positions;
     }
 
-    std::vector<size_t> token_utils::find_outside_brackets(const std::vector<language_token> &tokens, const token_part part, const cstring &spelling, const bracket_kinds kinds) {
+    std::vector<size_t> token_utils::find_outside_brackets(const std::vector<language_token> &tokens, const token_part part, const std::string_view spelling, const bracket_kinds kinds) {
         return find_tokens(tokens, part, kinds, [&spelling](const language_token &token) { return token.has_spelling(spelling); });
     }
 
@@ -61,7 +63,7 @@ namespace shade {
         return find_tokens(tokens, part, kinds, [](const language_token &token) { return token.kind == token_kind::symbol && is_assignment_operation(get_operation_from_token(token)); });
     }
 
-    std::vector<token_part> token_utils::split_outside_brackets(const std::vector<language_token> &tokens, const token_part part, const cstring &separator, const bracket_kinds kinds) {
+    std::vector<token_part> token_utils::split_outside_brackets(const std::vector<language_token> &tokens, const token_part part, const std::string_view separator, const bracket_kinds kinds) {
         return split_at(part, find_outside_brackets(tokens, part, separator, kinds));
     }
 

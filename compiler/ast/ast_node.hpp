@@ -80,7 +80,7 @@ namespace shade {
             std::shared_ptr<std::vector<ast_node>> p_argument_nodes;
 
             /// Stores the left node at index 0, or the right node at index 1. Makes this a binary node first if it does not have two children.
-            void set_binary_node(size_t index, const ast_node &node);
+            void set_binary_node(size_t index, ast_node node);
 
             /// The left node at index 0, or the right node at index 1. `nullptr` if this is not a binary node.
             ast_node *get_binary_node(size_t index);
@@ -123,23 +123,24 @@ namespace shade {
 
             void ensure_argument_nodes();
 
-            void set_left_node(const ast_node &node);
+            /// Like the other functions that add a node: move a node that is no longer needed, so that nothing is copied.
+            void set_left_node(ast_node node);
 
-            void set_right_node(const ast_node &node);
+            void set_right_node(ast_node node);
 
             ast_node *get_left_node();
 
             ast_node *get_right_node();
 
-            void append_child_nodes(const std::vector<ast_node> &nodes);
+            void append_child_nodes(std::vector<ast_node> nodes);
 
-            void add_child_node(const ast_node &node);
+            void add_child_node(ast_node node);
 
             [[nodiscard]] ast_node &get_child_node(size_t index) const;
 
             [[nodiscard]] size_t get_child_node_count() const;
 
-            void add_argument_node(const ast_node &node);
+            void add_argument_node(ast_node node);
 
             [[nodiscard]] ast_node &get_argument_node(size_t index) const;
 

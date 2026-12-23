@@ -154,3 +154,7 @@ Next steps:
 - For documentation tasks, only write Markdown files. Do not build or run code. (Instruction from the user for the specification task, 2026-12-19.)
 
 **Benchmark, 2026-12-23:** built at the request of the user with nanobench, with one file for each domain, in [`benchmark`](../docs/compiler/benchmarks.md). The old benchmark was removed. The list of checks moved to `compiler/analysis/all_checks.hpp`, so that the benchmark uses the same one. The source comes from `source_generator`, and is tested in `tests/benchmark`. All 1001 tests pass.
+
+**Faster parser, step 1, 2026-12-23:** comparing a `cstring` with a text no longer allocates memory. The second pass went from about 6.3 to 3.75 µs per line, and the complete compile of 50,000 lines from 0.40 to 0.28 s. All 1004 tests pass. The user has not yet decided on the next steps: `std::string_view` for the keys of captured ranges, and a cheaper copy of a `cstring`. A faster parser makes the share of the code analysis larger (now 9%, limit 10%), without the analysis being slower.
+
+**Faster parser, step 2, 2026-12-23:** AST nodes are moved into the tree instead of copied (`build_expression_tree`, `parse_nodes`, `body_parser` and the functions of `ast_node` that add a node). The second pass went from about 3.75 to 3.4 µs per line. All 1007 tests pass. The analysis is now at its limit of 10% of the parser, only because the parser is faster: see Q325.

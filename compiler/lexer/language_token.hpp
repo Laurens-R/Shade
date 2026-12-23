@@ -24,8 +24,8 @@ namespace shade {
             : line(source_line), column(source_column), text(token_text), kind(kind_of_token) {
         }
 
-        /// Whether this is the given keyword or symbol. Never true for a literal with the same text.
-        [[nodiscard]] auto has_spelling(const cstring &spelling) const -> bool {
+        /// Whether this is the given keyword or symbol. Never true for a literal with the same text. Accepts every type of text, so that none has to be converted.
+        [[nodiscard]] auto has_spelling(const auto &spelling) const -> bool {
             return (kind == token_kind::name || kind == token_kind::symbol) && text == spelling;
         }
     };

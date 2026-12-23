@@ -243,6 +243,7 @@ target_link_libraries(shade PRIVATE lib_shade_compiler lib_shade_runtime lib_sha
 add_subdirectory(vendor/googletest)
 enable_testing()
 add_executable(tests tests/lang/namespace_tests.cpp
+        tests/ast/ast_node_tests.cpp
         tests/shared/cstring_tests.cpp
         tests/lexer/lexer_tests.cpp
         tests/parser/parsed_source.hpp

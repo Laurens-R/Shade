@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include <shared/utils/cstring.hpp>
@@ -42,13 +43,13 @@ namespace shade {
     class token_utils {
         public:
             /// The positions of a keyword or symbol. The ones between nested brackets are skipped.
-            static std::vector<size_t> find_outside_brackets(const std::vector<language_token> &tokens, token_part part, const cstring &spelling, bracket_kinds kinds = bracket_kinds::regular);
+            static std::vector<size_t> find_outside_brackets(const std::vector<language_token> &tokens, token_part part, std::string_view spelling, bracket_kinds kinds = bracket_kinds::regular);
 
             /// The positions of the assignment operators, such as `=`, `:=` and `+=`. The ones between nested brackets are skipped.
             static std::vector<size_t> find_assignments(const std::vector<language_token> &tokens, token_part part, bracket_kinds kinds = bracket_kinds::regular);
 
             /// Divides the tokens at each separator that is not between nested brackets. There is always at least one part.
-            static std::vector<token_part> split_outside_brackets(const std::vector<language_token> &tokens, token_part part, const cstring &separator, bracket_kinds kinds = bracket_kinds::regular);
+            static std::vector<token_part> split_outside_brackets(const std::vector<language_token> &tokens, token_part part, std::string_view separator, bracket_kinds kinds = bracket_kinds::regular);
 
             /// The number of generic parameters or arguments in a list from `<` to `>`. 0 if there is no list, or if it is empty.
             static size_t count_generics(const std::vector<language_token> &tokens, const std::optional<parsed_range> &list);

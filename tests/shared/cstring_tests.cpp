@@ -124,6 +124,42 @@ TEST(cstring, null_characters_are_part_of_the_content) {
     ASSERT_TRUE(original != shade::cstring("a\0c", 3));
 }
 
+TEST(cstring, equality_with_each_kind_of_text) {
+    const shade::cstring text = "abc";
+    EXPECT_TRUE(text == "abc");
+    EXPECT_TRUE(text == std::string("abc"));
+    EXPECT_TRUE(text == std::string_view("abc"));
+
+    for (const std::string different : {"", "ab", "abcd", "abd", "ABC"}) {
+        EXPECT_FALSE(text == different.c_str()) << different;
+        EXPECT_FALSE(text == different) << different;
+        EXPECT_FALSE(text == std::string_view(different)) << different;
+        EXPECT_TRUE(text != std::string_view(different)) << different;
+    }
+
+    EXPECT_TRUE(shade::cstring::empty() == std::string_view());
+    EXPECT_FALSE(shade::cstring::empty() == std::string_view("a"));
+}
+
+TEST(cstring, equality_includes_null_characters) {
+    const shade::cstring text("a\0b", 3);
+    EXPECT_TRUE(text == std::string_view("a\0b", 3));
+    EXPECT_FALSE(text == std::string_view("a\0c", 3));
+    EXPECT_TRUE(text == std::string("a\0b", 3));
+    //a C string ends at its first null character
+    EXPECT_FALSE(text == "a\0b");
+}
+
+TEST(cstring, is_bool_in_any_casing) {
+    for (const auto *const text : {"true", "TRUE", "True", "false", "FALSE", "fAlSe", "1", "0"}) {
+        EXPECT_TRUE(shade::cstring(text).is_bool()) << text;
+    }
+
+    for (const auto *const text : {"", "tru", "truee", "falsy", "10", "2", "null"}) {
+        EXPECT_FALSE(shade::cstring(text).is_bool()) << text;
+    }
+}
+
 TEST(cstring, assignment_leaves_room_for_the_null_character) {
     for (size_t length = 0; length < 60; ++length) {
         const std::string text(length, 'x');

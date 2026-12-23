@@ -4,6 +4,12 @@
 
 #include "ast_node.hpp"
 
+#include <cstddef>
+#include <memory>
+#include <ranges>
+#include <utility>
+#include <vector>
+
 #include "../meta/type_expression.hpp"
 
 namespace shade {
@@ -44,7 +50,7 @@ namespace shade {
         return p_children != nullptr;
     }
 
-    void ast_node::set_binary_node(const size_t index, const ast_node &node) {
+    void ast_node::set_binary_node(const size_t index, ast_node node) {
         ensure_child_nodes();
 
         if (p_children->size() != 2) {
@@ -52,7 +58,7 @@ namespace shade {
             is_binary_node = true;
         }
 
-        (*p_children)[index] = node;
+        (*p_children)[index] = std::move(node);
     }
 
     ast_node *ast_node::get_binary_node(const size_t index) {
@@ -77,12 +83,12 @@ namespace shade {
         }
     }
 
-    void ast_node::set_left_node(const ast_node &node) {
-        set_binary_node(0, node);
+    void ast_node::set_left_node(ast_node node) {
+        set_binary_node(0, std::move(node));
     }
 
-    void ast_node::set_right_node(const ast_node &node) {
-        set_binary_node(1, node);
+    void ast_node::set_right_node(ast_node node) {
+        set_binary_node(1, std::move(node));
     }
 
     ast_node *ast_node::get_left_node() {
@@ -93,14 +99,14 @@ namespace shade {
         return get_binary_node(1);
     }
 
-    void ast_node::append_child_nodes(const std::vector<ast_node> &nodes) {
+    void ast_node::append_child_nodes(std::vector<ast_node> nodes) {
         ensure_child_nodes();
-        p_children->append_range(nodes);
+        p_children->append_range(nodes | std::views::as_rvalue);
     }
 
-    void ast_node::add_child_node(const ast_node &node) {
+    void ast_node::add_child_node(ast_node node) {
         ensure_child_nodes();
-        p_children->push_back(node);
+        p_children->push_back(std::move(node));
     }
 
     ast_node &ast_node::get_child_node(const size_t index) const {
@@ -114,9 +120,9 @@ namespace shade {
         return p_children->size();
     }
 
-    void ast_node::add_argument_node(const ast_node &node) {
+    void ast_node::add_argument_node(ast_node node) {
         ensure_argument_nodes();
-        p_argument_nodes->push_back(node);
+        p_argument_nodes->push_back(std::move(node));
     }
 
     ast_node &ast_node::get_argument_node(const size_t index) const {

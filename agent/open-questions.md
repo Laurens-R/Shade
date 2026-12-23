@@ -13,6 +13,7 @@ The user deferred Q96 on 2026-12-19; do not raise it again until the user does.
 | # | Question | Proposal |
 |---|---|---|
 | Q96 | Which part of the compiler handles `import`: a step before the parser, that puts the tokens of all files together, or pass 1 of the parser? `/docs/compiler` does not describe it. | A step before the parser. The specification says that the content replaces the import, so the parser then never sees one. |
+| Q325 | What should the code analysis be compared with, now that a faster parser makes it exceed 10% of the time of the parser ([Performance](../docs/compiler/code-analysis.md#performance))? The analysis itself still takes 0.4 µs per line. | The walk without checks, because that does not depend on the parser: all checks together at most 8 times as long. It is now 5.8 to 6.9 times. |
 
 ## Closed
 

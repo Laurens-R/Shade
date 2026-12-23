@@ -11,6 +11,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "../../ast/variable_identity.hpp"
 #include "../../lang/ops_and_actions.hpp"
@@ -252,7 +253,7 @@ namespace shade {
         return true;
     }
 
-    ast_node expression_parser::build_expression_tree(const std::vector<ast_node> &nodes, compile_context &context) {
+    ast_node expression_parser::build_expression_tree(std::vector<ast_node> nodes, compile_context &context) {
         //every operator has its operands from here on, so exactly one node remains at the end.
         if (!validate_operand_order(nodes, context)) {
             return create_error_node();
@@ -261,9 +262,9 @@ namespace shade {
         std::vector<ast_node> output_queue;
         std::vector<ast_node> operator_stack;
 
-        for (const auto &node : nodes) {
+        for (auto &node : nodes) {
             if (!is_operator(node)) {
-                output_queue.push_back(node);
+                output_queue.push_back(std::move(node));
             } else {
                 while (!operator_stack.empty() &&
                        is_operator(operator_stack.back())
@@ -275,57 +276,57 @@ namespace shade {
                         return create_error_node();
                     }
 
-                    output_queue.push_back(operator_stack.back());
+                    output_queue.push_back(std::move(operator_stack.back()));
                     operator_stack.pop_back();
                 }
 
-                operator_stack.push_back(node);
+                operator_stack.push_back(std::move(node));
             }
         }
 
         while (!operator_stack.empty()) {
-            output_queue.push_back(operator_stack.back());
+            output_queue.push_back(std::move(operator_stack.back()));
             operator_stack.pop_back();
         }
 
         std::vector<ast_node> evaluation_stack;
 
-        for (const auto &node : output_queue) {
+        for (auto &node : output_queue) {
             if (is_operator(node)) {
-                ast_node operation_node = node;
+                ast_node operation_node = std::move(node);
 
-                if (node.is_unary_operation) {
+                if (operation_node.is_unary_operation) {
                     //a unary operator is always in front of its operand
-                    const auto operand = evaluation_stack.back();
+                    auto operand = std::move(evaluation_stack.back());
                     evaluation_stack.pop_back();
 
-                    if (node.type == ast_node_types::increment) {
+                    if (operation_node.type == ast_node_types::increment) {
                         if (!apply_increment(operation_node, operand, context)) {
                             return create_error_node();
                         }
                     } else {
-                        operation_node.set_right_node(operand);
+                        operation_node.set_right_node(std::move(operand));
                     }
                 } else {
-                    const auto right = evaluation_stack.back();
+                    auto right = std::move(evaluation_stack.back());
                     evaluation_stack.pop_back();
-                    const auto left = evaluation_stack.back();
+                    auto left = std::move(evaluation_stack.back());
                     evaluation_stack.pop_back();
-                    operation_node.set_left_node(left);
-                    operation_node.set_right_node(right);
+                    operation_node.set_left_node(std::move(left));
+                    operation_node.set_right_node(std::move(right));
                 }
 
                 if (operation_node.type == ast_node_types::operation && !apply_operation_type(operation_node, context)) {
                     return create_error_node();
                 }
 
-                evaluation_stack.push_back(operation_node);
+                evaluation_stack.push_back(std::move(operation_node));
             } else {
-                evaluation_stack.push_back(node);
+                evaluation_stack.push_back(std::move(node));
             }
         }
 
-        return evaluation_stack.front();
+        return std::move(evaluation_stack.front());
     }
 
     module_definition *expression_parser::get_module(const name_scope &scope, compile_context &context) {
@@ -611,7 +612,7 @@ namespace shade {
             return parse_value(tokens, argument, scope, context);
         }
 
-        const auto value = parse_value(tokens, {argument.from_token_index + 1, argument.end_token_index}, scope, context);
+        auto value = parse_value(tokens, {argument.from_token_index + 1, argument.end_token_index}, scope, context);
 
         if (value.node_state != ast_node_state::ok) {
             return create_error_node();
@@ -624,7 +625,7 @@ namespace shade {
         move_node.related_type = value.related_type;
         move_node.related_type_expression = value.related_type_expression;
         move_node.owned_type_expression = value.owned_type_expression;
-        move_node.add_child_node(value);
+        move_node.add_child_node(std::move(value));
 
         return move_node;
     }
@@ -639,9 +640,9 @@ namespace shade {
         bool is_valid = true;
 
         for (const auto &argument : split_call_arguments(tokens, arguments)) {
-            const auto argument_node = parse_argument(tokens, argument, scope, context);
+            auto argument_node = parse_argument(tokens, argument, scope, context);
             is_valid = is_valid && argument_node.node_state == ast_node_state::ok;
-            call_node.add_argument_node(argument_node);
+            call_node.add_argument_node(std::move(argument_node));
         }
 
         return is_valid;
@@ -1039,24 +1040,24 @@ namespace shade {
         }
 
         const bool is_condition_valid = apply_condition_type(condition, context);
-        const auto first = parse_value(tokens, {branches.from_token_index, *separator}, scope, context);
-        const auto second = parse_value(tokens, {*separator + 1, branches.end_token_index}, scope, context);
+        auto first = parse_value(tokens, {branches.from_token_index, *separator}, scope, context);
+        auto second = parse_value(tokens, {*separator + 1, branches.end_token_index}, scope, context);
 
         if (!is_condition_valid || first.node_state != ast_node_state::ok || second.node_state != ast_node_state::ok) {
             return false;
         }
 
         node.type = ast_node_types::conditional_expression;
-        node.add_argument_node(condition);
-        node.add_argument_node(first);
-        node.add_argument_node(second);
+        node.add_argument_node(std::move(condition));
+        node.add_argument_node(std::move(first));
+        node.add_argument_node(std::move(second));
 
         if (!apply_conditional_type(node, scope, context)) {
             return false;
         }
 
         nodes.erase(condition_begin, nodes.end());
-        nodes.push_back(node);
+        nodes.push_back(std::move(node));
 
         return true;
     }
@@ -1653,9 +1654,9 @@ namespace shade {
         bool is_valid = true;
 
         for (const auto &part : parts) {
-            const auto part_node = node.type == ast_node_types::array_list ? parse_argument(tokens, part, scope, context) : parse_list_field(tokens, part, scope, context);
+            auto part_node = node.type == ast_node_types::array_list ? parse_argument(tokens, part, scope, context) : parse_list_field(tokens, part, scope, context);
             is_valid = is_valid && part_node.node_state == ast_node_state::ok;
-            node.add_argument_node(part_node);
+            node.add_argument_node(std::move(part_node));
         }
 
         return is_valid ? std::optional(content.end_token_index + 1) : std::nullopt;
@@ -1675,7 +1676,7 @@ namespace shade {
             return create_error_node();
         }
 
-        const auto value = parse_value(tokens, {operator_index + 1, field.end_token_index}, scope, context);
+        auto value = parse_value(tokens, {operator_index + 1, field.end_token_index}, scope, context);
 
         if (value.node_state != ast_node_state::ok) {
             return create_error_node();
@@ -1690,8 +1691,8 @@ namespace shade {
         assignment_node.type = ast_node_types::assignment;
         assignment_node.token = &tokens[operator_index];
         assignment_node.value = tokens[operator_index].text;
-        assignment_node.set_left_node(field_node);
-        assignment_node.set_right_node(value);
+        assignment_node.set_left_node(std::move(field_node));
+        assignment_node.set_right_node(std::move(value));
 
         return assignment_node;
     }
@@ -2201,7 +2202,7 @@ namespace shade {
         if (is_owner_unknown) {
             node.type = is_call ? ast_node_types::function_call : ast_node_types::member_access;
             const auto end_token_index = is_call ? parse_call(node, tokens, next_index, last_token_index, scope, context) : next_index;
-            value = node;
+            value = std::move(node);
             return end_token_index;
         }
 
@@ -2226,7 +2227,7 @@ namespace shade {
                 return std::nullopt;
             }
 
-            value = node;
+            value = std::move(node);
             return end_token_index;
         }
 
@@ -2242,7 +2243,7 @@ namespace shade {
 
         //a call to the function in a field is the next part of the chain
         node.type = ast_node_types::member_access;
-        value = node;
+        value = std::move(node);
 
         return next_index;
     }
@@ -2266,7 +2267,7 @@ namespace shade {
         }
 
         const token_part index_part = {index_range->from_token_index + 1, index_range->to_token_index};
-        const auto index_node = parse_value_with_type(tokens, index_part, scope, context);
+        auto index_node = parse_value_with_type(tokens, index_part, scope, context);
 
         if (index_node.node_state != ast_node_state::ok) {
             return std::nullopt;
@@ -2280,14 +2281,14 @@ namespace shade {
         ast_node node;
         node.type = ast_node_types::subscript;
         node.token = &first_token;
-        node.add_child_node(value);
-        node.add_argument_node(index_node);
+        node.add_child_node(std::move(value));
+        node.add_argument_node(std::move(index_node));
 
         if (element_type) {
             set_type(node, *element_type);
         }
 
-        value = node;
+        value = std::move(node);
 
         return index_range->to_token_index + 1;
     }
@@ -2321,7 +2322,7 @@ namespace shade {
             }
         }
 
-        value = node;
+        value = std::move(node);
 
         return is_valid ? end_token_index : std::nullopt;
     }
@@ -2392,7 +2393,7 @@ namespace shade {
             //null is not a constant value, because it has no type of its own
             if (current_token.has_spelling(spelling::variables::literal_null)) {
                 node.type = ast_node_types::null_value;
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 current_token_index++;
                 continue;
             }
@@ -2404,7 +2405,7 @@ namespace shade {
 
                 node.type = ast_node_types::constant_value;
                 set_type(node, type_expression{.type = context.get_program_structure().get_type_definition(type_name)});
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 current_token_index++;
                 continue;
             }
@@ -2418,7 +2419,7 @@ namespace shade {
                 if (next_token.text == current_token.text && token_utils::are_adjacent_symbols(current_token, next_token)) {
                     node.type = ast_node_types::operation;
                     node.value = current_token.text + next_token.text;
-                    nodes.push_back(node);
+                    nodes.push_back(std::move(node));
                     current_token_index += 2;
                     continue;
                 }
@@ -2445,7 +2446,7 @@ namespace shade {
                     nodes.pop_back();
                 }
 
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 current_token_index++;
                 continue;
             }
@@ -2454,7 +2455,7 @@ namespace shade {
                 node.type = ast_node_types::operation;
                 node.is_unary_operation = symbol_utils::is_unary_only_operator(current_token.text)
                                           || (!has_value_before && current_token.has_spelling(spelling::operators::operator_sub));
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 current_token_index++;
                 continue;
             }
@@ -2476,13 +2477,13 @@ namespace shade {
             }
 
             if (current_token.has_spelling(spelling::structs::keyword_this)) {
-                const auto this_node = create_this_node(tokens, current_token_index, scope, context);
+                auto this_node = create_this_node(tokens, current_token_index, scope, context);
 
                 if (!this_node) {
                     return false;
                 }
 
-                nodes.push_back(*this_node);
+                nodes.push_back(std::move(*this_node));
                 current_token_index++;
                 continue;
             }
@@ -2502,7 +2503,7 @@ namespace shade {
                     return false;
                 }
 
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 current_token_index = *end_token_index;
                 continue;
             }
@@ -2516,13 +2517,13 @@ namespace shade {
                     return false;
                 }
 
-                const auto group_node = parse_value(tokens, {group_range->from_token_index + 1, group_range->to_token_index}, scope, context);
+                auto group_node = parse_value(tokens, {group_range->from_token_index + 1, group_range->to_token_index}, scope, context);
 
                 if (group_node.node_state != ast_node_state::ok) {
                     return false;
                 }
 
-                nodes.push_back(group_node);
+                nodes.push_back(std::move(group_node));
                 current_token_index = group_range->to_token_index + 1;
                 continue;
             }
@@ -2536,7 +2537,7 @@ namespace shade {
                     return false;
                 }
 
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 current_token_index = *end_token_index;
                 continue;
             }
@@ -2548,7 +2549,7 @@ namespace shade {
                     return false;
                 }
 
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 current_token_index = *end_token_index;
                 continue;
             }
@@ -2561,7 +2562,7 @@ namespace shade {
                     return false;
                 }
 
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 current_token_index = *end_token_index;
                 continue;
             }
@@ -2576,7 +2577,7 @@ namespace shade {
                     return false;
                 }
 
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 current_token_index = *end_token_index;
                 continue;
             }
@@ -2588,7 +2589,7 @@ namespace shade {
                     return false;
                 }
 
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 current_token_index = *end_token_index;
                 continue;
             }
@@ -2613,7 +2614,7 @@ namespace shade {
                     return false;
                 }
 
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 current_token_index = *end_token_index;
                 continue;
             }
@@ -2639,13 +2640,13 @@ namespace shade {
                     return false;
                 }
 
-                const auto variable_node = create_variable_node(*variable, tokens, current_token_index, scope, context);
+                auto variable_node = create_variable_node(*variable, tokens, current_token_index, scope, context);
 
                 if (!variable_node) {
                     return false;
                 }
 
-                nodes.push_back(*variable_node);
+                nodes.push_back(std::move(*variable_node));
                 current_token_index = symbol_to_token_index + 1;
                 continue;
             }
@@ -2660,7 +2661,7 @@ namespace shade {
                     return false;
                 }
 
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 current_token_index = symbol_to_token_index + 1;
                 continue;
             }
@@ -2679,7 +2680,7 @@ namespace shade {
                     return false;
                 }
 
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 current_token_index = *end_token_index;
                 continue;
             }
@@ -2710,7 +2711,7 @@ namespace shade {
                         return false;
                     }
 
-                    nodes.push_back(node);
+                    nodes.push_back(std::move(node));
                     current_token_index = next_index;
                     continue;
                 }
@@ -2736,7 +2737,7 @@ namespace shade {
                 }
 
                 current_token_index = *end_token_index;
-                nodes.push_back(node);
+                nodes.push_back(std::move(node));
                 continue;
             }
 
@@ -2774,7 +2775,7 @@ namespace shade {
             return create_error_node();
         }
 
-        return build_expression_tree(nodes, context);
+        return build_expression_tree(std::move(nodes), context);
     }
 
     bool expression_parser::check_has_type(const ast_node &value, compile_context &context) {
@@ -2788,9 +2789,13 @@ namespace shade {
     }
 
     ast_node expression_parser::parse_value_with_type(const std::vector<language_token> &tokens, const token_part &expression, const name_scope &scope, compile_context &context) {
-        const auto value = parse_value(tokens, expression, scope, context);
+        auto value = parse_value(tokens, expression, scope, context);
 
-        return check_has_type(value, context) ? value : create_error_node();
+        if (!check_has_type(value, context)) {
+            return create_error_node();
+        }
+
+        return value;
     }
 
     bool expression_parser::apply_foreach_type(variable_definition &variable, ast_node &array_node, const language_token &name_token, const language_token &array_token, const name_scope &scope, compile_context &context) {
@@ -2885,7 +2890,7 @@ namespace shade {
         ast_node definition_node;
         set_variable(definition_node, found_variable::create(*variable), tokens[name_index]);
         definition_node.type = ast_node_types::variable_definition;
-        foreach_node.add_argument_node(definition_node);
+        foreach_node.add_argument_node(std::move(definition_node));
 
         return is_followed_by_in && is_type_valid && (variable->is_type_inferred || type->is_valid);
     }
@@ -2943,7 +2948,7 @@ namespace shade {
             return create_error_node();
         }
 
-        statement_node.set_right_node(value_node);
+        statement_node.set_right_node(std::move(value_node));
 
         return statement_node;
     }
@@ -3098,7 +3103,9 @@ namespace shade {
         assignment_node.token = &tokens[assignment_index];
         assignment_node.value = tokens[assignment_index].text;
 
-        std::vector<ast_node> nodes = {variable_node, assignment_node};
+        std::vector<ast_node> nodes;
+        nodes.push_back(std::move(variable_node));
+        nodes.push_back(std::move(assignment_node));
         //the value of a constant of a module has already been parsed, and its errors have been logged, see /docs/compiler/parser/constants.md#constants-of-a-module
         const auto *const parsed_value = declared_variable != nullptr && declared_variable->related_module != nullptr && !declared_variable->is_in_block ? declared_variable->variable_expression.get() : nullptr;
 
@@ -3113,7 +3120,7 @@ namespace shade {
             return create_error_node();
         }
 
-        auto assignment_tree = build_expression_tree(nodes, context);
+        auto assignment_tree = build_expression_tree(std::move(nodes), context);
 
         if (assignment_tree.node_state != ast_node_state::ok) {
             return assignment_tree;
@@ -3154,7 +3161,7 @@ namespace shade {
         }
 
         //the initial value of a declaration is an assignment inside the definition of the variable
-        definition_node.add_child_node(assignment_tree);
+        definition_node.add_child_node(std::move(assignment_tree));
 
         return definition_node;
     }

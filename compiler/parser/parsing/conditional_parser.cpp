@@ -4,6 +4,8 @@
 
 #include "conditional_parser.hpp"
 
+#include <utility>
+
 #include "../scanning/range_keys.hpp"
 
 #include "body_parser.hpp"
@@ -27,9 +29,9 @@ namespace shade {
                 return block_node;
             }
 
-            const auto condition_node = expression_parser::parse_sub_expression(tokens, condition_range->from_token_index + 1, condition_range->to_token_index - 1, host_environment_type, host_environment, context);
+            auto condition_node = expression_parser::parse_sub_expression(tokens, condition_range->from_token_index + 1, condition_range->to_token_index - 1, host_environment_type, host_environment, context);
             block_node.node_state = condition_node.node_state;
-            block_node.add_argument_node(condition_node);
+            block_node.add_argument_node(std::move(condition_node));
         }
 
         block_node.append_child_nodes(body_parser::parse_body(block_ranges.child_results, tokens, context, get_block_host(host_environment_type), host_environment, is_in_loop));

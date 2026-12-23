@@ -356,10 +356,10 @@ The [`benchmark` project](benchmarks.md) must confirm this, with the same large 
 
 | Measurement | Limit | Measured on 2026-12-23 |
 |---|---|---|
-| all checks in one walk, compared with a separate walk for each check | at most half the time | 30% |
-| the code analysis, compared with the parser | at most 10% of the time | 6% |
-| loops nested 8 deep, compared with 1 deep and the same number of nodes | at most 25% longer | 16% |
-| a source that is 10 times as large | at most 11 times as long | 10.3 times |
+| all checks in one walk, compared with a separate walk for each check | at most half the time | 37% |
+| the code analysis, compared with the parser | at most 10% of the time | 10% |
+| loops nested 8 deep, compared with 1 deep and the same number of nodes | at most 25% longer | 13% to 25% |
+| a source that is 10 times as large | at most 11 times as long | 10.3 to 10.5 times |
 
 - The source is generated: about 50,000 lines without errors, with structs, methods, loops, lambdas, generics and calls.
 - It is measured in a release build. The benchmark only shows numbers and never fails, because timings differ for each computer.
