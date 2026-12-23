@@ -61,8 +61,8 @@ State of the code for part 1:
 
 | Subsystem | State |
 |---|---|
-| `shared/bytecode` | built on 2026-12-23, not committed yet, without `call_runtime` and the types for the host. Tests in `tests/bytecode`. All 1167 tests pass. The old code of the virtual machine is removed. |
-| `compiler/emit` | not started; its design is approved. `get_module_statements` moves to `compiler/meta` first. |
+| `shared/bytecode` | built on 2026-12-23, not committed yet, without `call_runtime` and the types for the host. Tests in `tests/bytecode`. The old code of the virtual machine is removed. |
+| `compiler/emit` | built for part 1 on 2026-12-23, not committed yet. Tests in `tests/emit`. Everything else throws a `compiler_exception`. |
 | `backend`, `runtime` | not designed yet, see designs 4 and 5. Only the part of the runtime that part 1 needs is designed first; the memory manager can wait until part 4. |
 
 The user wants independent work done by subagents where possible.

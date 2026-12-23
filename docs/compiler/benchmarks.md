@@ -22,7 +22,7 @@ There is one `.cpp` and `.hpp` for each domain. `main.cpp` contains the list of 
 | `ast_benchmarks` | copying AST nodes |
 | `meta_benchmarks` | finding definitions by their path |
 | `analysis_benchmarks` | the code analysis, each check, the flow tracker and nested loops. See [Performance](code-analysis.md#performance). |
-| `compiler_benchmarks` | all steps together, for the complete source and for one of a tenth of its size |
+| `compiler_benchmarks` | the lexer, the parser and the code analysis together, for the complete source and for one of a tenth of its size. Making the bytecode is added when the emitter supports everything in the source. |
 | `source_generator` | nothing: it writes the source code for the others |
 | `parsed_program` | nothing: it is a source that has been through the parser, for the others |
 

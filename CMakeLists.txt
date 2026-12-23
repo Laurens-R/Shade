@@ -172,8 +172,6 @@ SET( LIB_SHADE_COMPILER
         compiler/analysis/code_walker.hpp
         compiler/analysis/flow_tracker.cpp
         compiler/analysis/flow_tracker.hpp
-        compiler/analysis/module_statement.cpp
-        compiler/analysis/module_statement.hpp
         compiler/analysis/value_use.hpp
         compiler/analysis/variable_use.hpp
         compiler/analysis/checks/call_argument_check.cpp
@@ -202,6 +200,74 @@ SET( LIB_SHADE_COMPILER
         compiler/analysis/checks/value_copy_check.hpp
         compiler/analysis/checks/value_type_check.cpp
         compiler/analysis/checks/value_type_check.hpp
+        compiler/compile_options.hpp
+        compiler/emit/bytecode_emitter.cpp
+        compiler/emit/bytecode_emitter.hpp
+        compiler/emit/definition_numbers.cpp
+        compiler/emit/definition_numbers.hpp
+        compiler/emit/emitted_place.hpp
+        compiler/emit/emitted_value.hpp
+        compiler/emit/expression_emitter.cpp
+        compiler/emit/expression_emitter.hpp
+        compiler/emit/function_context.cpp
+        compiler/emit/function_context.hpp
+        compiler/emit/loop_blocks.hpp
+        compiler/emit/place_emitter.cpp
+        compiler/emit/place_emitter.hpp
+        compiler/emit/statement_emitter.cpp
+        compiler/emit/statement_emitter.hpp
+        compiler/emit/type_translator.cpp
+        compiler/emit/type_translator.hpp
+        compiler/emit/assignments/assignment_emitter.cpp
+        compiler/emit/assignments/assignment_emitter.hpp
+        compiler/emit/assignments/compound_assignment_emitter.cpp
+        compiler/emit/assignments/compound_assignment_emitter.hpp
+        compiler/emit/assignments/declaration_emitter.cpp
+        compiler/emit/assignments/declaration_emitter.hpp
+        compiler/emit/assignments/value_assignment_emitter.cpp
+        compiler/emit/assignments/value_assignment_emitter.hpp
+        compiler/emit/calls/argument_emitter.cpp
+        compiler/emit/calls/argument_emitter.hpp
+        compiler/emit/calls/function_call_emitter.cpp
+        compiler/emit/calls/function_call_emitter.hpp
+        compiler/emit/conversions/boolean_conversion_emitter.cpp
+        compiler/emit/conversions/boolean_conversion_emitter.hpp
+        compiler/emit/conversions/conversion_emitter.cpp
+        compiler/emit/conversions/conversion_emitter.hpp
+        compiler/emit/conversions/number_conversion_emitter.cpp
+        compiler/emit/conversions/number_conversion_emitter.hpp
+        compiler/emit/creation/zero_value_emitter.cpp
+        compiler/emit/creation/zero_value_emitter.hpp
+        compiler/emit/expressions/arithmetic_emitter.cpp
+        compiler/emit/expressions/arithmetic_emitter.hpp
+        compiler/emit/expressions/bitwise_emitter.cpp
+        compiler/emit/expressions/bitwise_emitter.hpp
+        compiler/emit/expressions/comparison_emitter.cpp
+        compiler/emit/expressions/comparison_emitter.hpp
+        compiler/emit/expressions/conditional_expression_emitter.cpp
+        compiler/emit/expressions/conditional_expression_emitter.hpp
+        compiler/emit/expressions/increment_emitter.cpp
+        compiler/emit/expressions/increment_emitter.hpp
+        compiler/emit/expressions/literal_emitter.cpp
+        compiler/emit/expressions/literal_emitter.hpp
+        compiler/emit/expressions/logical_emitter.cpp
+        compiler/emit/expressions/logical_emitter.hpp
+        compiler/emit/expressions/variable_value_emitter.cpp
+        compiler/emit/expressions/variable_value_emitter.hpp
+        compiler/emit/places/variable_emitter.cpp
+        compiler/emit/places/variable_emitter.hpp
+        compiler/emit/statements/exit_emitter.cpp
+        compiler/emit/statements/exit_emitter.hpp
+        compiler/emit/statements/for_emitter.cpp
+        compiler/emit/statements/for_emitter.hpp
+        compiler/emit/statements/if_emitter.cpp
+        compiler/emit/statements/if_emitter.hpp
+        compiler/emit/statements/loop_exit_emitter.cpp
+        compiler/emit/statements/loop_exit_emitter.hpp
+        compiler/emit/statements/return_emitter.cpp
+        compiler/emit/statements/return_emitter.hpp
+        compiler/emit/statements/while_emitter.cpp
+        compiler/emit/statements/while_emitter.hpp
         compiler/parser/parsing/instance_parser.cpp
         compiler/parser/parsing/instance_parser.hpp
         compiler/parser/parsing/constant_expression_parser.cpp
@@ -213,6 +279,10 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/function_parser.cpp
         compiler/parser/parsing/function_parser.hpp
         compiler/meta/definition_pointer.hpp
+        compiler/ast/loop_condition.cpp
+        compiler/ast/loop_condition.hpp
+        compiler/meta/module_statement.cpp
+        compiler/meta/module_statement.hpp
         compiler/meta/type_expression.cpp
         compiler/meta/type_expression.hpp
         compiler/parser/parsing/expression_parser.cpp
@@ -300,6 +370,16 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/bytecode/instructions/float_instructions_tests.cpp
         tests/bytecode/instructions/integer_instructions_tests.cpp
         tests/bytecode/instructions/memory_instructions_tests.cpp
+        tests/emit/emitted_source.hpp
+        tests/emit/assignment_emitter_tests.cpp
+        tests/emit/bytecode_emitter_tests.cpp
+        tests/emit/conversion_emitter_tests.cpp
+        tests/emit/expression_emitter_tests.cpp
+        tests/emit/function_call_emitter_tests.cpp
+        tests/emit/literal_emitter_tests.cpp
+        tests/emit/loop_emitter_tests.cpp
+        tests/emit/statement_emitter_tests.cpp
+        tests/emit/variable_emitter_tests.cpp
         tests/lexer/lexer_tests.cpp
         tests/parser/parsed_source.hpp
         tests/parser/parser_tests.cpp

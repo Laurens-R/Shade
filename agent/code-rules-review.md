@@ -29,6 +29,3 @@ On 2026-12-20, the user decided on the points that were unclear. They are part o
 
 ## Possible bugs, found during the review
 
-- `shared/vmconstants.hpp`: `register_a` to `register_h` all have the value 0.
-- `shared/instruction.hpp`: the `mode_*` flags share the same bit, because they are separate members of a union.
-- `runtime/vm/vmstate.hpp` includes `../vendor/sse2neon/sse2neon.h`, which does not exist. No source file uses this header.

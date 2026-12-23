@@ -192,10 +192,10 @@ TEST(assignments, compound_operators) {
         //the target is executed once
         {"n[next()] += 1;", "(+= (at n next[]) 1)"},
         //only the value has a conversion node, because the target is written as well
-        {"b += a;", "(+= b i64(a))"}, {"a += b;", "(+= a b)"}, {"a += d;", "(+= a d)"}, {"d *= a;", "(*= d f64(a))"}, {"s += a;", "(+= s string(a))"}, {"s += 'b';", "(+= s 98)"}, {"a += t;", "(+= a i32(t))"}, {"a <<= b;", "(<<= a b)"}
+        {"b += a;", "(+= b i64(a))"}, {"a += i32(b);", "(+= a i32(b))"}, {"a += d;", "(+= a d)"}, {"d *= a;", "(*= d f64(a))"}, {"s += a;", "(+= s string(a))"}, {"s += 'b';", "(+= s 98)"}, {"a += t;", "(+= a i32(t))"}, {"a <<= b;", "(<<= a b)"}
     });
 
-    for (const auto &[statement, type] : std::vector<std::pair<std::string, std::string>>{{"a += b;", "i64"}, {"a += d;", "f64"}, {"u += 1;", "u8"}, {"s += a;", "string"}, {"a <<= b;", "i32"}, {"r -= b;", "i64"}}) {
+    for (const auto &[statement, type] : std::vector<std::pair<std::string, std::string>>{{"b += a;", "i64"}, {"a += d;", "f64"}, {"u += 1;", "u8"}, {"s += a;", "string"}, {"a <<= b;", "i32"}, {"r -= d;", "f64"}}) {
         SCOPED_TRACE(statement);
         parsed_source source((declarations + statement + " }").c_str());
         ASSERT_EQ(source.describe_errors(), "");
@@ -214,6 +214,21 @@ TEST(assignments, compound_operators) {
     expect_invalid_statements(cannot_use("string"), {{"s -= s;", "s"}});
     expect_invalid_statements("`null` has no type here, because nothing around it determines one.", {{"a += null;", "null"}});
     expect_invalid_statements(function_has_no_value, {{"h += 1;", "+="}});
+}
+
+//see /docs/language/expressions.md#assignment-operators
+TEST(assignments, result_of_a_compound_operator_must_fit) {
+    const auto cannot_become = [](const std::string &from, const std::string &to) {
+        return "A value of the type `" + from + "` cannot be converted to `" + to + "` automatically.";
+    };
+
+    expect_invalid_statements(cannot_become("i64", "i32"), {{"a += b;", "+="}, {"a -= b;", "-="}, {"a *= b;", "*="}, {"a /= b;", "/="}, {"a %= b;", "%="}, {"a &= b;", "&="}, {"a |= b;", "|="}, {"a ^= b;", "^="}, {"r -= b;", "-="}, {"p.x += b;", "+="}, {"n[0] += b;", "+="}});
+    expect_invalid_statements(cannot_become("i32", "u8"), {{"u += a;", "+="}});
+    expect_invalid_statements(cannot_become("string", "i32"), {{"a += s;", "+="}});
+    //a shift has the type of its left operand
+    expect_statements({{"a >>= b;", "(>>= a b)"}, {"u <<= a;", "(<<= u a)"}, {"t += a;", "(+= t a)"}, {"u += u8(a);", "(+= u u8(a))"}});
+
+    expect_errors("func add<T, U>(T a, U b) { a += b; }\nfunc f(i32 x, i64 y) { add(y, x); add(x, y); }", "2:35 `add<i32, i64>` cannot be used: A value of the type `i64` cannot be converted to `i32` automatically (1:30).\n");
 }
 
 //see /docs/compiler/parser/expressions.md#assignments-inside-an-expression

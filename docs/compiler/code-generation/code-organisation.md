@@ -126,9 +126,9 @@ Those three only choose. The logic is in a folder for each domain, with one clas
 | Folder | Classes |
 |---|---|
 | `statements` | `if_emitter`, `while_emitter`, `for_emitter`, `foreach_emitter`, `loop_exit_emitter` for `break` and `continue`, `return_emitter`, `exit_emitter` |
-| `expressions` | `literal_emitter`, `arithmetic_emitter`, `bitwise_emitter`, `comparison_emitter`, `logical_emitter`, `increment_emitter`, `conditional_expression_emitter`, `length_emitter`, `lambda_emitter` |
+| `expressions` | `literal_emitter`, `variable_value_emitter`, `arithmetic_emitter`, `bitwise_emitter`, `comparison_emitter`, `logical_emitter`, `increment_emitter`, `conditional_expression_emitter`, `length_emitter`, `lambda_emitter` |
 | `places` | `variable_emitter`, `field_emitter`, `element_emitter` |
-| `assignments` | `declaration_emitter`, `value_assignment_emitter`, `reference_assignment_emitter`, `move_assignment_emitter`, `compound_assignment_emitter` |
+| `assignments` | `assignment_emitter`, which chooses, and `declaration_emitter`, `value_assignment_emitter`, `reference_assignment_emitter`, `move_assignment_emitter`, `compound_assignment_emitter` |
 | `conversions` | `conversion_emitter`, which chooses, and `number_conversion_emitter`, `boolean_conversion_emitter`, `enum_conversion_emitter`, `text_conversion_emitter`, `reference_conversion_emitter`, `array_conversion_emitter` |
 | `calls` | `function_call_emitter`, `function_value_call_emitter`, `external_call_emitter`, `constructor_emitter`, `argument_emitter` |
 | `creation` | `initializer_list_emitter`, `array_list_emitter`, `new_object_emitter`, `new_array_emitter`, `zero_value_emitter` |
@@ -146,7 +146,7 @@ Two small structs go between them:
 - The emitter has no type rules of its own. It asks the [type checker](../type-checker.md), as the code analysis does.
 - The emitter does not change the AST or the definitions. The numbers are therefore in `definition_numbers`, and not in the definitions.
 - It never logs an error about the source. All of these have been reported before. Something that it does not expect is a mistake in the compiler, and gives a `compiler_exception`.
-- The order of the module-level statements comes from `get_module_statements`, which the code analysis uses too. It moves from `compiler/analysis` to `compiler/meta`, so that the emitter does not depend on the analysis.
+- The order of the module-level statements comes from `get_module_statements`, which the code analysis uses too. It is in `compiler/meta`, so that the emitter does not depend on the analysis.
 - It does not optimize. The code can contain more loads, stores and checks than needed.
 - It walks through the AST itself, and does not use the `code_walker` of the [code analysis](../code-analysis.md#overview). That one tells many checks what happens, but an expression here must give a value back to the code around it.
 
@@ -163,4 +163,4 @@ The backend gets the same division. `backend/lowering` has a class for each doma
 | `tests/backend` | Bytecode is made with the `function_builder`, without a source. It is run, and the result is compared. |
 | `tests/runtime` | A source is compiled and run |
 
-A helper `emitted_source` in `tests/emit` does for the bytecode what `parsed_source` and `analyzed_source` do for the steps before it. A domain `emit_benchmarks` is added to the [benchmarks](../benchmarks.md).
+A helper `emitted_source` in `tests/emit` does for the bytecode what `parsed_source` and `analyzed_source` do for the steps before it. A domain `emit_benchmarks` is added to the [benchmarks](../benchmarks.md) when the emitter supports everything in their source.

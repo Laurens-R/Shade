@@ -1,0 +1,40 @@
+//
+// Created by Laurens Ruijtenberg on 23/12/2026.
+//
+
+#include "conversion_emitter.hpp"
+
+#include <shared/bytecode/bytecode_type.hpp>
+
+#include "../../ast/ast_node.hpp"
+#include "../function_context.hpp"
+#include "../type_translator.hpp"
+#include "boolean_conversion_emitter.hpp"
+#include "number_conversion_emitter.hpp"
+
+namespace shade {
+    conversion_emitter::conversion_emitter(function_context &context) : p_context(context) {
+    }
+
+    register_number conversion_emitter::emit(const ast_node &node) {
+        const auto &operand = node.get_child_node(0);
+        const auto value = p_context.expressions.emit_register(operand);
+
+        return convert(value, *operand.related_type_expression, *node.related_type_expression);
+    }
+
+    register_number conversion_emitter::convert(const register_number value, const type_expression &from, const type_expression &to) {
+        const auto from_type = type_translator::get_type(from);
+        const auto to_type = type_translator::get_type(to);
+
+        if (from_type == to_type) {
+            return value;
+        }
+
+        if (from_type == bytecode_type::boolean || to_type == bytecode_type::boolean) {
+            return boolean_conversion_emitter(p_context).convert(value, from, to);
+        }
+
+        return number_conversion_emitter(p_context).convert(value, from, to);
+    }
+} // shade

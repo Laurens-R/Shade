@@ -1,0 +1,74 @@
+//
+// Created by Laurens Ruijtenberg on 23/12/2026.
+//
+
+#include "arithmetic_emitter.hpp"
+
+#include <shared/bytecode/bytecode_type.hpp>
+
+#include "../../ast/ast_node.hpp"
+#include "../../compiler_exception.hpp"
+#include "../function_context.hpp"
+#include "../type_translator.hpp"
+
+namespace shade {
+    arithmetic_emitter::arithmetic_emitter(function_context &context) : p_context(context) {
+    }
+
+    register_number arithmetic_emitter::negate(const ast_node &node) {
+        const auto value = p_context.expressions.emit_register(node.get_child_node(1));
+        auto &builder = p_context.builder;
+
+        return is_floating_point(type_translator::get_type(*node.related_type_expression)) ? builder.floats.negate(value) : builder.integers.negate(value);
+    }
+
+    register_number arithmetic_emitter::calculate_integers(const ops_and_actions operation, const register_number left, const register_number right, const bool is_signed) {
+        auto &integers = p_context.builder.integers;
+
+        switch (operation) {
+            case ops_and_actions::add: return integers.add(left, right);
+            case ops_and_actions::subtract: return integers.subtract(left, right);
+            case ops_and_actions::multiply: return integers.multiply(left, right);
+            case ops_and_actions::divide: return is_signed ? integers.divide_signed(left, right) : integers.divide_unsigned(left, right);
+            case ops_and_actions::modulo: return is_signed ? integers.remainder_signed(left, right) : integers.remainder_unsigned(left, right);
+            default: throw compiler_exception("arithmetic_emitter: this is not an arithmetic operation with integers.");
+        }
+    }
+
+    register_number arithmetic_emitter::calculate_floating_point(const ops_and_actions operation, const register_number left, const register_number right) {
+        auto &floats = p_context.builder.floats;
+
+        switch (operation) {
+            case ops_and_actions::add: return floats.add(left, right);
+            case ops_and_actions::subtract: return floats.subtract(left, right);
+            case ops_and_actions::multiply: return floats.multiply(left, right);
+            case ops_and_actions::divide: return floats.divide(left, right);
+            case ops_and_actions::modulo: return floats.remainder(left, right);
+            default: throw compiler_exception("arithmetic_emitter: this is not an arithmetic operation with floating-point numbers.");
+        }
+    }
+
+    register_number arithmetic_emitter::emit(const ast_node &node) {
+        if (node.is_unary_operation) {
+            return negate(node);
+        }
+
+        const auto left = p_context.expressions.emit_register(node.get_child_node(0));
+        const auto right = p_context.expressions.emit_register(node.get_child_node(1));
+
+        return calculate(get_operation_from_spelling(node.value), left, right, *node.related_type_expression, *node.token);
+    }
+
+    register_number arithmetic_emitter::calculate(const ops_and_actions operation, const register_number left, const register_number right, const type_expression &type, const language_token &token) {
+        if (is_floating_point(type_translator::get_type(type))) {
+            return calculate_floating_point(operation, left, right);
+        }
+
+        if (operation == ops_and_actions::divide || operation == ops_and_actions::modulo) {
+            p_context.set_position(token);
+            p_context.builder.checks.check_divisor(right);
+        }
+
+        return calculate_integers(operation, left, right, type_translator::is_signed(type));
+    }
+} // shade

@@ -66,6 +66,7 @@ If not, as in `ref i32 r = x;`, the error is logged at the operator, and the nod
 
 - The right operand gets a `conversion` node if it needs another type.
 - The type of the `assignment` node is that of the calculation. The target has no `conversion` node, because it is read and written. A later step converts its value to the type of the node, calculates, and converts the result back to the type of the target.
+- That conversion must be possible automatically, as for the value of a `=`. `type_checker::get_conversion` is asked for it, with the `assignment` node as the value. An `i32` with `+=` and an `i64` is therefore an error at the operator, see Q344.
 
 ```text
 i32 a;  f64 b;

@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <concepts>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <format>
 #include <limits>
@@ -13,6 +15,17 @@
 namespace shade {
     namespace {
         constexpr size_t default_capacity = 25;
+
+        /// Not `std::stod`, because that also throws for a valid value close to zero, such as 1e-310.
+        auto convert_to_floating_point(const cstring &text, auto (*convert)(const char *, char **)) {
+            const auto value = convert(text.to_c_string(), nullptr);
+
+            if (std::isinf(value)) {
+                throw std::out_of_range("The number is too large for its floating-point type.");
+            }
+
+            return value;
+        }
 
         template <std::integral integer>
         auto convert_to(const cstring &text) -> integer {
@@ -617,7 +630,7 @@ namespace shade {
 
     auto cstring::to_f64() const -> double {
         if (is_float()) {
-            return std::stod(to_c_string());
+            return convert_to_floating_point(*this, std::strtod);
         }
 
         throw std::runtime_error("String is not a valid double");
@@ -625,7 +638,7 @@ namespace shade {
 
     auto cstring::to_f32() const -> float {
         if (is_float()) {
-            return std::stof(to_c_string());
+            return convert_to_floating_point(*this, std::strtof);
         }
 
         throw std::runtime_error("String is not a valid double");

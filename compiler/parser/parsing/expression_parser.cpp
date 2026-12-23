@@ -250,7 +250,18 @@ namespace shade {
         operation_node.set_right_node(value_converter::convert_to_type(operation_node.get_child_node(1), types->right));
         set_type(operation_node, types->result);
 
-        return true;
+        if (!is_assignment) {
+            return true;
+        }
+
+        //the result goes back to the target, so it follows the rules of `a = a + b`
+        const auto conversion = type_checker::get_conversion(ops_and_actions::assignment, operation_node, *left->related_type_expression);
+
+        if (!conversion) {
+            log_type_error(conversion.error(), *operation_node.token, context);
+        }
+
+        return conversion.has_value();
     }
 
     ast_node expression_parser::build_expression_tree(std::vector<ast_node> nodes, compile_context &context) {

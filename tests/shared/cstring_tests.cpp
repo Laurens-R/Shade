@@ -3,6 +3,7 @@
 //
 
 #include <cstddef>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -263,4 +264,13 @@ TEST(cstring, assigned_string_view_stops_at_its_end) {
 
     EXPECT_EQ(text.length(), 3);
     EXPECT_STREQ(text.to_c_string(), "abc");
+}
+
+TEST(cstring, to_floating_point) {
+    EXPECT_EQ(shade::cstring("1.5").to_f64(), 1.5);
+    EXPECT_EQ(shade::cstring("1.5").to_f32(), 1.5F);
+    EXPECT_EQ(shade::cstring("1e-310").to_f64(), 1e-310);
+    EXPECT_EQ(shade::cstring("1e-40").to_f32(), 1e-40F);
+    EXPECT_THROW(static_cast<void>(shade::cstring("1e400").to_f64()), std::out_of_range);
+    EXPECT_THROW(static_cast<void>(shade::cstring("1e40").to_f32()), std::out_of_range);
 }

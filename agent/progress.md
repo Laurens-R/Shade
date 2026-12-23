@@ -162,3 +162,9 @@ Next steps:
 **Faster parser, step 3, 2026-12-23:** the keys, rule types and failure messages of the range parser are a `std::string_view`. The first pass went from 0.68 to 0.19 µs per line, the second from about 3.4 to 2.45, and the complete compile of 50,000 lines from 0.26 to 0.185 s. The limit that compared the analysis with the parser was replaced (Q325). All 1007 tests pass.
 
 **Faster parser, step 4, 2026-12-23:** a copy of a `cstring` reserves only the length of the text, and memory that is overwritten anyway is not cleared. An assignment uses the existing buffer again if it is large enough. The second pass went from about 2.45 to 2.3 µs per line, the lexer from about 0.48 to 0.44, and the complete compile of 50,000 lines from 0.185 to 0.174 s. All 1012 tests pass, also with the address and undefined behavior sanitizers.
+
+**Bytecode, 2026-12-23:** `shared/bytecode` is built: the data, a builder, a printer and a verifier, with a class for each domain of instructions. The code of the old virtual machine is removed. All 1167 tests pass.
+
+**Emitter, part 1, 2026-12-23:** `compiler/emit` makes bytecode for functions, numbers, `bool`, local and module variables, `if`, loops and `exit`. `compile_from_source` returns the bytecode or the errors. `get_module_statements` moved to `compiler/meta`, and the check for `while (true)` is shared with the code analysis in `compiler/ast/loop_condition`. Tests found that `cstring::to_f64` and `to_f32` rejected valid values close to zero, such as `1e-310`; fixed. Q344 came up while building. All 1306 tests pass.
+
+**Compound operators, 2026-12-23:** the result of `a += b` must fit in the target, see Q344. `expression_parser::apply_operation_type` asks `type_checker::get_conversion`. All 1307 tests pass.

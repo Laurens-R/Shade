@@ -314,6 +314,19 @@ a <<= 2;
 b = (a += 1);   // error: an assignment has no value
 ```
 
+The result must fit in the target by the same rules as in `a = a + b`. An integer that [may not fit](types/conversions.md#examples-between-integers) needs an explicit conversion:
+
+```shade
+i32 a = 1;
+i64 b = 2;
+f64 c = 0.6;
+
+b += a;         // every i32 fits in an i64
+a += b;         // error: the result is an i64, which may not fit in an i32
+a += i32(b);    // ok
+a += c;         // the result is rounded, as in every automatic conversion
+```
+
 ## Increment and decrement
 
 `++` adds one to a variable and `--` subtracts one. They can be used inside an expression.

@@ -96,6 +96,7 @@ Each condition ends with a `branch` to its body, or to the next condition or `el
 | end | the code after the loop | the same |
 
 - `break` jumps to the end. `continue` jumps to the condition of a `while`, or to the update of a `for`.
+- The update of a `for` is always emitted, also if the body never reaches it.
 - `while (true)` jumps from the condition to the body. Without a `break`, the end is not made, as in the [code analysis](../code-analysis.md#loops).
 
 ### return and exit
@@ -109,7 +110,7 @@ The arguments are emitted from left to right, followed by a `call`. For an argum
 
 ## Start of the program
 
-The start function contains the module-level statements of all modules, in the [order of the language](../../language/modules.md#program-start). It then calls `main`, if there is one, and returns.
+The start function contains the module-level statements of all modules, in the [order of the language](../../language/modules.md#program-start). It then calls `main`, if there is one, and returns. That call is not in the source, so its position is line 0.
 
 ## Example
 

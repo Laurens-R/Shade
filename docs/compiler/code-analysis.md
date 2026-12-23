@@ -339,7 +339,6 @@ If a value needs an automatic conversion, the AST must get a `conversion` node, 
 | `code_walker.hpp` | The walk. A template, so it has no `.cpp` file. |
 | `flow_tracker` | Facts, branches and loops |
 | `analysis_context` | What the checks share |
-| `module_statement` | The module-level statements of all modules, in the order of the source |
 | `value_use.hpp`, `variable_use.hpp` | The data of the events |
 | `all_checks.hpp` | The list of checks, in the order in which they run |
 | `checks/` | One `.cpp` and `.hpp` for each check, with the name of its class |

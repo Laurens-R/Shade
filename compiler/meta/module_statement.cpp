@@ -7,8 +7,8 @@
 #include <algorithm>
 
 #include "../ast/ast_node.hpp"
-#include "../meta/module_definition.hpp"
-#include "../meta/source_position.hpp"
+#include "module_definition.hpp"
+#include "source_position.hpp"
 
 namespace shade {
     std::vector<module_statement> get_module_statements(const std::vector<module_definition *> &modules) {

@@ -176,7 +176,7 @@ string s = raw;                 // error: write string(raw) or raw[0]
 | Literal does not fit | The value of a number or character literal does not fit in the type that the context requires, as in `u8 b = 300;` | compile |
 | Literal does not fit in its default type | No type is required, and the literal does not fit in an `i64` or `f64` | compile |
 | Floating-point literal for an integer | The context requires an integer, also if the literal has no fraction, as in `i32 e = 2.0;` | compile |
-| Integer may not fit | An integer is used where another integer type is required that does not contain every value of its type, as in `i16 c = a;` if `a` is an `i32` | compile |
+| Integer may not fit | An integer is used where another integer type is required that does not contain every value of its type, as in `i16 c = a;` if `a` is an `i32`. Also for the result of a [compound operator](../expressions.md#assignment-operators), as in `c += a;` | compile |
 | Text for a number | A `string` is used where a number is required | compile |
 | No conversion to `bool` | A struct, enum or `T[n]` is used where a `bool` is required | compile |
 | No automatic conversion | A value has another type than is required, and the [table](#automatic-conversions) has no row for the two types | compile |

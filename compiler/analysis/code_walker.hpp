@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../ast/ast_node.hpp"
+#include "../ast/loop_condition.hpp"
 #include "../ast/variable_identity.hpp"
 #include "../compiler_exception.hpp"
 #include "../lang/ops_and_actions.hpp"
@@ -20,13 +21,13 @@
 #include "../meta/function_definition.hpp"
 #include "../meta/function_kind.hpp"
 #include "../meta/module_definition.hpp"
+#include "../meta/module_statement.hpp"
 #include "../meta/source_position.hpp"
 #include "../meta/type_checker.hpp"
 #include "../meta/type_expression.hpp"
 
 #include "analysis_context.hpp"
 #include "flow_tracker.hpp"
-#include "module_statement.hpp"
 #include "value_use.hpp"
 #include "variable_use.hpp"
 
@@ -510,14 +511,12 @@ namespace shade {
             void walk_while(const ast_node &node) {
                 auto &flow = p_context.get_flow();
                 const auto &condition = node.get_argument_node(0);
-                //the only condition of which the value counts, see /docs/language/functions.md#return-type
-                const bool is_endless = condition.type == ast_node_types::constant_value && condition.token->has_spelling(spelling::literals::keyword_true);
 
                 notify_node<ast_node_types::loop_while>(node);
                 flow.begin_loop();
                 walk_operand(condition);
 
-                if (!is_endless) {
+                if (!is_endless_condition(condition)) {
                     flow.may_leave_loop();
                 }
 
