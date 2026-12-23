@@ -335,24 +335,167 @@ SET( LIB_SHADE_COMPILER
 SET( LIB_SHADE_RUNTIME
         runtime/runtime.cpp)
 
+#the machine layer has a folder for each processor, and only the one of this build is used
+if (CMAKE_OSX_ARCHITECTURES)
+    set(SHADE_PROCESSOR ${CMAKE_OSX_ARCHITECTURES})
+else ()
+    set(SHADE_PROCESSOR ${CMAKE_SYSTEM_PROCESSOR})
+endif ()
+
+if (SHADE_PROCESSOR MATCHES "^(arm64|ARM64|aarch64)$")
+    set(MACHINE_FOLDER backend/machine/arm64)
+elseif (SHADE_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+    set(MACHINE_FOLDER backend/machine/x64)
+else ()
+    message(FATAL_ERROR "There is no machine layer for the processor ${SHADE_PROCESSOR}.")
+endif ()
+
+SET( LIB_SHADE_BACKEND
+        backend/backend_exception.hpp
+        backend/call_positions.cpp
+        backend/call_positions.hpp
+        backend/execution_error.hpp
+        backend/execution_result.hpp
+        backend/leave_reason.hpp
+        backend/lowering/argument_copier.cpp
+        backend/lowering/argument_copier.hpp
+        backend/lowering/block_end_lowering.cpp
+        backend/lowering/block_end_lowering.hpp
+        backend/lowering/call_lowering.cpp
+        backend/lowering/call_lowering.hpp
+        backend/lowering/check_lowering.cpp
+        backend/lowering/check_lowering.hpp
+        backend/lowering/comparison_lowering.cpp
+        backend/lowering/comparison_lowering.hpp
+        backend/lowering/constant_lowering.cpp
+        backend/lowering/constant_lowering.hpp
+        backend/lowering/conversion_lowering.cpp
+        backend/lowering/conversion_lowering.hpp
+        backend/lowering/entry_lowering.cpp
+        backend/lowering/entry_lowering.hpp
+        backend/lowering/failure_exits.cpp
+        backend/lowering/failure_exits.hpp
+        backend/lowering/float_lowering.cpp
+        backend/lowering/float_lowering.hpp
+        backend/lowering/function_lowering.cpp
+        backend/lowering/function_lowering.hpp
+        backend/lowering/instruction_lowering.cpp
+        backend/lowering/instruction_lowering.hpp
+        backend/lowering/integer_lowering.cpp
+        backend/lowering/integer_lowering.hpp
+        backend/lowering/lowering_context.cpp
+        backend/lowering/lowering_context.hpp
+        backend/lowering/memory_lowering.cpp
+        backend/lowering/memory_lowering.hpp
+        backend/lowering/parameter_passing.cpp
+        backend/lowering/parameter_passing.hpp
+        backend/lowering/program_lowering_context.hpp
+        backend/lowering/register_types.hpp
+        backend/machine/code_memory.hpp
+        backend/machine/comparison_kind.hpp
+        backend/machine/comparison_operations.hpp
+        backend/machine/control_operations.hpp
+        backend/machine/conversion_operations.hpp
+        backend/machine/executable_code.cpp
+        backend/machine/executable_code.hpp
+        backend/machine/execution_state.hpp
+        backend/machine/float_operations.cpp
+        backend/machine/float_operations.hpp
+        backend/machine/function_operations.cpp
+        backend/machine/function_operations.hpp
+        backend/machine/integer_operations.hpp
+        backend/machine/machine_code.cpp
+        backend/machine/machine_code.hpp
+        backend/machine/machine_function.hpp
+        backend/machine/machine_label.hpp
+        backend/machine/machine_register.hpp
+        backend/machine/machine_signature.hpp
+        backend/machine/machine_slot.hpp
+        backend/machine/machine_state.cpp
+        backend/machine/machine_state.hpp
+        backend/machine/machine_type.hpp
+        backend/machine/processor_registers.hpp
+        backend/machine/program_entry.hpp
+        backend/machine/stack_check.hpp
+        backend/machine/stack_check_operations.hpp
+        backend/machine/value_operations.cpp
+        backend/machine/value_operations.hpp
+        backend/machine_code_generator.cpp
+        backend/machine_code_generator.hpp
+        backend/machine_program.cpp
+        backend/machine_program.hpp
+        backend/program_memory.cpp
+        backend/program_memory.hpp
+        ${MACHINE_FOLDER}/comparison_operations.cpp
+        ${MACHINE_FOLDER}/control_operations.cpp
+        ${MACHINE_FOLDER}/conversion_operations.cpp
+        ${MACHINE_FOLDER}/float_operations.cpp
+        ${MACHINE_FOLDER}/integer_operations.cpp
+        ${MACHINE_FOLDER}/processor_registers.cpp
+        ${MACHINE_FOLDER}/program_entry.cpp
+        ${MACHINE_FOLDER}/stack_check_operations.cpp
+        ${MACHINE_FOLDER}/value_operations.cpp
+)
+
+#operations that take several steps on x64
+if (MACHINE_FOLDER STREQUAL backend/machine/x64)
+    list(APPEND LIB_SHADE_BACKEND
+            backend/machine/x64/float_to_integer.cpp
+            backend/machine/x64/float_to_integer.hpp
+            backend/machine/x64/signed_division.cpp
+            backend/machine/x64/signed_division.hpp
+            backend/machine/x64/unsigned_to_float.cpp
+            backend/machine/x64/unsigned_to_float.hpp)
+endif ()
+
+set(ASMJIT_STATIC ON)
+set(ASMJIT_NO_FOREIGN ON)
+set(ASMJIT_NO_UJIT ON)
+add_subdirectory(vendor/asmjit EXCLUDE_FROM_ALL SYSTEM)
+
 add_library(lib_shade_shared OBJECT ${LIB_SHADE_SHARED})
 target_include_directories(lib_shade_shared PUBLIC ${CMAKE_SOURCE_DIR})
 
 add_library(lib_shade_compiler OBJECT ${LIB_SHADE_COMPILER})
 target_include_directories(lib_shade_compiler PUBLIC ${CMAKE_SOURCE_DIR})
 
+add_library(lib_shade_backend OBJECT ${LIB_SHADE_BACKEND})
+target_include_directories(lib_shade_backend PUBLIC ${CMAKE_SOURCE_DIR})
+target_link_libraries(lib_shade_backend PRIVATE asmjit::asmjit)
+
 add_library(lib_shade_runtime OBJECT ${LIB_SHADE_RUNTIME})
 target_include_directories(lib_shade_runtime PUBLIC ${CMAKE_SOURCE_DIR})
 
 add_executable (shade main.cpp)
 target_include_directories(shade PUBLIC {CMAKE_SOURCE_DIR})
-target_link_libraries(shade PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_shared)
+target_link_libraries(shade PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_backend lib_shade_shared asmjit::asmjit)
 
 add_subdirectory(vendor/googletest)
 enable_testing()
 add_executable(tests tests/lang/namespace_tests.cpp
         tests/ast/ast_node_tests.cpp
         tests/shared/cstring_tests.cpp
+        tests/backend/executed_program.hpp
+        tests/backend/machine_program_tests.cpp
+        tests/backend/lowering/argument_copier_tests.cpp
+        tests/backend/lowering/block_end_lowering_tests.cpp
+        tests/backend/lowering/call_lowering_tests.cpp
+        tests/backend/lowering/check_lowering_tests.cpp
+        tests/backend/lowering/comparison_lowering_tests.cpp
+        tests/backend/lowering/conversion_lowering_tests.cpp
+        tests/backend/lowering/float_lowering_tests.cpp
+        tests/backend/lowering/function_lowering_tests.cpp
+        tests/backend/lowering/integer_lowering_tests.cpp
+        tests/backend/lowering/memory_lowering_tests.cpp
+        tests/backend/machine/comparison_operations_tests.cpp
+        tests/backend/machine/conversion_operations_tests.cpp
+        tests/backend/machine/float_operations_tests.cpp
+        tests/backend/machine/function_operations_tests.cpp
+        tests/backend/machine/generated_code.hpp
+        tests/backend/machine/integer_operations_tests.cpp
+        tests/backend/machine/program_entry_tests.cpp
+        tests/backend/machine/stack_check_operations_tests.cpp
+        tests/backend/machine/value_operations_tests.cpp
         tests/bytecode/built_function.hpp
         tests/bytecode/block_dominance_tests.cpp
         tests/bytecode/block_verifier_tests.cpp
@@ -450,7 +593,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         benchmark/source_generator.cpp
         benchmark/source_generator.hpp)
 target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})
-target_link_libraries(tests PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_shared)
+target_link_libraries(tests PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_backend lib_shade_shared asmjit::asmjit)
 target_link_libraries(tests PRIVATE GTest::gtest_main )
 
 include(GoogleTest)
@@ -475,4 +618,4 @@ add_executable(benchmark benchmark/main.cpp
         benchmark/source_generator.cpp
         benchmark/source_generator.hpp)
 target_include_directories(benchmark PUBLIC ${CMAKE_SOURCE_DIR})
-target_link_libraries(benchmark PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_shared)
+target_link_libraries(benchmark PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_backend lib_shade_shared asmjit::asmjit)

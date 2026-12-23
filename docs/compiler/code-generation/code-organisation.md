@@ -1,6 +1,6 @@
 # Organisation of the code
 
-This document describes how the code of the [code generation](../code-generation.md) is divided over folders and classes. The parts that are designed later, such as the machine layer, only have their place here.
+This document describes how the code of the [code generation](../code-generation.md) is divided over folders and classes.
 
 ## Projects
 
@@ -152,7 +152,9 @@ Two small structs go between them:
 
 ## The backend
 
-The backend gets the same division. `backend/lowering` has a class for each domain, such as `integer_lowering`, and one for each instruction that takes several steps, such as `division_lowering`. The division of the machine layer belongs to its own design.
+The backend gets the same division. `backend/lowering` has a class for each domain, such as `integer_lowering`, and one for each instruction that takes several steps, such as `division_lowering`. The classes are in [Backend](backend.md#classes).
+
+The [machine layer](machine-layer.md#processors) has a class for each group of operations, with one `.cpp` file for each processor.
 
 ## Tests
 

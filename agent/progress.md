@@ -168,3 +168,7 @@ Next steps:
 **Emitter, part 1, 2026-12-23:** `compiler/emit` makes bytecode for functions, numbers, `bool`, local and module variables, `if`, loops and `exit`. `compile_from_source` returns the bytecode or the errors. `get_module_statements` moved to `compiler/meta`, and the check for `while (true)` is shared with the code analysis in `compiler/ast/loop_condition`. Tests found that `cstring::to_f64` and `to_f32` rejected valid values close to zero, such as `1e-310`; fixed. Q344 came up while building. All 1306 tests pass.
 
 **Compound operators, 2026-12-23:** the result of `a += b` must fit in the target, see Q344. `expression_parser::apply_operation_type` asks `type_checker::get_conversion`. All 1307 tests pass.
+
+**Design of the backend, 2026-12-23:** drafts of `machine-layer.md` and `backend.md` are written, and wait for the approval of the user. x64 means Windows, on a separate machine: see [platform-testing.md](platform-testing.md). A build of the tests for x64 on the Mac was tried, and compiles and links.
+
+**Backend, part 1, 2026-12-23:** the user approved the design, and chose MSVC for Windows (Q345). `backend` turns all instructions of part 1 into machine code with `asmjit`, for ARM64 and x64, and runs it. All 1439 tests pass on ARM64. The code for x64 compiles and links, but has never run.

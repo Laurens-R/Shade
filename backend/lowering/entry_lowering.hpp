@@ -1,0 +1,35 @@
+//
+// Created by Laurens Ruijtenberg on 23/12/2026.
+//
+
+#ifndef SHADE_ENTRY_LOWERING_HPP
+#define SHADE_ENTRY_LOWERING_HPP
+
+#include <map>
+#include <utility>
+#include <vector>
+
+#include <shared/bytecode/bytecode_type.hpp>
+#include <shared/bytecode/function_signature.hpp>
+
+#include "../machine/machine_function.hpp"
+#include "program_lowering_context.hpp"
+
+namespace shade {
+    /// Makes the functions that C++ calls: one for each signature. It gets the address of the arguments, that of the results, and that of the function to call. See /docs/compiler/code-generation/backend.md#calls-from-c.
+    class entry_lowering {
+        private:
+            const program_lowering_context &p_context;
+            std::map<std::pair<std::vector<bytecode_type>, std::vector<bytecode_type>>, machine_function> p_entries;
+
+            [[nodiscard]] machine_function lower(const function_signature &signature) const;
+
+        public:
+            explicit entry_lowering(const program_lowering_context &context);
+
+            /// The function for the signature. It is made at the first use. No other function can be in progress.
+            const machine_function &get_entry(const function_signature &signature);
+    };
+} // shade
+
+#endif //SHADE_ENTRY_LOWERING_HPP

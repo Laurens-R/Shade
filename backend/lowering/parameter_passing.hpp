@@ -1,0 +1,33 @@
+//
+// Created by Laurens Ruijtenberg on 23/12/2026.
+//
+
+#ifndef SHADE_PARAMETER_PASSING_HPP
+#define SHADE_PARAMETER_PASSING_HPP
+
+#include <cstddef>
+#include <vector>
+
+#include <shared/bytecode/function_signature.hpp>
+
+#include "../machine/machine_code.hpp"
+#include "../machine/machine_register.hpp"
+#include "../machine/machine_signature.hpp"
+
+namespace shade {
+    /// How functions of Shade pass their parameters. If there are more than a function in the machine layer can have, the last ones are in memory. See /docs/compiler/code-generation/machine-layer.md#functions-and-calls.
+    class parameter_passing {
+        private:
+            /// The number of parameters that are passed directly.
+            static size_t get_direct_count(size_t parameter_count);
+
+        public:
+            [[nodiscard]] static machine_signature get_machine_signature(const function_signature &signature);
+            /// The arguments of the machine layer for the arguments of a function of Shade.
+            [[nodiscard]] static std::vector<machine_register> pass_arguments(const machine_code &code, const std::vector<machine_register> &arguments);
+            /// The parameters of a function of Shade, from those in the machine layer.
+            [[nodiscard]] static std::vector<machine_register> receive_parameters(const machine_code &code, const function_signature &signature, const std::vector<machine_register> &parameters);
+    };
+} // shade
+
+#endif //SHADE_PARAMETER_PASSING_HPP

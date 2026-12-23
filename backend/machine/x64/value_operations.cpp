@@ -1,0 +1,122 @@
+//
+// Created by Laurens Ruijtenberg on 23/12/2026.
+//
+
+#include "../value_operations.hpp"
+
+#include <limits>
+
+#include <asmjit/x86.h>
+
+#include "../machine_state.hpp"
+#include "../processor_registers.hpp"
+
+namespace shade {
+    namespace {
+        /// The memory at the address plus the offset.
+        asmjit::x86::Mem get_memory(machine_state &state, const machine_register address, const int64_t offset) {
+            const auto base = processor_registers::get_integer(address);
+
+            //an instruction has room for an offset of 32 bits
+            if (offset >= std::numeric_limits<int32_t>::min() && offset <= std::numeric_limits<int32_t>::max()) {
+                return asmjit::x86::ptr(base, static_cast<int32_t>(offset));
+            }
+
+            const auto sum = state.compiler.new_gp64();
+            state.compiler.mov(sum, offset);
+            state.compiler.add(sum, base);
+
+            return asmjit::x86::ptr(sum);
+        }
+    }
+
+    void value_operations::constant(const machine_register result, const uint64_t bits) const {
+        auto &compiler = p_state.compiler;
+
+        if (!is_floating_point(result.type)) {
+            const uint64_t mask = result.type == machine_type::i64 ? ~uint64_t{0} : (uint64_t{1} << get_bit_count(result.type)) - 1;
+
+            compiler.mov(processor_registers::get_integer(result), bits & mask);
+        } else if (result.type == machine_type::f32) {
+            const auto integer = compiler.new_gp32();
+            compiler.mov(integer, bits & 0xFFFF'FFFF);
+            compiler.movd(processor_registers::get_float(result), integer);
+        } else {
+            const auto integer = compiler.new_gp64();
+            compiler.mov(integer, bits);
+            compiler.movq(processor_registers::get_float(result), integer);
+        }
+    }
+
+    void value_operations::copy(const machine_register result, const machine_register value) const {
+        if (is_floating_point(result.type)) {
+            p_state.compiler.movaps(processor_registers::get_float(result), processor_registers::get_float(value));
+        } else {
+            p_state.compiler.mov(processor_registers::get_integer(result), processor_registers::get_integer(value));
+        }
+    }
+
+    void value_operations::load(const machine_register result, const machine_register address, const int64_t offset) const {
+        auto &compiler = p_state.compiler;
+        auto memory = get_memory(p_state, address, offset);
+        memory.set_size(get_bit_count(result.type) / 8);
+
+        switch (result.type) {
+            case machine_type::i8:
+            case machine_type::i16:
+                compiler.movzx(processor_registers::get_integer(result), memory);
+                break;
+            case machine_type::i32:
+            case machine_type::i64:
+                compiler.mov(processor_registers::get_integer(result), memory);
+                break;
+            case machine_type::f32:
+                compiler.movss(processor_registers::get_float(result), memory);
+                break;
+            case machine_type::f64:
+                compiler.movsd(processor_registers::get_float(result), memory);
+                break;
+        }
+    }
+
+    void value_operations::store(const machine_register address, const int64_t offset, const machine_register value) const {
+        auto &compiler = p_state.compiler;
+        auto memory = get_memory(p_state, address, offset);
+        memory.set_size(get_bit_count(value.type) / 8);
+
+        switch (value.type) {
+            case machine_type::i8:
+                compiler.mov(memory, processor_registers::get_integer(value).r8());
+                break;
+            case machine_type::i16:
+                compiler.mov(memory, processor_registers::get_integer(value).r16());
+                break;
+            case machine_type::i32:
+            case machine_type::i64:
+                compiler.mov(memory, processor_registers::get_integer(value));
+                break;
+            case machine_type::f32:
+                compiler.movss(memory, processor_registers::get_float(value));
+                break;
+            case machine_type::f64:
+                compiler.movsd(memory, processor_registers::get_float(value));
+                break;
+        }
+    }
+
+    void value_operations::slot_address(const machine_register result, const machine_slot slot) const {
+        auto memory = asmjit::x86::ptr(asmjit::x86::gpq(slot.number));
+        memory.set_reg_home();
+        p_state.compiler.lea(processor_registers::get_integer(result), memory);
+    }
+
+    void value_operations::element_address(const machine_register result, const machine_register address, const machine_register index, const uint64_t size) const {
+        auto &compiler = p_state.compiler;
+        const auto distance = compiler.new_gp64();
+
+        compiler.mov(distance, size);
+        compiler.imul(distance, processor_registers::get_integer(index));
+        compiler.add(distance, processor_registers::get_integer(address));
+        compiler.mov(processor_registers::get_integer(result), distance);
+    }
+} // shade

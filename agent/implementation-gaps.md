@@ -79,6 +79,12 @@ Closed on 2026-12-19, with tests in `tests/parser/code_map_tests.cpp`. What rema
 |---|---|
 | An external function with generic parameters, as in `@external_host func f<T>(T x);`, gives a general error, and also the misleading error that the attribute can only be used for a function in a module: pass 1 sees it as a statement. | `compiler/parser/scanning/parse_methods.cpp` |
 
+## Backend
+
+| Gap | Location |
+|---|---|
+| On ARM64, a conditional jump reaches 1 MB of code. A single function with more machine code than that gives a `backend_exception`. Found on 2026-12-23 by reading, not confirmed by running it. | `backend/machine/arm64` |
+
 ## Tests
 
 A parser test contains `func f2 () -> i32 { }`, with an empty body. The specification makes this a compile error, and since 2026-12-23 the code analysis reports it. The parser tests do not run the code analysis, so the test still passes. The same holds for other parser tests with a function without a `return`.

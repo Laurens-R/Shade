@@ -1,0 +1,162 @@
+//
+// Created by Laurens Ruijtenberg on 23/12/2026.
+//
+
+#include <cstdint>
+#include <stdexcept>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <shared/bytecode/bytecode_type.hpp>
+#include <shared/bytecode/function_builder.hpp>
+
+#include "executed_program.hpp"
+
+using shade::block_number;
+using shade::bytecode_type;
+using shade::execution_error_kind;
+using shade::function_builder;
+
+
+namespace {
+    /// An address close to the end of the stack that is used now, minus a distance.
+    uintptr_t get_limit(const void *local, const uintptr_t distance) {
+        return reinterpret_cast<uintptr_t>(local) - distance;
+    }
+
+    /// A function that keeps calling itself on line 21, and is called by another one on line 11.
+    void add_endless_recursion(executed_program &program) {
+        const auto caller = program.add_function({});
+        const auto endless = program.add_function({});
+        function_builder caller_builder(program.program, caller);
+        caller_builder.set_position({.file = shade::file_number{0}, .line = 11});
+        (void) caller_builder.calls.call(endless, {});
+        caller_builder.block_ends.return_values();
+        function_builder builder(program.program, endless);
+        builder.set_position({.file = shade::file_number{0}, .line = 21});
+        (void) builder.calls.call(endless, {});
+        builder.block_ends.return_values();
+    }
+}
+
+TEST(machine_program, calls_that_are_too_deep) {
+    const int local = 0;
+    executed_program program;
+    add_endless_recursion(program);
+    program.generate();
+    program.machine->set_stack_limit(get_limit(&local, 512 * 1024));
+
+    EXPECT_EQ(program.run_to_end({}), create_error(execution_error_kind::calls_too_deep, 21));
+}
+
+TEST(machine_program, first_call_is_too_deep) {
+    const int local = 0;
+    executed_program program;
+    add_endless_recursion(program);
+    program.generate();
+    //the function that C++ calls has no room either, and its call has no line
+    program.machine->set_stack_limit(get_limit(&local, 0));
+
+    EXPECT_EQ(program.run_to_end({}), create_error(execution_error_kind::calls_too_deep, 0));
+}
+
+TEST(machine_program, function_with_too_many_slots) {
+    executed_program program;
+    const auto caller = program.add_function({});
+    const auto large = program.add_function({});
+    function_builder caller_builder(program.program, caller);
+    caller_builder.set_position({.file = shade::file_number{0}, .line = 11});
+    (void) caller_builder.calls.call(large, {});
+    caller_builder.block_ends.return_values();
+    function_builder builder(program.program, large);
+    (void) builder.add_slot(size_t{1} << 40, 8);
+    builder.block_ends.return_values();
+    program.generate();
+
+    EXPECT_EQ(program.run_to_end({}), create_error(execution_error_kind::calls_too_deep, 11));
+}
+
+TEST(machine_program, position_of_each_call) {
+    //the check of the stack only fails in the function with a large slot
+    const int local = 0;
+    executed_program program;
+    const auto caller = program.add_function({.parameters = {bytecode_type::boolean}});
+    const auto large = program.add_function({});
+    function_builder caller_builder(program.program, caller);
+    const auto first = caller_builder.add_block();
+    const auto second = caller_builder.add_block();
+    caller_builder.block_ends.branch(caller_builder.get_parameter(block_number{0}, 0), {first, {}}, {second, {}});
+
+    for (const auto &[block, line] : {std::pair{first, uint32_t{31}}, std::pair{second, uint32_t{32}}}) {
+        caller_builder.set_block(block);
+        caller_builder.set_position({.file = shade::file_number{0}, .line = line});
+        (void) caller_builder.calls.call(large, {});
+        caller_builder.block_ends.return_values();
+    }
+
+    function_builder builder(program.program, large);
+    (void) builder.add_slot(1024 * 1024, 8);
+    builder.block_ends.return_values();
+    program.generate();
+    program.machine->set_stack_limit(get_limit(&local, 512 * 1024));
+
+    EXPECT_EQ(program.run_to_end({1}), create_error(execution_error_kind::calls_too_deep, 31));
+    EXPECT_EQ(program.run_to_end({0}), create_error(execution_error_kind::calls_too_deep, 32));
+}
+
+TEST(machine_program, wrong_number_of_values) {
+    executed_program program;
+    const auto function = program.add_function({.parameters = {bytecode_type::i32}});
+    function_builder builder(program.program, function);
+    builder.block_ends.return_values();
+    program.generate();
+
+    EXPECT_THROW((void) program.machine->call(function), std::invalid_argument);
+}
+
+TEST(machine_program, module_variables_and_constant_data) {
+    executed_program program;
+    program.program.module_variables = {{.path = "a", .size = 1, .alignment = 1}, {.path = "b", .size = 8, .alignment = 8}, {.path = "c", .size = 64, .alignment = 64}};
+    program.program.constant_data = {"", "text"};
+    const auto add_one = program.add_function({.results = {bytecode_type::i64, bytecode_type::address}});
+    const auto get_text = program.add_function({.results = {bytecode_type::address, bytecode_type::address}});
+    function_builder builder(program.program, add_one);
+    const auto address = builder.constants.variable_address(shade::variable_number{1});
+    const auto sum = builder.integers.add(builder.memory.load(bytecode_type::i64, address), builder.constants.integer(bytecode_type::i64, 1));
+    builder.memory.store(address, sum);
+    builder.block_ends.return_values({sum, builder.constants.variable_address(shade::variable_number{2})});
+    function_builder text_builder(program.program, get_text);
+    text_builder.block_ends.return_values({text_builder.constants.data_address(shade::data_number{0}), text_builder.constants.data_address(shade::data_number{1})});
+    program.generate();
+    //nothing refers to the bytecode anymore
+    program.program.constant_data.clear();
+
+    EXPECT_EQ(program.run({})[0], 1);
+    EXPECT_EQ(program.run({})[0], 2);
+    EXPECT_EQ(program.run({})[1] % 64, 0);
+
+    const auto texts = program.run({}, get_text);
+    EXPECT_STREQ(reinterpret_cast<const char *>(texts[0]), "");
+    EXPECT_STREQ(reinterpret_cast<const char *>(texts[1]), "text");
+}
+
+TEST(machine_program, programs_share_nothing) {
+    executed_program programs[2];
+
+    for (auto &program : programs) {
+        program.program.module_variables = {{.path = "a", .size = 4, .alignment = 4}};
+        const auto function = program.add_function({.parameters = {bytecode_type::i32}, .results = {bytecode_type::i32}});
+        function_builder builder(program.program, function);
+        const auto address = builder.constants.variable_address(shade::variable_number{0});
+        const auto old_value = builder.memory.load(bytecode_type::i32, address);
+        builder.memory.store(address, builder.get_parameter(block_number{0}, 0));
+        builder.block_ends.return_values({old_value});
+        program.generate();
+    }
+
+    (void) programs[0].run({5});
+
+    EXPECT_EQ(programs[1].run({6})[0], 0);
+    EXPECT_EQ(programs[0].run({0})[0], 5);
+}

@@ -1,0 +1,48 @@
+//
+// Created by Laurens Ruijtenberg on 23/12/2026.
+//
+
+#ifndef SHADE_FUNCTION_OPERATIONS_HPP
+#define SHADE_FUNCTION_OPERATIONS_HPP
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+#include "machine_function.hpp"
+#include "machine_register.hpp"
+#include "machine_signature.hpp"
+#include "machine_slot.hpp"
+#include "stack_check.hpp"
+
+namespace shade {
+    struct machine_state;
+
+    /// Functions and calls. See /docs/compiler/code-generation/machine-layer.md#functions-and-calls.
+    class function_operations {
+        private:
+            machine_state &p_state;
+
+        public:
+            /// The largest number of parameters of a function.
+            static constexpr size_t maximum_parameter_count = 32;
+
+            explicit function_operations(machine_state &state);
+
+            /// Gives a function that can be called. Its code is added later.
+            [[nodiscard]] machine_function create_function(const machine_signature &signature) const;
+            /// Starts the code of a function, and returns its parameters.
+            [[nodiscard]] std::vector<machine_register> begin_function(const machine_function &function, const std::optional<stack_check> &check = std::nullopt) const;
+            void end_function() const;
+            [[nodiscard]] machine_slot create_slot(uint32_t size, uint32_t alignment) const;
+
+            void call(const machine_function &function, const std::vector<machine_register> &arguments, const std::vector<machine_register> &results) const;
+            void call_address(machine_register address, const machine_signature &signature, const std::vector<machine_register> &arguments, const std::vector<machine_register> &results) const;
+            void return_values(const std::vector<machine_register> &values) const;
+            /// Ends the program: `enter` returns to C++. Both are an `i64`.
+            void leave(machine_register reason, machine_register detail) const;
+    };
+} // shade
+
+#endif //SHADE_FUNCTION_OPERATIONS_HPP

@@ -1,0 +1,127 @@
+# Testing on both platforms
+
+Instructions for an agent that builds or tests this project on macOS or on Windows. Written on 2026-12-23, at the request of the user.
+
+| | macOS | Windows |
+|---|---|---|
+| Processor | ARM64 | x64 |
+| C++ compiler | Clang of Apple | MSVC |
+| Role | all development | building and testing the code for x64, and repairing it |
+| Code of the machine layer | `backend/machine/arm64` | `backend/machine/x64` |
+
+The two machines share the project through git. The user commits and pushes: only do that yourself if the user asks for it. Always ask if there are changes on the other machine that are not pushed yet, before you change anything.
+
+## What is tested on Windows
+
+Update this table in the same change as the code or the test run. It is how one machine knows what the other one has done.
+
+| Part | macOS | Windows |
+|---|---|---|
+| everything before the backend | 1307 tests passed on 2026-12-23 | never built |
+| `backend`, steps 1 to 5 of the [order of building](../docs/compiler/code-generation/backend.md#order-of-building) | 132 tests passed on 2026-12-23, not committed yet | never built. On the Mac, the code and the tests are compiled only. |
+
+Write in a cell: the result, the date and the commit. For x64 code that has only been compiled, write `compiled only`. Never write that x64 works because the tests on macOS pass.
+
+## Rules
+
+- The design is the same for both platforms. A result that differs between them is a mistake in the code of one of them, and never a reason to change a test.
+- Write the x64 code in the same change as the ARM64 code, with the same tests.
+- Tests contain no conditions for a platform. If one is really needed, ask the user first.
+- Only the folder of a processor and `stack_check_operations` and `program_entry` in it know the rules of a processor or an operating system. If something else needs a condition for Windows, the design says where it belongs. If it does not, ask the user.
+- Use one build at a time, with at most 6 threads.
+
+## On macOS
+
+### Build and test
+
+See [Build and test](next-steps.md#build-and-test).
+
+### Compile the code for x64
+
+The Mac cannot run x64 code, because Rosetta is not installed. It can compile and link it, which finds most mistakes early. Do this after each change to `backend/machine/x64`. It uses a build folder of its own:
+
+```bash
+/Applications/CLion.app/Contents/plugins/cmake/bin/cmake/mac/aarch64/bin/cmake -S . -B cmake-build-x64 -G Ninja -DCMAKE_MAKE_PROGRAM=/Applications/CLion.app/Contents/bin/ninja/mac/aarch64/ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST
+```
+
+```bash
+/Applications/CLion.app/Contents/plugins/cmake/bin/cmake/mac/aarch64/bin/cmake --build cmake-build-x64 --target tests -j 6
+```
+
+- CLion only hides its own build folders from git. Put a file `.gitignore` with the line `*` in `cmake-build-x64`, so that it is never committed.
+- `PRE_TEST` is needed because the build otherwise runs the tests to make a list of them.
+- CMake must choose the folder of the processor from `CMAKE_OSX_ARCHITECTURES` if that is set, and otherwise from `CMAKE_SYSTEM_PROCESSOR`.
+- This uses the rules of macOS for calls, and not those of Windows. It says nothing about whether the code works.
+
+## On Windows
+
+### The first time
+
+1. Read `CLAUDE.md`, this file and [next-steps.md](next-steps.md).
+2. Run `git config core.autocrlf false` before the files are checked out. Otherwise git changes the line endings, also inside the texts of tests.
+3. Use MSVC (decided by the user, Q345). CLion can choose MinGW by itself, so check this. The project needs CMake 4.3 and a compiler with C++26.
+4. Build everything, and run the full suite. The parts before the backend have never been built on Windows, so expect errors of the compiler there. Repair these first, as separate changes.
+5. Write what was needed, such as the version of the compiler, in this file.
+
+### Build and test
+
+In PowerShell, with the `cmake` of CLion or one that is installed:
+
+```powershell
+cmake -S . -B cmake-build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug
+```
+
+```powershell
+cmake --build cmake-build-debug --target tests -j 6
+```
+
+```powershell
+.\cmake-build-debug\tests.exe --gtest_filter='integer_operations.*'
+```
+
+Use the *x64 Native Tools* prompt, so that the compiler is found.
+
+### Order for the backend
+
+Follow the [order of building](../docs/compiler/code-generation/backend.md#order-of-building). Do not start with a program that uses everything: a mistake in an early step makes all later ones fail.
+
+1. `tests/backend/machine`, one group of operations at a time, starting with `program_entry`.
+2. `tests/backend`.
+3. The full suite.
+
+### Where x64 on Windows is different
+
+Look here first if a test only fails on Windows:
+
+| Subject | Difference |
+|---|---|
+| Parameters | The first four are in `rcx`, `rdx`, `r8`, `r9` or `xmm0` to `xmm3`, by their place in the list. The caller keeps 32 bytes free above the return address. |
+| Registers to keep | also `rdi`, `rsi` and `xmm6` to `xmm15`. If `enter` forgets one, the error only shows later, in C++ code. |
+| Alignment | `rsp` must be a multiple of 16 before each call. Otherwise a C function can stop the program. |
+| Stack | 1 MiB by default, and given page by page, see [Stack](../docs/compiler/code-generation/backend.md#stack) |
+| Division | `idiv` stops the program for a division by 0, and for the smallest number divided by -1 |
+| Shifts | the number of positions is in `cl`, and uses 5 or 6 bits |
+| Small integers | An operation on 32 bits clears the upper half of a register. One on 8 or 16 bits leaves the rest as it was. |
+| NaN | `ucomisd` reports it through the parity flag |
+| Conversion to an integer | gives the smallest number for everything outside the range |
+| `long` | 32 bits, and 64 on macOS. Always use `int64_t` and similar types. |
+
+### What to check first in the code for x64
+
+These parts are only checked by reading, and are the least certain:
+
+- `cdq` and `cqo` with virtual registers in `x64/signed_division.cpp`: `asmjit` has no example of this. If it fails, use `mov` and `sar` for the upper half.
+- Two results of a function, in `x64/processor_registers.cpp`.
+- `xorps` and `andpd` when `asmjit` has moved a number to the stack.
+- MSVC has never compiled the tests. Some lambdas use a `constexpr` variable without capturing it, which it can reject.
+
+## Moving to the other machine
+
+Before you stop on one machine:
+
+1. Run the full suite there.
+2. On macOS, also compile the code for x64.
+3. Update the [table](#what-is-tested-on-windows), and [progress.md](progress.md).
+4. Tell the user which changes must be committed and pushed.
+
+If a test fails on Windows, write in the table: its name, the expected and the actual result, and what has been ruled out. The other machine cannot reproduce it.
