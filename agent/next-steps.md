@@ -40,6 +40,23 @@ The complete list, also for code that is not generic, is in [implementation-gaps
 
 The code-checking subsystem checks whether every path returns, whether a variable is used after a move, and whether a value fits where it is used. Do not add such checks to the type checker. On 2026-12-23, the user started its design: a draft is in [code-analysis.md](../docs/compiler/code-analysis.md). Q303 to Q310 were answered on the same day, and are in the specification and the design. The user approved the design on 2026-12-23, with the code in `compiler/analysis`. Follow its [order of building](../docs/compiler/code-analysis.md#order-of-building). Step 1 is built since 2026-12-23: `variable_identity`, `first_use` and `end_of_body`, with `tests/parser/variable_identity_tests.cpp`. All 758 tests pass. Step 2 is built since 2026-12-23: `code_analyzer`, `code_walker`, `flow_tracker`, `analysis_context` and `return_path_check`, with tests in `tests/analysis`. Step 3 is built since 2026-12-23: `moved_variable_check`, `constructor_field_check` and `constant_field_check`, the events `on_variable_use` and `on_this_use`, and the walk through module-level statements. Step 4 is built since 2026-12-23, not committed yet: the seven checks for values and arguments, the events `on_value_use` and `on_program_end`, the walk through default values, and the automatic conversions in the AST. All 959 tests pass, including the examples of the specification in `tests/analysis/specification_example_tests.cpp`. Q313 to Q319 are closed and built. Step 5 is built since 2026-12-23, not committed yet: `module_variable_check` and `released_object_check`. All 1007 tests pass. Q320 to Q322 are closed and built. The setup of the benchmark (step 6) is decided in Q323, and is built: see [benchmarks.md](../docs/compiler/benchmarks.md). The limits are in the design (Q324), and all are met. Check them after every change to `compiler/analysis`: see [the rule](../docs/compiler/benchmarks.md#when-a-limit-is-exceeded). All steps of the code analysis are done. Next is step 6: the benchmark. Q312 is closed and built: a variable that the target uses cannot be moved in the value. Q311 is closed: an error in an instance only marks the instance.
 
+## Step 4: code generation
+
+Started on 2026-12-23. The [overview](../docs/compiler/code-generation.md) is decided in Q326 to Q340. The user decided how this is built:
+
+- One subsystem at a time.
+- First the complete path without optimizations: bytecode, machine code and running it. The optimizer only comes after that works.
+
+First, five designs are made, in this order. Nothing is built before the user has approved them:
+
+| # | Design | State |
+|---|---|---|
+| 1 | The [instructions of the bytecode](../docs/compiler/code-generation/bytecode.md) | approved by the user on 2026-12-23 |
+| 2 | The [organisation of the code](../docs/compiler/code-generation/code-organisation.md) of the compiler side, asked for by the user on 2026-12-23 | approved on 2026-12-23. The user wants clear separate `.cpp` and `.hpp` files for each domain, or even for each instruction, because an earlier project had everything in one large file. The section [Division into files](../docs/compiler/code-generation/code-organisation.md#division-into-files) was added for this. |
+| 3 | How each part of the language is [translated](../docs/compiler/code-generation/translation.md) to it. Only part 1 is written; the others follow before they are built. | draft, waits for the user |
+| 4 | The operations of the machine layer, and the classes of `backend` | not started |
+| 5 | The memory manager, the functions of the runtime, and its classes | not started |
+
 ## How the user wants to work
 
 `CLAUDE.md` and [code-rules.md](../docs/project/code-rules.md) always apply. In earlier sessions, these points went wrong:

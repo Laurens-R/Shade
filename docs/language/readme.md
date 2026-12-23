@@ -31,6 +31,8 @@ Every chapter ends with a table of its error states, under the heading "Errors".
 | compile, runtime | a compile error if the compiler can see it, and otherwise a runtime error |
 | compile, debug | a compile error if the compiler can see it, and otherwise a runtime error in a debug build; a release build does not check it |
 
+A runtime error reports the file and the line in the source where it happened, in debug and release builds.
+
 An error is listed in the chapter that contains the rule. Below the table, a chapter refers to the others where needed. A change of a rule also changes its row in the table.
 
 ## Relation to the compiler

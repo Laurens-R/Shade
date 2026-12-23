@@ -15,7 +15,13 @@ The type rules of Q283 to Q301 are built since 2026-12-23. What is left:
 
 | Gap | Location | Source |
 |---|---|---|
-| The [host interface](../docs/runtime/host-interface.md) does not exist. It needs the virtual machine, the bytecode and the memory manager, which are not designed yet. | `runtime` | read |
+| The [host interface](../docs/runtime/host-interface.md) does not exist. It needs the [code generation](../docs/compiler/code-generation.md), of which only the overview is designed, and the memory manager, which is not designed yet. | `runtime` | read |
+
+## Code generation
+
+| Gap | Location | Source |
+|---|---|---|
+| A runtime error must report the file and the line, but `source_position` only has a line and a column. | `compiler/meta/source_position.hpp` | read |
 
 ## Lexer
 

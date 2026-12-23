@@ -161,6 +161,8 @@ if (update) {
 
 Between two calls in Shade, there can be C++ functions of the host. Both events pass through these as a C++ exception, so that the destructors of C++ run. `shade::program_exit` is not derived from `std::exception`, so that a general `catch (const std::exception &)` does not stop it.
 
+A `shade::runtime_error` contains the text of the error, and the file and line in the Shade source where it happened. For an exception of a host function, that is the call of that function.
+
 If the host catches one of these exceptions, the program has still ended. Every later call throws the same exception again.
 
 A failure that the program should handle itself is not an exception. The host function returns a value for it, such as null.
@@ -189,4 +191,4 @@ A `runtime` object and all its values belong to the thread that called `load`. A
 
 ## Tests
 
-The tests belong in `tests/runtime`. They register functions and types in a `runtime`, load a program and check the results. They need the virtual machine, which does not exist yet.
+The tests belong in `tests/runtime`. They register functions and types in a `runtime`, load a program and check the results. They need the code generation, which does not exist yet.

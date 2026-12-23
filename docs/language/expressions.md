@@ -87,6 +87,24 @@ a += 1;             // 0
 u8 c = 255 + 1;     // compile error
 ```
 
+### Rounding of a division
+
+- The quotient of two integers is rounded towards zero, also if one of them is negative.
+- The result of `%` has the sign of the left operand. For integers, `(a / b) * b + a % b` is therefore always `a`.
+- `%` also works on floating-point numbers, with the same rule for the sign.
+
+```shade
+i32 a = -7;
+a / 2;              // -3
+a % 2;              // -1
+
+i32 b = 7;
+b % -2;             // 1
+
+f64 x = -7.5;
+x % 2.0;            // -1.5
+```
+
 ### Division by zero
 
 This concerns both `/` and `%`.

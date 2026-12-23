@@ -1,0 +1,223 @@
+# Bytecode
+
+This document describes the contents of the bytecode: the parts of a program, the types and the instructions. For its role and its form, see [Code generation](../code-generation.md#bytecode). How each part of the language is translated to it is not described here.
+
+## Parts of a program
+
+| Part | Contents |
+|---|---|
+| functions | see [Functions](#functions) |
+| start function | the function that contains the module-level statements, in the order in which they run |
+| module variables | the size, alignment and [path](../../language/modules.md#paths) of each one. Their memory is filled with zeros when the program is loaded. |
+| constant data | the texts of string literals, each followed by a null character. It cannot be changed. |
+| external functions | the path, library, name and signature of each function with `@external_c` or `@external_host` |
+| types | what the [host interface](../../runtime/host-interface.md#requirements-for-other-designs) needs to compare and release structs and enums |
+
+Every part has a number, its index in the list of its kind. Instructions refer to the number, and never to a name.
+
+## Types
+
+A register has one of these types:
+
+| Type | Contents |
+|---|---|
+| `i8` `i16` `i32` `i64` | an integer of this size, without a sign of its own |
+| `f32` `f64` | a floating-point number |
+| `bool` | 0 or 1 |
+| `address` | an address of 64 bits, or 0 for null |
+
+- `u32` and `i32` in Shade are both an `i32` here. Where the sign matters, there are two instructions, such as `divide_signed` and `divide_unsigned`.
+- An enum has the type of its integer.
+- A size or length is an `i64`. It is never negative, and is treated as unsigned.
+- Values of 16 bytes use [two registers](../code-generation.md#values).
+
+## Functions
+
+A function has:
+
+- parameters: a list of types. The parameters are those of its first block.
+- results: a list of zero, one or two types. Two are used for a value of 16 bytes.
+- stack slots: a list of places on the stack, each with a size and an alignment. A slot exists until the function ends, and its contents are undefined at the start.
+- blocks: a list, of which the first one is where the function starts. No instruction can jump to the first block.
+
+A struct or fixed array is passed as an address:
+
+| | How it is passed |
+|---|---|
+| parameter | The caller makes a copy in its own stack slot, or moves the value there, and passes the address. The function can change that memory. |
+| result | The caller passes the address of memory without a value as the first parameter. The function stores the result there, and has no result in a register. |
+
+This only holds between functions of Shade. The machine layer applies the [rules of C](../code-generation.md#calling-c-functions) for a C function.
+
+## Notation
+
+The bytecode can be written as text, for tests and for finding errors. There is no step that reads this text.
+
+```text
+function 3 "largest" (i32, i32) -> i32
+  slot 0: size 4, alignment 4
+
+  block 0 (%0: i32, %1: i32):
+    %2 = less_signed i32 %0, %1
+    branch %2, block 1, block 2(%0)
+
+  block 1:
+    jump block 2(%1)
+
+  block 2 (%3: i32):
+    return %3
+```
+
+`%2` is a register. The type after the name of an instruction is that of its operands, or of the value in memory.
+
+## Instructions
+
+`a`, `b` and so on are registers. A number that is written as part of the instruction, and is therefore known during compilation, is called *fixed*.
+
+### Constants and addresses
+
+| Instruction | Result |
+|---|---|
+| `constant` type, fixed value | the value. For an `address`, 0 is null and any other value is a raw address. |
+| `slot_address` slot | the address of a stack slot |
+| `variable_address` variable | the address of a module variable |
+| `data_address` data | the address of constant data |
+| `function_address` function | the address of the code of a function |
+| `offset_address` a, fixed offset | `a` plus a number of bytes, for a field |
+| `element_address` a, index, fixed size | `a` plus the index multiplied by the size, for an element. The index is an `i64`. |
+
+### Memory
+
+| Instruction | Effect |
+|---|---|
+| `load` type, address, fixed offset | reads a value from the address plus the offset |
+| `store` type, address, fixed offset, value | writes a value |
+| `copy_memory` target, source, size | copies a number of bytes. The two areas can overlap: the result is as if the source was read completely first. |
+| `clear_memory` target, size | fills a number of bytes with zeros |
+
+- The size of `copy_memory` and `clear_memory` is a register of type `i64`.
+- An address is always a multiple of the alignment of the type, except possibly an address that comes from a `ptr`. A `load` and `store` must therefore also work for every other address.
+- These instructions do not check anything.
+
+### Integers
+
+Both operands have the same integer type, which is also the type of the result.
+
+| Instruction | Result |
+|---|---|
+| `add` `subtract` `multiply` | the lowest bits of the result, so it [wraps around](../../language/expressions.md#overflow) |
+| `negate` | 0 minus the operand, which also wraps around |
+| `divide_signed` `divide_unsigned` | the quotient, see [Division](#division) |
+| `remainder_signed` `remainder_unsigned` | the remainder, see [Division](#division) |
+| `bitwise_and` `bitwise_or` `bitwise_xor` `bitwise_not` | the operation for each bit |
+| `shift_left` | shifted, filled with zeros |
+| `shift_right_signed` | shifted, filled with the sign |
+| `shift_right_unsigned` | shifted, filled with zeros |
+
+For a shift, the second operand has the same type as the first one. Only its lowest 3, 4, 5 or 6 bits count, as the [language](../../language/expressions.md#bitwise-operators) prescribes.
+
+#### Division
+
+- The quotient is rounded towards zero, and the remainder has the sign of the first operand, see [Rounding of a division](../../language/expressions.md#rounding-of-a-division).
+- The divisor is never 0: `check_divisor` comes first. Without that check, the result is undefined.
+- The smallest number divided by -1 does not fit in its type. It wraps around, so the quotient is that same number, and the remainder is 0. An x64 processor stops the program for this, so the machine layer must handle it.
+
+### Floating point
+
+Both operands are an `f32` or both an `f64`, which is also the type of the result. The calculations follow IEEE 754, and round to the nearest value.
+
+| Instruction | Result |
+|---|---|
+| `float_add` `float_subtract` `float_multiply` `float_divide` | the result of the calculation. A division by 0 gives infinity or NaN. |
+| `float_remainder` | the remainder with the sign of the first operand, NaN if the divisor is 0 |
+| `float_negate` | the operand with the other sign, also for 0 and NaN |
+
+Two calculations are never combined into one with a single rounding, such as a multiplication and an addition. The results would then differ for each platform.
+
+### Comparisons
+
+The result is a `bool`.
+
+| Instruction | Operands |
+|---|---|
+| `equal` `not_equal` | two integers, `bool`s or addresses of the same type |
+| `less_signed` `less_equal_signed` `less_unsigned` `less_equal_unsigned` | two integers of the same type |
+| `float_equal` `float_not_equal` `float_less` `float_less_equal` | two floating-point numbers of the same type |
+
+- For `>` and `>=`, the operands are swapped.
+- If one of the operands is NaN, `float_not_equal` is true and the other three are false. `!(a < b)` can therefore not be replaced by `a >= b` for floating-point numbers.
+- `logical_not` gives the other value of a `bool`. `&&` and `||` have no instruction, because the right operand may have to be skipped.
+
+### Conversions
+
+| Instruction | From | To | Result |
+|---|---|---|---|
+| `extend_signed` | integer | larger integer | the same number, read as signed |
+| `extend_unsigned` | integer or `bool` | larger integer, or for a `bool` any integer | the same number, read as unsigned |
+| `truncate` | integer | smaller integer | the lowest bits |
+| `signed_to_float` `unsigned_to_float` | integer | `f32` `f64` | the nearest value |
+| `float_to_signed` `float_to_unsigned` | `f32` `f64` | integer | see below |
+| `float_extend` | `f32` | `f64` | the same number |
+| `float_truncate` | `f64` | `f32` | the nearest value |
+| `integer_to_address` | `i64` | `address` | the same bits |
+
+- Everything that is rounded to the nearest value becomes the even one if it is exactly halfway.
+- `float_to_signed` and `float_to_unsigned` round to an integer. A value outside the range of the integer type becomes the nearest limit, and NaN becomes 0.
+- A number becomes a `bool` through a comparison with 0.
+
+### Checks
+
+A check does nothing if the condition holds. Otherwise it causes a [runtime error](../code-generation.md#runtime-errors).
+
+| Instruction | Condition | Used for |
+|---|---|---|
+| `check_null` address | the address is not 0 | use of a `ref`, `string`, dynamic array or function value |
+| `check_bounds` index, length | the index is less than the length, both read as unsigned | an element or a byte of a string |
+| `check_divisor` integer | the number is not 0 | `/` and `%` with integers |
+| `check_released` address | the memory at the address is still in use | use of a `ref`, only in a debug build |
+| `check` bool, fixed error | the value is true | every other runtime error, such as a negative size, a different number of elements, or a number that is no value of an enum |
+
+- An index is extended to an `i64` with its own sign before `check_bounds`. A negative index is then a very large unsigned number, so one comparison is enough.
+- `check_released` is the only instruction that depends on the kind of build.
+
+### Calls
+
+| Instruction | Calls |
+|---|---|
+| `call` function, arguments | a function in the bytecode |
+| `call_address` address, signature, arguments | the function at an address, for a function value |
+| `call_external` external function, arguments | a function with `@external_c` or `@external_host` |
+| `call_runtime` runtime function, arguments | a function of the runtime |
+
+- A call has as many results as the function.
+- `call_runtime` is used for everything that needs more than a few instructions, or memory: creating and releasing memory, working with strings, and converting numbers to text. The list of these functions belongs to the design of the runtime.
+- A call can cause a runtime error. The program does not continue after the call then.
+
+### End of a block
+
+Each block ends with exactly one of these, and they are not allowed anywhere else:
+
+| Instruction | Effect |
+|---|---|
+| `jump` block, arguments | continues with the block |
+| `branch` bool, block, arguments, block, arguments | continues with the first block if the value is true, and otherwise with the second one |
+| `return` values | ends the function with its results |
+| `exit` code | [ends the program](../../language/statements.md#ending-the-program), with an `i32` |
+
+## Order
+
+Instructions have their effect in the order in which they are written. An optimization may only change that if the program cannot notice it. Memory, calls, checks and `exit` have effects that a program can notice. Every other instruction only gives a result, and can be removed if that is not used.
+
+## Positions
+
+Each check and each call has a position in the source: the file and the line. No other instruction can cause a runtime error.
+
+## Verification
+
+A verifier checks whether the bytecode of a function is correct. It runs in the tests and in a debug build of the compiler, after emitting and after each optimization. An error is a mistake in the compiler, so it gives a `compiler_exception`.
+
+- Each register gets a value once, and that happens before every use, on every path.
+- The number and the types of the operands, arguments, parameters and results are correct.
+- Each block ends with one of the instructions for that, and has no others of them.
+- Every number refers to something that exists.
+- Each check and each call has a position.

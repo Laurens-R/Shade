@@ -1,0 +1,164 @@
+# Organisation of the code
+
+This document describes how the code of the [code generation](../code-generation.md) is divided over folders and classes. The parts that are designed later, such as the machine layer, only have their place here.
+
+## Projects
+
+| Folder | Library | Contents | Uses |
+|---|---|---|---|
+| `shared/bytecode` | `lib_shade_shared` | the bytecode as a data structure, with everything to make, check and print it | |
+| `compiler/emit` | `lib_shade_compiler` | step 1: from the AST to bytecode | `shared` |
+| `compiler/optimize` | `lib_shade_compiler` | step 2, built last | `shared` |
+| `backend` | `lib_shade_backend` | steps 3 and 4: from bytecode to machine code | `shared`, `asmjit` |
+| `runtime` | `lib_shade_runtime` | loading and running a program, memory, strings, the host | `shared`, `backend` |
+
+```text
+             shared/bytecode
+            /       |       \
+     compiler    backend     |
+                    |        |
+                    runtime -+
+```
+
+- The compiler and the backend do not know each other. The bytecode is all that they share, so each can change and be tested without the other.
+- `runtime.load` gives the bytecode to the backend. The compiler has no part in that, so a file with bytecode can be loaded in the same way later.
+- Only `lib_shade_backend` is linked with `asmjit`.
+
+## Division into files
+
+Each subsystem is divided over small files, so that the code of one instruction or one construct can be found by the name of its file. There is no file that contains the logic of all instructions.
+
+- **One domain for each file.** The instructions are divided into the same domains everywhere, which are the sections of [Instructions](bytecode.md#instructions): constants, memory, integers, floating point, comparisons, conversions, checks, calls and the end of a block.
+- **One instruction for each file, if it needs its own logic.** An instruction that only maps to one operation stays in the file of its domain. One that takes several steps, or that differs from the others, gets its own class and file. Examples are a signed division, and the conversion of a floating-point number to an integer.
+- **A class that chooses does nothing else.** The code that looks at the kind of instruction or AST node only calls the class for it, and contains no logic of its own. It is the only place with a `switch` over all kinds.
+- **The same division on both sides.** `integer_instructions`, `integer_lowering` and `integer_instructions_tests` belong together.
+- **The tests follow the files.** Each class with logic has its own test file.
+
+## Entry point
+
+`compiler` returns the bytecode, or the errors:
+
+```cpp
+struct compile_options {
+    /// Adds the checks that only a debug build has, and skips the optimizer.
+    bool is_debug_build = false;
+};
+
+std::expected<bytecode_program, std::vector<diagnostic>> compile_from_source(const cstring &source, const compile_options &options);
+```
+
+The `bytecode_program` does not refer to the tokens, the AST or the definitions. All of these can be released after compiling.
+
+## The bytecode
+
+Everything is in `shared/bytecode`, with one class or struct for each file:
+
+| Part | Responsibility |
+|---|---|
+| `bytecode_type` | The [types](bytecode.md#types) of a register, with their size |
+| `opcode` | Only the `enum` with all instructions, in the order of the domains |
+| `opcode_properties` | Joins the tables of the domains to one `constexpr` table. A `static_assert` checks that each instruction is in it exactly once. |
+| `instruction` | One instruction |
+| `bytecode_block`, `bytecode_function`, `bytecode_program` | The [parts of a program](bytecode.md#parts-of-a-program). Only data. |
+| `function_builder` | The only way to add blocks and instructions. Gives out the numbers of blocks, slots and registers, and has one member for each domain, see [Domains](#domains). |
+| `bytecode_verifier` | Checks a function, see [Verification](bytecode.md#verification). The structure of the blocks and the use of registers are checked by a class each: `block_verifier` and `register_verifier`. The types of an instruction are checked by its domain. |
+| `bytecode_printer` | Writes a function as [text](bytecode.md#notation) |
+| `runtime_function` | The list of the functions of the runtime that `call_runtime` can call, with their signatures |
+
+### Domains
+
+The folder `shared/bytecode/instructions` has a class for each domain, with its own `.cpp` and `.hpp` file:
+
+| Class | Instructions |
+|---|---|
+| `constant_instructions` | constants and addresses |
+| `memory_instructions` | `load`, `store`, `copy_memory`, `clear_memory` |
+| `integer_instructions` | calculations with integers |
+| `float_instructions` | calculations with floating-point numbers |
+| `comparison_instructions` | comparisons and `logical_not` |
+| `conversion_instructions` | conversions |
+| `check_instructions` | checks |
+| `call_instructions` | calls |
+| `block_end_instructions` | `jump`, `branch`, `return`, `exit` |
+
+Each class contains everything that the bytecode knows about its instructions: the table with their properties, a method to add each one, and the check of their types. The builder only gives access to them:
+
+```cpp
+const auto sum = builder.integers.add(left, right);
+const auto is_less = builder.comparisons.less_signed(sum, limit);
+builder.block_ends.branch(is_less, body, end);
+```
+
+### Properties of an instruction
+
+The table of a domain contains the name, the number of operands, whether it has a result, whether it ends a block, whether it needs a position, and whether it has an effect other than its result. The builder, verifier, printer and later the optimizer all use this table. A new instruction is therefore added to `opcode` and to the class of its domain, together with its translation in the backend.
+
+### Storage
+
+- Every number has a type of its own, such as `register_number`, `block_number` and `function_number`. The C++ compiler then rejects a block where a register is needed.
+- An `instruction` has a fixed size of 32 bytes, so that two fit in a cache line. It contains the `opcode`, the type, the number of its first result, its fixed value, the number of what it refers to, and the number of its position.
+- The operands are in one list for each function. An instruction has the place of the first one, and their number.
+- The types of the registers are also in one list for each function, with the number of the register as the index.
+- Each block has its own list of instructions, so that the optimizer can change one block without moving the others.
+
+## From the AST to bytecode
+
+Everything is in `compiler/emit`:
+
+| Part | Responsibility |
+|---|---|
+| `bytecode_emitter` | The entry point. Decides which functions are emitted, makes the start function, and fills the other parts of the program. |
+| `definition_numbers` | The number in the bytecode of each function, module variable, text and external function |
+| `type_translator` | Tells how a type of Shade is stored: in one register, in two, or in memory. Asks `type_expression` and `type_definition` for sizes and offsets. |
+| `function_context` | What all parts share for one function: the `function_builder`, the current block, the place of each variable, and the classes below |
+| `statement_emitter` | Chooses the class for a statement |
+| `expression_emitter` | Chooses the class for an expression that gives a value |
+| `place_emitter` | Chooses the class for a variable, field or element: the address where something is stored |
+
+Those three only choose. The logic is in a folder for each domain, with one class for each construct, as for the checks of the code analysis:
+
+| Folder | Classes |
+|---|---|
+| `statements` | `if_emitter`, `while_emitter`, `for_emitter`, `foreach_emitter`, `loop_exit_emitter` for `break` and `continue`, `return_emitter`, `exit_emitter` |
+| `expressions` | `literal_emitter`, `arithmetic_emitter`, `bitwise_emitter`, `comparison_emitter`, `logical_emitter`, `increment_emitter`, `conditional_expression_emitter`, `length_emitter`, `lambda_emitter` |
+| `places` | `variable_emitter`, `field_emitter`, `element_emitter` |
+| `assignments` | `declaration_emitter`, `value_assignment_emitter`, `reference_assignment_emitter`, `move_assignment_emitter`, `compound_assignment_emitter` |
+| `conversions` | `conversion_emitter`, which chooses, and `number_conversion_emitter`, `boolean_conversion_emitter`, `enum_conversion_emitter`, `text_conversion_emitter`, `reference_conversion_emitter`, `array_conversion_emitter` |
+| `calls` | `function_call_emitter`, `function_value_call_emitter`, `external_call_emitter`, `constructor_emitter`, `argument_emitter` |
+| `creation` | `initializer_list_emitter`, `array_list_emitter`, `new_object_emitter`, `new_array_emitter`, `zero_value_emitter` |
+| `lifetimes` | `scope_tracker`, for what must be released at the end of a block, and `release_emitter`, for the code that does it |
+
+A class is only added when the [part of the language](translation.md#order-of-building) that needs it is built.
+
+Two small structs go between them:
+
+- `emitted_value`: the result of an expression. Nothing, one register, two registers, or the address of a value in memory.
+- `emitted_place`: the address of a variable, field or element, with its type.
+
+### Rules
+
+- The emitter has no type rules of its own. It asks the [type checker](../type-checker.md), as the code analysis does.
+- The emitter does not change the AST or the definitions. The numbers are therefore in `definition_numbers`, and not in the definitions.
+- It never logs an error about the source. All of these have been reported before. Something that it does not expect is a mistake in the compiler, and gives a `compiler_exception`.
+- The order of the module-level statements comes from `get_module_statements`, which the code analysis uses too. It moves from `compiler/analysis` to `compiler/meta`, so that the emitter does not depend on the analysis.
+- It does not optimize. The code can contain more loads, stores and checks than needed.
+- It walks through the AST itself, and does not use the `code_walker` of the [code analysis](../code-analysis.md#overview). That one tells many checks what happens, but an expression here must give a value back to the code around it.
+
+## The backend
+
+The backend gets the same division. `backend/lowering` has a class for each domain, such as `integer_lowering`, and one for each instruction that takes several steps, such as `division_lowering`. The division of the machine layer belongs to its own design.
+
+## Tests
+
+| Folder | Tests |
+|---|---|
+| `tests/bytecode` | The builder, the verifier with correct and incorrect functions, and the printer |
+| `tests/emit` | A source is compiled, and the text of a function in the bytecode is compared. The verifier runs for each of them. |
+| `tests/backend` | Bytecode is made with the `function_builder`, without a source. It is run, and the result is compared. |
+| `tests/runtime` | A source is compiled and run |
+
+A helper `emitted_source` in `tests/emit` does for the bytecode what `parsed_source` and `analyzed_source` do for the steps before it. A domain `emit_benchmarks` is added to the [benchmarks](../benchmarks.md).
+
+## Code that is removed
+
+`compiler/emit/emit`, `runtime/vm`, `shared/instruction.hpp`, `shared/opcodes.hpp` and `shared/vmconstants.hpp` belong to the virtual machine of an earlier project. Nothing in the compiler uses them.
