@@ -48,11 +48,20 @@ namespace shade {
             static void parse_generic_arguments(type_expression &type, const std::optional<parsed_range> &argument_range, const source_scope &scope);
             /// Logs an error if an array is too large for any program.
             static void validate_array_size(type_expression &type, size_t token_index, const source_scope &scope);
+            /// Parses the brackets after the type of an element. If there are any, the type becomes that of the array.
             static void parse_array_parts(type_expression &type, size_t to_token_index, const source_scope &scope);
+            /// Parses an array of which the type of the elements is between parentheses, such as `owned (ref node)[]`. Empty if the tokens do not start with one.
+            static std::optional<type_expression> parse_grouped_type(size_t from_token_index, size_t to_token_index, const source_scope &scope);
+            /// Parses all pairs of brackets, starting at the end of the type, and moves that end after them.
+            static std::vector<array_part> parse_brackets(type_expression &type, size_t to_token_index, const source_scope &scope);
+            static void set_array_type(type_expression &type, const std::vector<array_part> &parts, bool is_owned, bool is_const, size_t bracket_index, const source_scope &scope);
             /// Parses types that are separated by commas. The owner becomes invalid if one of them is.
             static std::vector<type_expression> parse_type_list(type_expression &owner, const token_part &list, const source_scope &scope);
             static std::optional<type_expression> parse_complete_type(const token_part &part, const source_scope &scope);
         public:
+            /// Whether the token is `owned`, `const`, `ref` or `ptr`.
+            static bool is_modifier(const language_token &token);
+
             static constexpr std::string_view array_too_large_message = "This array is too large.";
             static constexpr std::string_view empty_generic_list_message = "The list of generic arguments is empty. Leave out the brackets.";
 

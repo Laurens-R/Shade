@@ -166,7 +166,7 @@ TEST(constructors, calls) {
     EXPECT_EQ(describe("struct b { func make() -> a { return a(1); } }", "a(2); } struct a { constructor(i32 x) { } func copy() -> a { return a(3); }"), "a[2]");
     EXPECT_EQ(describe(file, "point(1, missing);"), std::string("2:21 ") + unknown_token + "\n");
     EXPECT_EQ(describe(file, "point(1, 2;").empty(), false);
-    EXPECT_EQ(describe(file, "point(1, 2) = p;", "point p"), "2:31 This value is released after the statement, so it cannot be assigned to. Only a call that returns a `ref` or `ptr` can be used here.\n");
+    EXPECT_EQ(describe(file, "point(1, 2) = p;", "point p"), "2:31 This value is released after the statement, so it cannot be assigned to. Only a call that returns a `ref`, `ptr` or dynamic array can be used here.\n");
 }
 
 //see /docs/language/functions.md#overloading

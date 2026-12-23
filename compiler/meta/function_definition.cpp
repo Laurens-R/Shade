@@ -71,6 +71,16 @@ namespace shade {
         return origin_of_definition ? origin_of_definition->surrounding_function : nullptr;
     }
 
+    const function_definition &function_definition::get_source_function() const {
+        const auto *function = this;
+
+        while (const auto *const surrounding_function = function->get_surrounding_function()) {
+            function = surrounding_function;
+        }
+
+        return *function;
+    }
+
     type_expression function_definition::create_this_type() const {
         type_expression type;
 

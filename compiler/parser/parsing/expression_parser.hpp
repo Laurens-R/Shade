@@ -168,7 +168,9 @@ namespace shade {
             static bool can_be_constant(const ast_node &value);
             /// Determines whether a variable of a module is a constant, if that is not known yet. Returns false after logging an error if its value is being determined, so that it depends on itself.
             static bool complete_constant(const std::vector<language_token> &tokens, variable_definition &variable, const language_token &name_token, compile_context &context);
-            /// Parses the new array that starts at the given name of a type, such as `i32[n]` or `box<i32>[2][]`. The first `[` follows the generic arguments. Returns the first token after it, or nothing after logging an error.
+            /// Parses a new array of which the elements have modifiers, such as `owned ref node[n]`. Returns the first token after it, or nothing after logging an error.
+            static std::optional<size_t> parse_new_array_with_modifiers(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// Parses the new array that starts at the given name of a type, or at the modifiers before it, such as `i32[n]` or `box<i32>[2][]`. The first `[` follows the generic arguments. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_new_array(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Parses the struct value after the given `new`. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_allocation(ast_node &node, const std::vector<language_token> &tokens, size_t new_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);

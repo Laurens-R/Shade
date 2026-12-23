@@ -56,10 +56,10 @@ A default value cannot need itself again, because it would be infinite. This hap
 ```shade
 struct node {
     i32 value = 0;
-    node[] next = { { } };              // error: the node in the list needs the default value of next
-    node[] other = { { other = { } } }; // ok
-    node[] more = node[1];              // error: the new node needs the default value of more
-    node[] rows = node[0];              // ok: no node is created
+    owned node[] next := { { } };               // error: the node in the list needs the default value of next
+    owned node[] other := { { other := { } } }; // ok
+    owned node[] more := node[1];               // error: the new node needs the default value of more
+    owned node[] rows := node[0];               // ok: no node is created
 }
 ```
 
@@ -149,6 +149,16 @@ struct logger {
 }
 ```
 
+Using `this` as a whole counts as using every field: calling a method on it, also without writing `this`, passing it on, or capturing it in a lambda. That code could use any field, so it is only allowed after all fields without a zero value have been assigned.
+
+```shade
+constructor(string path) {
+    prepare();              // error: target has no value yet
+    target = file(path);
+    prepare();              // ok
+}
+```
+
 A constructor can also give a value to a `const` field of the value that it creates, at most once. This replaces the default value if there is one. It is done with the operator that the declaration of the field would need: `=` or `<-` for a plain value, and `:=` or `<-` for a `const ref` or `const ptr`. After the constructor, the field cannot change anymore.
 
 ```shade
@@ -175,6 +185,7 @@ This only holds for the field itself, not for a part of it, and not for a field 
 
 - At the end of a block, its variables are released in the reverse order of their declaration.
 - When a struct value is released, the body of its destructor runs first. Then its fields are released, the last one first. The destructor can therefore still use every field.
+- The variables of modules are released when the program ends, in the reverse order in which they got their value. This is after `main`, or later if the [host](modules.md#program-start) keeps the program to call its functions. They are not released after [`exit`](statements.md#ending-the-program) or a runtime error.
 
 ## Objects with their own memory
 
@@ -213,6 +224,13 @@ It is an error to use a `ref` after the object that it refers to has been releas
 | debug build | a runtime error at the moment the `ref` is used |
 | release build | not checked; the result is unpredictable |
 
+The compiler sees it for certain if one of these comes directly after `return`:
+
+- a local variable or an ordinary parameter, or a part of one, in a function that returns a `ref` or `ptr`
+- a lambda that has captured a local variable or an ordinary parameter by reference
+
+An ordinary parameter is one that is not a reference itself. In every other case, the rule for a debug or release build applies.
+
 A debug build checks that the memory at the address is still in use. A `ref` itself remains an address and a size in both builds. A `ref` that is left over but not used is not an error. A `ptr` is never checked.
 
 ```shade
@@ -230,7 +248,7 @@ func f() -> ref i32 {
 ## Copying and moving
 
 - `=` copies a struct value with all its fields. The source stays usable.
-- A struct that has a destructor or an `owned ref` field, directly or in a nested struct, cannot be copied. Using `=` with an existing variable or field of such a struct is a compile error.
+- A struct that has a destructor, or a field that is an `owned ref` or an `owned T[]`, directly or in a nested struct, cannot be copied. Using `=` with an existing variable or field of such a struct is a compile error.
 - A new value, from a constructor, an initializer list or a function call, goes directly into the variable. Nothing is copied, so `=` is always allowed for it.
 - `<-` moves a struct value. A variable cannot be used until it gets a new value, and a field or array element gets its zero value. See [Moving](types/references.md#moving).
 
@@ -289,7 +307,7 @@ Struct values cannot be compared with `==` or `!=`. This is a compile error; use
 | Invalid constructor or destructor | It is written with `func`, a name or a return type, or a destructor has parameters | compile |
 | Destructor called by name | A destructor is called in the source | compile |
 | `const` field is given twice | A constructor gives a value to a `const` field that may already have got one in that constructor, on any path | compile |
-| Field without a value | A constructor uses a field that has no zero value before it has been assigned, or ends without assigning it | compile |
+| Field without a value | A constructor uses a field that has no zero value, or `this` as a whole, before that field has been assigned, or ends without assigning it | compile |
 | New object without an owner | The result of `new` does not go to an `owned ref`, but for example to a regular `ref` or a `ptr` | compile |
 | `new` without a struct value | `new` is not followed by a constructor call, an initializer list or the zero value of a struct, as in `new i32(5)` | compile |
 | Use of a released object | A `ref` is used after the object that it refers to has been released. A compile error only if the compiler can see it for certain. See [Using a released object](#using-a-released-object). | compile, debug |

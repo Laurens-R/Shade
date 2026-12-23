@@ -23,6 +23,8 @@ namespace shade {
         /// The number of elements. Always 0 for a dynamic array, because it is only known at runtime, and for a size that is still a calculation.
         uint64_t size = 0;
         bool is_dynamic = false;
+        /// Whether the array that this part refers to belongs to the value with this type. Only for a dynamic array.
+        bool is_owned = false;
         /// Only for a size that depends on a generic parameter. See /docs/compiler/parser/type-expressions.md#sizes-with-a-generic-parameter.
         /// It is shared between copies, because it never changes: filling in the arguments gives a new one.
         std::shared_ptr<const ast_node> calculation;
@@ -33,7 +35,7 @@ namespace shade {
         /// Fills in the generic arguments in a calculation. The result is an ordinary size if it can be calculated now. An error if the modifiers in a type cannot be combined.
         [[nodiscard]] std::expected<array_part, type_error> fill_in_generics(const std::vector<cstring> &parameter_names, const std::vector<type_expression> &arguments) const;
 
-        /// Two calculations are the same if they are written in the same way.
+        /// Two calculations are the same if they are written in the same way. The owner of an array plays no part.
         bool operator==(const array_part &other) const;
     };
 } // shade

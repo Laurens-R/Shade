@@ -100,6 +100,7 @@ SET( LIB_SHADE_COMPILER
        compiler/meta/attribute_instance.hpp
        compiler/ast/ast_node.cpp
        compiler/ast/ast_node.hpp
+       compiler/ast/variable_identity.hpp
         compiler/lang/ops_and_actions.hpp
        compiler/meta/module_definition.cpp
        compiler/meta/module_definition.hpp
@@ -116,7 +117,16 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/type_expression_parser.hpp
         compiler/parser/parsing/generic_parameter_parser.cpp
         compiler/parser/parsing/generic_parameter_parser.hpp
-        compiler/parser/parsing/generic_use_scope.hpp
+        compiler/generic_use_scope.hpp
+        compiler/analysis/analysis_context.cpp
+        compiler/analysis/analysis_context.hpp
+        compiler/analysis/code_analyzer.cpp
+        compiler/analysis/code_analyzer.hpp
+        compiler/analysis/code_walker.hpp
+        compiler/analysis/flow_tracker.cpp
+        compiler/analysis/flow_tracker.hpp
+        compiler/analysis/checks/return_path_check.cpp
+        compiler/analysis/checks/return_path_check.hpp
         compiler/parser/parsing/instance_parser.cpp
         compiler/parser/parsing/instance_parser.hpp
         compiler/parser/parsing/constant_expression_parser.cpp
@@ -247,6 +257,12 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/attribute_tests.cpp
         tests/parser/inferred_type_tests.cpp
         tests/parser/definition_error_tests.cpp
+        tests/analysis/analyzed_source.hpp
+        tests/analysis/analysis_context_tests.cpp
+        tests/analysis/code_walker_tests.cpp
+        tests/analysis/flow_tracker_tests.cpp
+        tests/analysis/return_path_check_tests.cpp
+        tests/parser/variable_identity_tests.cpp
         tests/parser/expression_parser_tests.cpp)
 target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(tests PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_shared)

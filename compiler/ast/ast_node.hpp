@@ -12,6 +12,8 @@
 #include "../../shared/utils/cstring.hpp"
 #include "../lexer/language_token.hpp"
 
+#include "variable_identity.hpp"
+
 namespace shade {
     struct type_definition;
     struct type_expression;
@@ -97,6 +99,8 @@ namespace shade {
             std::shared_ptr<const ast_node> constant_value;
             function_definition *related_function_definition = nullptr;
             cstring value;
+            /// Only for a `variable_reference`, `variable_definition` or `member_access`.
+            variable_identity variable;
             bool is_unary_operation = false;
             /// For a `function_call`: the function itself is the value, as in `apply(twice, 5)`, so it is not called.
             bool is_function_value = false;

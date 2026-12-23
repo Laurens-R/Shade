@@ -42,7 +42,7 @@ static constexpr std::string_view definitions = R"(
 )";
 
 static constexpr std::string_view parameters =
-    "i32 a, i64 b, u8 u, u32 c, f32 f, f64 d, bool t, string s, point p, ref point r, ref i32 q, ref i32 z, ptr i32 k, i32[] n, i32[3] v, const i32 e, list<i32> l, pair<string, i32> x, pair<string, i64> y, ref i32[] w, ref func(i32) -> string h";
+    "i32 a, i64 b, u8 u, u32 c, f32 f, f64 d, bool t, string s, point p, ref point r, ref i32 q, ref i32 z, ptr i32 k, i32[] n, i32[3] v, const i32 e, list<i32> l, pair<string, i32> x, pair<string, i64> y, owned i32[] w, ref func(i32) -> string h";
 
 /// The AST and the type of an expression, such as `(+ i64(a) b) : i64`.
 static std::string describe(const std::string_view function, const std::string_view expression) {
@@ -101,7 +101,7 @@ static std::string cannot_refer_to_null(const std::string &type, const std::stri
 }
 
 static std::string always_has_an_address(const std::string &type) {
-    return "The address of a `" + type + "` is never null. Only that of a `ref` or `ptr` can be compared with `null`.";
+    return "The address of a `" + type + "` is never null. Only that of a `ref`, `ptr` or dynamic array can be compared with `null`.";
 }
 
 static std::string cannot_derive(const std::string &parameter) {
@@ -226,17 +226,17 @@ TEST(expression_types, structs_cannot_be_compared) {
 //see /docs/language/expressions.md#comparison-operators
 TEST(expression_types, arrays_and_functions_cannot_be_compared) {
     expect_error_in_each_expression(cannot_use("i32[]"), {"n == n", "n != n", "n < n", "n == w", "n == 1"});
-    expect_error_in_each_expression(cannot_use("ref i32[]"), {"w == w", "w == n"});
+    expect_error_in_each_expression(cannot_use("owned i32[]"), {"w == w", "w == n"});
     expect_error_in_each_expression(cannot_use("i32[3]"), {"v == v", "v >= v"});
     expect_error_in_each_expression(cannot_use("ref func(i32) -> string"), {"h == h", "h != text", "text == text", "h > h"});
     expect_types({
-        {"n[0] == v[0]", "(== (at n 0) (at v 0)) : bool"}, {"w == null", "(== w null) : bool"}, {"null !== h", "(!== null h) : bool"}, {"n :== w", "(:== n w) : bool"}, {"w :== w", "(:== w w) : bool"}, {"h :== h", "(:== h h) : bool"}
+        {"n[0] == v[0]", "(== (at n 0) (at v 0)) : bool"}, {"w :== null", "(:== w null) : bool"}, {"null !== h", "(!== null h) : bool"}, {"n :== w", "(:== n w) : bool"}, {"w :== w", "(:== w w) : bool"}, {"h :== h", "(:== h h) : bool"}
     });
 }
 
 //see /docs/language/expressions.md#arithmetic-operators and /docs/language/expressions.md#bitwise-operators
 TEST(expression_types, arrays_and_structs_in_a_calculation) {
-    expect_error_in_each_expression(cannot_use("i32[]"), {"n + 1", "1 + n", "n + n", "w - 1", "n * 2", "n / 2", "n % 2", "s + n", "-n", "n & 1", "1 | n", "w ^ 1", "~n", "~w", "n << 1", "1 >> n"});
+    expect_error_in_each_expression(cannot_use("i32[]"), {"n + 1", "1 + n", "n + n", "w - 1", "w ^ 1", "~w", "n * 2", "n / 2", "n % 2", "s + n", "-n", "n & 1", "1 | n", "~n", "n << 1", "1 >> n"});
     expect_error_in_each_expression(cannot_use("i32[3]"), {"v + v", "v & v"});
     expect_error_in_each_expression(cannot_use("point"), {"p & 1", "1 | p", "p ^ p", "r & 1", "~p", "~r", "p << 1", "1 >> p"});
     expect_types({{"n[0] + 1", "(+ (at n 0) 1) : i32"}, {"p.x & 1", "(& p.x 1) : i32"}});
@@ -245,9 +245,10 @@ TEST(expression_types, arrays_and_structs_in_a_calculation) {
 //see /docs/language/types/references.md#null
 TEST(expression_types, comparison_with_null) {
     expect_types({
-        {"s == null", "(== s null) : bool"}, {"null != s", "(!= null s) : bool"}, {"n == null", "(== n null) : bool"}, {"w != null", "(!= w null) : bool"},
+        {"s == null", "(== s null) : bool"}, {"null != s", "(!= null s) : bool"}, {"n :== null", "(:== n null) : bool"}, {"w !== null", "(!== w null) : bool"},
         {"r :== null", "(:== r null) : bool"}, {"null !== r", "(!== null r) : bool"}, {"q :== null", "(:== q null) : bool"}, {"k !== null", "(!== k null) : bool"}, {"w :== null", "(:== w null) : bool"}
     });
+    expect_error_in_each_expression("A dynamic array is a reference. Use `:==` or `!==` to compare it with `null`.", {"n == null", "null != w"});
     expect_error_in_each_expression(cannot_refer_to_null("ref point", "point"), {"r == null", "null != r"});
     expect_error_in_each_expression(cannot_refer_to_null("ref i32", "i32"), {"q == null"});
     expect_error_in_each_expression(cannot_refer_to_null("ptr i32", "i32"), {"k != null"});
@@ -393,7 +394,6 @@ TEST(expression_types, raw_addresses) {
     expect_error_in_each_expression(cannot_convert_explicitly("f32", "ptr"), {"ptr(f)"});
     expect_error_in_each_expression(cannot_convert_explicitly("f64", "ptr"), {"ptr(1.5)"});
     expect_error_in_each_expression(cannot_convert_explicitly("bool", "ptr"), {"ptr(t)", "ptr(true)"});
-    expect_error_in_each_expression(cannot_convert_explicitly("string", "ptr"), {"ptr(s)"});
     expect_error_in_each_expression(cannot_convert_explicitly("point", "ptr"), {"ptr(p)", "ptr(r)"});
     expect_error_in_each_expression(cannot_derive("T"), {"show(ptr(a))"});
 }

@@ -204,9 +204,19 @@ TEST(lambdas, uses_of_captured_variables) {
     const std::string begin = "struct p { i32 x; func add(i32 y) { } } func f(p v, i32[] list, ref func(i32) -> i32 g, ptr p a) { ";
 
     expect_lambdas(begin + "() { v.x = 1; v.add(2); }(); }", {"[ref p v]() (= v.x 1) v.add[2]"});
-    expect_lambdas(begin + "() -> i32 { return list[0] + g(1); }(); }", {"[ref i32[] list, ref func(i32) -> i32 g]() -> i32 (return (+ (at list 0) (call g 1)))"});
-    expect_lambdas(begin + "() { i32[] copy = list; ref p other := v; }(); }", {"[ref i32[] list, ref p v]() (define copy (= copy list)) (define other (:= other v))"});
-    expect_lambdas(begin + "() { foreach (i32 i in list) { i; } }(); }", {"[ref i32[] list]() (foreach (define i) list {i})"});
+    expect_lambdas(begin + "() -> i32 { return list[0] + g(1); }(); }", {"[i32[] list, ref func(i32) -> i32 g]() -> i32 (return (+ (at list 0) (call g 1)))"});
+    expect_lambdas(begin + "() { i32[] copy := list; ref p other := v; }(); }", {"[i32[] list, ref p v]() (define copy (:= copy list)) (define other (:= other v))"});
+    expect_lambdas(begin + "() { foreach (i32 i in list) { i; } }(); }", {"[i32[] list]() (foreach (define i) list {i})"});
+}
+
+//see /docs/language/functions.md#capturing-a-reference
+TEST(lambdas, captured_arrays) {
+    expect_lambdas("func f(owned i32[] a) { () { a[0]; }(); }", {"[i32[] a]() (at a 0)"});
+    expect_lambdas("func f(owned ref i32[] a) { [ref a]() { a[0]; }(); }", {"[const ref i32[] a]() (at a 0)"});
+    expect_lambdas("func f(i32[] a) { [a]() { a[0]; }(); }", {"[i32[] a]() (at a 0)"});
+    expect_lambdas("func f(i32[3] a) { () { a[0]; }(); }", {"[ref (i32[3]) a]() (at a 0)"});
+    expect_lambdas("func f(i32[3] a) { [a]() { a[0]; }(); }", {"[i32[3] a]() (at a 0)"});
+    expect_message("func f(owned i32[] a) { [a]() { a[0]; }(); }", "`a` owns an array, which cannot be copied. Write `ref a`.");
 }
 
 TEST(lambdas, private_module_variables) {

@@ -41,6 +41,10 @@ namespace shade {
         return add_instruction({.type = instruction_type::optional_match_single, .match_tokens = {token}, .key = key});
     }
 
+    range_parser &range_parser::optional_capture_repeated_token(const cstring &token, const cstring &key) {
+        return add_instruction({.type = instruction_type::optional_match_repeated, .match_tokens = {token}, .key = key});
+    }
+
     range_parser &range_parser::optional_match_and_capture_any_token(const std::vector<cstring> &tokens, const cstring &key) {
         return add_instruction({.type = instruction_type::optional_match_single, .match_tokens = tokens, .key = key});
     }
@@ -137,6 +141,21 @@ namespace shade {
             bool stop_iterating = false;
 
             switch (instruction.type) {
+                case instruction_type::optional_match_repeated: {
+                    const size_t start_index = current_token_index;
+
+                    while (current_token_index <= to_index && current_token_index < tokens.size() && contains_token(tokens[current_token_index], instruction.match_tokens)) {
+                        current_token_index++;
+                    }
+
+                    if (current_token_index == start_index) {
+                        continue;
+                    }
+
+                    results.add_captured_range(start_index, current_token_index - 1, instruction.key);
+                    matched = true;
+                }
+                break;
                 case instruction_type::optional_match_single: {
                     if (!contains_token(tokens[current_token_index], instruction.match_tokens)) {
                         continue;

@@ -55,8 +55,12 @@ If a modifier is written before `T`, and the argument already has modifiers, the
 | `ref T` | `owned ref node` | `ref node`, which refers to the owned object |
 | `ref T` | `const point` | `const ref point` |
 | `const T` | `ref point` | `const ref point` |
+| `ref T` | `i32[]` or `owned i32[]` | `i32[]`, because a dynamic array is already a reference |
+| `owned T[]` | `ref point` | `owned (ref point)[]`, which does not own the points |
+| `owned T[]` | `owned ref node` | `owned ref node[]` |
+| `T[]` | `owned ref node` | `const ref node[]`: without `owned`, an array in generic code never owns anything |
 
-A combination that has no meaning is a compile error, such as `ref T` if `T` is `ptr point`. `ptr T` is an error if `T` is a `ptr`, `ref` or `owned ref`: there is no pointer to a pointer or to a reference. See [Modifiers](../types/type-expressions.md#modifiers) for the valid types.
+A combination that has no meaning is a compile error, such as `ref T` if `T` is `ptr point`. `ptr T` is an error if `T` is a `ref`, `owned ref`, array or `string`: there is no pointer to a reference, or to a value that needs its length. If `T` is a `ptr point`, `ptr T` is a [`ptr ptr point`](../types/references.md#pointers-to-pointers). See [Modifiers](../types/type-expressions.md#modifiers) for the valid types.
 
 ```shade
 struct list<T> {
@@ -75,6 +79,6 @@ list<owned ref node> b;     // get gives a ref node
 | Arguments for something that is not generic | Generic arguments follow the name of a type that has no generic parameters, such as `i32<u8>` | compile |
 | `var` as an argument | A generic argument is `var` | compile |
 | Different types | A value of a generic type is used where the same struct with other arguments is required, as in `box<i64> b = a;` if `a` is a `box<i32>` | compile |
-| Combination without a meaning | A modifier before `T` cannot be combined with those of the argument: `ref T` if `T` is a `ptr`, or `ptr T` if `T` is a `ptr`, `ref` or `owned ref` | compile |
+| Combination without a meaning | A modifier before `T` cannot be combined with those of the argument: `ref T` if `T` is a `ptr`, or `ptr T` if `T` is a `ref`, `owned ref`, array or `string` | compile |
 
 For the use of a private type as an argument, see [Modules](../modules.md#errors).

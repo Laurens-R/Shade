@@ -65,6 +65,12 @@ Next steps:
 
 **`has_errors` on every definition, 2026-12-20:** built at the user's request, so that a later analyzer can skip what is already known to be wrong. `error_marker` sets it from the positions of the errors, so new errors are included automatically and no parser has to set it. See "Definitions with an error" in `docs/compiler/parser/ast.md`, also for the two cases in which a type is unknown without a mark. `parsed_source` checks for every test source that the marks match the errors. Other tests are in `definition_error_tests.cpp`.
 
+## Code analysis
+
+**Step 1, 2026-12-23:** the user approved [code-analysis.md](../docs/compiler/code-analysis.md) after Q303 to Q310 were answered, with the code in `compiler/analysis`. Built: `ast_node::variable` (`variable_identity`), `variable_definition::index`, and `first_use` and `end_of_body` in `function_definition`. The struct `used_function` is gone, because the function itself now has the position.
+
+**Step 2, 2026-12-23:** the walk itself, with the first check. `code_analyzer` runs in `compile_from_source` after the parser. `return_path_check` reports a missing `return` at the `}` of the function. `flow_tracker` already has facts and loops with remembered uses, tested without an AST and through a check that only exists in `code_walker_tests.cpp`. `generic_use_scope` moved to `compiler`. What was left out is in [next-steps.md](next-steps.md).
+
 ## Program structure (`compiler/meta`)
 
 **Status on 2026-12-19:** checked against the specification and made more robust at the user's request, with tests in `tests/meta`. Sizes and offsets follow [Layout](../docs/language/types/layout.md#layout), and one rule (`variable_definition::get_offset_for_next`) is used for fields, local variables and module variables. Adding a definition under a module or type that does not exist returns `nullptr`. `type_definition::alignment` was removed, because the alignment follows from the fields. Q101 was answered on the same day; Q102 and Q103 are open, and Q104 (arrays of references) is deferred by the user.
@@ -124,6 +130,14 @@ Next steps:
 **`exit`, attributes, external functions and structs with the same name built, 2026-12-22:** by three subagents, one after another, following Q237 to Q250. New: `attribute_parser`, `attribute_instance.hpp`, `constant_evaluator::evaluate_string`, `type_checker::choose_list_struct` and `check_external_type`. `program_structure` keeps a list of types per path, and a method finds its struct through `related_type`. The steps of `choose_function` that structs need as well moved to `match_values` and `choose_best_match`. All 726 tests pass.
 
 **Q251 to Q254 built, 2026-12-22:** an empty `<>` after a type is an error, and an initializer list without exactly one fitting struct has its own errors about structs (`no_matching_struct`, `ambiguous_struct`). Q251 and Q252 only changed the documentation. All 727 tests pass.
+
+**Arrays as references built, 2026-12-22:** following Q104, Q106 and Q255 to Q269, after the user decided that a dynamic array is always a reference and that modifiers belong to the elements. New: `element_modifiers`, `array_part::is_owned`, `type_expression::create_array` and `get_borrowed_type`, `type_checker::can_lend` and `is_new_array`, and the errors `array_needs_move_operator`, `array_value_null`, `array_without_owner` and `captured_array`. `array_of_references` is gone. Tests of the old notation were rewritten to the new specification. All 735 tests passed.
+
+**Index on a `ptr`, 2026-12-22:** the user answered Q270 to Q277 about the consequences of the new array rules. `p[i]` works on a `ptr`, see `type_checker::get_element_type` and `check_index`, and `ptr string` was an error, until Q278. All 737 tests pass.
+
+**`ptr string`, 2026-12-23:** a `ptr string` is a `char **` (Q278 to Q281). The rules are in `type_checker.cpp`: `is_text_of_c`, `can_be_text_of_c` and `can_be_list_of_texts`, now [Pointers](../docs/compiler/type-checker.md#pointers). Making the temporary list for C belongs to code generation. **Replaced on the same day** by Q283 to Q289, see below.
+
+**Pointers, C and the host built, 2026-12-23:** following Q283 to Q301. `type_expression::pointer_count` replaces the flag `is_ptr`, and the range parser has `optional_capture_repeated_token`. `ptr string` is an error again (`pointer_to_string`). New in the type checker: `pointer_without_index`, `text_without_conversion`, `address_of_temporary`, `ptr(...)` for strings and arrays, `string(raw)` for a `ptr u8`, and `get_converted_type`. `check_external_type` only holds for `@external_c`; the host can use every type. The tests of the `ptr string` model were rewritten to the new specification. All 747 tests pass. The C++ [host interface](../docs/runtime/host-interface.md) is only designed.
 
 ## Working notes
 

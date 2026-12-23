@@ -211,7 +211,7 @@ TEST(body_parser, break_and_continue) {
         {"while (a) { break; }", "(while a {break})"},
         {"while (a) { continue; g(); }", "(while a {continue g[]})"},
         {"for (a = 0; a < 1; a = 1) { break; }", "(for (= a 0) (< a 1) (= a 1) {break})"},
-        {"i32[] c = { 1 }; foreach (i32 x in c) { continue; }", "(define c (= c i32[]{1})) (foreach (define x) c {continue})"},
+        {"owned i32[] c := { 1 }; foreach (i32 x in c) { continue; }", "(define c (:= c owned i32[]{1})) (foreach (define x) c {continue})"},
         {"while (a) { if (b) { break; } else if (a) { continue; } else { if (a) { break; } } }", "(while a {(if b {break}) (else-if a {continue}) (else {(if a {break})})})"},
         {"while (a) { while (b) { break; } continue; }", "(while a {(while b {break}) continue})"}
     }) {

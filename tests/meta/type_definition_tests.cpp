@@ -148,7 +148,7 @@ TEST_F(type_definition_layout, recalculating_gives_the_same_offsets) {
 TEST_F(type_definition_layout, references_pointers_and_arrays) {
     auto type = type_definition::create("sample");
     type.add_field("reference", {.type = &u8_type, .is_ref = true});
-    type.add_field("pointer", {.type = &u8_type, .is_ptr = true});
+    type.add_field("pointer", {.type = &u8_type, .pointer_count = 1});
     type.add_field("dynamic_array", {.type = &u8_type, .array_parts = {{.is_dynamic = true}}});
     type.add_field("fixed_array", {.type = &u8_type, .array_parts = {{.size = 5}}});
     type.add_field("number", {.type = &i32_type});
@@ -161,7 +161,7 @@ TEST_F(type_definition_layout, references_pointers_and_arrays) {
 TEST_F(type_definition_layout, reference_to_an_array_is_one_reference) {
     const type_expression reference{.type = &i32_type, .array_parts = {{.size = 5}}, .is_ref = true};
     const type_expression owned_reference{.type = &i32_type, .array_parts = {{.size = 5}}, .is_owned = true, .is_ref = true};
-    const type_expression pointer{.type = &i32_type, .array_parts = {{.size = 5}}, .is_ptr = true};
+    const type_expression pointer{.type = &i32_type, .array_parts = {{.size = 5}}, .pointer_count = 1};
     const type_expression dynamic_array_reference{.type = &i32_type, .array_parts = {{.is_dynamic = true}}, .is_ref = true};
 
     EXPECT_EQ(reference.get_size(), 16);
@@ -201,7 +201,7 @@ TEST_F(type_definition_layout, array_that_is_too_large) {
     EXPECT_EQ(type.get_size(), shade::largest_size);
     EXPECT_EQ(get_offsets(type), (std::vector<size_t>{0, 0x6000000000000000, shade::largest_size}));
 
-    const type_expression pointer{.type = &i64_type, .array_parts = {{.size = 0x2000000000000000}}, .is_ptr = true};
+    const type_expression pointer{.type = &i64_type, .array_parts = {{.size = 0x2000000000000000}}, .pointer_count = 1};
     EXPECT_EQ(pointer.get_size(), 8);
 }
 

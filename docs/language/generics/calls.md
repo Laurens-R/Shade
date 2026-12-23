@@ -10,13 +10,13 @@ func max<T>(T a, T b) -> T { }
 max(1, 2);              // T is i64, the default type of the literals
 max<u8>(1, 2);          // T is u8
 
-func empty<T>() -> T[] { }
+func empty<T>() -> owned T[] { }
 
 empty<i32>();           // ok
 empty();                // error: T cannot be derived
 ```
 
-The place where the result goes is never used to derive an argument: `i32[] a = empty();` is an error too.
+The place where the result goes is never used to derive an argument: `owned i32[] a <- empty();` is an error too.
 
 A call writes all generic arguments or none. If only one of them cannot be derived, all of them are written.
 
@@ -47,10 +47,10 @@ If `T` is only a part of the type of a parameter, as in `T[]`, `ref T`, `box<T>`
 
 ```shade
 func first<T>(T[] items) -> T { }
-func map<T, U>(T[] items, ref func(T) -> U f) -> U[] { }
+func map<T, U>(T[] items, ref func(T) -> U f) -> owned U[] { }
 func swap<T>(ref T a, ref T b) { }
 
-i32[] n = { 1, 2 };
+owned i32[] n := { 1, 2 };
 first(n);                                       // T is i32
 map(n, (i32 x) -> string { return "" + x; });   // T is i32, U is string
 ```
@@ -67,7 +67,7 @@ If `T` follows exactly from one argument, such as the elements of an array, that
 ```shade
 func add<T>(T[] items, T x) { }
 
-i32[] n = { 1, 2 };
+owned i32[] n := { 1, 2 };
 i64 b = 2;
 f64 c = 2.6;
 

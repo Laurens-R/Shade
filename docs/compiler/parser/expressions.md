@@ -148,7 +148,7 @@ The type of the node is the complete type of the value, with its modifiers. This
 
 The result is a `conversion` node, the same as for an automatic conversion, but its `token` is the name of the type. An explicit conversion always gives a node, also if the type stays the same: the value inside it is then no longer a literal that can take another type. A literal inside it gets the target type itself if it fits, so that `f64(1 / 2)` is 0.5.
 
-`ptr(...)` gives a type with only the modifier `is_ptr`, for which `type_expression::is_raw_address` is `true`.
+`ptr(...)` gives a type with only a `pointer_count` of 1, and `is_const` for the address of something constant, for which `type_expression::is_raw_address` is `true`.
 
 For an enum, such as `color(1)`, the node has the enum as its type. Without a value, `color()` is a `zero_value`, see [Creating a value](#creating-a-value). If the value is [constant](../type-checker.md#literals-and-constants), `check_explicit_conversion` checks that a name has that value. Otherwise the generated code checks it, which the node does not need to mark: every `conversion` to an enum of a value that is not constant needs that check.
 
@@ -312,7 +312,7 @@ A list without a name has no type when it is parsed. Its node then has an empty 
 
 ### Array lists
 
-A list without a name is the content of an array if its first part contains no assignment operator. `parse_list` then gives an `array_list`, of which every part is a value that is parsed as a sub-expression:
+A list without a name is the content of an array if its first part contains no assignment operator, or starts with a `<-`. `parse_list` then gives an `array_list`, of which every part is a value that is parsed as an argument of a call, so that it can start with `<-`:
 
 ```text
 i32[3] a = { 1, 2, x }      array_list                  i32[3]
@@ -325,7 +325,7 @@ An `array_list` has no type when it is parsed, and its `value` is always empty. 
 
 1. The type checker checks the type and the number of elements with [`check_list_elements`](../type-checker.md#array-lists).
 2. Each element that is a list without a type gets the type of the elements. Lists can therefore contain each other, as in `{ { 1, 2 }, { 3, 4 } }` and `{ { x = 1 }, { x = 2 } }`.
-3. Each element is checked as the initial value of a declaration with `=`, so a `new` is an error.
+3. Each element is checked as an argument for a parameter with the type of the elements. An `owned ref` element therefore needs `new`, `null` or a `<-`, and a plain element cannot be a `new`.
 
 - `{ }` is an `initializer_list` when it is parsed. It becomes an `array_list` if the type is an array.
 - If nothing determines the type, the type checker gives the `reason` `elements_without_type`.
@@ -352,6 +352,7 @@ The first size gives a `[]` in the type of the node. After it, a size of which t
 - The elements get their [zero value](#zero-values). The parser asks `get_zero_value_constructors` for the type before the first `[`, and an error is logged at that type. This is not needed if there is an empty `[]`, because those elements are null. The calls are not in the AST, the same as for a `zero_value`.
 - It is an error if the first brackets are empty.
 - It can be a [default value](definitions.md#default-values-with-a-list).
+- The modifiers of the elements can come before the type, as in `owned ref node[n]`. The new array is always an `owned` one, also if its elements are not.
 - A `.` or `(` after the last size starts a [chain](chains.md), in which both are an error for an array. `(i32[n])[4]` is an index, because the new array is a sub-expression there.
 - `new i32[n]` is an error, see [Objects with their own memory](#objects-with-their-own-memory).
 

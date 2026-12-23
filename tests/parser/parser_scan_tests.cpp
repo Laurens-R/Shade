@@ -305,7 +305,7 @@ TEST(parser_analysis, declarations_without_parser_are_reported) {
 TEST(parser_analysis, damaged_source_does_not_crash) {
     parsed_source undamaged(R"(
         module m {
-            struct a { i32 x; private owned ref a[2] y := null; func b(i32 c, const ref a d) -> a { c = -c * (c + 1); } func e() { b(1, e()); } func h() -> i32 { this.x = d.x; return x + 1; } owned ref a d; }
+            struct a { i32 x; private owned a[] y := null; func b(i32 c, const ref a d) -> a { c = -c * (c + 1); } func e() { b(1, e()); } func h() -> i32 { this.x = d.x; return x + 1; } owned ref a d; }
             module n { func f(m::a x, i32[4] y) -> i32[] { g("s", 'c' << 2); } }
         }
         func g(string s, i64 t) {

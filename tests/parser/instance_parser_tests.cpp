@@ -297,9 +297,11 @@ TEST(instance_parser, private_members_of_another_instance) {
     expect_errors(box + "func f(box<i32> a) { a.value; }", "1:148 This member is private, so it can only be used in the methods of its struct.\n");
 }
 
-//the language allows it, but the compiler cannot represent the type yet
+//see /docs/language/generics/arguments.md#combining-modifiers
 TEST(instance_parser, array_of_references) {
-    expect_errors("struct p { } struct list<T> { T[] items; func get(T[] a) -> T { a[0]; return items[0]; } } func f(list<ref p> a) { a.get(null); a.items[0]; }", "");
+    parsed_source source("struct p { } struct list<T> { T[] items; func get(T[] a) -> T { a[0]; return items[0]; } } func f(list<ref p> a) { a.get(null); a.items[0]; }");
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_fields(*get_type(source, "list<ref p>")), "ref p[] items 0; 16");
 }
 
 TEST(instance_parser, arrays_that_are_too_large) {

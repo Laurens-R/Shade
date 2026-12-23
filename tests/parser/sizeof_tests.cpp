@@ -87,7 +87,11 @@ TEST(size_of, types) {
         {"point[]", "point[]: 16"},
         {"pair<u8, i32>", "pair<u8, i32>: 8"},
         {"pair<u8, i32>[]", "pair<u8, i32>[]: 16"},
-        {"ref pair<u8, i32>[2]", "ref pair<u8, i32>[2]: 16"},
+        {"owned pair<u8, i32>[]", "owned pair<u8, i32>[]: 16"},
+        {"ptr i32[3]", "ptr i32[3]: 24"},
+        {"ref func()[2]", "ref func()[2]: 32"},
+        {"owned ref point[3][]", "owned ref point[3][]: 48"},
+        {"ref pair<u8, i32>[2]", "ref pair<u8, i32>[2]: 32"},
         {"ref func(i32, i32) -> i32", "ref func(i32, i32) -> i32: 16"},
         //a variable comes before a type, also in the fields of a struct
         {"node", "owned ref node: 16"},
@@ -142,11 +146,11 @@ TEST(size_of, in_expressions) {
         {"i32(sizeof(point)) + n;", "(+ i32((sizeof point)) n)"},
         {"items[sizeof(p)];", "(at items (sizeof point))"},
         {"sizeof(p) + small;", "(+ (sizeof point) u64(small))"},
-        {"i32[sizeof(p)];", "(new i32[] (sizeof point))"},
-        {"i32[n][sizeof(p)];", "(new i32[][8] n (sizeof point))"},
-        {"i32[n][sizeof(p) / 2 - 1];", "(new i32[][3] n (- (/ (sizeof point) 2) 1))"},
-        {"i32[n][][sizeof(p) << 1];", "(new i32[][][16] n)"},
-        {"i32[n][1 << sizeof(u8)];", "(new i32[][2] n (<< 1 (sizeof u8)))"},
+        {"i32[sizeof(p)];", "(new owned i32[] (sizeof point))"},
+        {"i32[n][sizeof(p)];", "(new owned i32[][8] n (sizeof point))"},
+        {"i32[n][sizeof(p) / 2 - 1];", "(new owned i32[][3] n (- (/ (sizeof point) 2) 1))"},
+        {"i32[n][][sizeof(p) << 1];", "(new owned i32[][][16] n)"},
+        {"i32[n][1 << sizeof(u8)];", "(new owned i32[][2] n (<< 1 (sizeof u8)))"},
         {"fixed[sizeof(u16)];", "(at fixed (sizeof u16))"}
     }) {
         SCOPED_TRACE(body);
@@ -236,7 +240,7 @@ TEST(size_of, in_the_size_of_an_array) {
         {"u8[sizeof(u8[sizeof(p)])] a;", "u8[8]"},
         {"pair<u8[sizeof(p)], i32> a;", "pair<u8[8], i32>"},
         {"u8 a1; u8[sizeof(a1)] a;", "u8[1]"},
-        {"ref i32[sizeof(p)] a := null;", "ref i32[8]"}
+        {"ref i32[sizeof(p)] a;", "ref i32[8]"}
     }) {
         SCOPED_TRACE(body);
         parsed_source source(shade::cstring((std::string(declarations) + "\nfunc f" + std::string(parameters) + " {\n" + std::string(body) + " }").c_str()));
@@ -330,13 +334,13 @@ TEST(size_of, size_that_depends_on_itself) {
 
 //see /docs/compiler/parser/definitions.md#default-values-with-a-list
 TEST(size_of, default_values) {
-    parsed_source source("struct a { u64 size = sizeof(a); u64 other = sizeof(b) * 2; u64[2] list = { sizeof(b), sizeof(ref a) }; } struct b { i32 x; } func f(u64 size = sizeof(a), u8[] buffer = u8[sizeof(b)]) { }");
+    parsed_source source("struct a { u64 size = sizeof(a); u64 other = sizeof(b) * 2; u64[2] list = { sizeof(b), sizeof(ref a) }; } struct b { i32 x; } func f(u64 size = sizeof(a), u8[] buffer := u8[sizeof(b)]) { }");
     ASSERT_EQ(source.describe_errors(), "");
     const auto &fields = source.context.get_program_structure().get_type_definition("a")->fields;
     EXPECT_EQ(describe_node(*fields[0].variable_expression), "(sizeof a)");
     EXPECT_EQ(describe_node(*fields[1].variable_expression), "(* (sizeof b) 2)");
     EXPECT_EQ(describe_node(*fields[2].variable_expression), "u64[2]{(sizeof b) (sizeof ref a)}");
-    EXPECT_EQ(describe_signature(source.get_function("f")), "(u64 size = (sizeof a), u8[] buffer = (new u8[] (sizeof b)))");
+    EXPECT_EQ(describe_signature(source.get_function("f")), "(u64 size = (sizeof a), u8[] buffer = (new owned u8[] (sizeof b)))");
 
     //only the type of another parameter or field is used, see /docs/language/functions.md#default-values
     parsed_source names("struct a { u64 y = sizeof(x); i32 x; u64 z = sizeof(z); } struct b<T> { T x; u64 y = sizeof(x); } b<i16> c; func f(i32 x, u64 y = sizeof(x)) { }");
@@ -385,8 +389,8 @@ TEST(size_of, sizes_that_depend_on_a_generic_parameter) {
     EXPECT_EQ(describe_signature(source.get_function("g<i32>")), "(u8[4] x) -> u8[5]");
     EXPECT_EQ(describe_signature(source.get_function("h<i32>")), "(i32[4] x)");
     EXPECT_EQ(describe_signature(source.get_function("m<i32>")), "(ref func(u8[8]) f)");
-    EXPECT_EQ(describe_function(source.get_function("k")), "(define y) (define z) (new i32[][sizeof(T)] n (sizeof T))");
-    EXPECT_EQ(describe_function(source.get_function("k<i64>")), "(define y) (define z) (new i32[][8] n (sizeof i64))");
+    EXPECT_EQ(describe_function(source.get_function("k")), "(define y) (define z) (new owned i32[][sizeof(T)] n (sizeof T))");
+    EXPECT_EQ(describe_function(source.get_function("k<i64>")), "(define y) (define z) (new owned i32[][8] n (sizeof i64))");
 
     const auto *const instance = source.get_function("k<i64>");
     EXPECT_EQ(describe_type(instance->variables[0].type_declaration), "u8[8]");

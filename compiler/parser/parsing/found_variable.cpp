@@ -14,7 +14,8 @@ namespace shade {
             .name = variable.name,
             .type = variable.is_type_inferred && !is_type_known ? nullptr : &variable.type_declaration,
             .declaration_end_token_index = can_be_used_too_early ? variable.declaration_end_token_index : 0,
-            .definition = &variable
+            .definition = &variable,
+            .identity = {.kind = variable.related_module != nullptr ? variable_kind::module : variable_kind::local, .index = variable.index, .related_module = variable.related_module}
         };
     }
 

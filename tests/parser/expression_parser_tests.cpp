@@ -418,6 +418,10 @@ TEST(expression_parser, null) {
 
 /// The error for a declaration with `=` at the given position.
 static std::string wrong_operator(const std::string_view position, const std::string &type) {
+    if (type.starts_with("owned") && type.ends_with("[]")) {
+        return std::string(position) + " The type `" + type + "` needs `:=` for `null`, a list and a new array, and `<-` for every other value.\n";
+    }
+
     if (type.starts_with("owned")) {
         return std::string(position) + " The type `" + type + "` needs `:=` for `null` and `new`, and `<-` for every other value.\n";
     }
@@ -427,7 +431,7 @@ static std::string wrong_operator(const std::string_view position, const std::st
 
 //see /docs/language/types/references.md#assigning-to-references
 TEST(expression_parser, reference_declared_with_a_value) {
-    for (const std::string type : {"ref i32", "const ref i32", "ptr i32", "const ptr i32", "owned ref i32", "ref i32[3]", "ptr i32[]", "owned ref i32[]", "ref func() -> i32", "owned ref func()"}) {
+    for (const std::string type : {"ref i32", "const ref i32", "ptr i32", "const ptr i32", "owned ref i32", "i32[]", "ptr i32[]", "owned i32[]", "owned const i32[]", "owned ref i32[]", "owned (ref i32)[]", "ref func() -> i32", "owned ref func()"}) {
         SCOPED_TRACE(type);
         const std::string position = "2:" + std::to_string(type.length() + 11);
 
@@ -456,9 +460,9 @@ TEST(expression_parser, every_value_needs_an_address) {
     }
 
     //an assignment to an existing reference changes the value that it refers to
-    parsed_source source("func f(ref i32 r, ptr i32 p) { r = 5; p = r; i32 a = r; string s = \"a\"; i32[] b = c; } i32[] c;");
+    parsed_source source("func f(ref i32 r, ptr i32 p) { r = 5; p = r; i32 a = r; string s = \"a\"; i32[] b := c; } i32[] c;");
     EXPECT_EQ(source.describe_errors(), "");
-    EXPECT_EQ(describe_function(source.get_function("f")), "(= r 5) (= p r) (define a (= a r)) (define s (= s \"a\")) (define b (= b c))");
+    EXPECT_EQ(describe_function(source.get_function("f")), "(= r 5) (= p r) (define a (= a r)) (define s (= s \"a\")) (define b (:= b c))");
 
     //one mistake gives one error
     expect_errors("func f() {\nowned i32 a = 5; }", "2:1 Invalid combination of type modifiers.\n");

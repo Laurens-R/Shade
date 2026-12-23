@@ -33,7 +33,7 @@
 | Q79 | Can a generic function be used as a value? | Yes, with its arguments written: `twice<i32>`. | 2026-12-19 |
 | Q80 | How are generic arguments distinguished from comparisons? | By the symbol after `>`: one of `(` `)` `{` `[` `]` `,` `;` means generic arguments. The meaning of the names plays no part. | 2026-12-19 |
 | Q81 | Where are names inside a generic function looked up? | Where it is defined. | 2026-12-19 |
-| Q84 | What does `ptr T` mean if `T` is already a `ptr`, `ref` or `owned ref`? | A compile error. | 2026-12-19 |
+| Q84 | What does `ptr T` mean if `T` is already a `ptr`, `ref` or `owned ref`? | A compile error for a `ref` and `owned ref`. Since Q283, `ptr T` with a `ptr` is a `ptr ptr`. | 2026-12-19 |
 | Q85 | Can a private type be a generic argument in another module? | Yes, wherever its name can be used. Its private members remain out of reach for the generic code. | 2026-12-19 |
 | Q86 | What is `T` if an argument has no type of its own, such as `null` or `{ 1, 2, 3 }`? | Such an argument is skipped. If no other argument gives `T`, it is an error. | 2026-12-19 |
 | Q117 | Where, and how often, is an error reported that depends on a generic parameter? | At the first place where it is used, with the place in the generic code in the message. Once for each type. See [generics/using-parameters.md](../../docs/language/generics/using-parameters.md#when-errors-are-found). | 2026-12-19 |
@@ -45,3 +45,4 @@
 | Q248 | Which struct does a list create if one fits completely and another needs a default value? | The complete one, as for a call. See [Structs with the same name](../../docs/language/generics/creating-structs.md#structs-with-the-same-name). | 2026-12-22 |
 | Q253 | Is an empty list in a type an error, as in `a<> x;`? | Yes, the same as in a call. See [What can be generic](../../docs/language/generics/declarations.md#what-can-be-generic). | 2026-12-22 |
 | Q254 | Which error does a list give if no struct fits, or several fit equally well? | Its own text about structs, not the one about functions. A constructor call such as `result(5)` keeps the text about functions. See [Creating a generic struct](../../docs/language/generics/creating-structs.md#errors). | 2026-12-22 |
+| Q264 | What is a `T[]` if `T` is `owned ref node`? | `const ref node[]`: without `owned`, an array in generic code never owns anything. See [Combining modifiers](../../docs/language/generics/arguments.md#combining-modifiers). | 2026-12-22 |

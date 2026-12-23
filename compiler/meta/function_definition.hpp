@@ -18,6 +18,7 @@
 #include "function_kind.hpp"
 #include "generated_origin.hpp"
 #include "instance_origin.hpp"
+#include "source_position.hpp"
 #include "type_error.hpp"
 #include "type_expression.hpp"
 #include "variable_definition.hpp"
@@ -84,6 +85,10 @@ namespace shade {
         bool is_signature_complete = false;
         /// For a function in an instance or an instance itself: whether its body is in the queue, or has been parsed.
         bool is_used = false;
+        /// The place outside generic code where a function in an instance or an instance itself is used first. Only set if `is_used` is true.
+        source_position first_use;
+        /// The closing `}` of the body. Not set if there is no body.
+        source_position end_of_body;
         /// Why this function exists if it is not in the source. Empty for every other function, and for a method of a generated struct.
         std::optional<generated_origin> generated_from;
 
@@ -92,6 +97,9 @@ namespace shade {
 
         /// The function with the construct that this function, or its struct, was generated for. Returns nullptr if there is none.
         [[nodiscard]] const function_definition *get_surrounding_function() const;
+
+        /// The function in the source, or the instance of it, that this function was generated for at any depth. The function itself if it is not generated for another one.
+        [[nodiscard]] const function_definition &get_source_function() const;
 
         /// The type of `this`: a `ref` to the struct of a method. A generic struct has its own parameters as arguments. Void outside a method.
         [[nodiscard]] type_expression create_this_type() const;
@@ -112,6 +120,8 @@ namespace shade {
             function.ast = nullptr;
             function.is_signature_complete = false;
             function.is_used = false;
+            function.first_use = {};
+            function.end_of_body = {};
 
             function.return_type.replace_with(fill_in(function.return_type));
             function.this_type.replace_with(fill_in(function.this_type));

@@ -78,7 +78,7 @@ The header has three parts, separated by `;`:
 `foreach` executes its body once for each element.
 
 ```shade
-i32[] items = { 1, 2, 3 };
+owned i32[] items := { 1, 2, 3 };
 
 foreach (i32 x in items) {
     x = 0;          // changes only the copy
@@ -89,27 +89,27 @@ foreach (ref i32 x in items) {
 }
 ```
 
-The type of the variable decides what it gets: a plain type gets a copy of the element, as with `=`, and a `ref` or `ptr` refers to the element, as with `:=`. `var` also gives a `ref`: `var x` is the same as `ref i32 x` here.
+The type of the variable decides what it gets: a plain type gets a copy of the element, as with `=`, and a `ref` or `ptr` refers to the element, as with `:=`. `var` also gives a `ref`: `var x` is the same as `ref i32 x` here. If the elements are arrays, it gives a `T[]`. If they are a `ptr`, it is an error, as in every other declaration with [`var`](types/type-expressions.md#inferred-types).
 
 The variable is only visible in the body.
 
-`foreach` works on arrays, both `T[]` and `T[n]`, also through a `ref` or `ptr` to the array. It does not work on strings, because a byte is not always a whole character in UTF-8, nor on structs.
+`foreach` works on arrays, both `T[]` and `T[n]`. It does not work on strings, because a byte is not always a whole character in UTF-8, nor on structs.
 
 The expression after `in` is calculated once, before the first pass. If it gives a temporary array, such as the result of a call, that array exists until the loop ends, so a reference can refer to its elements. A [list](types/arrays.md#arrays) becomes a dynamic array with the type of the variable, without its modifiers. With `var`, a list is an error, because nothing determines its type.
 
 ```shade
 foreach (var x in make()) { }           // ok: x refers to an element of the result
-foreach (i32 x in { 1, 2, 3 }) { }      // ok: an i32[]
+foreach (i32 x in { 1, 2, 3 }) { }      // ok: a new array of i32
 foreach (var x in { 1, 2, 3 }) { }      // error: the type is not known
 ```
 
 The length of the array is read again before each pass. If the body replaces the array, the loop continues at the next position in the new one, and ends when that has no more elements. A reference to an element of the old array follows the rules for a [released object](structs.md#using-a-released-object).
 
 ```shade
-i32[] items = { 1, 2, 3, 4 };
+owned i32[] items := { 1, 2, 3, 4 };
 
 foreach (i32 x in items) {
-    items = i32[2];                     // passes: 1 and 0
+    items := i32[2];                    // passes: 1 and 0
 }
 ```
 
@@ -160,6 +160,8 @@ func f(i32 x) -> i32 {
 ```
 
 Nothing after `exit` is executed, so a path that ends with `exit` does not need a `return`.
+
+If another program runs Shade as its [host](functions.md#exchanging-values-with-the-host), only the Shade program ends. The host receives the code.
 
 Destructors no longer run after `exit`. Release an object first if it must still be cleaned up, for example with `f := null;` for an `owned ref`.
 

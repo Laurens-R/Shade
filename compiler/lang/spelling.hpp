@@ -176,6 +176,7 @@ namespace shade {
         } // logic
 
         namespace literals {
+            inline constexpr std::string_view keyword_true = "true";
             inline constexpr std::string_view literal_string_indicator = "\"";
             inline constexpr std::string_view literal_negative_number = operators::operator_sub;
             inline constexpr std::string_view literal_decimal_symbol = ".";

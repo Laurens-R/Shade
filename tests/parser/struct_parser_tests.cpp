@@ -102,7 +102,7 @@ TEST(struct_parser, invalid_fields) {
 
 //see /docs/language/types/references.md#assigning-to-references
 TEST(struct_parser, reference_with_a_default_value) {
-    for (const std::string type : {"ref i32", "const ref i32", "ptr i32", "const ptr i32", "owned ref i32", "ref i32[3]", "ref func() -> i32"}) {
+    for (const std::string type : {"ref i32", "const ref i32", "ptr i32", "const ptr i32", "owned ref i32", "i32[]", "const ref i32[]", "ref func() -> i32"}) {
         SCOPED_TRACE(type);
         const std::string needs_address = " A declaration with the type `" + type + "` needs an address. Use `:=` instead of `=`.\n";
         const std::string error = type.starts_with("owned") ? " The type `" + type + "` needs `:=` for `null` and `new`, and `<-` for every other value.\n" : needs_address;

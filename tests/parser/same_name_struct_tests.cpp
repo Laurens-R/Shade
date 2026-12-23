@@ -309,7 +309,7 @@ TEST(same_name_structs, lists_with_several_fitting_structs) {
         //an ordinary struct comes before an equally good generic one
         {"struct result { string value; } struct result<T> { T value; }", "var a = result { value = \"a\" };", "(define a (= a result{(= value \"a\")})); result a"},
         //the most specific one
-        {"struct result<T> { T[] a; i32 b; } struct result<T, E> { T a; E b; }", "i32[] n; i32 i; var a = result { a = n, b = i };", "(define n) (define i) (define a (= a result<i32>{(= a n) (= b i)})); i32[] n; i32 i; result<i32> a"},
+        {"struct result<T> { T[] a; i32 b; } struct result<T, E> { T a; E b; }", "i32[] n; i32 i; var a = result { a := n, b = i };", "(define n) (define i) (define a (= a result<i32>{(:= a n) (= b i)})); i32[] n; i32 i; result<i32> a"},
         //a struct with a constructor does not take part
         {"struct result { string value; constructor() { } } struct result<T> { T value; }", "var a = result { value = \"a\" };", "(define a (= a result<string>{(= value \"a\")})); result<string> a"},
         //the value does not fit in the other struct
@@ -466,7 +466,7 @@ TEST(same_name_structs, overloads) {
 TEST(same_name_structs, sizes_and_arrays) {
     constexpr std::string_view declarations = "struct a { u8 x; } struct a<T> { T x; } struct a<T, U> { T x; U y; } struct sizes { u8[sizeof(a)] one; u8[sizeof(a<i64>)] eight; u8[sizeof(a<i64, i64>)] sixteen; }";
     EXPECT_EQ(describe(declarations, "sizeof(a); sizeof(a<i32>); sizeof(a<i32, u8>);"), "(sizeof a) (sizeof a<i32>) (sizeof a<i32, u8>)");
-    EXPECT_EQ(describe(declarations, "a[3]; a<i32>[3]; a<i32, u8>[2][4];"), "(new a[] 3) (new a<i32>[] 3) (new a<i32, u8>[][4] 2 4)");
+    EXPECT_EQ(describe(declarations, "a[3]; a<i32>[3]; a<i32, u8>[2][4];"), "(new owned a[] 3) (new owned a<i32>[] 3) (new owned a<i32, u8>[][4] 2 4)");
     EXPECT_EQ(describe("struct a<T> { } struct a<T, U> { }", "a[3];"), error("2:1", missing_arguments));
 
     parsed_source source(shade::cstring(std::string(declarations).c_str()));

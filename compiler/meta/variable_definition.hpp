@@ -26,6 +26,8 @@ namespace shade {
         /// The attributes before the declaration, in the order of the source. Always empty for a local variable.
         std::vector<attribute_instance> attributes;
         size_t offset = 0;
+        /// The place in the list of variables or fields that contains it.
+        size_t index = 0;
         /// Whether the block in which the variable is declared has not ended yet. Only used while parsing.
         bool is_visible = true;
         /// Whether the field can only be used inside its struct, or the variable of a module inside that module.
@@ -73,6 +75,7 @@ namespace shade {
             }
 
             variables.push_back(variable);
+            variables.back().index = variables.size() - 1;
             set_offset(variables, variables.size() - 1);
         }
     };

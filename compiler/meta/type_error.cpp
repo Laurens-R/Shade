@@ -16,7 +16,9 @@ namespace shade {
             case type_error_reason::depends_on_generic:
                 return "The type is not known yet, because it depends on a generic parameter.";
             case type_error_reason::address_not_nullable:
-                return cstring(std::format("The address of a `{}` is never null. Only that of a `ref` or `ptr` can be compared with `null`.", type));
+                return cstring(std::format("The address of a `{}` is never null. Only that of a `ref`, `ptr` or dynamic array can be compared with `null`.", type));
+            case type_error_reason::address_of_temporary:
+                return "This value is released after the statement, so `ptr(...)` cannot give its address. Store it in a variable first.";
             case type_error_reason::address_without_type:
                 return "The type of the value at this address is not known. Assign the address to a `ptr` first.";
             case type_error_reason::ambiguous_call:
@@ -25,8 +27,12 @@ namespace shade {
                 return "Several structs with this name fit this list equally well.";
             case type_error_reason::array_has_no_members:
                 return "An array has no members.";
-            case type_error_reason::array_of_references:
-                return "An array of references is not supported yet.";
+            case type_error_reason::array_needs_move_operator:
+                return cstring(std::format("The type `{}` needs `:=` for `null`, a list and a new array, and `<-` for every other value.", type));
+            case type_error_reason::array_value_null:
+                return "A dynamic array is a reference. Use `:==` or `!==` to compare it with `null`.";
+            case type_error_reason::array_without_owner:
+                return cstring(std::format("A new array needs an owner, and `{}` does not own its array. Use a type with `owned`.", type));
             case type_error_reason::attribute_argument_type:
                 return cstring(std::format("This argument must have the type `{}`, but its value has the type `{}`.", other_type, type));
             case type_error_reason::calculation_overflow:
@@ -35,6 +41,8 @@ namespace shade {
                 return "The result of this operator is not an integer.";
             case type_error_reason::captured_address:
                 return cstring(std::format("`{}` is a `ptr`, so it can only be captured as a copy.", type));
+            case type_error_reason::captured_array:
+                return cstring(std::format("`{0}` owns an array, which cannot be copied. Write `ref {0}`.", type));
             case type_error_reason::captured_owner:
                 return cstring(std::format("`{0}` owns a lambda, which cannot be copied. Write `ref {0}`.", type));
             case type_error_reason::conflicting_generic_arguments:
@@ -52,7 +60,11 @@ namespace shade {
             case type_error_reason::explicit_conversion_not_possible:
                 return cstring(std::format("A value of the type `{}` cannot be converted to `{}`.", type, other_type));
             case type_error_reason::external_array:
-                return "An external function cannot return an array. It can only return a `ptr` or `ref` to a single value.";
+                return "A C function cannot return an array. Use a `ptr` to the first element.";
+            case type_error_reason::external_elements:
+                return cstring(std::format("C cannot use the elements of a `{}`, because each of them consists of two parts. Use an array of `ptr`.", type));
+            case type_error_reason::external_string:
+                return "A C function cannot return a string. Use a `ptr u8`, and copy the text with `string(...)`.";
             case type_error_reason::fixed_address:
                 return "Only a variable, field or element can be used before `:=` and `<-`. The result of a call only exists during the statement, and `this` always refers to the same value.";
             case type_error_reason::function_has_no_members:
@@ -98,7 +110,7 @@ namespace shade {
             case type_error_reason::no_constructor:
                 return cstring(std::format("The type `{}` has no constructor, so it cannot be created from values between parentheses.", type));
             case type_error_reason::no_elements:
-                return "Only arrays and strings have elements.";
+                return "Only an array, a string and a `ptr` can have an index.";
             case type_error_reason::no_enum_name:
                 return cstring(std::format("No name of the enum `{}` has the value {}.", type, other_type));
             case type_error_reason::no_generic_parameters:
@@ -122,7 +134,7 @@ namespace shade {
             case type_error_reason::not_assignable:
                 return "`++` and `--` can only change a variable, field or element, or the result of a call that returns a `ref` or `ptr`.";
             case type_error_reason::not_exchangeable:
-                return cstring(std::format("A value of the type `{}` cannot be exchanged with an external function.", type));
+                return cstring(std::format("A value of the type `{}` cannot be exchanged with a C function.", type));
             case type_error_reason::not_nullable:
                 return other_type_name.is_empty()
                            ? cstring(std::format("A value of the type `{}` cannot be null.", type))
@@ -133,18 +145,24 @@ namespace shade {
                 return cstring(std::format("This number does not fit in the type `{}`.", type));
             case type_error_reason::overloaded_function_value:
                 return "Several functions have this name, so it cannot be used as a value. Use a lambda that calls the right one.";
+            case type_error_reason::pointer_to_string:
+                return "A `ptr` cannot refer to a string, because a string has a length. Use a `ptr u8` for a text of C.";
+            case type_error_reason::pointer_without_index:
+                return "This `ptr` refers to another `ptr`, so it has no value of its own. Use an index, such as `[0]`, for what is stored at its address.";
             case type_error_reason::private_constructor:
                 return cstring(std::format("This constructor of `{}` is private, so it can only be used inside that struct.", type));
             case type_error_reason::private_declaration:
                 return cstring(std::format("`{}` is private, so it can only be used inside the module `{}`.", type, other_type));
             case type_error_reason::released_target:
-                return "This value is released after the statement, so it cannot be assigned to. Only a call that returns a `ref` or `ptr` can be used here.";
+                return "This value is released after the statement, so it cannot be assigned to. Only a call that returns a `ref`, `ptr` or dynamic array can be used here.";
             case type_error_reason::repeated_field:
                 return cstring(std::format("The field `{}` is in this list more than once.", type));
             case type_error_reason::result_has_no_members:
                 return "This function does not return a value, so there are no members.";
             case type_error_reason::target_without_address:
                 return cstring(std::format("The address of a `{}` cannot change. Use `=` to change the value.", type));
+            case type_error_reason::text_without_conversion:
+                return "A `ptr u8` is not converted to a `string` automatically. Use `string(...)` to copy a text of C, or an index for a single byte.";
             case type_error_reason::unknown_field:
                 return cstring(std::format("The struct `{}` has no field `{}`.", other_type, type));
             case type_error_reason::unused_size:

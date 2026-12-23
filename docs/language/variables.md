@@ -15,7 +15,7 @@ variable_declaration = ( type_expression | "var" ) identifier [ ( "=" | ":=" | "
 
 - A declaration consists of a [type expression](types/type-expressions.md#type-expressions) and a name, with an optional initial value.
 - With `var`, the type follows from the initial value, which is then required. See [Inferred types](types/type-expressions.md#inferred-types).
-- `=` gives a value, `:=` gives a `ref` or `ptr` an address, and `<-` moves. A `ref` or `ptr` therefore never gets its initial value with `=`. See [Assigning to references](types/references.md#assigning-to-references).
+- `=` gives a value, `:=` gives a `ref`, `ptr` or dynamic array an address, and `<-` moves. These three therefore never get their initial value with `=`. See [Assigning to references](types/references.md#assigning-to-references).
 - The name must be a valid [identifier](lexical-structure.md#identifiers).
 - A declaration creates one variable: `i32 a, b;` is an error. This also holds for fields.
 
@@ -67,7 +67,7 @@ const i32 max_count = 16;
 func f(i32 n) {
     const i32 m = n;                            // not a constant: n is only known at runtime
     u8[m] a;                                    // error
-    i32[][] b = i32[n][m];                      // ok: m rows of new dynamic arrays
+    owned i32[][] b := i32[n][m];               // ok: m rows of new dynamic arrays
 }
 ```
 

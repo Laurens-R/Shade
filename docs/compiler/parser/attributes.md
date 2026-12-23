@@ -46,7 +46,7 @@ An external function is an ordinary `function_definition` with `is_external`, an
 
 - It has no body: `ast` is empty, and `parse_body` is not called. A later step finds the implementation through `attributes`.
 - `is_external` is `true` for every function without a body, also if its attribute is missing or wrong, so that calls give no further errors.
-- The type checker checks each parameter and the return type with [`check_external_type`](../type-checker.md#types-of-external-functions).
+- For `external_c`, the type checker checks each parameter and the return type with [`check_external_type`](../type-checker.md#types-of-external-functions).
 - Generic parameters do not match the rule for an external function in the code map, so they give a general error.
 
 A function with a body and one of these attributes is an ordinary function with an error. Its signature and body are still parsed.
@@ -62,4 +62,4 @@ A function with a body and one of these attributes is an ordinary function with 
 | External function with a body | step 1 | the name of the function |
 | Wrong declaration of an external function | step 1 | the `ref`, or the `func` if the `ref` is missing |
 | External `main` | step 1 | the name of the function |
-| Array from an external function, Type cannot be exchanged | step 3, with the signature | the type |
+| Array or string from C, Array without the layout of C, Type cannot be exchanged | step 3, with the signature | the type |

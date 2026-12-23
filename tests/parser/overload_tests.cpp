@@ -94,6 +94,48 @@ TEST(overloads, references) {
     expect_choices("struct point { } func g(point x) { } func g(i32 x) { }", "(point p, ref point r)", {{"g(p)", "(point x)"}, {"g(r)", "(point x)"}, {"g(null)", no_match}});
 }
 
+//see /docs/language/types/references.md#pointers-to-pointers
+TEST(overloads, pointers_to_pointers) {
+    const std::string parameters = "(ptr i32 p, const ptr i32 c, ptr ptr i32 pp, const ptr ptr i32 cc, ptr i64 other, i32 n, holder h, const holder k, ptr i32[] items)";
+    const std::string definitions = "struct holder { ptr i32 value; } func find() -> ptr i32 { return null; } func find_all() -> ptr ptr i32 { return null; } struct point { } ";
+
+    expect_choices(definitions + "func g(ptr ptr i32 x) { } func g(point x) { }", parameters, {
+        {"g(p)", "(ptr ptr i32 x)"}, {"g(pp)", "(ptr ptr i32 x)"}, {"g(pp[0])", "(ptr ptr i32 x)"}, {"g(h.value)", "(ptr ptr i32 x)"}, {"g(items[0])", "(ptr ptr i32 x)"}, {"g(find_all())", "(ptr ptr i32 x)"}, {"g(null)", "(ptr ptr i32 x)"},
+        {"g(5)", "(ptr ptr i32 x)"}, {"g(ptr(5))", "(ptr ptr i32 x)"},
+        {"g(n)", no_match}, {"g(c)", no_match}, {"g(cc)", no_match}, {"g(cc[0])", no_match}, {"g(k.value)", no_match}, {"g(other)", no_match}, {"g(find())", no_match}, {"g(items)", no_match}
+    });
+    expect_choices(definitions + "func g(const ptr ptr i32 x) { } func g(point x) { }", parameters, {{"g(c)", "(const ptr ptr i32 x)"}, {"g(cc)", "(const ptr ptr i32 x)"}, {"g(k.value)", "(const ptr ptr i32 x)"}, {"g(p)", "(const ptr ptr i32 x)"}});
+    expect_choices(definitions + "func g(ptr ptr ptr i32 x) { } func g(point x) { }", parameters, {{"g(pp)", "(ptr ptr ptr i32 x)"}, {"g(p)", no_match}});
+
+    //without an index, there is no value
+    expect_choices(definitions + "func g(ptr i32 x) { } func g(i32 x) { }", parameters, {{"g(pp)", no_match}, {"g(pp[0])", ambiguous}});
+    expect_choices(definitions + "func g(bool x) { } func g(string x) { }", parameters, {{"g(pp)", "(bool x)"}});
+    //as for an `i32` with an `i32` and a `ptr i32` parameter
+    expect_choices(definitions + "func g(ptr i32 x) { } func g(ptr ptr i32 x) { }", parameters, {{"g(p)", ambiguous}, {"g(pp)", "(ptr ptr i32 x)"}, {"g(n)", "(ptr i32 x)"}});
+}
+
+//see /docs/language/generics/arguments.md#combining-modifiers
+TEST(overloads, generic_pointers_to_pointers) {
+    const std::string parameters = "(ptr i32 p, ptr ptr i32 pp, ptr ptr ptr i32 ppp)";
+
+    expect_choices("func g<T>(ptr T x) { } func g(string x) { }", parameters, {{"g(p)", "<T>(ptr T x)"}, {"g(pp)", "<T>(ptr T x)"}});
+    expect_choices("func g<T>(ptr T x) { } func g<T>(ptr ptr T x) { }", parameters, {{"g(pp)", "<T>(ptr ptr T x)"}, {"g(ppp)", "<T>(ptr ptr T x)"}});
+    expect_errors("struct box<T> { ptr T value; } func f(box<ptr i32> a, ptr ptr i32 b) { a.value := b; a.value[0][0] = 5; }", "");
+    expect_errors("func g<T>(ptr T a) -> T { return a[0]; } func f(ptr ptr i32 a) { ptr i32 b := g(a); }", "");
+}
+
+//see /docs/language/types/conversions.md#texts-of-c
+TEST(overloads, texts_of_c) {
+    const std::string parameters = "(string s, ptr u8 raw, const ptr u8 fixed, ptr i8 other, const string c)";
+
+    expect_choices("func g(string x) { } func g(bool x, bool y) { }", parameters, {{"g(raw)", no_match}, {"g(fixed)", no_match}, {"g(raw[0])", "(string x)"}, {"g(string(raw))", "(string x)"}, {"g(other)", "(string x)"}});
+    expect_choices("func g(const ref string x) { } func g(bool x, bool y) { }", parameters, {{"g(raw)", no_match}, {"g(s)", "(const ref string x)"}});
+
+    //see /docs/language/types/references.md#the-bare-address-of-a-string-or-array
+    expect_choices("func g(ptr u8 x) { } func g(bool x, bool y) { }", parameters, {{"g(ptr(s))", "(ptr u8 x)"}, {"g(ptr(c))", no_match}, {"g(ptr(\"a\"))", no_match}, {"g(s)", no_match}});
+    expect_choices("func g(const ptr u8 x) { } func g(bool x, bool y) { }", parameters, {{"g(ptr(c))", "(const ptr u8 x)"}, {"g(ptr(\"a\"))", "(const ptr u8 x)"}, {"g(ptr(s))", "(const ptr u8 x)"}});
+}
+
 //see /docs/language/functions.md#passing-arguments
 TEST(overloads, constant_for_a_reference) {
     const std::string parameters = "(i64 a, const i64 b, const ref i64 c, const point p, const ref point q, point s, const i64[] n, const box<i64> x)";
@@ -123,11 +165,11 @@ TEST(overloads, temporary_value_for_a_reference) {
 
     expect_choices(functions + "func g(ref i64 x) { } func g(const ref i64 y) { }", parameters, {
         {"g(5)", "(const ref i64 y)"}, {"g(a + 1)", "(const ref i64 y)"}, {"g(-a)", "(const ref i64 y)"}, {"g(number())", "(const ref i64 y)"},
-        {"g(make().x)", "(const ref i64 y)"}, {"g(items()[0])", "(const ref i64 y)"},
-        {"g(a)", ambiguous}, {"g(r)", ambiguous}, {"g(find())", ambiguous}, {"g(make().me().x)", ambiguous}, {"g(n[0])", ambiguous}
+        {"g(make().x)", "(const ref i64 y)"},
+        {"g(a)", ambiguous}, {"g(r)", ambiguous}, {"g(find())", ambiguous}, {"g(make().me().x)", ambiguous}, {"g(n[0])", ambiguous}, {"g(items()[0])", ambiguous}
     });
-    expect_choices(functions + "func g(ref i64 x) { } func g(ref string x) { } func g(ref i64[] x) { }", parameters, {
-        {"g(5)", no_match}, {"g(\"a\")", no_match}, {"g(s + s)", no_match}, {"g(text())", no_match}, {"g(items())", no_match}, {"g(s)", "(ref string x)"}, {"g(n)", "(ref i64[] x)"}
+    expect_choices(functions + "func g(ref i64 x) { } func g(ref string x) { } func g(i64[] x) { }", parameters, {
+        {"g(5)", no_match}, {"g(\"a\")", no_match}, {"g(s + s)", no_match}, {"g(text())", no_match}, {"g(items())", "(i64[] x)"}, {"g(s)", "(ref string x)"}, {"g(n)", "(i64[] x)"}
     });
 
     //a new struct value exists until the end of the block
@@ -136,11 +178,52 @@ TEST(overloads, temporary_value_for_a_reference) {
     expect_choices(functions + "func g(ref func() -> i64 x) { } func g(i64 x) { }", parameters, {{"g(number)", "(ref func() -> i64 x)"}});
 }
 
+//see /docs/language/types/arrays.md#ownership
+TEST(overloads, lending_an_array) {
+    const std::string parameters = "(i32[] n, owned i32[] o, const i32[] c, i32[3] v, const i32[3] w, owned ref node[] a, owned (ref node)[] b, owned i32[][] r)";
+    const std::string functions = "struct node { i32 x; } func items() -> i32[] { return null; } func made() -> owned i32[] { return null; } func g(string x) { } ";
+
+    expect_choices(functions + "func g(i32[] x) { }", parameters, {
+        {"g(n)", "(i32[] x)"}, {"g(o)", "(i32[] x)"}, {"g(v)", "(i32[] x)"}, {"g(r[0])", "(i32[] x)"}, {"g(items())", "(i32[] x)"}, {"g(made())", "(i32[] x)"}, {"g(i32[2])", "(i32[] x)"}, {"g({ 1 })", "(i32[] x)"},
+        {"g(c)", no_match}, {"g(w)", no_match}, {"g(<- o)", no_match}, {"g(<- { 1 })", no_match}, {"g(r)", no_match}
+    });
+    expect_choices(functions + "func g(const i32[] x) { }", parameters, {{"g(n)", "(const i32[] x)"}, {"g(o)", "(const i32[] x)"}, {"g(c)", "(const i32[] x)"}, {"g(w)", "(const i32[] x)"}});
+    //an array that has an owner must be moved
+    expect_choices(functions + "func g(owned i32[] x) { }", parameters, {
+        {"g(<- o)", "(owned i32[] x)"}, {"g(i32[2])", "(owned i32[] x)"}, {"g({ 1 })", "(owned i32[] x)"}, {"g(made())", "(owned i32[] x)"},
+        {"g(o)", no_match}, {"g(n)", no_match}, {"g(<- n)", no_match}, {"g(v)", no_match}, {"g(items())", no_match}
+    });
+    //something that is owned by the array could otherwise be replaced
+    expect_choices(functions + "func g(ref node[] x) { }", parameters, {{"g(a)", no_match}, {"g(b)", "(ref node[] x)"}});
+    expect_choices(functions + "func g(const ref node[] x) { }", parameters, {{"g(a)", "(const ref node[] x)"}, {"g(b)", "(const ref node[] x)"}});
+    expect_choices(functions + "func g(i32[][] x) { }", parameters, {{"g(r)", no_match}});
+    expect_choices(functions + "func g(const i32[][] x) { }", parameters, {{"g(r)", "(const i32[][] x)"}});
+}
+
+//see /docs/language/generics/arguments.md#combining-modifiers
+TEST(overloads, generic_function_with_an_array) {
+    const std::string parameters = "(i32[] n, owned i32[] o, const i32[] c, i32[3] v, owned ref node[] a, owned (ref node)[] b, owned i32[][] r)";
+    const auto get_instance = [&parameters](const std::string &function, const std::string &call) {
+        parsed_source source(("struct node { i32 x; } " + function + " func f" + parameters + " { " + call + "; }").c_str());
+        return source.context.get_errors().empty() ? source.get_function("f")->ast->at(0).related_function_definition->name.to_std_string() : source.describe_errors();
+    };
+
+    for (const auto &[function, call, expected] : std::vector<std::tuple<std::string, std::string, std::string>>{
+        {"func g<T>(T[] x) { }", "g(n)", "g<i32>"}, {"func g<T>(T[] x) { }", "g(o)", "g<i32>"}, {"func g<T>(T[] x) { }", "g(v)", "g<i32>"}, {"func g<T>(T[] x) { }", "g(b)", "g<ref node>"}, {"func g<T>(T[] x) { }", "g(r[0])", "g<i32>"},
+        {"func g<T>(const T[] x) { }", "g(c)", "g<i32>"}, {"func g<T>(const T[] x) { }", "g(n)", "g<i32>"},
+        {"func g<T>(owned T[] x) { }", "g(<- o)", "g<i32>"}, {"func g<T>(owned T[] x) { }", "g(i32[2])", "g<i32>"}, {"func g<T>(owned T[] x) { }", "g(<- a)", "g<owned ref node>"},
+        {"func g<T>(ref T x) { }", "g(n)", "g<i32[]>"}
+    }) {
+        SCOPED_TRACE(function + " " + call);
+        EXPECT_EQ(get_instance(function, call), expected);
+    }
+}
+
 //a literal is a raw address, see /docs/language/functions.md#passing-arguments
 TEST(overloads, literal_for_a_pointer) {
     expect_choices("func g(ptr i64 x) { } func g(ref i64 x) { }", "()", {{"g(5)", "(ptr i64 x)"}, {"g(0xFF)", "(ptr i64 x)"}});
 
-    for (const std::string type : {"ptr i32", "ptr f64", "ptr string", "ptr point", "const ptr i32", "const ptr point"}) {
+    for (const std::string type : {"ptr i32", "ptr f64", "ptr point", "const ptr i32", "const ptr point"}) {
         expect_choices("struct point { } func g(" + type + " x) { } func g(ref i64 x) { }", "()", {
             {"g(5)", ("(" + type + " x)").c_str()}, {"g(0xFFFFFFFFFFFFFFFF)", ("(" + type + " x)").c_str()}, {"g('a')", ("(" + type + " x)").c_str()}, {"g(18446744073709551616)", no_match}
         });
@@ -174,7 +257,7 @@ TEST(overloads, zero_values) {
 TEST(overloads, raw_addresses) {
     const std::string parameters = "(i64 a, ptr i64 p)";
 
-    for (const std::string type : {"ptr i64", "ptr point", "ptr string", "const ptr i32"}) {
+    for (const std::string type : {"ptr i64", "ptr point", "const ptr i32"}) {
         expect_choices("struct point { } func g(" + type + " x) { } func g(i64 x) { } func g(bool x) { } func g(string x) { }", parameters, {{"g(ptr(a + 1))", ("(" + type + " x)").c_str()}, {"g(ptr(5))", ("(" + type + " x)").c_str()}});
     }
 
@@ -193,8 +276,8 @@ TEST(overloads, temporary_value_for_a_pointer) {
             {"g(a + 1)", no_match}, {"g(1 + 1)", no_match}, {"g(-1)", no_match}, {"g(number())", no_match}, {"g(make().x)", no_match},
             {"g(a)", ("(" + modifiers + " i64 x)").c_str()}, {"g(p)", ("(" + modifiers + " i64 x)").c_str()}, {"g(s.x)", ("(" + modifiers + " i64 x)").c_str()}, {"g(find())", ("(" + modifiers + " i64 x)").c_str()}
         });
-        expect_choices(functions + "func g(" + modifiers + " f64 x) { } func g(" + modifiers + " string x) { } func g(" + modifiers + " bool x) { }", "(string s)", {
-            {"g(1.5)", no_match}, {"g(\"a\")", no_match}, {"g(true)", no_match}, {"g(s + s)", no_match}, {"g(s)", ("(" + modifiers + " string x)").c_str()}
+        expect_choices(functions + "func g(" + modifiers + " f64 x) { } func g(" + modifiers + " u8 x) { } func g(" + modifiers + " bool x) { }", "(string s, f64 d)", {
+            {"g(1.5)", no_match}, {"g(\"a\")", no_match}, {"g(true)", no_match}, {"g(s + s)", no_match}, {"g(s)", no_match}, {"g(d)", ("(" + modifiers + " f64 x)").c_str()}
         });
         expect_choices(functions + "func g(" + modifiers + " point x) { } func g(ref bool x) { }", "()", {{"g(make())", ("(" + modifiers + " point x)").c_str()}});
     }

@@ -131,7 +131,7 @@ inline std::string describe_type(const shade::type_expression &type) {
     }
 
     if (type.is_raw_address()) {
-        return "ptr";
+        return type.is_const ? "const ptr" : "ptr";
     }
 
     const auto describe_list = [](const std::vector<shade::type_expression> &types) {
@@ -143,6 +143,11 @@ inline std::string describe_type(const shade::type_expression &type) {
 
         return list;
     };
+
+    //the modifiers of an array belong to its elements or to the array, and the compiler already knows how to write them
+    if (type.is_array()) {
+        return type.get_name().to_std_string();
+    }
 
     std::string result;
 
@@ -158,7 +163,7 @@ inline std::string describe_type(const shade::type_expression &type) {
         result += "ref ";
     }
 
-    if (type.is_ptr) {
+    for (size_t index = 0; index < type.pointer_count; ++index) {
         result += "ptr ";
     }
 
@@ -174,10 +179,6 @@ inline std::string describe_type(const shade::type_expression &type) {
 
     if (!type.generic_arguments.empty()) {
         result += "<" + describe_list(type.generic_arguments) + ">";
-    }
-
-    for (const auto &part : type.array_parts) {
-        result += part.get_name().to_std_string();
     }
 
     return result;
@@ -208,8 +209,8 @@ std::string describe_nodes(const size_t node_count, const auto &get_node) {
 /// - `a[0]` becomes `(at a 0)`, and `p.action(1)` becomes `(call p.action 1)` if `action` is a field
 /// - a zero value becomes `i32()`
 /// - `point { x = 1 }` becomes `point{(= x 1)}`, also if the name is not written in the source, and `new node(5)` becomes `(new node[5])`
-/// - `{ 1, 2 }` becomes `i32[]{1 2}`, or `{1 2}` if its type is unknown
-/// - `i32[n][4]` becomes `(new i32[][4] n 4)`
+/// - `{ 1, 2 }` becomes `owned i32[]{1 2}`, or `{1 2}` if its type is unknown
+/// - `i32[n][4]` becomes `(new owned i32[][4] n 4)`
 /// - `++a` becomes `(++ a)`, and `a++` becomes `(a ++)`
 /// - `sizeof(a)` becomes `(sizeof i32)`, with the type of `a`
 /// - `length(a)` becomes `(length a)`, and `a ? b : c` becomes `(? a b c)`

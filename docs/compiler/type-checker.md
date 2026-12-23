@@ -16,7 +16,7 @@ The type checker answers the questions that the parser needs to give every expre
 | `can_convert` | Can a value be converted to a type automatically? | [Automatic conversions](../language/types/conversions.md#automatic-conversions), [Passing arguments](../language/functions.md#passing-arguments) |
 | `check_explicit_conversion` | Can a value be converted to a type explicitly? | [Explicit conversions](../language/types/conversions.md#explicit-conversions) |
 | `get_member_owner` | Which struct has the members of this value? | [Accessing members](../language/structs.md#accessing-members) |
-| `get_element_type` | Which type does `a[i]` have? | [Arrays](../language/types/arrays.md#arrays), [Strings](../language/types/primitive-types.md#strings) |
+| `get_element_type` | Which type does `a[i]` have? | [Arrays](../language/types/arrays.md#arrays), [Strings](../language/types/primitive-types.md#strings), [Index on a pointer](../language/types/references.md#index-on-a-pointer) |
 | `check_index` | Is an index of which the value is known valid? | [Arrays](../language/types/arrays.md#arrays) |
 | `get_call_type` | Can this value be called, and which type does that give? | [Chains](../language/expressions.md#chains) |
 | `can_access_private` | Can a private member be used in this function? | [Visibility](../language/modules.md#visibility) |
@@ -26,13 +26,15 @@ The type checker answers the questions that the parser needs to give every expre
 | `check_target` | Can this operator change the target? | [Assignment](../language/variables.md#assignment), [Modifiers](../language/types/type-expressions.md#modifiers) |
 | `get_inferred_type` | Which type does a variable get that is declared with `var`? | [Inferred types](../language/types/type-expressions.md#inferred-types) |
 | `has_valid_modifiers` | Is this combination of modifiers allowed? | [Modifiers](../language/types/type-expressions.md#modifiers) |
+| `check_modifiers` | The same, but with `pointer_to_string` for a `ptr string` | [Modifiers](../language/types/type-expressions.md#modifiers) |
+| `get_converted_type` | Which type does an explicit conversion give? Only `ptr(...)` can add a `const`. | [The bare address of a string or array](../language/types/references.md#the-bare-address-of-a-string-or-array) |
 | `combine_modifiers` | Which type is `ref T` if `T` is a `const point`? | [Combining modifiers](../language/generics/arguments.md#combining-modifiers) |
 | `derive_generic_arguments` | What are the generic arguments for this call? | [Calling a generic function](../language/generics/calls.md#calling-a-generic-function) |
 | `choose_function` | Which of the functions with this name is called, and with which generic arguments? | [Overloading](../language/functions.md#overloading), [Overloading of generic functions](../language/generics/calls.md#overloading) |
 | `choose_constructor` | Which constructor creates this value, and what are the generic arguments of the struct? | [Constructors](../language/structs.md#constructors-and-destructors), [Creating a generic struct](../language/generics/creating-structs.md#creating-a-generic-struct) |
 | `choose_list_struct` | Which of the structs with this name does an initializer list create? | [Structs with the same name](../language/generics/creating-structs.md#structs-with-the-same-name) |
 | `check_attribute_type` | Does the value of this argument have the type that the attribute needs, without a conversion? | [Attributes](../language/attributes.md) |
-| `check_external_type` | Can an external function have this parameter or return type? | [Exchanging values with C](../language/functions.md#exchanging-values-with-c) |
+| `check_external_type` | Can a C function have this parameter or return type? | [Exchanging values with C](../language/functions.md#exchanging-values-with-c) |
 | `check_list_fields` | Can an initializer list with these fields create this struct? | [Creating a struct value](../language/structs.md#creating-a-struct-value) |
 | `check_list_elements` | Can a list with this number of elements create this array? | [Arrays](../language/types/arrays.md#arrays) |
 | `check_array_size` | Can a new array have this size? | [Arrays](../language/types/arrays.md#arrays) |
@@ -144,16 +146,49 @@ A list without a name has no type of its own, see [Initializer lists](parser/exp
 
 | Rule | `reason` |
 |---|---|
-| The type is an array, without modifiers | `elements_for_other_type` |
+| The type is an array | `elements_for_other_type` |
 | A fixed array has the same number of elements as the list | `wrong_element_count` |
 
 An `array_list` has no type of its own either, see [Array lists](parser/expressions.md#array-lists), so it is also skipped when generic arguments are derived. `can_convert` is true if all of these hold:
 
-- `check_list_elements` has no objection to the underlying type of the target. An empty list without a name is an array if the target is one.
+- `check_list_elements` has no objection to the target. A new array can be passed to every dynamic array, and is moved to an owned one. An empty list without a name is an array if the target is one.
 - Every element can be converted to the type of the elements.
 - The target is a plain value or a `const ref`. The list is a temporary value that is not a struct, so no other reference can refer to it.
 
 When a [function is chosen](#choosing-a-function), the list has the worst level of its elements, and the best level if it is empty. If the type of an element depends on a generic parameter, the function is only left out if the list cannot match for another reason. Every question that needs the type of the list gives `elements_without_type`.
+
+### Lending an array
+
+An array can be used for a dynamic array that is not owned if `can_lend` allows it:
+
+- The elements are the same type, apart from `const` and `owned`. A fixed array can be used as well, because its first part does not have to be dynamic.
+- If the value or its elements are `const`, the target is too.
+- If something inside the array is owned, such as the nodes of an `owned ref node[]` or the rows of an `owned i32[][]`, the target is `const`.
+
+The parser does not check this for an assignment, as for every other value: whether a value fits belongs to the later code-checking subsystem. It plays a part in choosing between functions.
+
+`check_assignment` reports a new array or a list that goes to an array without an owner with `array_without_owner`. This does not hold for the default value of a parameter, which is released after the call.
+
+### Pointers
+
+`type_expression::pointer_count` is the number of times that `ptr` is written. The element of a `ptr` has the same type with one `ptr` less, and the same `const`. If at least one is left, only its address can be used:
+
+| Question | `ptr ptr T` |
+|---|---|
+| a question that needs the value, such as `get_operation_type`, `get_member_owner`, and `get_inferred_type` with `=` | `pointer_without_index` |
+| `check_target` with `=` or a compound operator | `pointer_without_index` |
+| `:=`, `<-`, `:==`, `!==`, and a conversion to `bool` | the rules for every `ptr` |
+| `can_convert` to a type with the same number of `ptr` | the rules for every `ptr` |
+| `can_convert` of a type with one `ptr` less | allowed if the value is a variable, field or element that exists after the statement, and `const` is not lost |
+| `:==` between types with a different number of `ptr` | `no_common_type` |
+
+The two rows for `can_convert` also hold for `ptr T` with an ordinary `T`: it is the same rule, with zero and one `ptr`. `:==` between those two is allowed, because an ordinary value gives its own address.
+
+If a generic parameter has `ptr` before it, what is left of the value is the argument: a `ptr ptr i32` for a `ptr T` gives `ptr i32` for `T`, and for a `ptr ptr T` it gives `i32`. The function with the most `ptr` that fits is therefore the most specific one.
+
+`ptr(...)` with a string or array gives a raw address, as for an integer. It has `is_const` if the value is constant or is a literal, and then only fits a `const ptr`. Every other temporary value gives `address_of_temporary`.
+
+A `ptr u8` where a `string` is needed gives `text_without_conversion` in every question that gives an error, except `check_explicit_conversion`. Whether an argument or returned value fits is checked by the later code-checking subsystem. For `choose_function`, `can_convert` is then false.
 
 ### New arrays
 
@@ -167,7 +202,7 @@ When a [function is chosen](#choosing-a-function), the list has the worst level 
 
 Whether any other size is an integer belongs to the checks of complete code.
 
-An `array_alloc` has a type of its own, so it follows the normal rules for every other question. It is a temporary value that is not a struct: a `const ref` can refer to it, and another reference cannot.
+An `array_alloc` has a type of its own, so it follows the normal rules for every other question. It is an `owned` array without an owner yet, the same as an object from `new`.
 
 ### Elements in a foreach
 
@@ -175,13 +210,13 @@ An `array_alloc` has a type of its own, so it follows the normal rules for every
 
 | Value | Result |
 |---|---|
-| an array, also through a `ref` or `ptr` | The type of the element, the same as that of `get_element_type` |
-| every other value, including a `string` | `no_array` |
+| an array | The type of the element, the same as that of `get_element_type` |
+| every other value, including a `string` and a `ptr` | `no_array` |
 | a value of which the type depends on a generic parameter | `depends_on_generic` |
 
 ### Length
 
-`check_length` accepts an array and a `string`, also through a `ref` or `ptr`. Every other value gives `no_length`, including `null`. If the type is a generic parameter, it gives `depends_on_generic`.
+`check_length` accepts an array and a `string`, also through a `ref`. Every other value gives `no_length`, including `null`. If the type is a generic parameter, it gives `depends_on_generic`.
 
 ### Size of a type
 
@@ -229,7 +264,7 @@ For a comparison with `null`, the operator decides what must be able to be null:
 
 | Operators | The other operand must be | `reason` if it is not |
 |---|---|---|
-| `==` `!=` | a `string` or dynamic array, also through a reference | `not_nullable`. For a reference, the message tells to use `:==`. |
+| `==` `!=` | a `string`, also through a reference | `not_nullable`. For a reference, including a dynamic array, the message tells to use `:==`. |
 | `:==` `!==` | a `ref` or `ptr`, including a function and an address from `ptr(...)` | `address_not_nullable` |
 
 The value at an address from `ptr(...)` has no type, so `ptr(a) == null` gives `address_without_type`.
@@ -257,6 +292,7 @@ The result is the underlying type of the operand, without `const`. The node is a
 | the type of one depends on a generic parameter | | `depends_on_generic` |
 | one is `null` | the complete type of the other, if its address can be null. Otherwise its value type, if that can be null. | `not_nullable` |
 | the same kind of reference to the same type | that reference, `const` if one of them is | |
+| two dynamic arrays with the same elements | that array, without an owner unless both have one, and `const` if one of them is | |
 | two addresses from `ptr(...)` | such an address | |
 | the same type, without references | that type | |
 | one is a `string` | `string`, if the other is a number or `bool` | `no_common_type` |
@@ -392,7 +428,7 @@ Steps 4 to 7 of [Choosing a function](#choosing-a-function) are then used with t
 
 ## Types of external functions
 
-`check_external_type` receives the type and whether it is a return type. The same rules hold for `@external_c` and `@external_host`. An `owned ref`, a function type, and an array as a return type are not allowed, also with other modifiers, such as `ref i32[]` as a return type. Only the type itself is checked, not the fields of a struct: whether a struct matches its counterpart cannot be checked.
+`check_external_type` receives the type and whether it is a return type. It is only used for `@external_c`: a function with `@external_host` can use every type, as a function in Shade. An `owned ref`, an `owned` array and a function type are not allowed. An array and a `string` are not allowed as a return type, also not with `ref`. An array of which an element is a `ref`, a `string`, a dynamic array or a function is not allowed as a parameter. Only the type itself is checked, not the fields of a struct: whether a struct matches its counterpart cannot be checked.
 
 ## Generic code
 

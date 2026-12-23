@@ -53,8 +53,8 @@ namespace shade {
             /// Checks whether the declaration of a function in a module fits its attributes: whether it needs a body, and whether it needs a `ref`.
             static void check_function(const std::vector<language_token> &tokens, const parsed_ranges &ranges, const function_definition &function, compile_context &context);
 
-            /// Whether the function has no body, and an attribute that tells where it is implemented.
-            static bool is_implemented_elsewhere(const function_definition &function);
+            /// Whether the function is implemented in a C library, so that only the types of C can be used.
+            static bool is_implemented_in_c(const function_definition &function);
     };
 } // shade
 

@@ -19,6 +19,7 @@
 
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
+#include "../../generic_use_scope.hpp"
 #include "../../meta/constant_evaluator.hpp"
 #include "../../meta/function_type.hpp"
 #include "../../meta/instance_queue.hpp"
@@ -30,7 +31,6 @@
 #include "error_marker.hpp"
 #include "expression_parser.hpp"
 #include "function_parser.hpp"
-#include "generic_use_scope.hpp"
 #include "struct_parser.hpp"
 #include "type_expression_parser.hpp"
 #include "typed_declaration_parser.hpp"
@@ -152,11 +152,12 @@ namespace shade {
             type.is_valid = type.is_valid && part.is_valid;
         };
 
-        if (type.is_function()) {
+        if (type.function != nullptr) {
             function_type function = *type.function;
             std::ranges::for_each(function.parameter_types, use_in_part);
             use_in_part(function.return_type);
             type.function = std::make_shared<const function_type>(std::move(function));
+            calculate_sizes(type, token, context);
             return;
         }
 
@@ -228,8 +229,7 @@ namespace shade {
 
         const std::expected<type_expression, type_error> filled_in_type = fill_in(generic_type);
 
-        //the language allows an array of references, but a type expression cannot represent it yet. Its type stays unknown.
-        if (filled_in_type || filled_in_type.error().reason == type_error_reason::array_of_references) {
+        if (filled_in_type) {
             return true;
         }
 
@@ -264,7 +264,7 @@ namespace shade {
             }
 
 
-            if (!typed_declaration_parser::check_default_value(tokens, type, field.variable_expression, context)) {
+            if (!typed_declaration_parser::check_default_value(tokens, type, field.variable_expression, false, context)) {
                 field.variable_expression = std::make_shared<ast_node>(expression_parser::create_error_node());
             }
 
@@ -368,7 +368,8 @@ namespace shade {
 
         if (!function->is_used && !is_used_by_generic_code) {
             function->is_used = true;
-            context.get_program_structure().get_instance_queue().used_functions.push_back({.function = function, .first_use = context.get_position_of_use(token)});
+            function->first_use = context.get_position_of_use(token);
+            context.get_program_structure().get_instance_queue().used_functions.push_back(function);
         }
 
         return function;
@@ -416,7 +417,7 @@ namespace shade {
 
         for (const auto &[argument, generic_argument] : std::views::zip(function.arguments, generic_function.arguments)) {
             is_valid = validate_type(argument.type, generic_argument.type, fill_in, context) && is_valid;
-            is_valid = typed_declaration_parser::check_default_value(get_tokens(context), argument.type, argument.default_value, context) && is_valid;
+            is_valid = typed_declaration_parser::check_default_value(get_tokens(context), argument.type, argument.default_value, true, context) && is_valid;
         }
 
         return is_valid;
@@ -424,7 +425,7 @@ namespace shade {
 
     void instance_parser::parse_used_functions(compile_context &context) {
         auto &used_functions = context.get_program_structure().get_instance_queue().used_functions;
-        std::deque<used_function> remaining_functions;
+        std::deque<function_definition *> remaining_functions;
 
         while (true) {
             //the functions that the last body needs come first. Their number could otherwise double at each level, long before the limit is reached
@@ -435,7 +436,7 @@ namespace shade {
                 return;
             }
 
-            const auto [function, first_use] = remaining_functions.front();
+            auto *const function = remaining_functions.front();
             remaining_functions.pop_front();
 
             //it has taken over the mark of its template: the same error would otherwise be reported for each instance
@@ -443,8 +444,7 @@ namespace shade {
                 continue;
             }
 
-            const auto &origin = function->generic_arguments.empty() ? function->related_type->origin : function->origin;
-            const generic_use_scope use_scope(context, generic_use{.position = first_use, .name = function->full_path, .instance = &origin, .definition = function});
+            const generic_use_scope use_scope(context, generic_use_scope::create_use(*function));
 
             if (validate_signature(*function, context) && function_parser::parse_default_lists(get_tokens(context), context, *function)) {
                 function_parser::parse_body(get_tokens(context), *function->related_token_capture, context, *function);

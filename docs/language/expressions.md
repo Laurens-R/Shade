@@ -44,6 +44,12 @@ i32 i = 1;
 i32 x = i++ + i++;      // 1 + 2 = 3
 ```
 
+In an assignment, the parts of the target come first, then the value, and then the assignment itself:
+
+```shade
+items[a()] = b();       // first a, then b, and then the element changes
+```
+
 ## Arithmetic operators
 
 `+` `-` `*` `/` `%` add, subtract, multiply, divide and give the remainder.
@@ -181,14 +187,14 @@ For the difference between a shift and the end of nested generic arguments, see 
 
 Two values of the same [enum](types/enums.md#enums) are compared by their integer values. An enum cannot be compared with a number or another enum without an explicit conversion.
 
-Arrays and functions cannot be compared with each other, also not through a reference. This is a compile error, as it is for [structs](structs.md#comparing). A comparison with [`null`](types/references.md#null) is allowed if the value can be null.
+Arrays and functions cannot be compared with each other, also not through a reference. This is a compile error, as it is for [structs](structs.md#comparing). A comparison with [`null`](types/references.md#null) is allowed if the value can be null. A dynamic array is a reference, so that needs `:==`.
 
 ```shade
-i32[] a = { 1, 2 };
-i32[] b = { 1, 2 };
+owned i32[] a := { 1, 2 };
+owned i32[] b := { 1, 2 };
 a == b;             // error
 a[0] == b[0];       // ok
-a == null;          // ok
+a :== null;         // ok
 ```
 
 `:==` and `!==` compare addresses: whether two operands refer to the same thing, or whether a reference is `null`. See [Comparing references](types/references.md#comparing-references).
@@ -235,6 +241,7 @@ The type of the result depends on both branches:
 | Branches | Result |
 |---|---|
 | the same kind of reference to the same type: both a `ref`, both a `ptr` or both an `owned ref` | that reference. It is `const` if one of the two is. |
+| two dynamic arrays with the same elements | a `T[]`, or an `owned T[]` if both are. It is `const` if one of the two is. |
 | one of those, and `null` | that reference |
 | every other combination | a value. Different types are converted to one type with the same rules as the operands of `+`, see [operands of different types](#operands-of-different-types). If that is not possible, it is a compile error. |
 

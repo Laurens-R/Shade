@@ -18,6 +18,7 @@ while_loop.match_and_capture_token(spelling::loops::keyword_while, range_keys::w
 | `match_and_capture_token` | Captures one specific token | No match |
 | `match_and_capture_any_token` | Captures one token that is in a list | No match |
 | `optional_match_and_capture_token` | Captures one specific token | Continues with the next instruction |
+| `optional_capture_repeated_token` | Captures one specific token as often as it is repeated, as one range, such as `ptr ptr` | Continues with the next instruction |
 | `optional_match_and_capture_any_token` | Captures one token that is in a list | Continues with the next instruction |
 | `capture_tokens_by_count` | Captures a fixed number of tokens, whatever they are | No match if there are too few tokens |
 | `capture_joined_tokens` | Captures one token, and every next token that is joined to it by the given separator, such as the path `a::b`. A separator before the first token is captured as well. | No match |
@@ -68,8 +69,8 @@ In the patterns below, `(…)`, `{…}` and `<…>` are ranges including their b
 | `raw_scope` | `{…}` | `raw_type_key` |
 | `statements` | [ `private` ] everything up to and including the first `;` outside `{…}` | `statement_type_key` |
 | `attributes` | `@` name [ `(…)` ] | `attribute_type_key` |
-| `type_expressions` | [ `owned` ] [ `const` ] [ `ref` ] [ `ptr` ] path [ `<…>` ] | none |
-| `function_types` | [ `owned` ] [ `const` ] [ `ref` ] [ `ptr` ] `func` `(…)` [ `->` ] | none |
+| `type_expressions` | [ `owned` ] [ `const` ] [ `ref` ] { `ptr` } path [ `<…>` ] | none |
+| `function_types` | [ `owned` ] [ `const` ] [ `ref` ] { `ptr` } `func` `(…)` [ `->` ] | none |
 | `array_parts` | [ `[]` ] [ `[…]` ] | none |
 | `paths` | [ `::` ] name { `::` name } | none |
 | `function_arguments` | `(…)` | none |

@@ -43,6 +43,15 @@ namespace shade {
         return (offset + alignment - 1) / alignment * alignment;
     }
 
+    /// The modifiers of the innermost elements of an array, such as the `ref` in `ref i32[5]`.
+    struct element_modifiers {
+        bool is_owned = false;
+        /// Only used if the array itself is not constant.
+        bool is_const = false;
+        size_t pointer_count = 0;
+        bool is_ref = false;
+    };
+
     /// A type_expression represents every type of type indicator in the language.
     /// No matter if it's related to a function argument, a variable declaration, a struct field
     /// or any other place where a type is defined in one shape or the other.
@@ -57,9 +66,13 @@ namespace shade {
         std::shared_ptr<const function_type> function;
         /// In the order in which they are written: `i32[3][4]` is an array of 3 arrays of 4 numbers.
         std::vector<array_part> array_parts;
+        /// The modifiers of the innermost elements. Only used for an array. See /docs/compiler/parser/type-expressions.md#arrays.
+        element_modifiers elements;
+        /// These belong to the array as a whole. A dynamic array always has `is_ref`, although that is not written.
         bool is_owned = false;
         bool is_const = false;
-        bool is_ptr = false;
+        /// The number of times that `ptr` is written: 2 for a `ptr ptr i32`.
+        size_t pointer_count = 0;
         bool is_ref = false;
         /// False if something in the expression is wrong, such as its modifiers or an array size. The error has then already been logged.
         /// For a declaration, the type itself can be unknown as well, see `create_unknown`.
@@ -69,17 +82,45 @@ namespace shade {
         static type_expression create_unknown(size_t token_index_from, size_t token_index_to);
 
         [[nodiscard]] bool is_void() const {
-            return type == nullptr && !is_function() && !is_ptr;
+            return type == nullptr && function == nullptr && !is_ptr();
+        }
+
+        [[nodiscard]] bool is_ptr() const {
+            return pointer_count > 0;
         }
 
         /// Whether this is the type of `ptr(...)`: an address without the type of the value that is stored there.
         [[nodiscard]] bool is_raw_address() const {
-            return type == nullptr && !is_function() && is_ptr;
+            return type == nullptr && function == nullptr && is_ptr();
         }
 
+        /// An array of functions is not a function itself.
         [[nodiscard]] bool is_function() const {
-            return function != nullptr;
+            return function != nullptr && array_parts.empty();
         }
+
+        [[nodiscard]] bool is_array() const {
+            return !array_parts.empty();
+        }
+
+        [[nodiscard]] bool is_dynamic_array() const {
+            return is_array() && array_parts.front().is_dynamic;
+        }
+
+        /// Whether the innermost elements of an array are addresses: a `ref`, a `ptr` or a function.
+        [[nodiscard]] bool has_address_elements() const {
+            return is_array() && (elements.is_ref || elements.pointer_count > 0 || function != nullptr);
+        }
+
+        /// The type of an array with these elements, which can be arrays themselves. The modifiers of the element stay with it.
+        /// An array without an owner that has elements with one is borrowed, see `get_borrowed_type`.
+        static type_expression create_array(const std::vector<array_part> &parts, const type_expression &element, bool is_owned, bool is_const);
+
+        /// The type with which an array can be lent to something that does not own it: a dynamic array without any owner. It is constant if something inside the array is owned.
+        [[nodiscard]] type_expression get_borrowed_type() const;
+
+        /// Whether something inside the array has the array as its owner: its elements, or the arrays in it.
+        [[nodiscard]] bool has_owned_contents() const;
 
         /// The type as it is written in the source, with the full path of every type in it. Two types are the same if their names are.
         [[nodiscard]] cstring get_name() const;
@@ -87,7 +128,7 @@ namespace shade {
         /// The names of several types, separated by `, `.
         static std::string get_names(const std::vector<type_expression> &types);
 
-        /// The type of the value itself, without the reference to it: `const ref point` becomes `point`. A function is always a reference.
+        /// The type of the value itself, without the reference to it: `const ref point` becomes `point`. A function and a dynamic array are always references, so an array is only borrowed.
         [[nodiscard]] type_expression get_underlying_type() const;
 
         /// The arguments of a generic struct, also if the type already refers to an instance.
@@ -110,7 +151,7 @@ namespace shade {
 
         /// Whether the values of `type` are stored somewhere else, so that only one or more addresses are stored in place.
         [[nodiscard]] bool is_stored_by_address() const {
-            return is_ref || is_ptr || is_function() || has_dynamic_array_part();
+            return is_ref || is_ptr() || is_function() || has_dynamic_array_part() || has_address_elements();
         }
 
         /// Whether a value of this type has a value of the struct in it, at any depth. A struct for which that is true for itself would be infinitely large.

@@ -8,6 +8,7 @@
 #include <memory>
 #include <string_view>
 
+#include "../../ast/variable_identity.hpp"
 #include "../../lang/spelling.hpp"
 #include "../../meta/definition_builder.hpp"
 #include "../../meta/generated_origin.hpp"
@@ -96,7 +97,7 @@ namespace shade {
             const auto surroundings = *get_surroundings(lambda);
             const auto *const surrounding_function = surroundings.type == host_type::function ? static_cast<const function_definition *>(surroundings.environment) : nullptr;
             const auto &value_type = *value.related_type_expression;
-            field.refers_to_plain_variable = (!value_type.is_ref && !value_type.is_ptr) || type_checker::refers_to_plain_variable(value, surrounding_function);
+            field.refers_to_plain_variable = (!value_type.is_ref && !value_type.is_ptr()) || type_checker::refers_to_plain_variable(value, surrounding_function);
         }
 
         return &field;
@@ -264,6 +265,7 @@ namespace shade {
             field_node.type = ast_node_types::variable_reference;
             field_node.token = &tokens[token_index];
             field_node.value = field.name;
+            field_node.variable = variable_identity::create_field(field.index);
 
             if (field_type.is_valid) {
                 field_node.related_type_expression = &field_type;
@@ -273,7 +275,7 @@ namespace shade {
             ast_node assignment_node;
             assignment_node.type = ast_node_types::assignment;
             assignment_node.token = &tokens[token_index];
-            assignment_node.value = field_type.is_ref || field_type.is_ptr ? spelling::variables::reference_assignment : spelling::variables::assignment;
+            assignment_node.value = field_type.is_ref || field_type.is_ptr() ? spelling::variables::reference_assignment : spelling::variables::assignment;
             assignment_node.set_left_node(field_node);
             assignment_node.set_right_node(*value);
             node.add_argument_node(assignment_node);
@@ -298,7 +300,7 @@ namespace shade {
 
         definition_builder builder(context.get_program_structure());
         auto &type = builder.create_struct({.kind = generated_kind::lambda, .position = {.line = first_token.line, .column = first_token.column}, .surrounding_function = surrounding_function}, module);
-        definition_builder::add_field(type, release_field_name, {.is_ptr = true});
+        definition_builder::add_field(type, release_field_name, {.pointer_count = 1});
 
         //a method is registered with its complete signature, so this one only exists until that is known
         auto signature = function_definition::create(call_method_name, true);
@@ -325,6 +327,8 @@ namespace shade {
         }
 
         const auto body = range_scanner::scan_body(tokens, body_range->from_token_index, body_range->to_token_index, context);
+        const auto &last_token = tokens[body_range->to_token_index];
+        method.end_of_body = {.line = last_token.line, .column = last_token.column};
         method.ast = std::make_shared<std::vector<ast_node>>(body_parser::parse_body(body, tokens, context, host_type::function, &method, false));
 
         if (!has_capture_list) {

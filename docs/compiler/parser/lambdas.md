@@ -107,10 +107,12 @@ These are not captured, and can also be used with a capture list that does not c
 
 | Capture | Variable | Type of the field |
 |---|---|---|
-| `ref a`, or no list | every type except `ptr` | the same as for `var x := a;`, see [Inferred types](../type-checker.md#inferred-types). A `const` or `const ref` gives a `const ref`, and an `owned ref` gives a `ref`. |
+| `ref a`, or no list | every type except `ptr` and `T[n]` | the same as for `var x := a;`, see [Inferred types](../type-checker.md#inferred-types). A `const` or `const ref` gives a `const ref`, and an `owned ref` gives a `ref`. |
 | no list | `ptr T`, `const ptr T` | the type itself |
 | `ref a` | `ptr T`, `const ptr T` | an error |
-| `a` | `owned ref func(...)` | an error |
+| `a` | `owned ref func(...)`, `owned T[]` | an error |
+| `ref a`, or no list | `T[n]` | the type itself with `is_ref`, see [Arrays](type-expressions.md#arrays) |
+| `a` | `T[]` | the type itself |
 | `a` | every other type | the same as for `var x = a;`. For a `ptr` and a `ref func(...)`, the type itself. |
 
 - If the variable is not a `ref` or `ptr` itself, but its field is, `variable_definition::refers_to_plain_variable` is set. `type_checker::check_target` then gives an error for `:=` and `<-`: "The address of a `i32` cannot change. Use `=` to change the value.". A lambda in a lambda takes over the value from the field that it captures.
@@ -134,6 +136,7 @@ These are checked in this order:
 | It is a variable of a module with `ref` | "`a` is a variable of a module, so it can be used directly. Only a copy can be captured." |
 | It is a `ptr` with `ref` | "`a` is a `ptr`, so it can only be captured as a copy." |
 | It is an `owned ref func` without `ref` | "`a` owns a lambda, which cannot be copied. Write `ref a`." |
+| It is an `owned T[]` without `ref` | "`a` owns an array, which cannot be copied. Write `ref a`." |
 
 A variable of a module also has the normal checks for `private`, and for a use before it has its value. In the body, the name of a captured field or module variable gives a `variable_reference` to the field of the lambda, because step 1 finds it. `this.total` does not use that field, and needs `ref this`.
 

@@ -9,6 +9,7 @@
 
 #include <shared/utils/cstring.hpp>
 
+#include "../../ast/variable_identity.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../../meta/variable_definition.hpp"
 
@@ -34,6 +35,7 @@ namespace shade {
         /// The local variable or variable of a module. Empty for a parameter or field.
         variable_definition *definition = nullptr;
         variable_place place = variable_place::direct;
+        variable_identity identity;
 
         /// The type is empty if it is not known yet, because it must still be inferred or depends on a generic parameter.
         static found_variable create(variable_definition &variable);

@@ -64,15 +64,20 @@ namespace shade {
         return true;
     }
 
-    bool typed_declaration_parser::check_default_value(const std::vector<language_token> &tokens, const type_expression &type, const std::shared_ptr<ast_node> &default_value, compile_context &context) {
+    bool typed_declaration_parser::check_default_value(const std::vector<language_token> &tokens, const type_expression &type, const std::shared_ptr<ast_node> &default_value, const bool is_parameter, compile_context &context) {
         //an error in the template has already been logged, and must not be repeated for each instance
         if (default_value == nullptr || default_value->node_state != ast_node_state::ok) {
             return true;
         }
 
+        //a value that needs other structs is checked when it has been parsed
+        if (default_value->token == nullptr) {
+            return true;
+        }
+
         //the name follows the type, and the operator follows the name
         const auto &operator_token = tokens[type.token_index_to + 1];
-        const auto result = type_checker::check_assignment(get_operation_from_token(operator_token), type, *default_value, true);
+        const auto result = type_checker::check_assignment(get_operation_from_token(operator_token), type, *default_value, true, is_parameter);
 
         if (result || result.error().reason == type_error_reason::depends_on_generic) {
             return true;
@@ -97,7 +102,7 @@ namespace shade {
 
         const auto value = std::make_shared<ast_node>(constant_expression_parser::parse_default_value(tokens, value_part, type, host_environment_type, host_environment, context));
 
-        return check_default_value(tokens, type, value, context) ? *value : expression_parser::create_error_node();
+        return check_default_value(tokens, type, value, host_environment_type != host_type::type, context) ? *value : expression_parser::create_error_node();
     }
 
     typed_declaration_parser::typed_declaration typed_declaration_parser::parse(const std::vector<language_token> &tokens, const token_part &part, const declaration_kinds kind, compile_context &context, const cstring &module_path, const generic_scope &generics, const std::optional<code_host> &host) {
@@ -153,7 +158,7 @@ namespace shade {
         const bool is_constant = value.node_state != ast_node_state::ok || constant_expression_parser::check_value(value, context);
         declaration.default_value = std::make_shared<ast_node>(is_constant ? value : expression_parser::create_error_node());
 
-        if (!check_default_value(tokens, declaration.type, declaration.default_value, context)) {
+        if (!check_default_value(tokens, declaration.type, declaration.default_value, kind == declaration_kinds::parameter, context)) {
             declaration.default_value = std::make_shared<ast_node>(expression_parser::create_error_node());
         }
 

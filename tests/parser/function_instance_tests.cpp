@@ -296,7 +296,9 @@ TEST(function_instances, too_many_levels) {
     expect_errors(code, describe_error(position_of(code, "make<i32>"), "make<i32>", "box<box<i32>>", "types"));
 }
 
-//the language allows it, but the compiler cannot represent the type yet
+//see /docs/language/generics/arguments.md#combining-modifiers
 TEST(function_instances, array_of_references) {
-    expect_errors("func f<T>(T[] a) -> T { a[0]; return a[0]; } func g() { f<ref i32>(null); }", "");
+    parsed_source source("func f<T>(T[] a) -> T { a[0]; return a[0]; } func g() { f<ref i32>(null); }");
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_signature(source.get_function("f<ref i32>")), "(ref i32[] a) -> ref i32");
 }

@@ -299,6 +299,21 @@ TEST(range_capture, joined_tokens) {
     ASSERT_EQ(capture_path_length("::"), 0);
 }
 
+TEST(range_capture, repeated_token) {
+    for (const auto &[source, count] : std::vector<std::pair<std::string_view, size_t>>{{"b", 0}, {"a b", 1}, {"a a a b", 3}, {"a a", 2}}) {
+        shade::compile_context context;
+        const auto tokens = shade::lexer(source, context).tokenize();
+
+        shade::range_parser capture;
+        const auto result = capture.optional_capture_repeated_token("a", "a").match_and_capture_token("b", "b").try_capture(tokens, 0, tokens.size() - 1);
+        const auto repeated_token = result.get_captured_range("a");
+
+        EXPECT_TRUE(result.matched);
+        EXPECT_EQ(repeated_token ? repeated_token->to_token_index - repeated_token->from_token_index + 1 : 0, count);
+        EXPECT_EQ(result.get_captured_range("b").has_value(), source.ends_with('b'));
+    }
+}
+
 TEST(range_capture, optional_token_is_captured_once) {
     shade::compile_context context;
     const auto tokens = shade::lexer("a b", context).tokenize();

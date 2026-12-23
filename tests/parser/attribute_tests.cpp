@@ -26,7 +26,8 @@ namespace {
     constexpr std::string_view missing_library = "The attribute `external_c` needs the argument `library`.";
     constexpr std::string_view missing_body = "This function needs a body. Only a function with `@external_host` or `@external_c` has none.";
     constexpr std::string_view wrong_place = "An attribute must be directly before a declaration.";
-    constexpr std::string_view external_array = "An external function cannot return an array. It can only return a `ptr` or `ref` to a single value.";
+    constexpr std::string_view external_array = "A C function cannot return an array. Use a `ptr` to the first element.";
+    constexpr std::string_view external_string = "A C function cannot return a string. Use a `ptr u8`, and copy the text with `string(...)`.";
 
     std::string error(const std::string_view position, const std::string_view message) {
         return std::string(position) + " " + std::string(message) + "\n";
@@ -37,7 +38,7 @@ namespace {
     }
 
     std::string not_exchangeable(const std::string_view position, const std::string_view type) {
-        return error(position, "A value of the type `" + std::string(type) + "` cannot be exchanged with an external function.");
+        return error(position, "A value of the type `" + std::string(type) + "` cannot be exchanged with a C function.");
     }
 
     /// Writes attributes such as `@external_c(library = "libm": string, name = "cos": string)`. A type that is not known is a `?`.
@@ -314,34 +315,95 @@ TEST(external_functions, wrong_declarations) {
     EXPECT_EQ(describe_signature(source.get_function("f")), "(ref func() x) -> i32[]");
 }
 
-//see /docs/compiler/type-checker.md#types-of-external-functions
-TEST(external_functions, types) {
-    const std::string_view code = "struct point { i32 x; ref func() action; } enum e { a } func f() { }\n";
+//see /docs/language/functions.md#exchanging-values-with-c
+TEST(external_functions, types_of_c) {
+    const std::string code = "struct point { i32 x; ref func() action; string name; } enum e { a } func f() { }\n@external_c(library = \"a\")\nref func g";
+    const auto other_elements = [](const std::string_view position, const std::string_view type) {
+        return error(position, "C cannot use the elements of a `" + std::string(type) + "`, because each of them consists of two parts. Use an array of `ptr`.");
+    };
 
-    for (const std::string_view signature : {
-        "(i32 a, bool b, e c, string d, point p)", "(ptr point a, ref point b, const ref string c)", "(i32[] a, i32[4] b, ref i32[] c)",
-        "() -> i32", "() -> string", "() -> point", "() -> ptr point", "() -> ref point", "() -> ref string"
+    for (const std::string signature : {
+        "(i32 a, bool b, e c, string d, point p)", "(ptr point a, ref point b, const ref string c)", "(i32[] a, i32[4] b, i32[2][3] c, ptr u8[] d, const ptr ptr point[3] e)", "(ptr ptr u8 a)",
+        "() -> i32", "() -> point", "() -> ptr point", "() -> ptr ptr u8", "() -> ref point"
     }) {
-        expect_errors(std::string(code) + "@external_host func g" + std::string(signature) + ";", "");
-        expect_errors(std::string(code) + "@external_c(library = \"a\") ref func g" + std::string(signature) + ";", "");
+        SCOPED_TRACE(signature);
+        expect_errors(code + signature + ";", "");
     }
 
-    for (const auto &[signature, errors] : std::vector<std::pair<std::string_view, std::string>>{
-        {"(i32 a, owned ref point p)", not_exchangeable("2:30", "owned ref point")},
-        {"(ref func(i32) -> i32 a)", not_exchangeable("2:23", "ref func(i32) -> i32")},
-        {"() -> owned ref point", not_exchangeable("2:28", "owned ref point")},
-        {"() -> ref func()", not_exchangeable("2:28", "ref func()")},
-        {"() -> i32[]", error("2:28", external_array)},
-        {"() -> i32[4]", error("2:28", external_array)},
-        {"() -> ref i32[]", error("2:28", external_array)},
-        {"() -> ref i32[4]", error("2:28", external_array)},
-        {"() -> ptr i32[]", error("2:28", external_array)}
+    for (const auto &[signature, errors] : std::vector<std::pair<std::string, std::string>>{
+        {"(i32 a, owned ref point p)", not_exchangeable("3:19", "owned ref point")},
+        {"(ref func(i32) -> i32 a)", not_exchangeable("3:12", "ref func(i32) -> i32")},
+        {"() -> owned ref point", not_exchangeable("3:17", "owned ref point")},
+        {"() -> ref func()", not_exchangeable("3:17", "ref func()")},
+        {"(owned i32[] a)", not_exchangeable("3:12", "owned i32[]")},
+        {"() -> owned i32[]", not_exchangeable("3:17", "owned i32[]")},
+        {"() -> i32[]", error("3:17", external_array)},
+        {"() -> i32[4]", error("3:17", external_array)},
+        {"() -> ref i32[]", error("3:17", external_array)},
+        {"() -> ptr i32[]", error("3:17", external_array)},
+        {"() -> string", error("3:17", external_string)},
+        {"() -> const string", error("3:17", external_string)},
+        {"() -> ref string", error("3:17", external_string)},
+        {"(string[] a)", other_elements("3:12", "string[]")},
+        {"(string[2] a)", other_elements("3:12", "string[2]")},
+        {"(ref point[] a)", other_elements("3:12", "ref point[]")},
+        {"(i32[][] a)", other_elements("3:12", "i32[][]")},
+        {"(i32[3][] a)", other_elements("3:12", "i32[3][]")},
+        {"(ref func()[] a)", other_elements("3:12", "ref func()[]")}
     }) {
-        expect_errors_and_marks(std::string(code) + "@external_host func g" + std::string(signature) + ";", errors, "g");
+        SCOPED_TRACE(signature);
+        expect_errors_and_marks(code + signature + ";", errors, "g");
     }
 
     //the rules only hold for a function with one of the attributes
     expect_errors("func g() -> i32[];", error("1:6", missing_body));
+}
+
+//the examples of /docs/language/functions.md#exchanging-values-with-c and #exchanging-values-with-the-host
+TEST(external_functions, examples) {
+    expect_errors(R"(
+        @external_c(library = "libc") ref func getenv(string name) -> ptr u8;
+        string home = string(getenv("HOME"));
+    )", "");
+    expect_errors(R"(
+        struct sqlite3 { }
+        @external_c(library = "sqlite3") ref func sqlite3_open(string path, ptr ptr sqlite3 result) -> i32;
+        @external_c(library = "sqlite3") ref func sqlite3_exec(ptr sqlite3 db, string sql, ptr ptr u8 message) -> i32;
+        @external_c(library = "sqlite3") ref func sqlite3_free(ptr u8 text);
+        string sql = "";
+        ptr sqlite3 db;
+        sqlite3_open("a.db", db);
+        ptr u8 raw;
+        sqlite3_exec(db, sql, raw);
+        string message = string(raw);
+        sqlite3_free(raw);
+    )", "");
+    expect_errors(R"(
+        @external_c(library = "libc") ref func execv(string path, const ptr u8[] arguments) -> i32;
+        string option = "-l";
+        const ptr u8[3] arguments = {ptr("ls"), ptr(option), null};
+        execv("/bin/ls", arguments);
+    )", "");
+    expect_errors(R"(
+        @external_host func read_line() -> string;
+        @external_host func read_lines(const ref string path) -> owned string[];
+        @external_host func on_click(owned ref func(i32, i32) handler);
+        @external_host func print(const ref string text);
+        string line = read_line();
+        owned string[] lines <- read_lines("a.txt");
+        on_click((i32 x, i32 y) { print(line); });
+    )", "");
+}
+
+//see /docs/language/functions.md#exchanging-values-with-the-host
+TEST(external_functions, types_of_the_host) {
+    for (const std::string signature : {
+        "(i32 a, string b, point c, ref point d, owned ref point e)", "(string[] a, ref point[] b, i32[][] c, owned string[] d, i32[4] e)", "(ref func(i32) -> i32 a, owned ref func() b, ptr ptr u8 c)",
+        "() -> string", "() -> ref string", "() -> i32[]", "() -> owned string[]", "() -> i32[4]", "() -> owned ref point", "() -> ref func()", "() -> owned ref func(i32) -> string"
+    }) {
+        SCOPED_TRACE(signature);
+        expect_errors("struct point { } @external_host func g" + signature + ";", "");
+    }
 }
 
 //see /docs/language/functions.md#external-functions: it is called like any other function
@@ -369,7 +431,7 @@ TEST(external_functions, calls_give_no_further_errors) {
 
     for (const std::string_view declaration : {
         "func g(i32 x) -> i32;", "@missing func g(i32 x) -> i32 { return x; }", "@external_c ref func g(i32 x) -> i32;", "@external_host ref func g(i32 x) -> i32;",
-        "@external_host func g(ref func() x) -> i32;", "@external_host func g(i32 x) -> i32[];", "@external_host func g(owned ref i32 x) -> i32 { return 1; }"
+        "@external_c(library = \"a\") ref func g(ref func() x) -> i32;", "@external_c(library = \"a\") ref func g(i32 x) -> i32[];", "@external_host func g(owned ref i32 x) -> i32 { return 1; }"
     }) {
         SCOPED_TRACE(declaration);
         parsed_source source(shade::cstring((std::string(declaration) + call).c_str()));

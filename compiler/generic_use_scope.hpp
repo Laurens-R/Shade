@@ -7,8 +7,10 @@
 
 #include <optional>
 
-#include "../../compile_context.hpp"
-#include "../../meta/type_definition.hpp"
+#include "meta/function_definition.hpp"
+#include "meta/type_definition.hpp"
+
+#include "compile_context.hpp"
 
 namespace shade {
     /// Reports all errors at the place of use, for as long as this object exists.
@@ -37,6 +39,19 @@ namespace shade {
                 }
 
                 return generic_use{.position = type.origin.first_use, .name = type.full_path, .instance = &type.origin, .definition = &type};
+            }
+
+            /// The use for the body of a function. A function that was generated for an instance, such as a lambda, is reported where that instance is used. Empty outside an instance.
+            static std::optional<generic_use> create_use(function_definition &function) {
+                const auto &source_function = function.get_source_function();
+
+                if (source_function.generic_function == nullptr) {
+                    return std::nullopt;
+                }
+
+                const auto &origin = source_function.generic_arguments.empty() ? source_function.related_type->origin : source_function.origin;
+
+                return generic_use{.position = source_function.first_use, .name = source_function.full_path, .instance = &origin, .definition = &function};
             }
     };
 } // shade

@@ -58,7 +58,7 @@ These rules are a property of the type system. They are the same everywhere in t
 | floating point | integer | always, except for a [literal](#types-of-literals); the value is rounded to the nearest integer |
 | `f32` | `f64` | always |
 | `f64` | `f32` | always; the value becomes the nearest `f32` |
-| number, `bool` | `string` | always; the value becomes text, see [Strings](primitive-types.md#strings) |
+| number, `bool` | `string` | always, except for a `ptr u8`; the value becomes text, see [Strings](primitive-types.md#strings) |
 | `string` | number | never, because the text may not contain a valid number |
 | number | `bool` | always; `true` if the number is not 0 |
 | `bool` | number | always; `false` is 0 and `true` is 1 |
@@ -118,6 +118,8 @@ Besides every [automatic conversion](#automatic-conversions), these can be writt
 - between all number types
 - between numbers and [enums](enums.md#enums)
 - from an integer to a `ptr`, as a [raw address](references.md#raw-addresses). A floating-point number or a `bool` must be converted to an integer first: `ptr(u64(f))`.
+- from a `string` or an array to a `ptr`, as its [bare address](references.md#the-bare-address-of-a-string-or-array)
+- from a `ptr u8` to a `string`, see [Texts of C](#texts-of-c)
 
 Every other explicit conversion is a compile error. Text cannot be converted to a number, because it may not contain a valid one. Use a library function, which can report that.
 
@@ -146,10 +148,30 @@ When the value does not fit:
 - An integer keeps its lowest bits: `u8(a)` gives 44 if `a` is 300.
 - A floating-point value outside the range of an integer type becomes the nearest limit of that type.
 
+### Texts of C
+
+A text in C is a `char *`: the address of the first byte, without a length. In Shade, that is a `ptr u8`. `string(...)` copies such a text to a new `string`:
+
+```shade
+ptr u8 raw := getenv("HOME");
+string home = string(raw);      // a copy of the text
+string first = string(raw[0]);  // the first byte as a number, such as "47"
+
+string s = raw;                 // error: write string(raw) or raw[0]
+"home: " + raw;                 // error
+```
+
+- The text ends before the first null character. Without one, the result is not defined.
+- The bytes are copied as they are, also if they are not valid UTF-8.
+- If the address is null, the string is null too.
+- The original is not changed or released.
+- A `ptr u8` is never converted to a `string` automatically, because it is not clear whether the text or the first byte is meant. This only holds for a `ptr u8`, including a `const` one. Every other `ptr` to a number behaves as that number.
+
 ## Errors
 
 | Error state | Raised when | Reported |
 |---|---|---|
+| Text of C without `string( )` | A `ptr u8` is used where a `string` is required, or next to a string with `+` | compile |
 | Literal does not fit | The value of a number or character literal does not fit in the type that the context requires, as in `u8 b = 300;` | compile |
 | Literal does not fit in its default type | No type is required, and the literal does not fit in an `i64` or `f64` | compile |
 | Floating-point literal for an integer | The context requires an integer, also if the literal has no fraction, as in `i32 e = 2.0;` | compile |

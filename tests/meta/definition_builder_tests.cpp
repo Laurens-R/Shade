@@ -94,7 +94,7 @@ TEST_F(definition_builder_tests, layout_is_the_same_as_for_other_structs) {
     auto expected_type = type_definition::create("m::expected");
     auto &type = builder.create_struct(create_origin(1, function), *module);
 
-    for (const auto &[name, field_type] : std::vector<std::pair<const char *, type_expression>>{{"a", {.is_ptr = true}}, {"b", u8_value}, {"c", i64_value}, {"d", {.type = i32_value.type, .is_ref = true}}, {"e", u8_value}}) {
+    for (const auto &[name, field_type] : std::vector<std::pair<const char *, type_expression>>{{"a", {.pointer_count = 1}}, {"b", u8_value}, {"c", i64_value}, {"d", {.type = i32_value.type, .is_ref = true}}, {"e", u8_value}}) {
         expected_type.add_field(name, field_type);
         definition_builder::add_field(type, name, field_type);
     }

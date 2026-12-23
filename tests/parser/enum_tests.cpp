@@ -321,7 +321,7 @@ TEST(enums, values_as_constants) {
     EXPECT_EQ(describe_type_of_statement("u8[i32(small::b) * 2] a;"), "u8[20]");
     EXPECT_EQ(describe_type_of_statement("u8[i32(5)] a;"), "u8[5]");
     EXPECT_EQ(describe_type_of_statement("u8[i32(u8(260))] a;"), "u8[4]");
-    EXPECT_EQ(describe("i32[n][i32(color::blue)];"), "(new i32[][2] n i32(color::blue))");
+    EXPECT_EQ(describe("i32[n][i32(color::blue)];"), "(new owned i32[][2] n i32(color::blue))");
     EXPECT_EQ(describe("u8[4] a; a[i32(color::blue)];"), "(define a) (at a i32(color::blue))");
 
     for (const auto &[code, expected] : std::vector<std::pair<std::string_view, std::string_view>>{

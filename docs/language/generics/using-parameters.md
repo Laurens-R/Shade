@@ -18,7 +18,7 @@ func f<T>(u64 n) {
     T a;                        // the zero value
     T b <- T();                 // the zero value, as an expression
     T c = T(5);                 // a conversion or a constructor
-    T[] d = T[n];               // an array of n zero values
+    owned T[] d := T[n];        // an array of n zero values
     owned ref T e := new T(5);  // only if T has such a constructor
     box<T> g;
     u64 size = sizeof(T);
@@ -113,7 +113,7 @@ Of a generic struct, only the methods and constructors that are used are checked
 
 ```shade
 struct list<T> {
-    T[] items;
+    owned T[] items;
 
     func count() -> u64 { return length(items); }
     func sort() { }     // compares elements with <

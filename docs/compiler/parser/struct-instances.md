@@ -43,7 +43,7 @@ A struct that contains itself through an argument, as in `struct a { box<a> x; }
 
 ## Method bodies
 
-The body of a method of a template is parsed once with the placeholders. This reports every error that does not depend on a generic parameter, also if the struct is never used. The AST of the template is not used for anything else.
+The body of a method of a template is parsed once with the placeholders. This reports every error that does not depend on a generic parameter, also if the struct is never used. The AST of the template is only used by the [code analysis](../code-analysis.md#which-code), for the same purpose. No code is generated for it.
 
 The body of a method of an instance is parsed again from the same tokens, with the same `function_parser::parse_body`. The only difference is what the name of a generic parameter means: `generic_scope` gives the argument of the instance instead of a placeholder. The modifiers and arrays around the name are combined with the argument in the same way as in `fill_in_generics`. All types in the body, including those of every part of a [chain](chains.md#chains), are then known. Names are looked up in the module of the template, because the instance has the same `related_module`.
 

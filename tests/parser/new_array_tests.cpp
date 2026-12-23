@@ -51,27 +51,27 @@ namespace {
 //see /docs/language/types/arrays.md#arrays
 TEST(new_arrays, types_and_sizes) {
     for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
-        {"i32[5];", "(new i32[] 5)"},
-        {"i32[0];", "(new i32[] 0)"},
-        {"i32[n];", "(new i32[] n)"},
-        {"i32[n + 1];", "(new i32[] (+ n 1))"},
-        {"string[n];", "(new string[] n)"},
-        {"point[n];", "(new point[] n)"},
-        {"m::point[n];", "(new m::point[] n)"},
-        {"box<i32>[n];", "(new box<i32>[] n)"},
-        {"box<i32[2]>[n];", "(new box<i32[2]>[] n)"},
+        {"i32[5];", "(new owned i32[] 5)"},
+        {"i32[0];", "(new owned i32[] 0)"},
+        {"i32[n];", "(new owned i32[] n)"},
+        {"i32[n + 1];", "(new owned i32[] (+ n 1))"},
+        {"string[n];", "(new owned string[] n)"},
+        {"point[n];", "(new owned point[] n)"},
+        {"m::point[n];", "(new owned m::point[] n)"},
+        {"box<i32>[n];", "(new owned box<i32>[] n)"},
+        {"box<i32[2]>[n];", "(new owned box<i32[2]>[] n)"},
         //a size after the first one is a part of the type if it is known
-        {"i32[n][m];", "(new i32[][] n m)"},
-        {"i32[n][4];", "(new i32[][4] n 4)"},
-        {"i32[3][4];", "(new i32[][4] 3 4)"},
-        {"i32[n][2 * 2];", "(new i32[][4] n (* 2 2))"},
-        {"i32[n][4][m];", "(new i32[][4][] n 4 m)"},
+        {"i32[n][m];", "(new owned i32[][] n m)"},
+        {"i32[n][4];", "(new owned i32[][4] n 4)"},
+        {"i32[3][4];", "(new owned i32[][4] 3 4)"},
+        {"i32[n][2 * 2];", "(new owned i32[][4] n (* 2 2))"},
+        {"i32[n][4][m];", "(new owned i32[][4][] n 4 m)"},
         //nothing is created after an empty `[]`
-        {"i32[n][];", "(new i32[][] n)"},
-        {"i32[n][][];", "(new i32[][][] n)"},
-        {"i32[n][][4];", "(new i32[][][4] n)"},
-        {"i32[n][m][];", "(new i32[][][] n m)"},
-        {"i32[n][4][];", "(new i32[][4][] n 4)"}
+        {"i32[n][];", "(new owned i32[][] n)"},
+        {"i32[n][][];", "(new owned i32[][][] n)"},
+        {"i32[n][][4];", "(new owned i32[][][4] n)"},
+        {"i32[n][m][];", "(new owned i32[][][] n m)"},
+        {"i32[n][4][];", "(new owned i32[][4][] n 4)"}
     }) {
         SCOPED_TRACE(body);
         EXPECT_EQ(describe(declarations, body), expected);
@@ -80,17 +80,17 @@ TEST(new_arrays, types_and_sizes) {
 
 TEST(new_arrays, in_statements) {
     for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
-        {"i32[] a = i32[n];", "(define a (= a (new i32[] n)))"},
-        {"i32[] a <- i32[n];", "(define a (<- a (new i32[] n)))"},
-        {"const ref i32[] a := i32[n];", "(define a (:= a (new i32[] n)))"},
-        {"i32[][4] a = i32[n][4];", "(define a (= a (new i32[][4] n 4)))"},
-        {"var a = i32[n][4]; a[0][3];", "(define a (= a (new i32[][4] n 4))) (at (at a 0) 3)"},
-        {"i32[] a; a = i32[5];", "(define a) (= a (new i32[] 5))"},
-        {"i32[][] a = i32[n][]; a[0] = { 1 }; a[1] = i32[10];", "(define a (= a (new i32[][] n))) (= (at a 0) i32[]{1}) (= (at a 1) (new i32[] 10))"},
-        {"i32[][] a = { i32[n], { 1 } };", "(define a (= a i32[][]{(new i32[] n) i32[]{1}}))"},
+        {"owned i32[] a := i32[n];", "(define a (:= a (new owned i32[] n)))"},
+        {"owned i32[] a <- i32[n];", "(define a (<- a (new owned i32[] n)))"},
+        {"owned const i32[] a := i32[n];", "(define a (:= a (new owned i32[] n)))"},
+        {"owned i32[][4] a := i32[n][4];", "(define a (:= a (new owned i32[][4] n 4)))"},
+        {"var a := i32[n][4]; a[0][3];", "(define a (:= a (new owned i32[][4] n 4))) (at (at a 0) 3)"},
+        {"i32[] a; a = i32[5];", "(define a) (= a (new owned i32[] 5))"},
+        {"owned i32[][] a := i32[n][]; a[0] := { 1 }; a[1] := i32[10];", "(define a (:= a (new owned i32[][] n))) (:= (at a 0) owned i32[]{1}) (:= (at a 1) (new owned i32[] 10))"},
+        {"owned i32[][] a := { i32[n], { 1 } };", "(define a (:= a owned i32[][]{(new owned i32[] n) owned i32[]{1}}))"},
         //brackets directly after the type belong to the new array
-        {"(i32[n])[4];", "(at (new i32[] n) 4)"},
-        {"i32[(i32[n])[0]];", "(new i32[] (at (new i32[] n) 0))"},
+        {"(i32[n])[4];", "(at (new owned i32[] n) 4)"},
+        {"i32[(i32[n])[0]];", "(new owned i32[] (at (new owned i32[] n) 0))"},
         //a variable is nearer than a type with the same name
         {"i32[] point; point[n];", "(define point) (at point n)"}
     }) {
@@ -98,10 +98,10 @@ TEST(new_arrays, in_statements) {
         EXPECT_EQ(describe(declarations, body), expected);
     }
 
-    parsed_source source("i32[] a = i32[5]; module m { struct s { } s[] b = s[2]; }");
+    parsed_source source("owned i32[] a := i32[5]; module m { struct s { } owned s[] b := s[2]; }");
     EXPECT_EQ(source.describe_errors(), "");
-    EXPECT_EQ(describe_module(source.get_module("")), "(define a (= a (new i32[] 5)))");
-    EXPECT_EQ(describe_module(source.get_module("m")), "(define b (= b (new m::s[] 2)))");
+    EXPECT_EQ(describe_module(source.get_module("")), "(define a (:= a (new owned i32[] 5)))");
+    EXPECT_EQ(describe_module(source.get_module("m")), "(define b (:= b (new owned m::s[] 2)))");
 }
 
 TEST(new_arrays, invalid_sizes) {
@@ -134,100 +134,154 @@ TEST(new_arrays, invalid_sizes) {
 
 //see /docs/language/variables.md#constants
 TEST(new_arrays, constant_variables) {
-    EXPECT_EQ(describe("", "const i32 c = 4; i32[c];"), "(define c (= c 4)) (new i32[] c)");
-    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][c];"), "(define c (= c 4)) (new i32[][4] n c)");
-    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][c * 2 + 1];"), "(define c (= c 4)) (new i32[][9] n (+ (* c 2) 1))");
-    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][][c];"), "(define c (= c 4)) (new i32[][][4] n)");
-    EXPECT_EQ(describe("const i32 c = 4;", "i32[n][c];"), "(new i32[][4] n c)");
+    EXPECT_EQ(describe("", "const i32 c = 4; i32[c];"), "(define c (= c 4)) (new owned i32[] c)");
+    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][c];"), "(define c (= c 4)) (new owned i32[][4] n c)");
+    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][c * 2 + 1];"), "(define c (= c 4)) (new owned i32[][9] n (+ (* c 2) 1))");
+    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][][c];"), "(define c (= c 4)) (new owned i32[][][4] n)");
+    EXPECT_EQ(describe("const i32 c = 4;", "i32[n][c];"), "(new owned i32[][4] n c)");
     EXPECT_EQ(describe("", "i32[n][i32(1.5)];"), error("3:8", unknown_constant));
 
     //a `const` variable of which the value is only known at runtime creates new dynamic arrays
-    EXPECT_EQ(describe("", "const i32 k = n; i32[n][k];"), "(define k (= k n)) (new i32[][] n k)");
+    EXPECT_EQ(describe("", "const i32 k = n; i32[n][k];"), "(define k (= k n)) (new owned i32[][] n k)");
 
     //see /docs/language/types/arrays.md#arrays: a conversion of an integer constant is a constant as well
-    EXPECT_EQ(describe("", "i32[n][i32(4)];"), "(new i32[][4] n i32(4))");
+    EXPECT_EQ(describe("", "i32[n][i32(4)];"), "(new owned i32[][4] n i32(4))");
 
     //these values are only known at runtime
-    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][c + m];"), "(define c (= c 4)) (new i32[][] n (+ c m))");
-    EXPECT_EQ(describe("", "i32[n][c];", "(i32 n, const i32 c)"), "(new i32[][] n c)");
-    EXPECT_EQ(describe("", "i32[n][i32(m)];"), "(new i32[][] n i32(m))");
+    EXPECT_EQ(describe("", "const i32 c = 4; i32[n][c + m];"), "(define c (= c 4)) (new owned i32[][] n (+ c m))");
+    EXPECT_EQ(describe("", "i32[n][c];", "(i32 n, const i32 c)"), "(new owned i32[][] n c)");
+    EXPECT_EQ(describe("", "i32[n][i32(m)];"), "(new owned i32[][] n i32(m))");
+}
+
+//see /docs/language/types/arrays.md#arrays
+TEST(new_arrays, elements_with_modifiers) {
+    const std::string parameters = "(i32 n, point p, ref point q, owned ref point o)";
+    const std::string types = "struct point { i32 x; }";
+
+    for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
+        {"owned ref point[] a := owned ref point[n];", "(define a (:= a (new owned ref point[] n)))"},
+        {"owned (ref point)[] a := ref point[n];", "(define a (:= a (new owned (ref point)[] n)))"},
+        {"owned (ptr point)[] a := ptr point[n];", "(define a (:= a (new owned (ptr point)[] n)))"},
+        {"owned ref point[][] a := owned ref point[n][];", "(define a (:= a (new owned ref point[][] n)))"},
+        {"owned (ref func())[] a := ref func()[n];", "(define a (:= a (new owned (ref func())[] n)))"},
+        {"owned (ref point)[] a := { p, q };", "(define a (:= a owned (ref point)[]{p q}))"},
+        {"owned ref point[] a := { new point { x = 1 }, null };", "(define a (:= a owned ref point[]{(new point{(= x 1)}) null}))"},
+        {"owned ref point[] a := { <- o };", "(define a (:= a owned ref point[]{(<- o)}))"},
+        {"ref point[2] a = { p, q };", "(define a (= a ref point[2]{p q}))"},
+        {"owned ref point[] a; a[0] := new point { x = 1 };", "(define a) (:= (at a 0) (new point{(= x 1)}))"}
+    }) {
+        SCOPED_TRACE(body);
+        EXPECT_EQ(describe(types, body, parameters), expected);
+    }
+
+    EXPECT_EQ(describe(types, "owned ref point[] a := { o };", parameters), error("3:26", "The type `owned ref point` needs `:=` for `null` and `new`, and `<-` for every other value."));
+    EXPECT_EQ(describe(types, "ref point;", parameters), error("3:1", unknown_token));
+}
+
+//see /docs/language/types/arrays.md#ownership
+TEST(new_arrays, owner) {
+    const std::string parameters = "(i32 n, bool c, i32[] b, owned i32[] o)";
+    const auto no_owner = [](const std::string_view position, const std::string &type) { return error(position, "A new array needs an owner, and `" + type + "` does not own its array. Use a type with `owned`."); };
+    const std::string needs_move = "The type `owned i32[]` needs `:=` for `null`, a list and a new array, and `<-` for every other value.";
+
+    for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string>>{
+        {"i32[] a := i32[n];", no_owner("3:9", "i32[]")},
+        {"const i32[] a := { 1 };", no_owner("3:15", "const i32[]")},
+        {"b := i32[n];", no_owner("3:3", "i32[]")},
+        {"b <- { 1 };", no_owner("3:3", "i32[]")},
+        {"b := c ? b : i32[n];", no_owner("3:3", "i32[]")},
+        {"owned i32[] a := o;", error("3:15", needs_move)},
+        {"o := b;", error("3:3", needs_move)},
+        {"owned i32[] a = i32[n];", error("3:15", needs_move)},
+        {"owned i32[] a <- o;", "(define a (<- a o))"},
+        {"i32[] a := o;", "(define a (:= a o))"},
+        {"b = i32[n];", "(= b (new owned i32[] n))"},
+        {"o := null;", "(:= o null)"}
+    }) {
+        SCOPED_TRACE(body);
+        EXPECT_EQ(describe("", body, parameters), expected);
+    }
 }
 
 //see /docs/language/variables.md#zero-value
 TEST(new_arrays, zero_values) {
-    EXPECT_EQ(describe(declarations, "counter[n];"), "(new counter[] n)");
+    EXPECT_EQ(describe(declarations, "counter[n];"), "(new owned counter[] n)");
     EXPECT_EQ(describe(declarations, "file[n];"), error("3:1", no_zero_value));
     EXPECT_EQ(describe(declarations, "file[0];"), error("3:1", no_zero_value));
     EXPECT_EQ(describe(declarations, "file[n][4];"), error("3:1", no_zero_value));
     EXPECT_EQ(describe(declarations, "pair[n][m];"), error("3:1", no_zero_value));
     //the elements are null, so no file is created
-    EXPECT_EQ(describe(declarations, "file[n][];"), "(new file[][] n)");
-    EXPECT_EQ(describe(declarations, "file[n][][4];"), "(new file[][][4] n)");
+    EXPECT_EQ(describe(declarations, "file[n][];"), "(new owned file[][] n)");
+    EXPECT_EQ(describe(declarations, "file[n][][4];"), "(new owned file[][][4] n)");
 
     EXPECT_EQ(describe("struct a { private constructor() { } }", "a[n];"), error("3:1", "This constructor of `a` is private, so it can only be used inside that struct."));
     expect_errors("struct a { private constructor() { } func g() { a[5]; } }", "");
 }
 
 TEST(new_arrays, generic_code) {
-    const std::string code = "struct file { constructor(i32 h) { } } struct list<T> { T[] items; constructor(i32 n) { items = T[n]; } func rows(i32 n) { T[n][2]; T[n][]; } }\nfunc make<T>(T x, i32 n) -> T[] { return T[n]; }\n";
+    const std::string code = "struct file { constructor(i32 h) { } } struct list<T> { owned T[] items; constructor(i32 n) { items := T[n]; } func rows(i32 n) { T[n][2]; T[n][]; } }\nfunc make<T>(T x, i32 n) -> owned T[] { return T[n]; }\n";
     parsed_source source((code + "func f(list<i32[]> a) { a.rows(1); list<string>(5); make(1, 2); }").c_str());
     ASSERT_EQ(source.describe_errors(), "");
-    EXPECT_EQ(describe_function(source.get_function("list<string>::constructor")), "(= items (new string[] n))");
-    EXPECT_EQ(describe_function(source.get_function("list<i32[]>::rows")), "(new i32[][2][] n 2) (new i32[][][] n)");
-    EXPECT_EQ(describe_function(source.get_function("make<i64>")), "(return (new i64[] n))");
+    EXPECT_EQ(describe_function(source.get_function("list<string>::constructor")), "(:= items (new owned string[] n))");
+    EXPECT_EQ(describe_function(source.get_function("list<i32[]>::rows")), "(new owned (i32[2][])[] n 2) (new owned (owned (i32[])[])[] n)");
+    EXPECT_EQ(describe_function(source.get_function("make<i64>")), "(return (new owned i64[] n))");
 
-    expect_errors(code + "func f() { list<file>(5); }", "3:12 `list<file>::constructor` cannot be used: " + std::string(no_zero_value).substr(0, no_zero_value.size() - 1) + " (1:97).\n");
-    expect_errors("struct point { } func g<T>() { T[5]; }\nfunc f() { g<ref point>(); }", "2:12 `g<ref point>` cannot be used: An array of references is not supported yet (1:32).\n");
+    expect_errors(code + "func f() { list<file>(5); }", "3:12 `list<file>::constructor` cannot be used: " + std::string(no_zero_value).substr(0, no_zero_value.size() - 1) + " (1:104).\n");
+
+    parsed_source references("struct point { } func g<T>() { T[5]; } func f() { g<ref point>(); g<owned ref point>(); }");
+    ASSERT_EQ(references.describe_errors(), "");
+    EXPECT_EQ(describe_function(references.get_function("g<ref point>")), "(new owned (ref point)[] 5)");
+    EXPECT_EQ(describe_function(references.get_function("g<owned ref point>")), "(new owned ref point[] 5)");
 }
 
 TEST(new_arrays, overloads) {
     const std::string code = "func g(i32[] a) { } func g(i32[][4] a) -> i32 { return 1; } func g(string a) { }";
-    EXPECT_EQ(describe(code, "g(i32[n]);"), "g[(new i32[] n)]");
-    EXPECT_EQ(describe(code, "i32 a = g(i32[n][4]);"), "(define a (= a g[(new i32[][4] n 4)]))");
+    EXPECT_EQ(describe(code, "g(i32[n]);"), "g[(new owned i32[] n)]");
+    EXPECT_EQ(describe(code, "i32 a = g(i32[n][4]);"), "(define a (= a g[(new owned i32[][4] n 4)]))");
     EXPECT_EQ(describe(code, "g(i32[n][m]);"), error("3:1", "None of the functions with this name accepts these arguments."));
 }
 
 //see /docs/language/functions.md#default-values
 TEST(new_arrays, default_values) {
     parsed_source source(R"(
-        struct shape { u8[] a = u8[4 * 1024]; point[] b = point[2]; m::point[][3] c = m::point[2][3]; i32[][] d = { i32[2], { 1 } }; box<point>[] e = box<point>[1]; file[][] g = file[2][]; list<i32> h = { }; }
+        struct shape { owned u8[] a := u8[4 * 1024]; owned point[] b := point[2]; owned m::point[][3] c := m::point[2][3]; owned i32[][] d := { i32[2], { 1 } }; owned box<point>[] e := box<point>[1]; owned file[][] g := file[2][]; list<i32> h = { }; }
         struct point { i32 x; i32 y = 5; }
         struct file { constructor(i32 h) { } }
         struct box<T> { T value; }
-        struct list<T> { T[] items = T[8]; }
+        struct list<T> { owned T[] items := T[8]; }
         module m { struct point { } }
-        func f(i32[] a = i32[10], const ref i32[] b := i32[0]) { }
+        func f(i32[] a := i32[10], const i32[] b := i32[0]) { }
     )");
     ASSERT_EQ(source.describe_errors(), "");
 
     for (const auto &[name, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
-        {"a", "(new u8[] (* 4 1024))"},
-        {"b", "(new point[] 2)"},
-        {"c", "(new m::point[][3] 2 3)"},
-        {"d", "i32[][]{(new i32[] 2) i32[]{1}}"},
-        {"e", "(new box<point>[] 1)"},
-        {"g", "(new file[][] 2)"}
+        {"a", "(new owned u8[] (* 4 1024))"},
+        {"b", "(new owned point[] 2)"},
+        {"c", "(new owned m::point[][3] 2 3)"},
+        {"d", "owned i32[][]{(new owned i32[] 2) owned i32[]{1}}"},
+        {"e", "(new owned box<point>[] 1)"},
+        {"g", "(new owned file[][] 2)"}
     }) {
         SCOPED_TRACE(name);
         EXPECT_EQ(describe_default_value(source, "shape", name), expected);
     }
 
-    EXPECT_EQ(describe_default_value(source, "list<i32>", "items"), "(new i32[] 8)");
-    EXPECT_EQ(describe_signature(source.get_function("f")), "(i32[] a = (new i32[] 10), const ref i32[] b = (new i32[] 0))");
+    EXPECT_EQ(describe_default_value(source, "list<i32>", "items"), "(new owned i32[] 8)");
+    EXPECT_EQ(describe_signature(source.get_function("f")), "(i32[] a = (new owned i32[] 10), const i32[] b = (new owned i32[] 0))");
 }
 
 TEST(new_arrays, invalid_default_values) {
     constexpr std::string_view not_constant = "Expected a constant expression. Only literals, constants, `sizeof`, enum values, integer conversions and calculations with them can be used.";
 
     for (const auto &[declaration, expected] : std::vector<std::pair<std::string_view, std::string>>{
-        {"i32[] b = i32[n]", error("2:15", not_constant)},
-        {"i32[] b = i32[2][n]", error("2:18", not_constant)},
-        {"i32[][] b = { i32[n] }", error("2:19", not_constant)},
-        {"i32[] b = i32[g()]", error("2:15", not_constant)},
-        {"i32[] b = i32[-1]", error("2:15", negative_size)},
-        {"counter[] b = counter[2]", error("2:15", needs_constructor)},
-        {"counter[][] b = { counter[2] }", error("2:19", needs_constructor)},
-        {"file[] b = file[2]", error("2:12", no_zero_value)}
+        {"owned i32[] b := i32[n]", error("2:22", not_constant)},
+        {"owned i32[] b := i32[2][n]", error("2:25", not_constant)},
+        {"owned i32[][] b := { i32[n] }", error("2:26", not_constant)},
+        {"owned i32[] b := i32[g()]", error("2:22", not_constant)},
+        {"owned i32[] b := i32[-1]", error("2:22", negative_size)},
+        {"owned counter[] b := counter[2]", error("2:22", needs_constructor)},
+        {"owned counter[][] b := { counter[2] }", error("2:26", needs_constructor)},
+        {"owned file[] b := file[2]", error("2:19", no_zero_value)}
     }) {
         SCOPED_TRACE(declaration);
         const std::string types = std::string(declarations) + " func g() -> i32 { return 1; }";
@@ -236,34 +290,34 @@ TEST(new_arrays, invalid_default_values) {
     }
 
     //another parameter is not a constant, and another field is not visible
-    for (const auto &[declaration, position] : std::vector<std::pair<std::string_view, std::string_view>>{{"i32 b = a[0]", "2:9"}, {"i32[] b = { a[0] }", "2:13"}}) {
+    for (const auto &[declaration, position] : std::vector<std::pair<std::string_view, std::string_view>>{{"i32 b = a[0]", "2:9"}, {"owned i32[] b := { a[0] }", "2:20"}}) {
         SCOPED_TRACE(declaration);
         expect_errors("func h(i32[] a,\n" + std::string(declaration) + ") { }", error(position, not_constant));
         expect_errors("struct s { i32[] a;\n" + std::string(declaration) + "; }", error(position, unknown_token));
     }
 
-    expect_errors("struct counter { constructor() { } } struct list<T> { T[] items = T[8]; }\nfunc f(list<counter> a) { }", "2:8 `list<counter>` cannot be used: " + std::string(needs_constructor).substr(0, needs_constructor.size() - 1) + " (1:67).\n");
+    expect_errors("struct counter { constructor() { } } struct list<T> { owned T[] items := T[8]; }\nfunc f(list<counter> a) { }", "2:8 `list<counter>` cannot be used: " + std::string(needs_constructor).substr(0, needs_constructor.size() - 1) + " (1:74).\n");
 }
 
 //see /docs/language/structs.md#fields
 TEST(new_arrays, infinite_default_values) {
     const std::string infinite = "This default value would be infinite, because the values in it need the same default value again.";
 
-    expect_errors("struct node {\nnode[] next = node[1]; }", error("2:15", infinite));
-    expect_errors("struct node {\nnode[][2] next = node[1][2]; }", error("2:18", infinite));
-    expect_errors("struct node {\nnode[][] next = { node[1] }; }", error("2:17", infinite));
-    expect_errors("struct a { b[] x = b[1]; }\nstruct b { a[] y = { { } }; }", error("2:20", infinite));
+    expect_errors("struct node {\nowned node[] next := node[1]; }", error("2:22", infinite));
+    expect_errors("struct node {\nowned node[][2] next := node[1][2]; }", error("2:25", infinite));
+    expect_errors("struct node {\nowned node[][] next := { node[1] }; }", error("2:24", infinite));
+    expect_errors("struct a { owned b[] x := b[1]; }\nstruct b { owned a[] y := { { } }; }", error("2:27", infinite));
     //a field without a default value contains the one that needs itself
-    expect_errors("struct a { b x; }\nstruct b { a[] y = a[1]; }", error("2:20", infinite));
-    expect_errors("struct a { b[2] x; }\nstruct b { a[] y = a[1]; }", error("2:20", infinite));
+    expect_errors("struct a { b x; }\nstruct b { owned a[] y := a[1]; }", error("2:27", infinite));
+    expect_errors("struct a { b[2] x; }\nstruct b { owned a[] y := a[1]; }", error("2:27", infinite));
 
     for (const auto code : {
-        "struct node { node[] next = node[0]; }",
-        "struct node { node[][2] next = node[0][2]; }",
-        "struct node { node[][] next = node[1][]; }",
-        "struct node { i32[] next = i32[1]; }",
-        "struct a { b[] x; } struct b { a[] y = a[1]; }",
-        "struct a { ref b x; } struct b { a[] y = a[1]; }"
+        "struct node { owned node[] next := node[0]; }",
+        "struct node { owned node[][2] next := node[0][2]; }",
+        "struct node { owned node[][] next := node[1][]; }",
+        "struct node { owned i32[] next := i32[1]; }",
+        "struct a { b[] x; } struct b { owned a[] y := a[1]; }",
+        "struct a { ref b x; } struct b { owned a[] y := a[1]; }"
     }) {
         expect_errors(code, "");
     }

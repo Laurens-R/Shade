@@ -4,6 +4,7 @@
 
 #include "compiler.hpp"
 
+#include "analysis/code_analyzer.hpp"
 #include "lexer/lexer.hpp"
 #include "parser/parser.hpp"
 
@@ -21,6 +22,9 @@ namespace shade {
         //the first pass finds all types, so that the second pass can resolve them without requiring declarations in source order.
         parser.first_mapping_pass();
         parser.second_parsing_pass();
+
+        //everything without an error can still be checked, so this also runs after an error of the parser
+        code_analyzer(context).analyze();
 
         //todo optimize the AST, generate and optimize the bytecode, and compile it ahead of time into an executable image.
     }

@@ -34,7 +34,7 @@ parameter           = type_expression identifier [ ( "=" | ":=" ) expression ] ;
 
 ### Passing arguments
 
-An argument is passed to an ordinary parameter as with `=`: the function gets its own copy. It can change the copy without affecting the caller. Use `const ref` to avoid copying something large.
+An argument is passed to an ordinary parameter as with `=`: the function gets its own copy. It can change the copy without affecting the caller. Use `const ref` to avoid copying something large. A dynamic array is a reference, so a `T[]` parameter never copies the elements, and the function can change them. For a fixed array, a `T[]` parameter avoids the copy too.
 
 ```shade
 func f(string text) {
@@ -101,7 +101,7 @@ open("a.txt", true);
 - An [initializer list](structs.md#creating-a-struct-value) and a [list with the elements of an array](types/arrays.md#arrays) are constant expressions if every value in them is one. The type of the parameter determines the type of the list.
 - A [new array](types/arrays.md#arrays) such as `i32[10]` is a constant expression if every size is one, and no constructor is needed for its elements.
 - A default value follows the same rules as an argument that is [passed](#passing-arguments) to that parameter, also for a `ref` or `ptr`.
-- The operator is the same as in every other [declaration](types/references.md#in-a-declaration): `=` for a value, and `:=` for a `ref` or `ptr`.
+- The operator is the same as in every other [declaration](types/references.md#in-a-declaration): `=` for a value, and `:=` for a `ref`, `ptr` or dynamic array.
 - If a call matches an overload without missing arguments and also one with default values, the overload without missing arguments is chosen.
 
 ```shade
@@ -110,11 +110,11 @@ func change(ref point p := null) { }        // ok
 func increase(ref i64 x := 5) { }           // error: a literal is a temporary value
 func write(ptr i64 target := 0xFFFF0000) { } // ok: a raw address
 func clear(ref point p = null) { }          // error: use :=
-func sum(i32[] values = { 1, 2 }) { }       // ok
+func sum(i32[] values := { 1, 2 }) { }      // ok
 func draw(point p = { x = 1, y = 2 }) { }   // ok
-func read(u8[] buffer = u8[1024]) { }       // ok
+func read(u8[] buffer := u8[1024]) { }      // ok
 func pad(i32 x, u64 width = sizeof(x)) { }  // ok: only the type of x is used
-func fill(i32[] values = { next() }) { }    // error: the result of a call is not constant
+func fill(i32[] values := { next() }) { }   // error: the result of a call is not constant
 ```
 
 ## Return type
@@ -296,9 +296,10 @@ A variable that is a reference itself is captured as follows:
 |---|---|---|
 | `ref T`, `owned ref T` | a `ref` to the same value | the normal rules for a [copy](structs.md#copying-and-moving) |
 | `const ref T` | a `const ref` to the same value | the normal rules for a copy |
+| `T[]`, `owned T[]` | a `T[]` that refers to the same array. It is `const` if the array can only be [lent](types/arrays.md#ownership) as `const`. | for a `T[]`, the same. For an `owned T[]`, an error. |
 | `ptr T`, `const ptr T` | without a list: a copy of the address. `ref a` is an error, because `ref ptr` [does not exist](types/type-expressions.md#modifiers). | a copy of the address |
 
-An `owned ref func` cannot be captured as a copy, because a lambda cannot be copied. Use `ref a`.
+An `owned ref func` cannot be captured as a copy, because a lambda cannot be copied, and an `owned T[]` cannot, because the copy would need an owner too. Use `ref a`.
 
 The lambda refers to the value, and not to the variable. If the variable gets another address with `:=` afterwards, the lambda still uses the old one. A `:=` inside the lambda does not change the variable either.
 
@@ -385,41 +386,109 @@ i32 a = abs(-5);
 - The argument `library` of `@external_c` is the library, without the file extension of the platform. The argument `name` is the name of the function in that library. It can be left out if the name is the same as in Shade.
 - An external function is called like any other function. Its parameters can have [default values](#default-values), and it can share its name with other functions.
 - A function cannot have both attributes, and [`main`](modules.md#program-start) cannot be external.
-- If the library or the function does not exist, it is a runtime error when the function is first called. A function that is never called is not reported.
+- If the library or the function in it does not exist, it is a runtime error when the function is first called. A function that is never called is not reported.
+- The host must supply every function with `@external_host`, with the same types. This is checked before the first statement of the program runs, also for a function that is never called.
 
 ### Exchanging values with C
 
-Arguments:
+One rule decides how every value is passed: C receives exactly what is stored in memory, and nothing is converted or copied invisibly. A `ptr` is the type for an address in C. A `ref`, `string` and `T[]` belong to Shade, because they also have a length. As an argument of their own, only their address is passed, so that they can be used for a pointer in C.
 
-| Shade | C receives |
-|---|---|
-| numbers, `bool`, enums | the value |
-| `ptr T` | the pointer |
-| `ref T` | a pointer to the value |
-| struct | a copy. Use `ref` or `ptr` if the C function has a pointer as its parameter. |
-| `string` | a `char *` to the text of the string itself, not to a copy |
-| `T[]`, `T[n]` | a pointer to the first element; pass the length separately if C needs it |
+| Shade | C | As a parameter | As a return type |
+|---|---|---|---|
+| numbers, `bool`, enums | the same value | yes | yes |
+| struct | a copy of the struct | yes | yes |
+| `ptr T` | `T *` | yes | yes |
+| `ptr ptr T` | `T **` | yes | yes |
+| `ref T` | `T *` | yes, the address of the value | yes |
+| `string` | `char *` | yes, the address of the text itself | no, use `ptr u8` |
+| `T[]`, `T[n]` | `T *` | yes, the address of the first element | no, use `ptr T` |
+| `owned ref`, `owned T[]` | | no: C does not know ownership | no |
+| [function types](#functions-as-values) | | no: a function value consists of two addresses | no |
 
-Return values:
+Passing a function to C may be added later.
 
-| C returns | Shade receives |
-|---|---|
-| a number | the value |
-| a struct | a copy |
-| a pointer to a struct or another value | the pointer, as a `ptr T` or a `ref T`, whichever the declaration has as its return type |
-| a string (`char *`) | a new string with a copy of the whole text, or null if C returns null |
+**Structs** have the same [layout](types/layout.md#layout) as in C. The struct in Shade must be the counterpart of the one in C. The compiler does not check this. A field that is a `ref`, `string`, `T[]` or function takes 16 bytes, so use a `ptr` field for a pointer in C. The choice between a copy and a pointer must match the C function as well.
 
-Structs can be exchanged directly, because they have the same [layout](types/layout.md#layout) as in C. The struct in Shade must be the counterpart of the one in C, with an identical layout. The compiler cannot check this. The same holds for the choice between a copy and a pointer: the declaration in Shade must match the C function.
+**Arrays** can only be passed if their elements have the layout of C. The elements of a `string[]`, `ref node[]`, `i32[][]` and `ref func()[]` consist of two parts, so such a parameter is a compile error. Use an array of `ptr` instead, see [Lists of addresses](#lists-of-addresses). The length is not passed. Use a separate parameter if C needs it.
 
-A string can be passed to C directly, because a [null character is always stored after its text](types/primitive-types.md#strings). If the text itself contains `\0`, the string ends there for C.
+**Strings** can be passed directly, because a [null character is always stored after the text](types/primitive-types.md#strings). If the text itself contains `\0`, the string ends there for C.
 
-Shade does not release the memory of a string that C returns. That remains the responsibility of the C side. A C function cannot return an array, only a `ptr` or a `ref` to a value. A `ref` to an array, such as `ref i32[]` or `ref i32[4]`, is not possible either.
+#### Texts from C
 
-An `owned ref` and a [function type](#functions-as-values) cannot be used as a parameter or return type of a C function. C does not know ownership, and a function value consists of more than one address. Passing a function to C may be added later.
+A text that C returns is a `ptr u8`. [`string(...)`](types/conversions.md#texts-of-c) copies it. The original can then still be released, if the C function requires that. Shade never does this.
+
+```shade
+@external_c(library = "libc")
+ref func getenv(string name) -> ptr u8;
+
+string home = string(getenv("HOME"));
+```
+
+#### Results through a parameter
+
+Many C functions store an address in a variable of the caller, through a `T **`. The parameter is a `ptr ptr T`, and the argument a variable with the type `ptr T`:
+
+```shade
+@external_c(library = "sqlite3")
+ref func sqlite3_open(string path, ptr ptr sqlite3 result) -> i32;
+
+@external_c(library = "sqlite3")
+ref func sqlite3_exec(ptr sqlite3 db, string sql, ptr ptr u8 message) -> i32;
+
+@external_c(library = "sqlite3")
+ref func sqlite3_free(ptr u8 text);
+
+ptr sqlite3 db;
+sqlite3_open("a.db", db);           // C stores an address in db
+
+ptr u8 raw;
+sqlite3_exec(db, sql, raw);         // C stores an address in raw
+string message = string(raw);       // a copy
+sqlite3_free(raw);                  // the original
+```
+
+#### Lists of addresses
+
+An array of `ptr` has the layout of a list of addresses in C. [`ptr(...)`](types/references.md#the-bare-address-of-a-string-or-array) gives the address of a text:
+
+```shade
+@external_c(library = "libc")
+ref func execv(string path, const ptr u8[] arguments) -> i32;
+
+const ptr u8[3] arguments = {ptr("ls"), ptr(option), null};
+execv("/bin/ls", arguments);        // a char ** in C
+```
+
+- The program decides whether the list ends with a null.
+- C can keep the address of the list, as long as the array and the texts exist.
+- The parameter can be a `ptr T[]` or a `ptr ptr T`, which are both a `T **`. An array can only be passed to the first one. `ptr(arguments)` gives the address for the second one.
 
 ### Exchanging values with the host
 
-A function with `@external_host` can use the same types as one with `@external_c`, both for its parameters and for its return type.
+The host knows how Shade stores its values, which a C library does not. A function with `@external_host` therefore follows the rules of a function in Shade. Only its body is written elsewhere.
+
+- Every type can be used, for the parameters and for the return type: also `string`, `T[]`, `string[]`, `owned ref` and [function types](#functions-as-values).
+- Every value is passed as to a function in Shade. A `string`, `T[]` or `ref` therefore includes its length. The host never receives only the address, as C does.
+- The rules for ownership are the same. A returned `string` is a new one that belongs to the caller. An `owned ref` parameter belongs to the host after the call, and a returned `owned ref` to the caller.
+
+```shade
+@external_host
+func read_line() -> string;
+
+@external_host
+func read_lines(const ref string path) -> owned string[];
+
+@external_host
+func on_click(owned ref func(i32, i32) handler);
+
+string line = read_line();
+owned string[] lines <- read_lines("a.txt");
+on_click((i32 x, i32 y) { print(line); });
+```
+
+The table and the limits of [Exchanging values with C](#exchanging-values-with-c) do not hold for the host.
+
+If a host function fails, it can stop the program with a runtime error. How the host is written is described in [Host interface](../runtime/host-interface.md).
 
 ## Errors
 
@@ -439,7 +508,7 @@ A function with `@external_host` can use the same types as one with `@external_c
 | Wrong number of arguments | A call has more arguments than there are parameters, or leaves out an argument without a default value | compile |
 | Calls are too deep | There is no room left for another call, for example because a function keeps calling itself | runtime |
 | Argument does not convert | An argument cannot be [converted automatically](types/conversions.md#automatic-conversions) to the type of an ordinary or `const ref` parameter | compile |
-| Argument has another type | An argument for a `ref`, `owned ref` or `ptr` parameter has another underlying type. An integer literal for a `ptr` parameter is a raw address, and not an error. | compile |
+| Argument has another type | An argument for a `ref`, `owned ref` or `ptr` parameter has another underlying type. An integer literal for a `ptr` parameter is a raw address, and not an error. A `ptr T` for a `ptr ptr T` parameter gives the address of the variable, see [Pointers to pointers](types/references.md#pointers-to-pointers). | compile |
 | Argument is a temporary value | An argument for a `ref` parameter that is not `const`, or for a `ptr` parameter, is a literal or another temporary value that is not a new struct value. An integer literal for a `ptr` is allowed. | compile |
 | Argument is `const` | A `const` variable is passed to a `ref` or `ptr` parameter that is not `const` | compile |
 | Argument is not moved | An argument for an `owned ref` parameter is a variable without `<-` before it | compile |
@@ -457,14 +526,17 @@ A function with `@external_host` can use the same types as one with `@external_c
 | Variable is captured twice | A capture list contains the same variable, or `this`, more than once | compile |
 | `ptr` is captured by reference | A capture list contains `ref` before a variable that is a `ptr` | compile |
 | Move into a lambda | A capture list contains a move, as in `[<- a]` | compile |
-| Copy in a capture list is not possible | A variable is captured as a copy, and its type cannot be [copied](structs.md#copying-and-moving), or it is an `owned ref func` | compile |
+| Copy in a capture list is not possible | A variable is captured as a copy, and its type cannot be [copied](structs.md#copying-and-moving), or it is an `owned ref func` or an `owned T[]` | compile |
 | Lambda or captured variable no longer exists | A lambda is called after the end of its block without an `owned ref func` that owns it, or after a variable that it captured by reference has been released. See [Using a released object](structs.md#using-a-released-object). | compile, debug |
 | External function with a body | A function with `@external_host` or `@external_c` has a body | compile |
 | Wrong declaration of an external function | A function with `@external_c` is not declared with `ref func`, or one with `@external_host` is not declared with `func` | compile |
-| Array from an external function | A function with `@external_c` or `@external_host` has an array, or a `ref` to one, as its return type | compile |
-| Type cannot be exchanged | A parameter or the return type of a function with `@external_c` or `@external_host` is an `owned ref` or a function type | compile |
+| Array or string from C | A function with `@external_c` has an array or a `string` as its return type, also with `ref` | compile |
+| Array without the layout of C | A parameter of a function with `@external_c` is an array with elements that are a `ref`, a `string`, a dynamic array or a function | compile |
+| Type cannot be exchanged | A parameter or the return type of a function with `@external_c` is an `owned ref` or a function type | compile |
 | External `main` | `main` in the global module has `@external_c` or `@external_host` | compile |
-| External function not found | A function with `@external_c` or `@external_host` is called, and the library, the function in it, or the function of the host does not exist | runtime |
+| C function not found | A function with `@external_c` is called, and the library or the function in it does not exist | runtime |
+| Host does not fit the program | The host does not supply a function with `@external_host`, or a function, struct or enum of the host is different from the one in Shade | runtime, before the first statement |
+| Host function fails | A function of the host reports an error | runtime |
 
 Not checked: whether a struct has the same layout as its counterpart in C.
 

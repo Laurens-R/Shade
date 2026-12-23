@@ -12,7 +12,8 @@ The result is a `type_expression`:
 | `generic_arguments` | The arguments after the name, as a list of type expressions. Only for a struct whose arguments are not complete, such as `box<T>` in generic code. An instance has its own list. |
 | `function` | For a function type: the types of the parameters and the return type. Otherwise empty. |
 | `array_parts` | Every `[]` and `[n]` in the order in which they are written. A part is dynamic, has a fixed size, or has a [calculation](#sizes-with-a-generic-parameter) of which the result is not known yet. |
-| `is_owned`, `is_const`, `is_ref`, `is_ptr` | The modifiers |
+| `is_owned`, `is_const`, `is_ref`, `pointer_count` | The modifiers of the type itself. `pointer_count` is the number of times that `ptr` is written, and `is_ptr()` tells whether there is at least one. For an array, those of the array as a whole, see [Arrays](#arrays). |
+| `elements` | For an array, the modifiers of the innermost elements. Otherwise empty. |
 | `is_valid` | `false` if something is wrong with the type. The error has then already been logged. |
 
 
@@ -23,10 +24,41 @@ The result is a `type_expression`:
 - An array size is a [constant expression](#constant-expressions) that gives an integer of at least 1. An array that does not fit in a 64-bit address space is an error.
 - An empty list, as in `point<>`, is an error that tells to leave out the brackets, whether the type is generic or not.
 - The number of generic arguments must be equal to the number of generic parameters of the type. If the arguments are complete, the result refers to the instance for them.
-- The return type of a function type is a complete type expression. The array parts after it therefore belong to the return type: `ref func() -> i32[]` is a function that returns an array.
+- The return type of a function type is a complete type expression. The array parts after it therefore belong to the return type: `ref func() -> i32[]` is a function that returns an array. `(ref func() -> i32)[5]` is an array of functions.
 - The name of a struct that is [private](definitions.md#private-declarations) in another module is an error, and the type is invalid.
 
-Which combinations of modifiers are valid is defined in [Types](../../language/types.md).
+Which combinations of modifiers are valid is defined in [Types](../../language/types.md). `ptr string` gives `pointer_to_string` instead of `invalid_modifiers`, also in `combine_modifiers`, so that the message tells what to use.
+
+### Arrays
+
+The modifiers in the source belong to the [elements of an array](../../language/types/type-expressions.md#modifiers-of-an-array). `type_expression` keeps them apart from those of the array itself, so that every rule for a `ref` also holds for a dynamic array:
+
+- If the first part is dynamic, the array is a reference: `is_ref` is always `true`, although it is not written. If the first part has a size, the array is a value, without `is_ref`.
+- A dynamic `array_part` has `is_owned`, because every level can have its own owner. `is_owned` of the type is that of the first part.
+- `is_const` holds for the array and everything in it. Only for an owned array with constant references as elements, `owned (const ref node)[]`, is it stored in `elements` instead.
+
+| Source | `is_ref` | `is_owned` | `elements` | `array_parts` |
+|---|---|---|---|---|
+| `i32[]` | yes | | | `[]` |
+| `owned i32[][]` | yes | yes | | `[]` owned, `[]` owned |
+| `ref node[]` | yes | | `ref` | `[]` |
+| `owned ref node[]` | yes | yes | `owned ref` | `[]` owned |
+| `owned (ref node)[]` | yes | yes | `ref` | `[]` owned |
+| `owned ref node[5]` | | | `owned ref` | `[5]` |
+| `owned i32[3][]` | | | | `[3]`, `[]` owned |
+
+These functions of `type_expression` are the only ones that know this division:
+
+- `create_array` puts array parts around the type of an element. The parser uses it, and so does `combine_modifiers` if the argument of a generic parameter is the element. If the array is not owned but its elements are, the result is borrowed, as `get_borrowed_type` describes.
+- `get_element_type` does the opposite: it removes the first part. What remains is a dynamic array, a fixed array or the element itself, with its own modifiers.
+- `get_borrowed_type` gives the type with which an array can be lent: without owners at any level, and with `is_const` if there was an owner inside the array. A fixed array becomes a dynamic one.
+- `get_underlying_type` gives the same as `get_borrowed_type` for a dynamic array: like a function, it is always a reference.
+
+A reference to a whole fixed array cannot be written. Combining `ref` with a fixed array, as for `var r := values;` or `ref T`, therefore gives a dynamic array. A lambda that captures a fixed array is the only exception: its field has `is_ref` with a fixed array, and its name is `ref (i32[5])`.
+
+In generic code, the outer array can have an owner while its rows do not, as for `owned T[]` with an `i32[]` for `T`. This cannot be written in the source either. Its name is `owned (i32[])[]`, so that it differs from `owned i32[][]`.
+
+`find_end` and `parse` recognize a type that starts with `(` or `owned (` only if a type, the `)` and a bracket follow. For `(`, the type must also start with a modifier, so that `(a)[0]` remains an expression.
 
 ## Constant expressions
 

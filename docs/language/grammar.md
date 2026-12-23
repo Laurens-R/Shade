@@ -60,9 +60,11 @@ attribute_argument  = identifier "=" expression ;             (* a constant expr
 ## Types
 
 ```ebnf
-type_expression     = [ "owned" ] [ "const" ] [ "ref" ] [ "ptr" ]
-                      type_name [ generic_arguments ]
+type_expression     = ( element_type | [ "owned" ] "(" element_type ")" )
                       { "[]" | "[" expression "]" } ;   (* a constant expression *)
+
+element_type        = [ "owned" ] [ "const" ] [ "ref" ] { "ptr" }
+                      type_name [ generic_arguments ] ;
 
 type_name           = primitive_type | path | function_type ;
 
@@ -169,8 +171,8 @@ struct_value        = [ path [ generic_arguments ] ]
                       "{" [ field_value { "," field_value } ] "}" ;
 field_value         = identifier ( "=" | ":=" | "<-" ) expression ;
 
-array_value         = "{" [ expression { "," expression } ] "}"
-                    | type_name [ generic_arguments ] "[" expression "]" { "[" expression "]" | "[]" } ;
+array_value         = "{" [ argument { "," argument } ] "}"
+                    | element_type "[" expression "]" { "[" expression "]" | "[]" } ;
 
 function_call       = path [ generic_arguments ] arguments ;
 arguments           = "(" [ argument { "," argument } ] ")" ;

@@ -27,7 +27,7 @@ namespace {
 
     const std::string fixed_address = "Only a variable, field or element can be used before `:=` and `<-`. The result of a call only exists during the statement, and `this` always refers to the same value.";
     const std::string constant_target = "This is `const`, or a part of something that is, so it cannot be changed.";
-    const std::string released_target = "This value is released after the statement, so it cannot be assigned to. Only a call that returns a `ref` or `ptr` can be used here.";
+    const std::string released_target = "This value is released after the statement, so it cannot be assigned to. Only a call that returns a `ref`, `ptr` or dynamic array can be used here.";
     const std::string function_has_no_value = "A function cannot be changed. Use `:=` to refer to another function.";
     const std::string only_in_statement = "An assignment has no value, so it cannot be used inside an expression.";
 
@@ -72,14 +72,13 @@ namespace {
 TEST(assignments, value_and_address) {
     expect_statements({
         {"r = 5;", "(= r 5)"}, {"r = q;", "(= r q)"}, {"k = r;", "(= k r)"}, {"o = w;", "(= o w)"}, {"e = p;", "(= e p)"}, {"y = null;", "(= y null)"}, {"find() = p;", "(= find[] p)"}, {"find().x = 1;", "(= find[].x 1)"},
-        {"r := a;", "(:= r a)"}, {"r := q;", "(:= r q)"}, {"r := null;", "(:= r null)"}, {"k := a;", "(:= k a)"}, {"k := 0xFFFF;", "(:= k 0xFFFF)"}, {"k := ptr(b + 8);", "(:= k ptr((+ b 8)))"}, {"k := null;", "(:= k null)"},
+        {"n := n;", "(:= n n)"}, {"n = n;", "(= n n)"}, {"r := a;", "(:= r a)"}, {"r := q;", "(:= r q)"}, {"r := null;", "(:= r null)"}, {"k := a;", "(:= k a)"}, {"k := 0xFFFF;", "(:= k 0xFFFF)"}, {"k := ptr(b + 8);", "(:= k ptr((+ b 8)))"}, {"k := null;", "(:= k null)"},
         {"o := null;", "(:= o null)"}, {"h := twice;", "(:= h twice)"}, {"h := null;", "(:= h null)"}, {"m.action := twice;", "(:= m.action twice)"}, {"m.next := null;", "(:= m.next null)"},
         {"p.link := a;", "(:= p.link a)"}, {"i[0].link := a;", "(:= (at i 0).link a)"}, {"find().link := a;", "(:= find[].link a)"},
         {"ref i32 x := a;", "(define x (:= x a))"}, {"const ref i32 x := 5;", "(define x (:= x 5))"}, {"ptr i32 x := 0xFFFF;", "(define x (:= x 0xFFFF))"}, {"owned ref node x := null;", "(define x (:= x null))"}, {"ref func(i32) -> i32 x := twice;", "(define x (:= x twice))"}
     });
 
     expect_invalid_statements(target_without_address("i32"), {{"a := 5;", ":="}, {"a := r;", ":="}, {"a := null;", ":="}, {"p.x := a;", ":="}, {"n[0] := a;", ":="}, {"i32 x := a;", ":="}});
-    expect_invalid_statements(target_without_address("i32[]"), {{"n := n;", ":="}});
     expect_invalid_statements(target_without_address("string"), {{"s := null;", ":="}});
     expect_invalid_statements(needs_move("owned ref node"), {{"o := w;", ":="}, {"o := m;", ":="}, {"o := make();", ":="}, {"m.next := o;", ":="}, {"owned ref node x := o;", ":="}, {"owned ref node x = o;", "= o"}});
     expect_invalid_statements(function_has_no_value, {{"h = twice;", "="}, {"m.action = twice;", "="}, {"h = null;", "="}});
@@ -173,11 +172,11 @@ TEST(assignments, constant_fields_in_a_constructor) {
 }
 
 TEST(assignments, constant_fields_of_a_generic_struct) {
-    const std::string box = "struct box<T> { const T value; const T[] items; constructor(T v, T[] i) { value <- v; this.value <- v; items = i; } } ";
+    const std::string box = "struct box<T> { const T value; const T[] items; constructor(T v, T[] i) { value <- v; this.value <- v; items := i; } } ";
     parsed_source source((box + "func f(i32[] i, ref i32 r) { box<i32>(1, i); box<ref i32>(r, null); }").c_str());
     EXPECT_EQ(source.describe_errors(), "");
-    EXPECT_EQ(describe_function(source.get_function("box<i32>::constructor")), "(<- value v) (<- this.value v) (= items i)");
-    EXPECT_EQ(describe_function(source.get_function("box::constructor")), "(<- value v) (<- this.value v) (= items i)");
+    EXPECT_EQ(describe_function(source.get_function("box<i32>::constructor")), "(<- value v) (<- this.value v) (:= items i)");
+    EXPECT_EQ(describe_function(source.get_function("box::constructor")), "(<- value v) (<- this.value v) (:= items i)");
 
     //which operator is needed depends on the argument
     expect_errors("struct box<T> { const T value; constructor(T v) { value = v; } }\nfunc f(ref i32 r) { box<i32>(1); box<ref i32>(r); }", "2:34 `box<ref i32>::constructor` cannot be used: This is `const`, or a part of something that is, so it cannot be changed (1:57).\n");

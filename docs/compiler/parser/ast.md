@@ -55,6 +55,7 @@ The other fields:
 | `value` | The text of the literal or operator, or the name of the variable, field or function. For a constructor or an `initializer_list`, the name of the struct. For an `array_alloc`, the name of the type before the first `[`. For an `alloc`, `new`. |
 | `token` | The token from which the node was made, for the position in an error message |
 | `related_type`, `related_type_expression` | The type of a constant, a variable, a field, an element, or the result of a call. `owned_type_expression` keeps the type alive if it is not stored in a definition, such as that of an element. Also that of an operator, conversion, `move`, `initializer_list`, `array_list`, `array_alloc` or `alloc`, which is an `owned ref`. For a [compound assignment](expressions.md#compound-operators), the type of the calculation; every other assignment has none. For `ptr(...)`, it has no `type`, see [Explicit conversions](expressions.md#explicit-conversions). Empty for `null_value`, because its type follows from the context. |
+| `variable` | Only for a `variable_reference`, `variable_definition` or `member_access`: a `variable_identity`, which tells whether it is a parameter, a local variable, a field or a variable of a module, and its index in the list of its owner. The name is not enough, because two blocks after each other can both have an `x`. Something that a lambda has captured is a field. The kind is `none` if the variable is not known, such as a member of a generic parameter. |
 | `constant_value` | Only for a `variable_reference` to a [constant](constants.md#what-is-stored): the node of its initial value, shared with `variable_expression` of the variable |
 | `related_function_definition` | The function or constructor that is called, or the function that is used as a value. For a `lambda`, its method. For a generic function, this is the [instance](function-instances.md#instances-of-generic-functions). Empty for a call to a value with a function type. |
 | `is_unary_operation`, `is_binary_node` | Whether the operator has one operand, and whether children 0 and 1 are a left and a right operand |
@@ -91,7 +92,7 @@ Every definition has `has_errors`. If it is `true`, at least one error has been 
 - Every error marks the innermost function, struct or module around its position. This includes the errors of the lexer and pass 1, such as a `$` that is skipped, which would otherwise not be visible in the result.
 - It also marks the parameter, field or variable of that definition of which the declaration contains the position. The declaration starts at the type, and ends before the token at `declaration_end_token_index`.
 - A definition that is not registered, such as a struct with an invalid name, has no mark. Its errors mark the definition around it, because something is missing there.
-- An error in an [instance](struct-instances.md#errors-in-an-instance) marks the code at the place of use, where it is reported, and the instance itself. For this, `diagnostic` stores the instance and the position in the generic code.
+- An error in an [instance](struct-instances.md#errors-in-an-instance) marks the code at the place of use, where it is reported, and the instance itself. For this, `diagnostic` stores the instance and the position in the generic code. An error of the [code analysis](../code-analysis.md#errors) only marks the instance.
 - If a variable of a module has the name of a function, the error is reported at the function, but `definition_parser` marks the variable and its module as well: the type of the variable is unknown then.
 - An instance takes over the marks of its template.
 - Other code that uses a definition with an error is not marked for that reason.
@@ -100,11 +101,10 @@ The marks are set after all bodies have been parsed, and again after those of th
 
 `has_errors` tells that something is wrong. What is wrong follows from `is_valid` of a type, `is_signature_valid` of a function and `node_state` of an AST node. An `if` or loop does not have `compiler_error` if only a statement in its body is wrong.
 
-A type can be unknown in a field, parameter or variable without a mark in three cases:
+A type can be unknown in a field, parameter or variable without a mark in two cases:
 
-- An array of references in an instance, such as `T[]` with `ref p` for `T`. The language allows it, but `type_expression` cannot represent it yet. This is not an error, so a later step must check `is_valid` before it uses the type.
 - An instance that is not created because of the [limits](struct-instances.md#limits). The struct or function that needs it is marked, but the field, parameter or variable may not be.
-- A variable that is declared with `var` in a template, if its type depends on a generic parameter. It is known in each instance, and later steps skip templates.
+- A variable that is declared with `var` in a template, if its type depends on a generic parameter. It is known in each instance. The [code analysis](../code-analysis.md#which-code) also checks templates, but gives no error about an unknown type. Code generation skips them.
 
 ## Ownership and lifetime
 

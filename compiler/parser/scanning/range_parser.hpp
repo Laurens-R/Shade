@@ -30,6 +30,7 @@ namespace shade {
                 if_next_token_present,
                 optional_match_single,
                 optional_match_range,
+                optional_match_repeated,
                 optional_take_until_if_previous_key,
                 undefined
             };
@@ -52,6 +53,9 @@ namespace shade {
         public:
             /// Check if an optional token is present and capture it under the given key. Otherwise proceed to the next token.
             range_parser &optional_match_and_capture_token(const cstring &token, const cstring &key);
+
+            /// Capture the token as often as it is repeated, as one range under the given key. Otherwise proceed to the next token.
+            range_parser &optional_capture_repeated_token(const cstring &token, const cstring &key);
 
             /// Check if any of the given tokens is present and capture it under the given key. Otherwise proceed to the next token.
             range_parser &optional_match_and_capture_any_token(const std::vector<cstring> &tokens, const cstring &key);

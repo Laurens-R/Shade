@@ -1,0 +1,303 @@
+# Code analysis
+
+The code analysis checks a complete program after the parser: whether it is correct, and whether it is safe. It walks once through the program structure and the AST of each body, and runs all checks during that one walk.
+
+The rules themselves are in the [language specification](../language/readme.md). This document describes how the compiler checks them.
+
+## Scope
+
+| Subsystem | Question | Example |
+|---|---|---|
+| Parser | Is this written correctly, and what does each name mean? | a missing `;`, an unknown name |
+| [Type checker](type-checker.md) | What does a type rule say about these types? It never logs and never walks through code. | can an `i32` be converted to a `string`? |
+| Code analysis | Is this complete program valid? | does every path return, does this value fit the variable that it goes to |
+
+- The code analysis has no type rules of its own. It decides *where* a rule must hold, and asks the type checker *what* the rule is.
+- An error that the parser already reports stays in the parser, and is not checked again.
+- The first version only gives errors that the specification describes. The specification has no warnings.
+
+## Place in the compiler
+
+```text
+tokens ──> parser ──> program structure + AST ──> code analysis ──> code generation
+                                                       │
+                                                       └──> errors in compile_context
+```
+
+`compiler::compile_from_source` runs it after `second_parsing_pass`, also if the parser has logged errors: everything without `has_errors` can still be checked, so the user sees more errors at once. Code generation only starts if there are no errors at all.
+
+## Overview
+
+| Part | Responsibility |
+|---|---|
+| `code_analyzer` | The entry point. Contains the list of checks, and decides which definitions are analyzed, in which order. |
+| `code_walker` | The only code that walks through an AST. Knows the order in which code is executed, and tells the checks what happens. |
+| `flow_tracker` | Keeps what may be true at the current point in the code, over all branches and loops. |
+| `analysis_context` | What all checks share: the current definition, the type checker, the flow tracker, and logging. |
+| The checks | One class for each kind of check, in its own `.cpp` and `.hpp` file. |
+
+A check never walks through the AST itself. This keeps the number of walks at one, whatever the number of checks is.
+
+## Checks
+
+A check is a class that handles one or more *events*. It only has the methods for the events that it needs:
+
+```cpp
+/// Every path of a function with a return type must end with `return` or `exit`. See /docs/language/functions.md#return-type.
+class return_path_check {
+    private:
+        analysis_context &p_context;
+
+    public:
+        explicit return_path_check(analysis_context &context);
+
+        void on_function_end(const function_definition &function);
+};
+```
+
+### Events
+
+| Event | When | Receives |
+|---|---|---|
+| `on_function_start` | Before the body of a function | the function |
+| `on_function_exit` | At each `return`, and at the end of the body if it can be reached. Not at an `exit`. | the function and the place |
+| `on_function_end` | After the complete body | the function |
+| `on_node` | At a node with one of the types in `node_types` of the check | the node |
+| `on_value_use` | When a value goes somewhere, see [Uses of a value](#uses-of-a-value) | a `value_use` |
+| `on_variable_use` | When a variable, parameter or field is read, assigned, moved or declared | a `variable_use` |
+| `on_remembered_use` | At the end of a loop, for a use of a fact that an earlier pass may have set, see [Loops](#loops) | a `remembered_use`: the fact and the node |
+| `on_program_end` | After all code | |
+
+`on_value_use` and `on_variable_use` exist because most checks do not need nodes, but what those nodes mean. The walker determines that once. Otherwise every check would have to find out by itself that a declaration, an argument and a `return` all give a value to something.
+
+An event is added to the walker together with the first check that needs it.
+
+### Uses of a value
+
+A `value_use` contains the node of the value, the type that is required, the operator, and the kind of place:
+
+| Place | Required type | Operator |
+|---|---|---|
+| declaration, assignment | the type of the target | as written |
+| field in an initializer list | the type of the field | as written |
+| argument | the type of the parameter | `<-` for a `move` node, and otherwise that of [Passing arguments](../language/functions.md#passing-arguments) |
+| element of an array list | the type of the elements | as for an argument |
+| default value of a parameter or field | the type of the parameter or field | as written |
+| `return` | the return type | as for `return` |
+| exit code | `i32` | `=` |
+| variable of a `foreach` | the type of the variable | `=` or `:=`, see [foreach](parser/bodies.md#foreach) |
+| captured variable of a lambda | the type of the field | as in the AST |
+| value that goes nowhere, such as a statement or an operand | none | none |
+
+The checks for a `value_use` run in a fixed order. The first one that reports an error stops the others for that value, so that `i32 a = null;` gives one error and not two.
+
+### Checks in the first version
+
+| Check | Error states in the specification | Uses |
+|---|---|---|
+| `return_path_check` | Missing `return`, reported at the `}` of the function | flow |
+| `moved_variable_check` | Use of a moved variable | flow |
+| `constructor_field_check` | Field without a value | flow |
+| `constant_field_check` | `const` field is given twice | flow |
+| `null_value_check` | `null` without a type, `null` for a type that cannot be null | value |
+| `move_source_check` | Move of a `const`, move between different kinds, move without a zero value | value, variable, program |
+| `ownership_check` | New object without an owner, argument is not moved | value |
+| `reference_target_check` | `ref` to a temporary value, reference to another type, reference to a `const` without `const` | value |
+| `value_copy_check` | Struct or array cannot be copied, returned value cannot be copied, copy in a capture list | value |
+| `value_type_check` | No automatic conversion, argument does not convert, returned value has another type, invalid exit code, invalid variable of a `foreach` | value |
+| `call_argument_check` | Wrong number of arguments | node |
+| `released_object_check` | Use of a released object, only for the value after [`return`](../language/structs.md#using-a-released-object) | value |
+| `module_variable_check` | Function uses a variable without a value, if it is certain | variable, program |
+
+The checks for a value are in the order in which they run.
+
+### Adding a check
+
+1. Verify that the error state is in the specification.
+2. If it needs a new type rule, add that to the type checker, with its tests.
+3. Add the class to `compiler/analysis/checks`, with a comment that refers to the rule.
+4. Add it to the list in `code_analyzer.cpp`, and the files to `CMakeLists.txt`.
+5. Add its tests to `tests/analysis`.
+
+The walker does not change, unless the check needs an event that does not exist yet.
+
+## The walk
+
+### From event to check
+
+The list of checks is known at compile time:
+
+```cpp
+using all_checks = std::tuple<return_path_check, moved_variable_check, /* ... */ module_variable_check>;
+```
+
+`code_walker` is a template with this list. For each event, it calls the checks that have a method for it, selected with `if constexpr`. For `on_node`, it also compares the type of the node with `node_types` at compile time, because the walker has a separate case for each node type.
+
+- There are no virtual calls and no lists of listeners. A check costs nothing for an event that it does not handle.
+- The checks are ordinary classes with their code in a `.cpp` file. Only the walker is a template, and it is instantiated once, in `code_analyzer.cpp`.
+- A `static_assert` verifies that every check handles at least one event.
+
+### Order
+
+The walker follows the order in which the program runs, and not the order of the lists in the AST:
+
+| Construct | Order |
+|---|---|
+| operator, call, subscript | from left to right, as in [Order of evaluation](../language/expressions.md#order-of-evaluation) |
+| assignment | the parts of the target, the value, and then the assignment itself |
+| `&&`, `\|\|` | the left operand; the right one is a branch that may be skipped |
+| `? :` | the condition, and then two branches |
+| `if` with its `else if` and `else` | each condition, with a branch for its body |
+| `while` | condition, body, back to the condition |
+| `for` | initializer, condition, body, update, back to the condition |
+| `foreach` | the array, the variable, body, back to the variable |
+
+- The nodes of an `else if` and `else` follow the `if` in the same list, see [AST nodes](parser/ast.md#ast-nodes). The walker handles them together.
+- A `sizeof` is never executed, so nothing in it counts as a use.
+- The body of a [lambda](parser/lambdas.md) is a function of its own. At the `lambda` node, only the captured variables are used.
+
+### Which code
+
+| Order | Code |
+|---|---|
+| 1 | Default values of fields and parameters |
+| 2 | Module-level statements of all modules together, in the [order of the source](parser/definitions.md#module-level-statements) |
+| 3 | Functions and methods that are not an instance, including templates and generated functions |
+| 4 | Instances of functions, and the used methods of instances |
+
+Skipped: everything with `has_errors`, and the body of an external function, which has none.
+
+A template is analyzed too, because an error that does not depend on a generic parameter must be [reported at the declaration](../language/generics/using-parameters.md#when-errors-are-found), also if the template is never used. The type checker answers `depends_on_generic` for the rest, which is not logged. If a template has an error, its instances take over `has_errors` and are skipped, so the same error is not repeated for each type. A function that was [generated](generated-definitions.md) in an instance, such as a lambda, belongs to that instance, and takes over `has_errors` from the function around it.
+
+## Control flow
+
+Some checks depend on the path that the program takes. Shade has no `goto`, so the AST itself already has the structure of all paths. A separate control flow graph is not needed.
+
+### Facts
+
+`flow_tracker` keeps a set of *facts*, each a single bit that means "this may be true here":
+
+| Check | One fact for each | Set | Cleared | Error |
+|---|---|---|---|---|
+| `moved_variable_check` | parameter and local variable, and in module-level statements, variable of a module | when it is moved | when it gets a value, or is declared | a use while it is set |
+| `constructor_field_check` | field without a zero value | at the start of the constructor | when it is assigned | a use of the field or of [`this` as a whole](../language/structs.md#fields-in-a-constructor), or the end of the constructor, while it is set |
+| `constant_field_check` | `const` field | when it is assigned | never | an assignment while it is set |
+
+A variable of a module that is moved in a function, and a captured variable that is moved in a lambda, get their [zero value](../language/types/references.md#moving) and have no fact. `move_source_check` verifies that their type has one.
+
+A variable that has a fact also gets its zero value if [other code can still reach it](../language/types/references.md#moving). If its type has none, `move_source_check` remembers the move. It reports it at `on_function_end` if a lambda in that function captures the variable by reference and it is not a reference itself, and at `on_program_end` if a function uses the variable of the module. Only then is all code that could reach it known.
+
+A check asks for its facts at the start of a function. The facts of all checks are next to each other in one array of bits, so combining two paths is a single `or` over that array, whatever the number of checks is.
+
+`flow_tracker` also keeps whether the current point can be reached at all. `return_path_check` only needs that: it is an error if the end of a function with a return type can be reached.
+
+### Branches
+
+| Moment | What happens |
+|---|---|
+| Start of a branch | The facts are saved |
+| End of all branches | The facts of every branch that reaches its end are combined with `or`. If there is no `else`, the path without a branch counts as well. |
+| `return`, `exit`, `break`, `continue` | The rest of the block cannot be reached. `break` and `continue` first add their facts to those of the end and the next pass of the loop. |
+
+Code that cannot be reached is still walked, because its types must be correct. It gives no errors about facts.
+
+### Loops
+
+What happens at the end of a loop is also true at the start of the next pass:
+
+```shade
+while (has_more()) {
+    print(a.value);     // error: a may have been moved in the previous pass
+    b <- a;
+}
+```
+
+The usual solution is to walk through the body again until nothing changes. That multiplies for loops in loops. It is not needed here, because a fact can only be set, be cleared, or stay the same. For each loop around the current point, the tracker therefore keeps a second bit for each fact: whether the value from the start of the pass may still be unchanged here.
+
+1. At the start of the loop, all these bits are on. Setting or clearing a fact turns its bit off. Branches combine them with `or`.
+2. If a fact is used while its bit is on, the use is remembered with the loop.
+3. At the end of the body, together with every `continue`, the facts are known that go to the next pass. The first remembered use of each of them is an error, and is passed to the checks with `on_remembered_use`.
+4. After the loop, a fact is set if it was set at an exit, or if it goes to the next pass and its bit was on at that exit.
+
+The result is the same as with repeated walks, but every node is visited once.
+
+- `while (true)` only ends through a `break`. Without one, the code after it cannot be reached. This is the only condition of which the value counts.
+- The body of every other loop may run zero times.
+
+## The complete program
+
+`module_variable_check` needs to know what a called function does. It must not walk through that function for each call. While a function is walked, the check stores which module variables it uses and which functions it calls, but only at points that [every path reaches](../language/modules.md#program-start). At `on_program_end`, it follows these calls from the module-level statements, and visits each function at most once for each statement. No AST is read again.
+
+A call to a function value is not followed, because it is not certain which function it is.
+
+## Results
+
+### Errors
+
+- A check reports through `analysis_context`, which sets `has_errors` on the definition that is analyzed. An error in an instance only marks the instance, and not the code that uses it, unlike an error of the [parser](parser/ast.md#definitions-with-an-error): that code has already been analyzed, and no code is generated after any error.
+- An error in a generated function also marks the function or module around it, see [Generated definitions](generated-definitions.md).
+- The errors of a definition are collected, and logged in the order of the source. An error of a loop is only known at its end, and would otherwise come too late. The same error at the same place, found by a loop and by a loop around it, is logged once.
+- One problem gives one error. After an error about a fact, that fact is cleared, so that not every following use of a moved variable is reported.
+- An error in an instance is reported at the [place of use](parser/struct-instances.md#errors-in-an-instance), with the same `generic_use_scope` as in the parser.
+
+### Conversions
+
+If a value needs an automatic conversion, the AST must get a `conversion` node, or a literal must get the required type, see [Conversions](type-checker.md#conversions). The walk itself does not change the AST, because other checks are still looking at it. `value_type_check` therefore stores each conversion with its node, and `code_analyzer` applies them after the walk through that definition.
+
+## Changes to existing code
+
+| Code | Change | Reason |
+|---|---|---|
+| `ast_node` | `variable`: the kind of variable and its index in the list of its owner, for a `variable_reference`, `variable_definition` and `member_access`. See [AST nodes](parser/ast.md#ast-nodes). | A node only had the name of its variable. An index can be used as a fact directly, without a lookup. |
+| `function_definition` | `first_use`, for a function in an instance or an instance itself | An error is reported there. The queue of the instances had this position before, but is empty after the parser. |
+| `function_definition` | `end_of_body`: the position of the closing `}` | A missing `return` is reported there. A generated function has no `related_token_capture`. |
+| `generic_use_scope` | From `compiler/parser/parsing` to `compiler`. Its `create_use` also accepts a function. | The code analysis must not depend on the parser |
+| `function_definition` | `get_source_function`: the function in the source, or its instance, that a generated function belongs to | An error in a lambda in an instance is reported where that instance is used |
+| `compiler` | Runs `code_analyzer` after the parser | |
+
+## Source files
+
+| File in `compiler/analysis` | Contents |
+|---|---|
+| `code_analyzer` | The list of checks, and the order of the definitions |
+| `code_walker.hpp` | The walk. A template, so it has no `.cpp` file. |
+| `flow_tracker` | Facts, branches and loops |
+| `analysis_context` | What the checks share |
+| `value_use.hpp`, `variable_use.hpp` | The data of the events |
+| `checks/` | One `.cpp` and `.hpp` for each check, with the name of its class |
+
+`compiler/analysis` uses `ast`, `lang` and `meta`. Nothing in those folders, or in `parser`, uses `compiler/analysis`.
+
+## Performance
+
+- Each AST node is visited once, whatever the number of checks and loops is. An extra check only adds the work for the events that it handles.
+- The facts are bits in one array, which is reused for every function.
+- Shared information, such as the variable and the required type, is determined once by the walker.
+
+The `benchmark` project must confirm this, with the same large source:
+
+| Measurement | Expected |
+|---|---|
+| the walker without checks, compared with all checks | much less than one extra walk for each check |
+| the parser, compared with the code analysis | the code analysis takes a small part of the time |
+| loops nested 1 and 8 deep, with the same number of nodes | nearly the same time |
+
+## Tests
+
+The tests are in `tests/analysis`, with a file for each check, and `flow_tracker_tests.cpp` for the tracker without an AST. `analyzed_source` extends `parsed_source`, and also runs the code analysis.
+
+- Every row in the table of error states has a test with the exact message and position, and one for valid code that is close to it.
+- Each flow check is tested with `if`, `else if`, `else`, `? :`, `&&`, all loops, `break`, `continue`, `return`, `exit`, and loops in loops.
+- An error in a template is reported once, also if there are several instances. An error that depends on `T` is reported at the place of use.
+- One problem gives one error, also if several checks could report it.
+
+## Order of building
+
+Each step is complete and tested before the next one:
+
+1. The changes to `ast_node` and `function_definition`, with parser tests.
+2. `code_walker`, `flow_tracker` and `code_analyzer`, with `return_path_check`.
+3. The other flow checks.
+4. The value checks and `call_argument_check`, and then the conversions.
+5. `module_variable_check` and `released_object_check`.
+6. The benchmark.

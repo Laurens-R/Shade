@@ -263,7 +263,9 @@ namespace shade {
         }
     }
 
-    bool attribute_parser::is_implemented_elsewhere(const function_definition &function) {
-        return function.is_external && find_external_attribute(function) != nullptr;
+    bool attribute_parser::is_implemented_in_c(const function_definition &function) {
+        const auto *const attribute = find_external_attribute(function);
+
+        return function.is_external && attribute != nullptr && attribute->name == spelling::attributes::external_c;
     }
 } // shade

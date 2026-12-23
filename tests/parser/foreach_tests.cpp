@@ -67,9 +67,9 @@ TEST(foreach_loops, nodes) {
         {"foreach (ref i32 x in fixed) { x = 0; }", "(foreach (define x) fixed {(= x 0)})"},
         {"foreach (point p in points) { p.x; }", "(foreach (define p) points {p.x})"},
         {"foreach (i32 x in make()) { }", "(foreach (define x) make[] {})"},
-        {"foreach (i32 x in i32[n]) { }", "(foreach (define x) (new i32[] n) {})"},
+        {"foreach (i32 x in i32[n]) { }", "(foreach (define x) (new owned i32[] n) {})"},
         {"foreach (i32 x in grid[0]) { }", "(foreach (define x) (at grid 0) {})"},
-        {"foreach (ref i32[4] row in grid) { foreach (i32 x in row) { n = x; } }", "(foreach (define row) grid {(foreach (define x) row {(= n x)})})"},
+        {"foreach (i32[] row in grid) { foreach (i32 x in row) { n = x; } }", "(foreach (define row) grid {(foreach (define x) row {(= n x)})})"},
         {"if (n) { foreach (i32 x in items) { } }", "(if n {(foreach (define x) items {})})"}
     }) {
         SCOPED_TRACE(body);
@@ -99,53 +99,57 @@ TEST(foreach_loops, variable_types) {
         {"var x", "items", "ref i32"},
         {"var x", "fixed", "ref i32"},
         {"var x", "points", "ref point"},
-        {"var x", "grid", "ref i32[4]"},
+        //nothing can refer to a whole fixed array, except a dynamic one
+        {"var x", "grid", "i32[]"},
         {"var x", "make()", "ref i32"},
-        {"var x", "i32[5][2]", "ref i32[2]"}
+        {"var x", "i32[5][2]", "i32[]"}
     }) {
         SCOPED_TRACE(variable + " in " + array);
         EXPECT_EQ(describe_variable_type("foreach (" + variable + " in " + array + ") { }"), expected);
     }
 
-    //also through a reference to the array, and for a constant one
+    //the modifiers belong to the elements
     for (const auto &[array_type, expected] : std::vector<std::pair<std::string, std::string_view>>{
-        {"ref i32[]", "ref i32"}, {"ptr i32[5]", "ref i32"}, {"ptr i32[]", "ref i32"}, {"const i32[]", "const ref i32"}, {"const ref i32[2]", "const ref i32"}
+        {"ref i32[]", "ref i32"}, {"owned i32[]", "ref i32"}, {"const i32[]", "const ref i32"}, {"const ref i32[2]", "const ref i32"}, {"owned ref point[]", "ref point"}, {"owned i32[][]", "i32[]"}
     }) {
         SCOPED_TRACE(array_type);
         EXPECT_EQ(describe_variable_type("foreach (var x in a) { }", "(" + array_type + " a)"), expected);
     }
+
+    EXPECT_EQ(describe_variable_type("foreach (ptr i32 x in a) { }", "(ptr i32[] a)"), "ptr i32");
+    EXPECT_EQ(describe("foreach (var x in a) { }", "(ptr i32[] a)"), error("3:19", "Invalid combination of type modifiers."));
 
     //the elements exist already, so their type needs no zero value
     EXPECT_EQ(describe_variable_type("foreach (file x in a) { }", "(file[] a)"), "file");
 }
 
 TEST(foreach_loops, lists) {
-    EXPECT_EQ(describe("foreach (i32 x in { 1, 2, 3 }) { }"), "(foreach (define x) i32[]{1 2 3} {})");
-    EXPECT_EQ(describe("foreach (i32 x in { }) { }"), "(foreach (define x) i32[]{} {})");
-    EXPECT_EQ(describe("foreach (const ref point p in { { x = 1 }, points[0] }) { }"), "(foreach (define p) point[]{point{(= x 1)} (at points 0)} {})");
-    EXPECT_EQ(describe("foreach (i32[2] row in { { 1, 2 } }) { }"), "(foreach (define row) i32[][2]{i32[2]{1 2}} {})");
+    EXPECT_EQ(describe("foreach (i32 x in { 1, 2, 3 }) { }"), "(foreach (define x) owned i32[]{1 2 3} {})");
+    EXPECT_EQ(describe("foreach (i32 x in { }) { }"), "(foreach (define x) owned i32[]{} {})");
+    EXPECT_EQ(describe("foreach (const ref point p in { { x = 1 }, points[0] }) { }"), "(foreach (define p) owned point[]{point{(= x 1)} (at points 0)} {})");
+    EXPECT_EQ(describe("foreach (i32[2] row in { { 1, 2 } }) { }"), "(foreach (define row) owned i32[][2]{i32[2]{1 2}} {})");
 
     EXPECT_EQ(describe("foreach (var x in { 1, 2 }) { x = 1; }"), error("3:19", "The type of this array is not known here. Store it in a variable with a type first."));
     EXPECT_EQ(describe("foreach (var x in { }) { }"), error("3:19", "The struct of this list is not known here. Write its name before the `{`."));
     EXPECT_EQ(describe("foreach (i32 x in { x = 1 }) { }"), error("3:19", "Only a struct can be created with an initializer list, and `i32[]` is not one."));
-    EXPECT_EQ(describe("foreach (ref func() g in { f }) { }", "()"), error("3:26", "An array of references is not supported yet."));
+    EXPECT_EQ(describe("foreach (ref func() g in { f }) { }", "()"), "(foreach (define g) owned (ref func())[]{f} {})");
 }
 
 //see /docs/language/variables.md#scope
 TEST(foreach_loops, variable_scope) {
-    EXPECT_EQ(describe("foreach (i32 x in items) { } foreach (string x in { \"a\" }) { } i32 x = 1;"), "(foreach (define x) items {}) (foreach (define x) string[]{\"a\"} {}) (define x (= x 1))");
+    EXPECT_EQ(describe("foreach (i32 x in items) { } foreach (string x in { \"a\" }) { } i32 x = 1;"), "(foreach (define x) items {}) (foreach (define x) owned string[]{\"a\"} {}) (define x (= x 1))");
     EXPECT_EQ(describe("foreach (i32 x in items) { } x = 1;"), error("3:30", "Variable not found. Make sure to declare it at a valid scope."));
     EXPECT_EQ(describe("foreach (i32 n in items) { }"), error("3:14", "A variable or parameter with this name already exists in this scope."));
     EXPECT_EQ(describe("foreach (i32 x in items) { i32 x = 1; }"), error("3:32", "A variable or parameter with this name already exists in this scope."));
 
     //the variable only exists in the body, so the array is the one of the module
-    EXPECT_EQ(describe("foreach (i32 x in x) { x = 1; }", "()", "i32[] x = { 1 };"), "(foreach (define x) x {(= x 1)})");
+    EXPECT_EQ(describe("foreach (i32 x in x) { x = 1; }", "()", "owned i32[] x := { 1 };"), "(foreach (define x) x {(= x 1)})");
     EXPECT_EQ(describe("foreach (i32 x in x) { }", "()"), error("3:19", unknown_token));
 
-    parsed_source source("i32[] items = { 1 }; foreach (var x in items) { i32 y = x; } module m { foreach (i32 x in items) { } i32 x = 2; }");
+    parsed_source source("owned i32[] items := { 1 }; foreach (var x in items) { i32 y = x; } module m { foreach (i32 x in items) { } i32 x = 2; }");
     EXPECT_EQ(source.describe_errors(), "");
-    EXPECT_EQ(describe_module(source.get_module("")), "(define items (= items i32[]{1})) (foreach (define x) items {(define y (= y x))})");
-    EXPECT_EQ(describe_variables(source.get_module("")), "i32[] items;");
+    EXPECT_EQ(describe_module(source.get_module("")), "(define items (:= items owned i32[]{1})) (foreach (define x) items {(define y (= y x))})");
+    EXPECT_EQ(describe_variables(source.get_module("")), "owned i32[] items;");
     EXPECT_EQ(describe_variables(source.get_module("m")), "i32 x;");
 }
 
@@ -199,13 +203,13 @@ TEST(foreach_loops, generic_code) {
     ASSERT_EQ(source.describe_errors(), "");
     EXPECT_EQ(describe_type(source.get_function("each<i32[]>")->variables.at(0).type_declaration), "ref i32");
     EXPECT_EQ(describe_type(source.get_function("each<string[2]>")->variables.at(0).type_declaration), "ref string");
-    EXPECT_EQ(describe_function(source.get_function("copy<i32>")), "(foreach (define x) items {(define y (= y x))}) (foreach (define z) i32[]{(at items 0)} {})");
+    EXPECT_EQ(describe_function(source.get_function("copy<i32>")), "(foreach (define x) items {(define y (= y x))}) (foreach (define z) owned i32[]{(at items 0)} {})");
 
     expect_errors("func each<T>(T items) { foreach (var x in items) { } }\nfunc f() { each(5); }", "2:12 `each<i64>` cannot be used: A `foreach` can only go through the elements of an array (1:43).\n");
 }
 
 TEST(foreach_loops, damaged_source_does_not_crash) {
-    const parsed_source undamaged("func f(i32[] a) { foreach (var x in a) { if (x) { break; } continue; } foreach (ref i32[2] y in i32[3][2]) { y[0]; } } i32[][] b = i32[1][]; foreach (i32 c in { 1, 2 }) { }");
+    const parsed_source undamaged("func f(i32[] a) { foreach (var x in a) { if (x) { break; } continue; } foreach (i32[] y in i32[3][2]) { y[0]; } } owned i32[][] b := i32[1][]; foreach (i32 c in { 1, 2 }) { }");
     ASSERT_EQ(undamaged.describe_errors(), "");
     const auto &tokens = undamaged.tokens;
 

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../../ast/ast_node.hpp"
+#include "../../generic_use_scope.hpp"
 #include "../../meta/constant_evaluator.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
@@ -20,7 +21,6 @@
 #include "../scanning/range_keys.hpp"
 
 #include "expression_parser.hpp"
-#include "generic_use_scope.hpp"
 #include "host_type.hpp"
 #include "instance_parser.hpp"
 #include "token_utils.hpp"

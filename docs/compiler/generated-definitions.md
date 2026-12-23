@@ -75,7 +75,7 @@ Both give the same `ast` in `function_definition`. A body from the source is par
 
 Nothing has to be filled in for a generated definition. The body of a generic function is parsed again for every instance, so each instance generates its own definition with complete types.
 
-The template generates one as well, with placeholders in its types. It is a template itself: `function_definition::is_generic` and `type_definition::is_template` follow `surrounding_function`, its layout is not calculated, and later steps skip it. `generic_scope` also follows `surrounding_function`, so a body can use `T`.
+The template generates one as well, with placeholders in its types. It is a template itself: `function_definition::is_generic` and `type_definition::is_template` follow `surrounding_function`, its layout is not calculated, and code generation skips it. The [code analysis](code-analysis.md#which-code) does check it. `generic_scope` also follows `surrounding_function`, so a body can use `T`.
 
 ## Access to private members
 

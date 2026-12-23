@@ -141,7 +141,7 @@ namespace shade {
             return rule.optional_match_and_capture_token(spelling::types::keyword_owning, range_keys::type_expression_owning)
                        .optional_match_and_capture_token(spelling::types::keyword_constant, range_keys::type_expression_constant)
                        .optional_match_and_capture_token(spelling::types::keyword_reference, range_keys::type_expression_reference)
-                       .optional_match_and_capture_token(spelling::types::keyword_pointer, range_keys::type_expression_pointer);
+                       .optional_capture_repeated_token(spelling::types::keyword_pointer, range_keys::type_expression_pointer);
         };
 
         with_type_modifiers(type_expressions)

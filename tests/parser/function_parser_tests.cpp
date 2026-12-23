@@ -75,7 +75,7 @@ TEST(function_parser, basic_return) {
     ASSERT_EQ(function->return_type.is_ref, false);
     ASSERT_EQ(function->return_type.is_const, false);
     ASSERT_EQ(function->return_type.is_owned, false);
-    ASSERT_EQ(function->return_type.is_ptr, false);
+    ASSERT_EQ(function->return_type.is_ptr(), false);
     ASSERT_TRUE(function->return_type.array_parts.empty());
     ASSERT_EQ(function->has_return_type, true);
     ASSERT_NE(function->return_type.type, nullptr);

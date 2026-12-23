@@ -19,7 +19,7 @@
 namespace {
     constexpr std::string_view not_assignable = "`++` and `--` can only change a variable, field or element, or the result of a call that returns a `ref` or `ptr`.";
     constexpr std::string_view constant = "This is `const`, or a part of something that is, so it cannot be changed.";
-    constexpr std::string_view released = "This value is released after the statement, so it cannot be assigned to. Only a call that returns a `ref` or `ptr` can be used here.";
+    constexpr std::string_view released = "This value is released after the statement, so it cannot be assigned to. Only a call that returns a `ref`, `ptr` or dynamic array can be used here.";
     constexpr std::string_view declarations = "struct point { i32 x; const i32 y = 1; func get() -> ref i32 { return x; } } func next() -> i32 { return 1; } func find(i32 a) -> ref point { return null; }";
     constexpr std::string_view parameters = "(i32 i, i32 j, u8 small, f32 price, bool c, string s, const i32 k, ref i32 r, ptr u16 p, const ref i32 view, i32[] items, point v, const point w)";
 
@@ -151,7 +151,7 @@ TEST(increment, errors) {
         {"++;", error("3:1", "`++` has no value to its right.")},
         {"i * ++;", error("3:5", "`++` has no value to its right.")},
         {"i++.x;", error("3:4", "This value has no members. Only structs have them.")},
-        {"i++[0];", error("3:4", "Only arrays and strings have elements.")},
+        {"i++[0];", error("3:4", "Only an array, a string and a `ptr` can have an index.")},
         {"i++(1);", error("3:4", "This value is not a function, so it cannot be called.")},
         {"missing++;", error("3:1", "Could not parse expression. Unknown token found.")},
         {"i32 x++;", ""},

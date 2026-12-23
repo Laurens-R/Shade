@@ -15,7 +15,7 @@ struct sample {
 }               // 12 bytes
 ```
 
-A `string` and a dynamic array each take 16 bytes: an address and a length, as in a `ref`. The text or the elements are stored separately.
+A `string` and a dynamic array, owned or not, each take 16 bytes: an address and a length, as in a `ref`. The text or the elements are stored separately.
 
 A type must fit in a 64-bit address space. A struct or fixed array that is larger is a compile error.
 

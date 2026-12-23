@@ -20,7 +20,7 @@ func print<T>(T x) { }
 func print<T>(T[] x) { }
 
 i32 a = 1;
-i32[] b = { 1, 2 };
+owned i32[] b := { 1, 2 };
 print(a);                   // print<i32>(i32)
 print(b);                   // print<i32>(i32[])
 ```

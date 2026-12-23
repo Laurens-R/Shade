@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 
+#include "../../ast/variable_identity.hpp"
 #include "../../lang/ops_and_actions.hpp"
 #include "../../lang/path_utils.hpp"
 #include "../../lang/spelling.hpp"
@@ -415,13 +416,14 @@ namespace shade {
         }
 
         if (auto *const argument = scope.function->find_argument(name)) {
-            return found_variable{.name = argument->name, .type = get_known_type(argument->type)};
+            const auto argument_index = static_cast<size_t>(argument - scope.function->arguments.data());
+            return found_variable{.name = argument->name, .type = get_known_type(argument->type), .identity = {.kind = variable_kind::parameter, .index = argument_index}};
         }
 
         //the fields of a lambda are everything that it has captured
         auto *const captured_field = get_surroundings(scope) ? scope.function->related_type->find_field(name) : nullptr;
 
-        return captured_field != nullptr ? std::optional(found_variable{.name = captured_field->name, .type = get_known_type(captured_field->type_declaration)}) : std::nullopt;
+        return captured_field != nullptr ? std::optional(found_variable{.name = captured_field->name, .type = get_known_type(captured_field->type_declaration), .identity = variable_identity::create_field(captured_field->index)}) : std::nullopt;
     }
 
     std::optional<found_variable> expression_parser::find_variable(const cstring &path, const bool is_call, const name_scope &scope, compile_context &context) {
@@ -440,7 +442,7 @@ namespace shade {
             auto *const parent_type = function->related_type;
 
             if (auto *const field = parent_type != nullptr ? parent_type->find_field(path) : nullptr) {
-                return found_variable{.name = field->name, .type = get_known_type(field->type_declaration), .place = variable_place::field};
+                return found_variable{.name = field->name, .type = get_known_type(field->type_declaration), .place = variable_place::field, .identity = variable_identity::create_field(field->index)};
             }
 
             if (is_call && parent_type != nullptr && !parent_type->find_methods(path).empty()) {
@@ -455,7 +457,7 @@ namespace shade {
         if (scope.type != nullptr && scope.is_measured) {
             //only its type is used, see /docs/language/functions.md#default-values
             if (auto *const field = scope.type->find_field(path)) {
-                return found_variable{.name = field->name, .type = get_known_type(field->type_declaration)};
+                return found_variable{.name = field->name, .type = get_known_type(field->type_declaration), .identity = variable_identity::create_field(field->index)};
             }
         }
 
@@ -559,7 +561,7 @@ namespace shade {
                 return std::nullopt;
             }
 
-            used_variable = {.name = field->name, .type = get_known_type(field->type_declaration)};
+            used_variable = {.name = field->name, .type = get_known_type(field->type_declaration), .identity = variable_identity::create_field(field->index)};
         }
 
         ast_node node;
@@ -871,6 +873,7 @@ namespace shade {
         node.type = ast_node_types::variable_reference;
         node.token = &token;
         node.value = variable.name;
+        node.variable = variable.identity;
 
         if (variable.type != nullptr) {
             node.related_type_expression = variable.type;
@@ -1031,7 +1034,7 @@ namespace shade {
 
         set_type(node, *type);
 
-        if (type->is_ref || type->is_ptr) {
+        if (type->is_ref || type->is_ptr()) {
             return true;
         }
 
@@ -1281,7 +1284,7 @@ namespace shade {
         node.type = ast_node_types::conversion;
         node.value = cstring::empty();
         node.add_child_node(converted_value);
-        set_type(node, type);
+        set_type(node, type_checker::get_converted_type(value, type));
 
         return true;
     }
@@ -1490,13 +1493,13 @@ namespace shade {
         node.type = ast_node_types::array_alloc;
         node.value = element_type->type != nullptr ? element_type->type->name : cstring::empty();
 
-        type_expression brackets = {.type = element_type->type};
+        std::vector<array_part> parts;
         size_t token_index = first_bracket_index;
         auto place = array_size_place::first;
 
         while (token_index <= last_token_index) {
             if (tokens[token_index].has_spelling(spelling::types::dynamic_array)) {
-                brackets.array_parts.push_back({.is_dynamic = true});
+                parts.push_back({.is_dynamic = true});
                 place = array_size_place::after_null;
                 ++token_index;
                 continue;
@@ -1533,10 +1536,10 @@ namespace shade {
             const bool has_calculation = place != array_size_place::first && !has_fixed_size && constant_evaluator::is_generic_constant(size_node);
 
             if (has_fixed_size) {
-                brackets.array_parts.push_back({.size = static_cast<uint64_t>(*constant_evaluator::evaluate_integer(size_node))});
+                parts.push_back({.size = static_cast<uint64_t>(*constant_evaluator::evaluate_integer(size_node))});
             } else {
                 //in generic code, the size of an element can depend on a generic parameter
-                brackets.array_parts.push_back(has_calculation ? array_part{.calculation = std::make_shared<const ast_node>(size_node)} : array_part{.is_dynamic = true});
+                parts.push_back(has_calculation ? array_part{.calculation = std::make_shared<const ast_node>(size_node)} : array_part{.is_dynamic = true});
             }
 
             if (place != array_size_place::after_null) {
@@ -1547,19 +1550,14 @@ namespace shade {
             token_index = size_range->to_token_index + 1;
         }
 
-        //the argument of a generic parameter can have modifiers and brackets of its own
-        const auto type = type_checker::combine_modifiers(brackets, *element_type);
+        //the type of the elements can have modifiers and brackets of its own
+        const auto type = type_expression::create_array(parts, *element_type, true, false);
 
-        if (!type) {
-            log_type_error(type.error(), *node.token, context);
-            return std::nullopt;
-        }
-
-        if (!type->has_valid_array_size()) {
+        if (!type.has_valid_array_size()) {
             return log_error(first_bracket_index, type_expression_parser::array_too_large_message);
         }
 
-        set_type(node, *type);
+        set_type(node, type);
 
         if (const auto result = instance_parser::use_zero_value(type_checker::get_created_element_type(node), *node.token, scope.function, context); !result) {
             log_type_error(result.error(), *node.token, context);
@@ -1567,6 +1565,40 @@ namespace shade {
         }
 
         return token_index;
+    }
+
+    std::optional<size_t> expression_parser::parse_new_array_with_modifiers(ast_node &node, const std::vector<language_token> &tokens, const size_t type_token_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
+        size_t name_index = type_token_index;
+
+        while (name_index <= last_token_index && type_expression_parser::is_modifier(tokens[name_index])) {
+            ++name_index;
+        }
+
+        const auto log_error = [&node, &context] {
+            context.log_error(node.token->line, node.token->column, unknown_token_message);
+            return std::nullopt;
+        };
+
+        if (name_index > last_token_index) {
+            return log_error();
+        }
+
+        const auto [type_path, type_to_token_index] = token_utils::read_path(tokens, name_index, last_token_index);
+        auto generic_arguments = parse_generic_arguments(tokens, type_to_token_index + 1, last_token_index, scope, context);
+
+        if (!generic_arguments) {
+            return std::nullopt;
+        }
+
+        //after a return type, the brackets would belong to that type
+        if (const auto function = parse_methods::get_instance().function_types.try_capture(tokens, name_index, last_token_index); function.matched && !function.contains_key(range_keys::function_return_type_indicator)) {
+            generic_arguments->next_token_index = function.range_to_index;
+        }
+
+        const size_t next_index = generic_arguments->next_token_index;
+        const bool has_brackets = next_index <= last_token_index && (tokens[next_index].has_spelling(spelling::types::array_index_begin) || tokens[next_index].has_spelling(spelling::types::dynamic_array));
+
+        return has_brackets ? parse_new_array(node, tokens, type_token_index, type_path, *generic_arguments, last_token_index, scope, context) : log_error();
     }
 
     std::optional<size_t> expression_parser::parse_allocation(ast_node &node, const std::vector<language_token> &tokens, const size_t new_token_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
@@ -1658,15 +1690,17 @@ namespace shade {
         const auto parts = split_call_arguments(tokens, content);
         const bool has_name = !node.value.is_empty();
 
+        const bool is_moved = tokens[parts.front().from_token_index].has_spelling(spelling::variables::move_assignment);
+
         //only the elements of an array have no name
-        if (!has_name && !parts.front().is_empty() && token_utils::find_assignments(tokens, parts.front()).empty()) {
+        if (!has_name && !parts.front().is_empty() && (is_moved || token_utils::find_assignments(tokens, parts.front()).empty())) {
             node.type = ast_node_types::array_list;
         }
 
         bool is_valid = true;
 
         for (const auto &part : parts) {
-            const auto part_node = node.type == ast_node_types::array_list ? parse_value(tokens, part, scope, context) : parse_list_field(tokens, part, scope, context);
+            const auto part_node = node.type == ast_node_types::array_list ? parse_argument(tokens, part, scope, context) : parse_list_field(tokens, part, scope, context);
             is_valid = is_valid && part_node.node_state == ast_node_state::ok;
             node.add_argument_node(part_node);
         }
@@ -1792,7 +1826,12 @@ namespace shade {
                 continue;
             }
 
-            const auto result = type_checker::check_assignment(ops_and_actions::assignment, element_type, element, true);
+            const bool is_moved = element.type == ast_node_types::move;
+            const auto operation = is_moved ? ops_and_actions::move_assignment
+                                   : element_type.is_ref || element_type.is_ptr() ? ops_and_actions::reference_assignment
+                                   : ops_and_actions::assignment;
+            //an array that is only lent has elements that are only lent as well
+            const auto result = type_checker::check_assignment(operation, element_type, is_moved ? element.get_child_node(0) : element, true, type.is_dynamic_array() && !type.is_owned);
 
             if (!result && result.error().reason != type_error_reason::depends_on_generic) {
                 log_type_error(result.error(), *element.token, context);
@@ -1849,7 +1888,7 @@ namespace shade {
 
         if (value.type == ast_node_types::alloc) {
             //`new` only creates structs, so `{ }` after it is never an empty array
-            const bool is_valid = created_type.array_parts.empty() ? apply_expected_type(value.get_child_node(0), type, scope, context) : apply_list(value.get_child_node(0), created_type, scope, context);
+            const bool is_valid = created_type.array_parts.empty() ? apply_expected_type(value.get_child_node(0), type, scope, context) : apply_list(value.get_child_node(0), *type, scope, context);
             set_allocation_type(value);
             return is_valid;
         }
@@ -1875,7 +1914,7 @@ namespace shade {
             return true;
         }
 
-        return type_checker::is_array_list(value, created_type) ? apply_array_list(value, created_type, scope, context) : apply_list(value, created_type, scope, context);
+        return type_checker::is_array_list(value, *type) ? apply_array_list(value, *type, scope, context) : apply_list(value, created_type, scope, context);
     }
 
     std::optional<type_expression> expression_parser::get_type_in_call(const type_expression &type, const function_definition &function, const chosen_function &choice, const type_expression *owner_type, const language_token &token, compile_context &context) {
@@ -2151,6 +2190,7 @@ namespace shade {
 
     void expression_parser::set_field_type(ast_node &node, variable_definition &field, const type_expression &owner_type) {
         auto &declared_type = field.type_declaration;
+        node.variable = variable_identity::create_field(field.index);
 
         //what is wrong with an invalid type has already been logged
         if (!declared_type.is_valid) {
@@ -2560,7 +2600,7 @@ namespace shade {
             }
 
             if (is_conversion(tokens, current_token_index, last_token_index, context)) {
-                const auto type = current_token.has_spelling(spelling::types::keyword_pointer) ? type_expression{.is_ptr = true} : type_expression{.type = context.get_program_structure().get_type_definition(current_token.text)};
+                const auto type = current_token.has_spelling(spelling::types::keyword_pointer) ? type_expression{.pointer_count = 1} : type_expression{.type = context.get_program_structure().get_type_definition(current_token.text)};
                 const auto end_token_index = parse_conversion(node, tokens, current_token_index, current_token_index + 1, type, last_token_index, scope, context);
 
                 if (!end_token_index) {
@@ -2577,6 +2617,18 @@ namespace shade {
 
             if (is_before_parenthesis && (is_length || current_token.has_spelling(spelling::functions::keyword_sizeof))) {
                 const auto end_token_index = is_length ? parse_length(node, tokens, current_token_index, last_token_index, scope, context) : parse_sizeof(node, tokens, current_token_index, last_token_index, scope, context);
+
+                if (!end_token_index) {
+                    return false;
+                }
+
+                nodes.push_back(node);
+                current_token_index = *end_token_index;
+                continue;
+            }
+
+            if (type_expression_parser::is_modifier(current_token)) {
+                const auto end_token_index = parse_new_array_with_modifiers(node, tokens, current_token_index, last_token_index, scope, context);
 
                 if (!end_token_index) {
                     return false;
@@ -2795,14 +2847,9 @@ namespace shade {
         }
 
         if (type.is_valid && !type.is_void() && type_checker::is_list_without_type(array_node)) {
-            const auto list_type = type_checker::combine_modifiers({.array_parts = {{.is_dynamic = true}}}, type.get_underlying_type());
+            const auto list_type = type_expression::create_array({{.is_dynamic = true}}, type.get_underlying_type(), true, false);
 
-            if (!list_type) {
-                log_type_error(list_type.error(), array_token, context);
-                return false;
-            }
-
-            if (!apply_expected_type(array_node, &*list_type, scope, context)) {
+            if (!apply_expected_type(array_node, &list_type, scope, context)) {
                 return false;
             }
         }
@@ -2836,7 +2883,7 @@ namespace shade {
             return infer_type(variable, assignment_node, scope, context);
         }
 
-        const auto operation = type.is_ref || type.is_ptr ? ops_and_actions::reference_assignment : ops_and_actions::assignment;
+        const auto operation = type.is_ref || type.is_ptr() ? ops_and_actions::reference_assignment : ops_and_actions::assignment;
         const auto result = type_checker::check_assignment(operation, type, element_node, true);
 
         if (result || result.error().reason == type_error_reason::depends_on_generic) {
@@ -2846,6 +2893,8 @@ namespace shade {
         //the normal message tells which operator to use, but a `foreach` has none
         if (result.error().reason == type_error_reason::needs_move_operator) {
             context.log_error(name_token.line, name_token.column, "The variable of a `foreach` cannot be an `owned ref`, because the array still owns its elements.");
+        } else if (result.error().reason == type_error_reason::array_needs_move_operator) {
+            context.log_error(name_token.line, name_token.column, "The variable of a `foreach` cannot be an `owned` array, because the array around it still owns its elements.");
         } else {
             log_type_error(result.error(), name_token, context);
         }

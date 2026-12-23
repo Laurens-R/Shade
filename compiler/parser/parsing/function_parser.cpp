@@ -137,7 +137,7 @@ namespace shade {
     }
 
     bool function_parser::check_external_type(const std::vector<language_token> &tokens, const type_expression &type, const bool is_return_type, const function_definition &func, compile_context &context) {
-        if (!type.is_valid || !attribute_parser::is_implemented_elsewhere(func)) {
+        if (!type.is_valid || !attribute_parser::is_implemented_in_c(func)) {
             return true;
         }
 
@@ -267,6 +267,8 @@ namespace shade {
             }
         }
 
+        const auto &last_token = tokens[ranges.get_captured_range(get_body_key(func.kind))->to_token_index];
+        func.end_of_body = {.line = last_token.line, .column = last_token.column};
         func.ast = std::make_shared<std::vector<ast_node>>(body_parser::parse_body(ranges.child_results, tokens, context, host_type::function, &func, false));
     }
 

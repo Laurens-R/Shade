@@ -72,7 +72,7 @@ TEST(conditional_expressions, nodes) {
         {"(c) ? (a) : (b);", "(? c a b)"},
         {"twice(c ? a : b);", "twice[(? c a b)]"},
         {"items[c ? a : b];", "(at items (? c a b))"},
-        {"i32[c ? a : b];", "(new i32[] (? c a b))"},
+        {"i32[c ? a : b];", "(new owned i32[] (? c a b))"},
         {"length(c ? items : items);", "(length (? c items items))"},
         {"(c ? p : q).x;", "(? c p q).x"},
         {"(c ? twice : triple)(5);", "(call (? c twice triple) 5)"},
@@ -81,7 +81,7 @@ TEST(conditional_expressions, nodes) {
         {"a = c ? a : b;", "(= a (? c a b))"},
         {"a += c ? a : b;", "(+= a (? c a b))"},
         {"if (c ? c : !c) { }", "(if (? c c (! c)) {})"},
-        {"i32[] x = { c ? a : b, 5 };", "(define x (= x i32[]{(? c a b) 5}))"},
+        {"owned i32[] x := { c ? a : b, 5 };", "(define x (:= x owned i32[]{(? c a b) 5}))"},
         {"point x = { x = c ? a : b };", "(define x (= x point{(= x (? c a b))}))"},
         {"foreach (i32 x in c ? items : items) { }", "(foreach (define x) (? c items items) {})"}
     }) {
@@ -133,6 +133,14 @@ TEST(conditional_expressions, values) {
         SCOPED_TRACE(body);
         EXPECT_EQ(describe(body), nodes);
         EXPECT_EQ(describe_result_type(body), type);
+    }
+
+    //two arrays without an owner in common give an array without one
+    for (const auto &[body, type] : std::vector<std::pair<std::string_view, std::string_view>>{
+        {"c ? n : w;", "i32[]"}, {"c ? w : n;", "i32[]"}, {"c ? w : w;", "owned i32[]"}, {"c ? n : k;", "const i32[]"}, {"c ? k : w;", "const i32[]"}, {"c ? w : null;", "owned i32[]"}
+    }) {
+        SCOPED_TRACE(body);
+        EXPECT_EQ(describe_result_type(body, "(bool c, i32[] n, owned i32[] w, const i32[] k)"), type);
     }
 
     EXPECT_EQ(describe("c ? l : 5 > u;"), "(? c l i64((> 5 u)))");
@@ -193,7 +201,7 @@ TEST(conditional_expressions, null_branches) {
         {"string x = c ? null : \"a\";", "(define x (= x (? c null \"a\")))"},
         {"string x = c ? null : null;", "(define x (= x (? c null null)))"},
         {"ref point x := c ? null : null;", "(define x (:= x (? c null null)))"},
-        {"i32[] x = c ? items : null;", "(define x (= x (? c items null)))"},
+        {"i32[] x := c ? items : null;", "(define x (:= x (? c items null)))"},
         {"var x = c ? null : s;", "(define x (= x (? c null s)))"},
         {"s == (c ? null : null);", "(== s (? c null null))"},
         {"var x = c ? null : null;", error("3:11", unknown_null)},
@@ -254,13 +262,13 @@ TEST(conditional_expressions, list_branches) {
         {"point x = c ? { x = 1 } : p;", "(define x (= x (? c point{(= x 1)} p)))"},
         {"var x = c ? r : { x = 1 };", "(define x (= x (? c r point{(= x 1)})))"},
         {"point x = c ? { x = 1 } : { };", "(define x (= x (? c point{(= x 1)} point{})))"},
-        {"i32[] x = c ? { 1, 2 } : { };", "(define x (= x (? c i32[]{1 2} i32[]{})))"},
-        {"i32[] x = c ? { 1 } : null;", "(define x (= x (? c i32[]{1} null)))"},
+        {"owned i32[] x := c ? { 1, 2 } : { };", "(define x (:= x (? c owned i32[]{1 2} owned i32[]{})))"},
+        {"owned i32[] x := c ? { 1 } : null;", "(define x (:= x (? c owned i32[]{1} null)))"},
         {"c ? items : { 1 };", "(? c items i32[]{1})"},
-        {"i32[][] x = { c ? { 1 } : { 2 }, items };", "(define x (= x i32[][]{(? c i32[]{1} i32[]{2}) items}))"},
+        {"owned i32[][] x := { c ? { 1 } : { 2 }, i32[a] };", "(define x (:= x owned i32[][]{(? c owned i32[]{1} owned i32[]{2}) (new owned i32[] a)}))"},
         {"point x = c ? { } : c ? { x = 1 } : { y = 2 };", "(define x (= x (? c point{} (? c point{(= x 1)} point{(= y 2)}))))"},
         {"point x; x = c ? { } : { x = 1 };", "(define x) (= x (? c point{} point{(= x 1)}))"},
-        {"foreach (i32 x in c ? { 1 } : { 2 }) { }", "(foreach (define x) (? c i32[]{1} i32[]{2}) {})"},
+        {"foreach (i32 x in c ? { 1 } : { 2 }) { }", "(foreach (define x) (? c owned i32[]{1} owned i32[]{2}) {})"},
         {"var x = c ? { } : { };", error("3:13", unknown_list)},
         {"c ? { 1 } : { 2 };", error("3:5", "The type of this array is not known here. Store it in a variable with a type first.")},
         {"(c ? { } : { }).x;", error("3:6", unknown_list)},
@@ -373,24 +381,24 @@ TEST(conditional_expressions, generic_code) {
 
 //see /docs/language/functions.md#default-values
 TEST(conditional_expressions, constant_expressions) {
-    parsed_source source("struct s { i32 a = true ? 1 : 2; i32[] b = false ? { 1 } : i32[2]; point c = true ? { x = 1 } : { }; } struct point { i32 x = 1; } func f(string a = true ? \"a\" : null) { }");
+    parsed_source source("struct s { i32 a = true ? 1 : 2; owned i32[] b := false ? { 1 } : i32[2]; point c = true ? { x = 1 } : { }; } struct point { i32 x = 1; } func f(string a = true ? \"a\" : null) { }");
     ASSERT_EQ(source.describe_errors(), "");
     EXPECT_EQ(describe_signature(source.get_function("f")), "(string a = (? true \"a\" null))");
     const auto *const type = source.context.get_program_structure().get_type_definition("s");
     EXPECT_EQ(describe_node(*type->fields.at(0).variable_expression), "(? true 1 2)");
-    EXPECT_EQ(describe_node(*type->fields.at(1).variable_expression), "(? false i32[]{1} (new i32[] 2))");
+    EXPECT_EQ(describe_node(*type->fields.at(1).variable_expression), "(? false owned i32[]{1} (new owned i32[] 2))");
     EXPECT_EQ(describe_node(*type->fields.at(2).variable_expression), "(? true point{(= x 1)} point{})");
 
     EXPECT_TRUE(parsed_source("struct s { i32 a; i32 b = true ? a : 2; }").describe_errors().starts_with("1:34 Expected a constant expression."));
-    expect_errors("struct node { i32 x; node[] next = true ? { { x = 1 } } : { }; }", "1:41 This default value would be infinite, because the values in it need the same default value again.\n");
+    expect_errors("struct node { i32 x; owned node[] next := true ? { { x = 1 } } : { }; }", "1:48 This default value would be infinite, because the values in it need the same default value again.\n");
 
     //the value is known, but the compiler cannot calculate it yet
     EXPECT_EQ(describe("i32[a][true ? 4 : 5];"), error("3:8", "A conversion of a floating-point value or a `? :` cannot be used after the first size yet. Write the number itself, or use a constant."));
-    EXPECT_EQ(describe("i32[a][c ? 4 : 5];"), "(new i32[][] a (? c 4 5))");
+    EXPECT_EQ(describe("i32[a][c ? 4 : 5];"), "(new owned i32[][] a (? c 4 5))");
 }
 
 TEST(conditional_expressions, damaged_source_does_not_crash) {
-    const parsed_source undamaged("struct p { i32 x; } func f(bool c, p a, i32[] b) -> u64 { p d = c ? a : { x = c ? 1 : 2 }; i32[] e = c ? { 1 } : null; (c ? d : a).x; return length(c ? b : e); }");
+    const parsed_source undamaged("struct p { i32 x; } func f(bool c, p a, i32[] b) -> u64 { p d = c ? a : { x = c ? 1 : 2 }; owned i32[] e := c ? { 1 } : null; (c ? d : a).x; return length(c ? b : e); }");
     ASSERT_EQ(undamaged.describe_errors(), "");
     const auto &tokens = undamaged.tokens;
 

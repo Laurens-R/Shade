@@ -19,6 +19,15 @@
 #include "variable_definition.hpp"
 
 namespace shade {
+    /// The size of the innermost elements of an array, or of the type itself if it is not one. The size of a type of which the values are stored somewhere else is not needed.
+    static size_t get_innermost_size(const type_expression &type) {
+        if (type.has_address_elements()) {
+            return type.elements.pointer_count > 0 ? address_size : address_with_length_size;
+        }
+
+        return type.has_dynamic_array_part() ? 0 : type.type->get_size();
+    }
+
     /// The size of an array in which every element has the given size.
     static size_t get_array_size(const array_part &part, const size_t element_size) {
         return part.is_dynamic ? address_with_length_size : multiply_size(element_size, part.size);
@@ -49,7 +58,7 @@ namespace shade {
         }
 
         if (is_raw_address()) {
-            return spelling::types::keyword_pointer;
+            return is_const ? cstring((std::string(spelling::types::keyword_constant) + " " + std::string(spelling::types::keyword_pointer)).c_str()) : cstring(spelling::types::keyword_pointer);
         }
 
         std::string name;
@@ -58,12 +67,45 @@ namespace shade {
                 name += std::string(modifier) + " ";
             }
         };
-        add_modifier(is_owned, spelling::types::keyword_owning);
-        add_modifier(is_const, spelling::types::keyword_constant);
-        add_modifier(is_ref, spelling::types::keyword_reference);
-        add_modifier(is_ptr, spelling::types::keyword_pointer);
 
-        if (is_function()) {
+        //only a lambda that captures it can refer to a whole fixed array
+        if (is_array() && !is_dynamic_array() && is_ref) {
+            auto array = *this;
+            array.is_ref = false;
+
+            return cstring((std::string(spelling::types::keyword_reference) + " (" + array.get_name().to_std_string() + ")").c_str());
+        }
+
+        const bool has_owned_array = std::ranges::any_of(array_parts, &array_part::is_owned);
+        const bool has_borrowed_array = std::ranges::any_of(array_parts, [](const array_part &part) { return part.is_dynamic && !part.is_owned; });
+
+        //the owner of the outer array does not own the arrays in it
+        if (has_owned_array && has_borrowed_array) {
+            const auto element_name = get_element_type().get_name().to_std_string();
+            add_modifier(array_parts.front().is_owned, spelling::types::keyword_owning);
+
+            return cstring((name + "(" + element_name + ")" + array_parts.front().get_name().to_std_string()).c_str());
+        }
+
+        const bool is_owner_separate = has_owned_array && has_address_elements() && !elements.is_owned;
+        const bool has_return_type = function != nullptr && !function->return_type.is_void();
+        const bool has_group = is_owner_separate || (is_array() && has_return_type);
+
+        if (is_owner_separate) {
+            add_modifier(true, spelling::types::keyword_owning);
+            add_modifier(is_const, spelling::types::keyword_constant);
+        }
+
+        name += has_group ? "(" : "";
+        add_modifier(!is_owner_separate && (is_owned || has_owned_array || elements.is_owned), spelling::types::keyword_owning);
+        add_modifier((is_const && !is_owner_separate) || elements.is_const, spelling::types::keyword_constant);
+        add_modifier(is_array() ? elements.is_ref : is_ref, spelling::types::keyword_reference);
+
+        for (size_t index = 0; index < (is_array() ? elements.pointer_count : pointer_count); ++index) {
+            add_modifier(true, spelling::types::keyword_pointer);
+        }
+
+        if (function != nullptr) {
             name += "func(" + get_names(function->parameter_types) + ")";
 
             if (!function->return_type.is_void()) {
@@ -77,6 +119,8 @@ namespace shade {
             name += "<" + get_names(generic_arguments) + ">";
         }
 
+        name += has_group ? ")" : "";
+
         for (const auto &part : array_parts) {
             name += part.get_name().to_std_string();
         }
@@ -84,20 +128,83 @@ namespace shade {
         return cstring(name.c_str());
     }
 
+    type_expression type_expression::create_array(const std::vector<array_part> &parts, const type_expression &element, const bool is_owned, const bool is_const) {
+        if (parts.empty()) {
+            throw compiler_exception("create_array: an array needs at least one part.");
+        }
+
+        type_expression array = element;
+        array.array_parts = parts;
+
+        for (auto &part : array.array_parts) {
+            part.is_owned = part.is_dynamic && is_owned;
+        }
+
+        array.array_parts.append_range(element.array_parts);
+
+        if (!element.is_array()) {
+            array.elements = {.is_owned = element.is_owned, .is_const = element.is_const, .pointer_count = element.pointer_count, .is_ref = element.is_ref};
+        }
+
+        //the elements of an owned array can be replaced by other constant references. Every other array with constant elements is constant as a whole.
+        const bool has_constant_elements = element.is_const || array.elements.is_const;
+        const bool can_replace_elements = is_owned && !is_const && array.has_address_elements();
+        array.is_const = is_const || (has_constant_elements && !can_replace_elements);
+        array.elements.is_const = has_constant_elements && can_replace_elements;
+        array.is_ref = array.is_dynamic_array();
+        array.pointer_count = 0;
+        array.is_owned = array.array_parts.front().is_owned;
+
+        return array.is_dynamic_array() && !array.is_owned ? array.get_borrowed_type() : array;
+    }
+
+    bool type_expression::has_owned_contents() const {
+        return is_array() && (elements.is_owned || std::ranges::any_of(array_parts | std::views::drop(1), &array_part::is_owned));
+    }
+
+    type_expression type_expression::get_borrowed_type() const {
+        if (!is_array()) {
+            throw compiler_exception("get_borrowed_type: the type is not an array.");
+        }
+
+        type_expression borrowed_type = *this;
+        borrowed_type.is_const = is_const || elements.is_const || has_owned_contents();
+        borrowed_type.is_ref = true;
+        borrowed_type.pointer_count = 0;
+        borrowed_type.is_owned = false;
+        borrowed_type.elements.is_owned = false;
+        borrowed_type.elements.is_const = false;
+
+        if (!is_dynamic_array()) {
+            borrowed_type.array_parts.front() = {.is_dynamic = true};
+        }
+
+        for (auto &part : borrowed_type.array_parts) {
+            part.is_owned = false;
+        }
+
+        return borrowed_type;
+    }
+
     type_expression type_expression::get_underlying_type() const {
+        if (is_dynamic_array()) {
+            return get_borrowed_type();
+        }
+
         type_expression underlying_type = *this;
         underlying_type.is_owned = false;
         underlying_type.is_const = false;
         underlying_type.is_ref = is_function();
-        underlying_type.is_ptr = false;
+        underlying_type.pointer_count = 0;
 
         return underlying_type;
     }
 
     bool type_expression::has_generic_parameter() const {
-        if (is_function()) {
-            return function->return_type.has_generic_parameter() || std::ranges::any_of(function->parameter_types, &type_expression::has_generic_parameter);
+        if (function != nullptr && (function->return_type.has_generic_parameter() || std::ranges::any_of(function->parameter_types, &type_expression::has_generic_parameter))) {
+            return true;
         }
+
         const auto is_calculation = [](const array_part &part) { return part.calculation != nullptr; };
 
         return (type != nullptr && type->is_generic_parameter()) || std::ranges::any_of(generic_arguments, &type_expression::has_generic_parameter) || std::ranges::any_of(array_parts, is_calculation);
@@ -152,7 +259,7 @@ namespace shade {
             return std::unexpected(error);
         }
 
-        if (is_function()) {
+        if (function != nullptr) {
             function_type filled_in_function = *function;
 
             if (!std::ranges::all_of(filled_in_function.parameter_types, fill_in) || !fill_in(filled_in_function.return_type)) {
@@ -181,10 +288,19 @@ namespace shade {
         type_expression element_type = *this;
         element_type.array_parts.erase(element_type.array_parts.begin());
 
-        //these belong to the array as a whole
-        element_type.is_owned = false;
-        element_type.is_ref = false;
-        element_type.is_ptr = false;
+        if (element_type.is_array()) {
+            element_type.is_owned = element_type.array_parts.front().is_owned;
+            element_type.is_ref = element_type.is_dynamic_array();
+            element_type.pointer_count = 0;
+
+            return element_type;
+        }
+
+        element_type.is_owned = elements.is_owned;
+        element_type.is_const = is_const || elements.is_const;
+        element_type.is_ref = elements.is_ref;
+        element_type.pointer_count = elements.pointer_count;
+        element_type.elements = {};
 
         return element_type;
     }
@@ -202,7 +318,7 @@ namespace shade {
             throw compiler_exception("has_valid_array_size: the type expression has no type.");
         }
 
-        size_t size = is_function() ? address_with_length_size : type->get_size();
+        size_t size = has_address_elements() ? get_innermost_size(*this) : is_function() ? address_with_length_size : type->get_size();
 
         if (size >= largest_size) {
             return true;
@@ -224,7 +340,7 @@ namespace shade {
             throw compiler_exception("get_size: the type expression has no type.");
         }
 
-        if (is_ptr) {
+        if (is_ptr()) {
             return address_size;
         }
 
@@ -233,7 +349,7 @@ namespace shade {
         }
 
         //the size of the type is only needed if its values are stored in place. Otherwise a struct that refers to itself would never end.
-        size_t size = has_dynamic_array_part() ? 0 : type->get_size();
+        size_t size = get_innermost_size(*this);
 
         for (const auto &part : array_parts | std::views::reverse) {
             size = get_array_size(part, size);

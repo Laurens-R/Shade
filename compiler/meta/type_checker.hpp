@@ -85,6 +85,9 @@ namespace shade {
             /// Whether a value can be converted to a type with its name, as in `i32(a)` and `ptr(a)`.
             static std::expected<void, type_error> check_explicit_conversion(const ast_node &value, const type_expression &target);
 
+            /// The type of the result of an explicit conversion. The address of a constant string or array is constant too. Must only be used if the conversion is valid.
+            static type_expression get_converted_type(const ast_node &value, const type_expression &target);
+
             /// Whether a literal, or a calculation with literals, gets this type itself, so that it does not have to be converted.
             static bool takes_type(const ast_node &value, const type_expression &target);
 
@@ -120,6 +123,9 @@ namespace shade {
 
             /// An error if the place where a list is used must still determine its type.
             static std::expected<void, type_error> check_list_has_type(const ast_node &value);
+
+            /// Whether the value creates an array: `i32[n]` or a list of elements.
+            static bool is_new_array(const ast_node &value);
 
             /// Whether a list gives the elements of an array, if this is the type that it must get. `{ }` can also be a struct.
             static bool is_array_list(const ast_node &list, const type_expression &type);
@@ -160,7 +166,7 @@ namespace shade {
             /// Whether the value of an argument of an attribute has the type of that argument by itself, because it is not converted. `null` has no type, and is accepted.
             static std::expected<void, type_error> check_attribute_type(const ast_node &value, const type_expression &target);
 
-            /// Whether an external function can have a parameter or return value with this type. See /docs/compiler/type-checker.md#types-of-external-functions.
+            /// Whether a C function can have a parameter or return value with this type. See /docs/compiler/type-checker.md#types-of-external-functions.
             static std::expected<void, type_error> check_external_type(const type_expression &type, bool is_return_type);
 
             /// The type of the elements that a `foreach` goes through. Unlike an index, it cannot be used for a string.
@@ -190,8 +196,8 @@ namespace shade {
             /// Whether the name of a declaration in the owner can be used in the code of a module. The private modules around the declaration count as well.
             static std::expected<void, type_error> check_declaration_access(const cstring &name, bool is_private, const module_definition &owner, const module_definition &module);
 
-            /// Whether an assignment operator fits the type of the target and the kind of value. In a declaration, a reference has no value yet that can change. Does not check whether the value fits the type.
-            static std::expected<void, type_error> check_assignment(ops_and_actions operation, const type_expression &target, const ast_node &value, bool is_declaration);
+            /// Whether an assignment operator fits the type of the target and the kind of value. In a declaration, a reference has no value yet that can change. A parameter can also borrow a new array. Does not check whether the value fits the type.
+            static std::expected<void, type_error> check_assignment(ops_and_actions operation, const type_expression &target, const ast_node &value, bool is_declaration, bool is_parameter = false);
 
             /// Whether a variable is an ordinary value in the source, although a lambda that captured it uses a reference. The function is the one that contains the use, and is `nullptr` for a module-level statement.
             static bool refers_to_plain_variable(const ast_node &variable, const function_definition *function);
@@ -209,6 +215,9 @@ namespace shade {
             static bool is_lambda(const ast_node &value);
 
             static bool has_valid_modifiers(const type_expression &type);
+
+            /// The same as `has_valid_modifiers`, but also gives an error for a `ptr string`.
+            static std::expected<void, type_error> check_modifiers(const type_expression &type);
 
             /// Combines the modifiers and arrays around a generic parameter with the type that takes its place.
             static std::expected<type_expression, type_error> combine_modifiers(const type_expression &parameter, const type_expression &argument);

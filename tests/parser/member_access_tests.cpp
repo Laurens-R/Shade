@@ -36,8 +36,9 @@ static constexpr std::string_view definitions = R"(
     func twice(i32 x) -> i32 { return x * 2; }
     func find(i32 x) -> ref node { return null; }
     func raw() -> ptr node { return null; }
+    func new_nodes() -> owned node[] { return null; }
     func new_node() -> owned ref node { return null; }
-    func numbers() -> ref i32[3] { return null; }
+    func numbers() -> i32[] { return null; }
     func adder(i32 a) -> ref func(i32) -> i32 { return twice; }
 )";
 
@@ -114,7 +115,7 @@ TEST(member_access, assignment) {
         {"i32 c; line line; line.name = \"b\";", "(define c) (define line) (= line.name \"b\")"}
     });
     expect_invalid_statements({
-        "p.z = 1;", "p.sum = 1;", "p.sum() = 1;", "make().from = p;", "(p).x = 1;", "make() = l;", "a.all()[0] = a;", "p.nothing() = 1;", "adder(1) = twice;", "unknown(1) = 1;", "unknown(1).x = 1;", "v[0](1).x = 1;", "a.next().z = 1;", "a.next() 1 = 1;", "new_node().x = 1;", "new_node() = a;", "a.next().all()[0].x = 1;", "l.action(1) = 1;", "g(1) = 1;", "twice = g;", "v[0](1) = 1;", "v[] = 1;", "v[0] 1 = 1;", "v[5] = 1;", "p.x y = 1;", "p. = 1;", ".x = 1;", "p.x = 1 = 2;", "unknown.x = 1;", "p.secret = 1;", "make.x = 1;"
+        "p.z = 1;", "p.sum = 1;", "p.sum() = 1;", "make().from = p;", "(p).x = 1;", "make() = l;", "new_nodes()[0] = a;", "p.nothing() = 1;", "adder(1) = twice;", "unknown(1) = 1;", "unknown(1).x = 1;", "v[0](1).x = 1;", "a.next().z = 1;", "a.next() 1 = 1;", "new_node().x = 1;", "new_node() = a;", "new_nodes()[0].x = 1;", "l.action(1) = 1;", "g(1) = 1;", "twice = g;", "v[0](1) = 1;", "v[] = 1;", "v[0] 1 = 1;", "v[5] = 1;", "p.x y = 1;", "p. = 1;", ".x = 1;", "p.x = 1 = 2;", "unknown.x = 1;", "p.secret = 1;", "make.x = 1;"
     });
 }
 
@@ -240,7 +241,9 @@ TEST(member_access, assignment_through_a_call) {
         {"a.next().x = 1;", "(= a.next[].x 1)"}, {"a.next() = a;", "(= a.next[] a)"}, {"a.next().next().children[0].x = n;", "(= (at a.next[].next[].children 0).x n)"},
         {"find(1).x = 2;", "(= find[1].x 2)"}, {"find(1) = a;", "(= find[1] a)"}, {"raw().x = 1;", "(= raw[].x 1)"}, {"numbers()[2] = 1;", "(= (at numbers[] 2) 1)"}, {"a.next().maker := a.maker;", "(:= a.next[].maker a.maker)"},
         //the call returns a value, but there is a reference after it
-        {"make().to.x = 1;", "(= make[].to.x 1)"}, {"make().to = p;", "(= make[].to p)"}, {"a.all()[0].next().x = 1;", "(= (at a.all[] 0).next[].x 1)"}
+        {"make().to.x = 1;", "(= make[].to.x 1)"}, {"make().to = p;", "(= make[].to p)"}, {"a.all()[0].next().x = 1;", "(= (at a.all[] 0).next[].x 1)"},
+        //the array has another owner, so it still exists after the statement
+        {"a.all()[0] = a;", "(= (at a.all[] 0) a)"}, {"a.next().all()[0].x = 1;", "(= (at a.next[].all[] 0).x 1)"}
     });
 
     for (const auto &[code, is_valid] : std::vector<std::pair<std::string_view, bool>>{
@@ -262,12 +265,14 @@ TEST(member_access, indexing) {
         {"v[0];", "(at v 0)"}, {"v[4];", "(at v 4)"}, {"v[2 * 2];", "(at v (* 2 2))"}, {"v[n];", "(at v n)"}, {"v[v[n] + 1];", "(at v (+ (at v n) 1))"}, {"v[p.x];", "(at v p.x)"}, {"v[g(1)];", "(at v (call g 1))"},
         {"a.grid[2][3];", "(at (at a.grid 2) 3)"}, {"w[100][2];", "(at (at w 100) 2)"}, {"s[0];", "(at s 0)"}, {"\"abc\"[0];", "(at \"abc\" 0)"}, {"(s + \"a\")[0];", "(at (+ s \"a\") 0)"},
         {"-v[0] * 2;", "(* (- (at v 0)) 2)"}, {"v[0] < v[1];", "(< (at v 0) (at v 1))"}, {"(v)[0];", "(at v 0)"},
-        //a ptr has no size, so it is not checked
-        {"q[10];", "(at q 10)"}, {"q[-1];", "(at q (- 1))"}
+        //the size belongs to the array, and not to the `ptr` in it
+        {"q[0];", "(at q 0)"},
+        //a `ptr` has no bounds, see /docs/language/types/references.md#index-on-a-pointer
+        {"t[100].x = 1;", "(= (at t 100).x 1)"}, {"t[-1] = p;", "(= (at t (- 1)) p)"}, {"t[n];", "(at t n)"}, {"raw()[1].x = 1;", "(= (at raw[] 1).x 1)"}, {"q[0][5] = 1;", "(= (at (at q 0) 5) 1)"}, {"r := t[1];", "(:= r (at t 1))"}
     });
     expect_invalid_statements({
-        "v[5];", "v[-1];", "v[2 + 3];", "a.grid[3];", "a.grid[0][4];", "w[0][3];", "w[-1];", "s[-1];", "v[];", "v[1.5];", "v[true];", "v[null];", "v[\"a\"];", "v[1 < 2];",
-        "v[0;", "v[0 1];", "v[0, 1];", "v[n = 1];", "v[unknown];", "v[0][0];", "s[0][0];", "n[0];", "p[0];", "g[0];", "twice[0];", "5[0];", "null[0];", "p.nothing()[0];", "v 0];"
+        "v[5];", "v[-1];", "q[5];", "q[-1];", "v[2 + 3];", "a.grid[3];", "a.grid[0][4];", "w[0][3];", "w[-1];", "s[-1];", "v[];", "v[1.5];", "v[true];", "v[null];", "v[\"a\"];", "v[1 < 2];",
+        "v[0;", "v[0 1];", "v[0, 1];", "v[n = 1];", "v[unknown];", "v[0][0];", "s[0][0];", "n[0];", "p[0];", "g[0];", "twice[0];", "5[0];", "null[0];", "r[0];", "t[1.5];", "t[];", "t[0][0];", "t[0] := p;", "ptr(n)[0];", "length(t);", "foreach (point c in t) { }", "p.nothing()[0];", "v 0];"
     });
 }
 
@@ -289,7 +294,7 @@ TEST(member_access, calls_to_stored_functions) {
 TEST(member_access, every_part_of_a_chain_has_a_type) {
     const std::vector<std::pair<std::string_view, std::string_view>> types = {
         {"l.points", "point[2]"}, {"l.points[0]", "point"}, {"l.points[0].add(1, 2)", "ref point"}, {"l.points[0].add(1, 2).x", "i32"},
-        {"a.grid", "ref node[3][4]"}, {"a.grid[0]", "node[4]"}, {"a.grid[0][1]", "node"}, {"w[0]", "i32[3]"}, {"q[0]", "i32"}, {"s[0]", "u8"}, {"(s + s)[0]", "u8"},
+        {"a.grid", "ref node[3][4]"}, {"a.grid[0]", "ref node[4]"}, {"a.grid[0][1]", "ref node"}, {"w[0]", "i32[3]"}, {"q[0]", "ptr i32"}, {"q[0][5]", "i32"}, {"t[1]", "point"}, {"t[1].x", "i32"}, {"s[0]", "u8"}, {"(s + s)[0]", "u8"},
         {"a.children[0].next().all()[1].grid[2][3].maker", "ref func(i32) -> ref func() -> node"}, {"a.children[0].next().all()[1].grid[2][3].maker(1)", "ref func() -> node"},
         {"a.children[0].next().all()[1].grid[2][3].maker(1)()", "node"}, {"a.children[0].next().all()[1].grid[2][3].maker(1)().x", "i32"},
         {"twice", "ref func(i32) -> i32"}, {"adder(1)", "ref func(i32) -> i32"}, {"adder(1)(2)", "i32"}, {"p.nothing()", "<void>"},
@@ -309,8 +314,11 @@ TEST(member_access, generic_arguments_with_modifiers) {
     const std::vector<std::pair<std::string_view, std::string_view>> sources = {
         {"value<ref p> b, ref p", "b.value"}, {"value<owned ref p> b, owned ref p", "b.value"}, {"reference<ref p> b, ref p", "b.value"}, {"reference<owned ref p> b, ref p", "b.value"},
         {"reference<const p> b, const ref p", "b.value"}, {"constant<ref p> b, const ref p", "b.value"}, {"array<p[3]> b, p[2][3]", "b.value"}, {"array<p[3]> b, p[3]", "b.value[1]"}, {"value<value<p>> b, p", "b.value.value"},
-        //an array of references cannot be represented yet, so the rest of the chain is not checked
-        {"array<ref p> b, <unknown>", "b.value"}, {"array<ref p> b, <unknown>", "b.value[0].x"}
+        //the modifiers belong to the elements
+        {"array<ref p> b, ref p[2]", "b.value"}, {"array<ref p> b, ref p", "b.value[0]"}, {"array<ref p> b, i32", "b.value[0].x"},
+        {"items<p> b, p[]", "b.value"}, {"items<ref p> b, ref p[]", "b.value"}, {"items<owned ref p> b, const ref p[]", "b.value"},
+        {"owner<p> b, owned p[]", "b.value"}, {"owner<ref p> b, owned (ref p)[]", "b.value"}, {"owner<owned ref p> b, owned ref p[]", "b.value"}, {"owner<owned ref p> b, owned ref p", "b.value[0]"},
+        {"value<owned p[]> b, owned p[]", "b.value"}, {"reference<owned p[]> b, p[]", "b.value"}, {"reference<p[]> b, p[]", "b.value"}, {"reference<p[2]> b, p[]", "b.value"}
     };
 
     for (const auto &[declaration, expression] : sources) {
@@ -318,7 +326,7 @@ TEST(member_access, generic_arguments_with_modifiers) {
         const auto separator = text.find(", ");
         SCOPED_TRACE(text + ": " + expression);
 
-        parsed_source source(shade::cstring(("struct p { i32 x; } struct value<T> { T value; } struct reference<T> { ref T value; } struct constant<T> { const T value; } struct array<T> { T[2] value; } func f(" + text.substr(0, separator) + ") { " + expression + "; }").c_str()));
+        parsed_source source(shade::cstring(("struct p { i32 x; } struct value<T> { T value; } struct reference<T> { ref T value; } struct constant<T> { const T value; } struct array<T> { T[2] value; } struct items<T> { T[] value; } struct owner<T> { owned T[] value; } func f(" + text.substr(0, separator) + ") { " + expression + "; }").c_str()));
         ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
         EXPECT_EQ(describe_type_of(source.get_function("f")->ast->at(0)), text.substr(separator + 2));
     }

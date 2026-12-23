@@ -21,7 +21,7 @@ namespace {
     constexpr std::string_view unknown_token = "Could not parse expression. Unknown token found.";
     constexpr std::string_view value_count = "`length` needs exactly one value between the parentheses.";
     constexpr std::string_view declarations = "struct point { i32 x; i32[] items; } func make() -> i32[] { return { 1 }; } func nothing() { }";
-    constexpr std::string_view parameters = "(i32[] items, i32[3] fixed, i32[][4] grid, string text, point p, i32 n, ref i32[] reference, ptr string pointer)";
+    constexpr std::string_view parameters = "(i32[] items, i32[3] fixed, i32[][4] grid, string text, point p, i32 n, ref i32[] reference, ptr i32 pointer)";
 
     /// The statements of `f`, or all errors. The body is on line 3.
     std::string describe(const std::string_view body) {
@@ -44,10 +44,9 @@ TEST(length, values) {
         {"length(\"abc\");", "(length \"abc\")"},
         {"length(text + \"a\");", "(length (+ text \"a\"))"},
         {"length(reference);", "(length reference)"},
-        {"length(pointer);", "(length pointer)"},
         {"length(p.items);", "(length p.items)"},
         {"length(make());", "(length make[])"},
-        {"length(i32[n]);", "(length (new i32[] n))"},
+        {"length(i32[n]);", "(length (new owned i32[] n))"},
         {"length((items));", "(length items)"},
         {"length(string(n));", "(length string(n))"}
     }) {
@@ -69,11 +68,11 @@ TEST(length, in_expressions) {
         {"u64 a = length(items) - 1;", "(define a (= a (- (length items) 1)))"},
         {"var a = length(items);", "(define a (= a (length items)))"},
         {"items[length(items) - 1];", "(at items (- (length items) 1))"},
-        {"i32[length(items)];", "(new i32[] (length items))"},
+        {"i32[length(items)];", "(new owned i32[] (length items))"},
         {"for (u64 i = 0; i < length(items); i += 1) { items[i]; }", "(for (define i (= i 0)) (< i (length items)) (+= i 1) {(at items i)})"},
         {"if (length(text) == length(items)) { }", "(if (== (length text) (length items)) {})"},
         //only literals and `const` variables are known during compilation
-        {"i32[][] a = i32[n][length(fixed)];", "(define a (= a (new i32[][] n (length fixed))))"}
+        {"owned i32[][] a := i32[n][length(fixed)];", "(define a (:= a (new owned i32[][] n (length fixed))))"}
     }) {
         SCOPED_TRACE(body);
         EXPECT_EQ(describe(body), expected);
@@ -101,7 +100,7 @@ TEST(length, errors) {
         {"length;", error("3:1", unknown_token)},
         {"length[0];", error("3:1", unknown_token)},
         {"length(items).x;", error("3:14", "This value has no members. Only structs have them.")},
-        {"length(items)[0];", error("3:14", "Only arrays and strings have elements.")}
+        {"length(items)[0];", error("3:14", "Only an array, a string and a `ptr` can have an index.")}
     }) {
         SCOPED_TRACE(body);
         EXPECT_EQ(describe(body), expected);

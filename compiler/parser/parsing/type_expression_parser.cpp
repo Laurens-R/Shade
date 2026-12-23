@@ -71,6 +71,40 @@ namespace shade {
         return result;
     }
 
+    /// The type of the elements of an array between parentheses.
+    struct element_group {
+        token_part element;
+        bool is_owned;
+    };
+
+    /// Finds the parentheses at the start of a type. This only looks at the tokens. Empty if it can also be an expression, such as `(a)[0]`.
+    static std::optional<element_group> capture_element_group(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index) {
+        const bool is_owned = tokens[from_token_index].has_spelling(spelling::types::keyword_owning);
+        const size_t group_index = from_token_index + (is_owned ? 1 : 0);
+
+        if (group_index >= to_token_index || !tokens[group_index].has_spelling(spelling::groups::begin_group)) {
+            return std::nullopt;
+        }
+
+        const auto group = parse_methods::get_instance().sub_expressions.try_capture(tokens, group_index, to_token_index).get_captured_range(range_keys::statement_expression);
+
+        if (!group || group->from_token_index + 1 == group->to_token_index) {
+            return std::nullopt;
+        }
+
+        const token_part element = {group->from_token_index + 1, group->to_token_index};
+
+        if (is_owned) {
+            return element_group{element, is_owned};
+        }
+
+        //`(ref point p) { }` is a lambda
+        const size_t bracket_index = group->to_token_index + 1;
+        const bool has_brackets = bracket_index <= to_token_index && (tokens[bracket_index].has_spelling(spelling::types::dynamic_array) || tokens[bracket_index].has_spelling(spelling::types::array_index_begin));
+
+        return has_brackets && type_expression_parser::is_modifier(tokens[element.from_token_index]) ? std::optional(element_group{element, is_owned}) : std::nullopt;
+    }
+
     static type_expression create_with_modifiers(const parsed_ranges &ranges) {
         type_expression type;
         type.token_index_from = ranges.range_from_index;
@@ -78,9 +112,17 @@ namespace shade {
         type.is_owned = ranges.contains_key(range_keys::type_expression_owning);
         type.is_const = ranges.contains_key(range_keys::type_expression_constant);
         type.is_ref = ranges.contains_key(range_keys::type_expression_reference);
-        type.is_ptr = ranges.contains_key(range_keys::type_expression_pointer);
+
+        if (const auto pointers = ranges.get_captured_range(range_keys::type_expression_pointer)) {
+            type.pointer_count = pointers->to_token_index - pointers->from_token_index + 1;
+        }
 
         return type;
+    }
+
+    bool type_expression_parser::is_modifier(const language_token &token) {
+        return token.has_spelling(spelling::types::keyword_owning) || token.has_spelling(spelling::types::keyword_constant)
+               || token.has_spelling(spelling::types::keyword_reference) || token.has_spelling(spelling::types::keyword_pointer);
     }
 
     void type_expression_parser::reject(type_expression &type, const size_t token_index, const std::string_view message, const source_scope &scope) {
@@ -144,28 +186,89 @@ namespace shade {
                                                            : "The number of generic arguments is not equal to the number of generic parameters of this type.", scope);
     }
 
-    void type_expression_parser::parse_array_parts(type_expression &type, const size_t to_token_index, const source_scope &scope) {
+    std::vector<array_part> type_expression_parser::parse_brackets(type_expression &type, const size_t to_token_index, const source_scope &scope) {
+        std::vector<array_part> parts;
         const auto [ranges, end_token_index] = capture_array_parts(scope.tokens, type.token_index_to, to_token_index);
         type.token_index_to = end_token_index;
         declaration_scope declaration = {.module = scope.context.get_program_structure().get_module_definition(scope.module_path), .generics = scope.generics};
         const auto host = scope.host.value_or(code_host{.type = host_type::declaration, .environment = &declaration});
-        bool are_sizes_valid = true;
 
         for (const auto &range : ranges) {
             if (range.key == range_keys::type_expression_dynamic_array_range) {
-                type.array_parts.push_back({.is_dynamic = true});
+                parts.push_back({.is_dynamic = true});
                 continue;
             }
 
             const auto size = constant_expression_parser::parse_array_size(scope.tokens, {range.from_token_index + 1, range.to_token_index}, host, scope.context);
-            type.array_parts.push_back(size.value_or(array_part{}));
+            parts.push_back(size.value_or(array_part{}));
             type.is_valid = type.is_valid && size;
-            are_sizes_valid = are_sizes_valid && size;
         }
 
-        if (are_sizes_valid && !ranges.empty()) {
-            validate_array_size(type, ranges.front().from_token_index, scope);
+        return parts;
+    }
+
+    void type_expression_parser::set_array_type(type_expression &type, const std::vector<array_part> &parts, const bool is_owned, const bool is_const, const size_t bracket_index, const source_scope &scope) {
+        const size_t token_index_to = type.token_index_to;
+        type = type_expression::create_array(parts, type, is_owned, is_const);
+        type.token_index_to = token_index_to;
+
+        //a size with an error is 0, so it can never be too large
+        validate_array_size(type, bracket_index, scope);
+    }
+
+    void type_expression_parser::parse_array_parts(type_expression &type, const size_t to_token_index, const source_scope &scope) {
+        const size_t bracket_index = type.token_index_to;
+        const auto parts = parse_brackets(type, to_token_index, scope);
+        //without `ref`, only a dynamic array can have an owner
+        const bool is_owned_array = type.is_owned && !type.is_ref && !type.is_ptr() && std::ranges::any_of(parts, &array_part::is_dynamic);
+
+        const auto modifiers = is_owned_array ? std::expected<void, type_error>{} : type_checker::check_modifiers(type);
+
+        if (!modifiers) {
+            reject(type, type.token_index_from, modifiers.error().get_message().to_c_string(), scope);
         }
+
+        if (parts.empty()) {
+            return;
+        }
+
+        const bool is_const = type.is_const;
+        const bool is_owned = type.is_owned;
+        type.is_owned = is_owned && type.is_ref;
+        set_array_type(type, parts, is_owned, is_const, bracket_index, scope);
+    }
+
+    std::optional<type_expression> type_expression_parser::parse_grouped_type(const size_t from_token_index, const size_t to_token_index, const source_scope &scope) {
+        const auto group = capture_element_group(scope.tokens, from_token_index, to_token_index);
+
+        if (!group) {
+            return std::nullopt;
+        }
+
+        const auto element = parse_complete_type(group->element, scope);
+        auto type = element.value_or(type_expression::create_unknown(from_token_index, to_token_index));
+        type.token_index_from = from_token_index;
+        type.token_index_to = group->element.end_token_index + 1;
+
+        const size_t bracket_index = type.token_index_to;
+        const auto parts = parse_brackets(type, to_token_index, scope);
+
+        //the error has already been logged
+        if (!element) {
+            return type;
+        }
+
+        const bool has_owner = group->is_owned && !element->is_owned && !element->is_array() && (element->is_ref || element->is_ptr()) && std::ranges::any_of(parts, &array_part::is_dynamic);
+        const bool is_function = !group->is_owned && element->is_function() && !parts.empty();
+
+        if (!has_owner && !is_function) {
+            reject(type, group->element.from_token_index - 1, "Parentheses in a type can only be around a function with brackets after it, or around the elements of an `owned` array that have modifiers and are not `owned` themselves.", scope);
+            return type;
+        }
+
+        set_array_type(type, parts, group->is_owned || element->is_owned, false, bracket_index, scope);
+
+        return type;
     }
 
     void type_expression_parser::validate_array_size(type_expression &type, const size_t token_index, const source_scope &scope) {
@@ -221,10 +324,6 @@ namespace shade {
             }
         }
 
-        if (!type_checker::has_valid_modifiers(result)) {
-            reject(result, from_token_index, type_error{type_error_reason::invalid_modifiers}.get_message().to_c_string(), scope);
-        }
-
         parse_generic_arguments(result, argument_range, scope);
         parse_array_parts(result, to_token_index, scope);
 
@@ -278,21 +377,24 @@ namespace shade {
             }
         }
 
-        //brackets after a return type belong to that type, so these can only follow the parameters
-        const auto array_parts = capture_array_parts(scope.tokens, result.token_index_to, to_token_index);
-
-        if (!array_parts.ranges.empty()) {
-            reject(result, result.token_index_to, "An array of functions is not supported.", scope);
-            result.token_index_to = array_parts.end_token_index;
-        }
-
         result.function = std::make_shared<const function_type>(std::move(function));
+
+        //brackets after a return type belong to that type
+        if (result.is_valid && result.function->return_type.is_void()) {
+            parse_array_parts(result, to_token_index, scope);
+        } else {
+            result.token_index_to = capture_array_parts(scope.tokens, result.token_index_to, to_token_index).end_token_index;
+        }
 
         return result;
     }
 
     std::expected<type_expression, type_expression_errors> type_expression_parser::parse(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index, compile_context &context, const cstring &current_namespace, const generic_scope &generics, const std::optional<code_host> &host) {
         const source_scope scope = {.tokens = tokens, .context = context, .module_path = current_namespace, .generics = generics, .host = host};
+
+        if (const auto array = parse_grouped_type(from_token_index, to_token_index, scope)) {
+            return *array;
+        }
 
         if (const auto function = parse_function_type(from_token_index, to_token_index, scope)) {
             return *function;
@@ -330,6 +432,10 @@ namespace shade {
     }
 
     std::optional<size_t> type_expression_parser::find_end(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index) {
+        if (const auto group = capture_element_group(tokens, from_token_index, to_token_index)) {
+            return capture_array_parts(tokens, group->element.end_token_index + 1, to_token_index).end_token_index;
+        }
+
         const auto function_result = parse_methods::get_instance().function_types.try_capture(tokens, from_token_index, to_token_index);
 
         if (function_result.matched && function_result.contains_key(range_keys::function_arguments)) {

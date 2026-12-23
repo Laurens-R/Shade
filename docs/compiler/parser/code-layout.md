@@ -27,7 +27,6 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `typeexpressionparser` | Type expressions, such as `const ref i32` |
 | `generic_parameter_parser` | The generic parameters of a struct or function, such as `<T, U>` |
 | `error_marker` | Marks the [definitions with an error](ast.md#definitions-with-an-error) |
-| `generic_use_scope` | Reports the errors in an instance at the place where it is used, for as long as it exists |
 | `instance_parser` | Creates the instances of [generic structs](struct-instances.md#instances-of-generic-structs) and [generic functions](function-instances.md#instances-of-generic-functions), and fills them in |
 | `constant_expression_parser` | Expressions that the compiler can calculate: array sizes and default values |
 | `body_parser` | A list of statements; passes each one to the correct parser, and handles `break` and `continue` |
@@ -45,6 +44,7 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `compiler/lang/spelling.hpp` | All keywords and symbols of the language |
 | `compiler/lang/symbol_utils` | Classifies a single token: identifier, literal or operator |
 | `compiler/ast/ast_node` | The AST node |
+| `compiler/ast/variable_identity.hpp` | Which variable a node refers to |
 | `compiler/meta` | The program structure and its definitions, and the [type checker](../type-checker.md) |
 
 ## Adding a language construct
@@ -80,6 +80,7 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `private_declaration_tests.cpp` | Private modules, structs, functions and variables of modules |
 | `definition_error_tests.cpp` | Which definitions are marked after an error |
 | `expression_parser_tests.cpp` | The AST of an expression |
+| `variable_identity_tests.cpp` | Which variable a node refers to, and the positions in a function that later steps need |
 | `assignment_tests.cpp` | `=`, `:=`, `<-` and the compound operators, their targets, and moved arguments |
 | `inferred_type_tests.cpp` | Variables that are declared with `var` |
 | `initializer_list_tests.cpp` | Initializer lists, with and without a name, and lists with the elements of an array |

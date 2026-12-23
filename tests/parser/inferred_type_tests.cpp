@@ -20,7 +20,7 @@
 
 namespace {
     const std::string declarations = "struct node { i32 x; } func make() -> owned ref node { return null; } func find() -> ref node { return null; } func twice(i32 x) -> i32 { return x; } func nothing() { } ";
-    const std::string parameters = "func f(i32 a, const i32 c, ref i32 r, const ref i32 v, ptr i32 k, owned ref node o, node p, i32[] n, string s, u8 u, ref func(i32) -> i32 h) {\n";
+    const std::string parameters = "func f(i32 a, const i32 c, ref i32 r, const ref i32 v, ptr i32 k, owned ref node o, node p, i32[] n, owned i32[] w, i32[3] b, string s, u8 u, ref func(i32) -> i32 h) {\n";
     const std::string no_value = "This variable has no value yet, because its declaration has not run at this point.";
     const std::string needs_value = "A variable that is declared with `var` needs an initial value, because its type follows from it.";
 }
@@ -28,11 +28,11 @@ namespace {
 //see /docs/language/types/type-expressions.md#inferred-types
 TEST(inferred_types, type_of_the_variable) {
     for (const auto &[value, type] : std::vector<std::pair<std::string, std::string_view>>{
-        {"= 10", "i64"}, {"= -1", "i64"}, {"= 2.5", "f64"}, {"= 'b'", "i64"}, {"= \"a\"", "string"}, {"= true", "bool"}, {"= a", "i32"}, {"= u + a", "i32"}, {"= a < 5", "bool"}, {"= p", "node"}, {"= n", "i32[]"}, {"= twice(1)", "i32"}, {"= node()", "node"},
+        {"= 10", "i64"}, {"= -1", "i64"}, {"= 2.5", "f64"}, {"= 'b'", "i64"}, {"= \"a\"", "string"}, {"= true", "bool"}, {"= a", "i32"}, {"= u + a", "i32"}, {"= a < 5", "bool"}, {"= p", "node"}, {"= twice(1)", "i32"}, {"= node()", "node"},
         //without the modifiers of the value
         {"= c", "i32"}, {"= r", "i32"}, {"= v", "i32"}, {"= k", "i32"}, {"= o", "node"}, {"= find()", "node"},
-        {":= a", "ref i32"}, {":= c", "const ref i32"}, {":= r", "ref i32"}, {":= v", "const ref i32"}, {":= o", "ref node"}, {":= p.x", "ref i32"}, {":= n", "ref i32[]"}, {":= find()", "ref node"}, {":= h", "ref func(i32) -> i32"}, {":= twice", "ref func(i32) -> i32"},
-        {"<- a", "i32"}, {"<- 5", "i64"}, {"<- r", "ref i32"}, {"<- k", "ptr i32"}, {"<- o", "owned ref node"}, {"<- make()", "owned ref node"}, {"<- h", "ref func(i32) -> i32"}, {"<- s", "string"}
+        {":= a", "ref i32"}, {":= c", "const ref i32"}, {":= r", "ref i32"}, {":= v", "const ref i32"}, {":= o", "ref node"}, {":= p.x", "ref i32"}, {":= n", "i32[]"}, {":= w", "i32[]"}, {":= b", "i32[]"}, {":= i32[a]", "owned i32[]"}, {":= find()", "ref node"}, {":= h", "ref func(i32) -> i32"}, {":= twice", "ref func(i32) -> i32"},
+        {"<- a", "i32"}, {"<- 5", "i64"}, {"<- r", "ref i32"}, {"<- k", "ptr i32"}, {"<- o", "owned ref node"}, {"<- make()", "owned ref node"}, {"<- h", "ref func(i32) -> i32"}, {"<- s", "string"}, {"<- w", "owned i32[]"}, {"= b", "i32[3]"}
     }) {
         SCOPED_TRACE(value);
         parsed_source source((declarations + parameters + "var x " + value + "; x; }").c_str());
@@ -69,8 +69,8 @@ TEST(inferred_types, invalid_declarations) {
         }
     }
 
-    //a `ptr` must be written, and a function is always a reference
-    for (const std::string declaration : {"var x := k;", "var x = twice;", "var x = h;", "var;", "var = 5;", "const var x = 5;", "ref var x := a;", "var[3] x;", "var ref x := a;"}) {
+    //a `ptr` must be written, and a function and a dynamic array are always references
+    for (const std::string declaration : {"var x := k;", "var x = twice;", "var x = h;", "var x = n;", "var x = i32[a];", "var;", "var = 5;", "const var x = 5;", "ref var x := a;", "var[3] x;", "var ref x := a;"}) {
         SCOPED_TRACE(declaration);
         const parsed_source source((declarations + parameters + declaration + " }").c_str());
         EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();

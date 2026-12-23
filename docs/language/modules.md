@@ -176,6 +176,8 @@ i32 d = d;          // error: d has no value yet
 
 A function can use such a variable too, and can be called before the variable has its value. This is a compile error if the compiler can see it for certain. Otherwise the function reads the [zero value](variables.md#zero-value) of the type. If the type has no zero value, it is a runtime error.
 
+The compiler sees it for certain if every path of the function reaches the use, directly or through other functions that it always calls. Assigning to the variable counts as a use, as in a module-level statement. A call to a [function value](functions.md#functions-as-values) is never certain.
+
 ```shade
 func get_limit() -> i32 { return limit; }
 
@@ -185,6 +187,8 @@ print(get_limit());     // 10
 ```
 
 `main` has no parameters and no return type: `func main() { }` is the only form. An exit code is set with [`exit`](statements.md#ending-the-program).
+
+The [host](functions.md#exchanging-values-with-the-host) can keep the program after that, and call its public functions. The variables of modules then keep their value until the host ends the program. See [Host interface](../runtime/host-interface.md#calling-shade).
 
 For a program of several files, the order in the [big source](#importing-files) counts.
 
