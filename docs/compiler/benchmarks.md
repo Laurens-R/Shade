@@ -39,6 +39,6 @@ The source must not have errors, because the code analysis skips code with error
 
 ## When a limit is exceeded
 
-- Run the `analysis`, `parser` and `compiler` benchmarks when a change to `compiler/analysis` is complete, and compare the results with the [limits](code-analysis.md#performance). The benchmark does not do this itself.
+- Run the `analysis` and `compiler` benchmarks when a change to `compiler/analysis` is complete, and compare the results with the [limits](code-analysis.md#performance). The benchmark does not do this itself.
 - If a limit is exceeded, find the cause and report it to the user with a proposal. The user decides whether to optimize, to raise the limit, or to leave it for now.
 - Do not optimize the code analysis while it is within its limits.

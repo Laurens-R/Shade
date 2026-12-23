@@ -4,18 +4,21 @@
 
 #include "parsed_ranges.hpp"
 
+#include <cstddef>
+#include <optional>
 #include <ranges>
+#include <string_view>
 
 namespace shade {
     void parsed_ranges::reset() {
         p_captured_ranges.clear();
     }
 
-    void parsed_ranges::add_captured_range(const size_t from, const size_t to, const cstring &key) {
+    void parsed_ranges::add_captured_range(const size_t from, const size_t to, const std::string_view key) {
         p_captured_ranges.emplace_back(key, from, to);
     }
 
-    std::optional<parsed_range> parsed_ranges::get_captured_range(const cstring &key) const {
+    std::optional<parsed_range> parsed_ranges::get_captured_range(const std::string_view key) const {
         //a rule captures only a few ranges. The last one counts if a key is used more than once.
         for (const auto &range : p_captured_ranges | std::views::reverse) {
             if (range.key == key) {
@@ -25,7 +28,7 @@ namespace shade {
         return std::nullopt;
     }
 
-    bool parsed_ranges::contains_key(const cstring &key) const {
+    bool parsed_ranges::contains_key(const std::string_view key) const {
         return get_captured_range(key).has_value();
     }
 

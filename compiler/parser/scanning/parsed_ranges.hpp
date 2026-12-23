@@ -7,13 +7,13 @@
 
 #include <cstddef>
 #include <optional>
+#include <string_view>
 #include <vector>
-
-#include "shared/utils/cstring.hpp"
 
 namespace shade {
     struct parsed_range {
-        cstring key;
+        /// Only refers to the text, so this must be a text that always exists, such as one of the `range_keys`.
+        std::string_view key;
         size_t from_token_index = 0;
         size_t to_token_index = 0;
     };
@@ -25,19 +25,19 @@ namespace shade {
         public:
             std::vector<parsed_ranges> child_results;
 
-            cstring failure_message;
-            cstring type_key;
+            std::string_view failure_message;
+            std::string_view type_key;
             size_t range_from_index = 0;
             size_t range_to_index = 0;
             bool matched = true;
 
             void reset();
 
-            void add_captured_range(size_t from, size_t to, const cstring &key);
+            void add_captured_range(size_t from, size_t to, std::string_view key);
 
-            std::optional<parsed_range> get_captured_range(const cstring &key) const;
+            std::optional<parsed_range> get_captured_range(std::string_view key) const;
 
-            bool contains_key(const cstring &key) const;
+            bool contains_key(std::string_view key) const;
 
             size_t get_size() const;
 

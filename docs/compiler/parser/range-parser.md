@@ -49,6 +49,8 @@ Because of the last case, `matched` does not guarantee that every required part 
 
 Rules always use the constants in `compiler/lang/spelling.hpp`, never string literals. Changing a keyword then only requires changing one constant.
 
+The keys are the constants in `range_keys`. A result only refers to the text of a key and does not copy it, so a key must never be a text that is made while the program runs.
+
 In the patterns below, `(…)`, `{…}` and `<…>` are ranges including their brackets, `[ ]` is optional, and `{ }` without `…` is zero or more times.
 
 | Rule | Pattern | Type key |

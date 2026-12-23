@@ -13,7 +13,6 @@ The user deferred Q96 on 2026-12-19; do not raise it again until the user does.
 | # | Question | Proposal |
 |---|---|---|
 | Q96 | Which part of the compiler handles `import`: a step before the parser, that puts the tokens of all files together, or pass 1 of the parser? `/docs/compiler` does not describe it. | A step before the parser. The specification says that the content replaces the import, so the parser then never sees one. |
-| Q325 | What should the code analysis be compared with, now that a faster parser makes it exceed 10% of the time of the parser ([Performance](../docs/compiler/code-analysis.md#performance))? The analysis itself still takes 0.4 µs per line. | The walk without checks, because that does not depend on the parser: all checks together at most 8 times as long. It is now 5.8 to 6.9 times. |
 
 ## Closed
 
@@ -30,4 +29,4 @@ The answers are divided by subject. Only open the file that you need, or search 
 | [closed-questions/variables-and-statements.md](closed-questions/variables-and-statements.md) | Variables and statements | Q36, Q34, Q35, Q45, Q46, Q47, Q48, Q61, Q49, Q50, Q54, Q64d, Q64e, Q64f, Q64i, Q115, Q143, Q163, Q185, Q186, Q187, Q188, Q205, Q206, Q249, Q316 |
 | [closed-questions/expressions.md](closed-questions/expressions.md) | Expressions and operators | Q38, Q37, Q40, Q41, Q42, Q43, Q44, Q63, Q64a, Q64, Q114, Q125, Q127, Q129, Q139, Q191, Q192, Q193, Q194, Q195, Q196, Q198, Q199, Q202, Q309 |
 | [closed-questions/generics.md](closed-questions/generics.md) | Generics | Q51, Q52, Q67, Q68, Q69, Q82, Q70, Q71, Q72, Q73, Q83, Q74, Q75, Q76, Q77, Q78, Q79, Q80, Q81, Q84, Q85, Q86, Q117, Q135, Q200, Q238, Q239, Q244, Q248, Q253, Q254, Q264 |
-| [closed-questions/compiler.md](closed-questions/compiler.md) | Compiler design | Q90, Q91, Q98, Q99, Q97, Q107, Q108, Q111, Q112, Q103, Q116, Q119, Q120, Q121, Q122, Q130, Q131, Q132, Q133, Q156, Q157, Q161, Q162, Q172, Q173, Q175, Q180, Q207, Q208, Q209, Q210, Q211, Q212, Q213, Q229, Q230, Q231, Q232, Q237, Q240, Q243, Q250, Q292, Q293, Q294, Q295, Q296, Q297, Q298, Q299, Q301, Q303, Q304, Q311, Q313, Q323, Q324 |
+| [closed-questions/compiler.md](closed-questions/compiler.md) | Compiler design | Q90, Q91, Q98, Q99, Q97, Q107, Q108, Q111, Q112, Q103, Q116, Q119, Q120, Q121, Q122, Q130, Q131, Q132, Q133, Q156, Q157, Q161, Q162, Q172, Q173, Q175, Q180, Q207, Q208, Q209, Q210, Q211, Q212, Q213, Q229, Q230, Q231, Q232, Q237, Q240, Q243, Q250, Q292, Q293, Q294, Q295, Q296, Q297, Q298, Q299, Q301, Q303, Q304, Q311, Q313, Q323, Q324, Q325 |

@@ -56,7 +56,7 @@ namespace {
                 result += " ";
             }
 
-            result += construct.type_key.to_c_string();
+            result += construct.type_key;
 
             if (!construct.child_results.empty()) {
                 result += "(" + describe(construct.child_results) + ")";

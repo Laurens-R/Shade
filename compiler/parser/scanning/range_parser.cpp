@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <string_view>
 
 namespace shade {
     /// The token that closes the range that is opened at `opening_token_index`. Nested pairs are skipped, and so are the
@@ -37,31 +38,31 @@ namespace shade {
         return *this;
     }
 
-    range_parser &range_parser::optional_match_and_capture_token(const cstring &token, const cstring &key) {
+    range_parser &range_parser::optional_match_and_capture_token(const cstring &token, const std::string_view key) {
         return add_instruction({.type = instruction_type::optional_match_single, .match_tokens = {token}, .key = key});
     }
 
-    range_parser &range_parser::optional_capture_repeated_token(const cstring &token, const cstring &key) {
+    range_parser &range_parser::optional_capture_repeated_token(const cstring &token, const std::string_view key) {
         return add_instruction({.type = instruction_type::optional_match_repeated, .match_tokens = {token}, .key = key});
     }
 
-    range_parser &range_parser::optional_match_and_capture_any_token(const std::vector<cstring> &tokens, const cstring &key) {
+    range_parser &range_parser::optional_match_and_capture_any_token(const std::vector<cstring> &tokens, const std::string_view key) {
         return add_instruction({.type = instruction_type::optional_match_single, .match_tokens = tokens, .key = key});
     }
 
-    range_parser &range_parser::match_and_capture_token(const cstring &token, const cstring &key) {
+    range_parser &range_parser::match_and_capture_token(const cstring &token, const std::string_view key) {
         return add_instruction({.type = instruction_type::match_single, .match_tokens = {token}, .key = key});
     }
 
-    range_parser &range_parser::match_and_capture_any_token(const std::vector<cstring> &tokens, const cstring &key) {
+    range_parser &range_parser::match_and_capture_any_token(const std::vector<cstring> &tokens, const std::string_view key) {
         return add_instruction({.type = instruction_type::match_any, .match_tokens = tokens, .key = key});
     }
 
-    range_parser &range_parser::capture_tokens_by_count(const size_t count, const cstring &key) {
+    range_parser &range_parser::capture_tokens_by_count(const size_t count, const std::string_view key) {
         return add_instruction({.type = instruction_type::take_count, .skip_count = count, .key = key});
     }
 
-    range_parser &range_parser::capture_joined_tokens(const cstring &separator, const cstring &key) {
+    range_parser &range_parser::capture_joined_tokens(const cstring &separator, const std::string_view key) {
         return add_instruction({.type = instruction_type::take_joined, .match_tokens = {separator}, .key = key});
     }
 
@@ -77,31 +78,31 @@ namespace shade {
         return add_instruction({.type = instruction_type::skip_until, .match_tokens = {token}});
     }
 
-    range_parser &range_parser::take_token_until(const cstring &token, const cstring &key) {
+    range_parser &range_parser::take_token_until(const cstring &token, const std::string_view key) {
         return add_instruction({.type = instruction_type::take_until, .match_tokens = {token}, .key = key});
     }
 
-    range_parser &range_parser::take_token_until_outside_range(const cstring &token, const cstring &from, const cstring &to, const cstring &key) {
+    range_parser &range_parser::take_token_until_outside_range(const cstring &token, const cstring &from, const cstring &to, const std::string_view key) {
         return add_instruction({.type = instruction_type::take_until, .match_tokens = {token}, .nested_range_tokens = {from, to}, .key = key});
     }
 
-    range_parser &range_parser::optional_capture_range(const cstring &from, const cstring &to, const cstring &key) {
+    range_parser &range_parser::optional_capture_range(const cstring &from, const cstring &to, const std::string_view key) {
         return add_instruction({.type = instruction_type::optional_match_range, .match_tokens = {from, to}, .key = key});
     }
 
-    range_parser &range_parser::optional_capture_range_outside_range(const cstring &from, const cstring &to, const cstring &skipped_from, const cstring &skipped_to, const cstring &key) {
+    range_parser &range_parser::optional_capture_range_outside_range(const cstring &from, const cstring &to, const cstring &skipped_from, const cstring &skipped_to, const std::string_view key) {
         return add_instruction({.type = instruction_type::optional_match_range, .match_tokens = {from, to}, .nested_range_tokens = {skipped_from, skipped_to}, .key = key});
     }
 
-    range_parser &range_parser::capture_range(const cstring &from, const cstring &to, const cstring &key) {
+    range_parser &range_parser::capture_range(const cstring &from, const cstring &to, const std::string_view key) {
         return add_instruction({.type = instruction_type::match_range, .match_tokens = {from, to}, .key = key});
     }
 
-    range_parser &range_parser::optional_take_until_if_previous_key(const cstring &previous_key, const std::vector<cstring> &until_tokens, const cstring &key) {
+    range_parser &range_parser::optional_take_until_if_previous_key(const std::string_view previous_key, const std::vector<cstring> &until_tokens, const std::string_view key) {
         return add_instruction({.type = instruction_type::optional_take_until_if_previous_key, .match_tokens = until_tokens, .key = key, .previous_key = previous_key});
     }
 
-    range_parser &range_parser::set_type(const cstring &type_key) {
+    range_parser &range_parser::set_type(const std::string_view type_key) {
         p_capture_type_key = type_key;
         return *this;
     }
