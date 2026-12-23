@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <gtest/gtest.h>
 
@@ -122,6 +123,75 @@ TEST(cstring, null_characters_are_part_of_the_content) {
     ASSERT_TRUE(copied == original);
     ASSERT_FALSE(original == shade::cstring("a"));
     ASSERT_TRUE(original != shade::cstring("a\0c", 3));
+}
+
+TEST(cstring, copy_reserves_only_the_length_of_the_text) {
+    shade::cstring original(size_t{100});
+    original = "abc";
+    const shade::cstring copy = original;
+    const shade::cstring copy_of_copy = copy;
+
+    EXPECT_STREQ(copy_of_copy.to_c_string(), "abc");
+    //one more for the null character
+    EXPECT_EQ(copy.capacity(), 4);
+    EXPECT_EQ(copy_of_copy.capacity(), 4);
+}
+
+TEST(cstring, assignment_of_a_shorter_and_a_longer_text) {
+    const shade::cstring shorter = "ab";
+    const shade::cstring longer(std::string(60, 'y'));
+    shade::cstring text = "abcdef";
+
+    text = shorter;
+    EXPECT_STREQ(text.to_c_string(), "ab");
+    EXPECT_EQ(text.length(), 2);
+
+    text = longer;
+    EXPECT_STREQ(text.to_c_string(), longer.to_c_string());
+
+    text = shade::cstring::empty();
+    EXPECT_STREQ(text.to_c_string(), "");
+    EXPECT_TRUE(text.is_empty());
+
+    const auto &same_text = text = shorter;
+    text = same_text;
+    EXPECT_STREQ(text.to_c_string(), "ab");
+}
+
+TEST(cstring, moved_text_can_be_assigned_and_copied) {
+    shade::cstring text = "abc";
+    const shade::cstring moved = std::move(text);
+    const shade::cstring copy = text;
+    EXPECT_EQ(moved, "abc");
+    EXPECT_STREQ(copy.to_c_string(), "");
+
+    text = moved;
+    EXPECT_STREQ(text.to_c_string(), "abc");
+}
+
+TEST(cstring, copy_can_grow) {
+    for (size_t length = 0; length < 60; ++length) {
+        const shade::cstring original(std::string(length, 'x'));
+
+        shade::cstring with_character = original;
+        with_character.append('y');
+        with_character.append('z');
+        EXPECT_EQ(with_character, std::string(length, 'x') + "yz");
+        EXPECT_EQ(std::string(with_character.to_c_string()), std::string(length, 'x') + "yz");
+
+        shade::cstring doubled = original;
+        doubled += doubled;
+        EXPECT_EQ(doubled, std::string(length * 2, 'x'));
+
+        const auto joined = original + original;
+        EXPECT_EQ(std::string(joined.to_c_string()), std::string(length * 2, 'x'));
+        EXPECT_EQ(joined.length(), length * 2);
+    }
+}
+
+TEST(cstring, single_character_ends_with_a_null_character) {
+    const shade::cstring text('a');
+    EXPECT_STREQ(text.to_c_string(), "a");
 }
 
 TEST(cstring, equality_with_each_kind_of_text) {

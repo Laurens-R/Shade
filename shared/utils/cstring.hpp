@@ -17,8 +17,8 @@ namespace shade {
             size_t p_length = 0;
             std::unique_ptr<char[]> p_characters;
 
-            /// Grow (or allocate) the buffer to hold `length` chars plus a NUL, preserving content.
-            auto allocate(size_t capacity, bool clean_memory = true) -> void;
+            /// Grow (or allocate) the buffer to hold `capacity` chars plus a NUL, preserving content. The memory after the NUL is not cleared.
+            auto allocate(size_t capacity) -> void;
 
         public:
             /// Construct an empty string with default capacity.

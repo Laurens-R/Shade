@@ -49,7 +49,7 @@ namespace shade {
         }
     }
 
-    auto cstring::allocate(size_t capacity, const bool clean_memory) -> void {
+    auto cstring::allocate(size_t capacity) -> void {
         //p_capacity includes the null terminator, and the requested capacity does not.
         if (p_characters != nullptr && capacity < p_capacity) {
             return;
@@ -62,17 +62,14 @@ namespace shade {
         //room for the null terminator
         capacity++;
 
-        std::unique_ptr<char[]> new_characters = std::make_unique<char[]>(capacity);
-
-        if (clean_memory) {
-            std::memset(new_characters.get(), 0, capacity);
-        }
+        auto new_characters = std::make_unique_for_overwrite<char[]>(capacity);
 
         if (p_characters) {
             //copy by length: the content can contain a null character.
             std::memcpy(new_characters.get(), p_characters.get(), p_length);
-            new_characters.get()[p_length] = '\0';
         }
+
+        new_characters.get()[p_length] = '\0';
 
         //swap (not release): new_characters ends up holding the OLD buffer and frees it on scope exit.
         //releasing it instead would leak the old buffer on every grow.
@@ -87,6 +84,7 @@ namespace shade {
     cstring::cstring(const char character) {
         allocate(2);
         p_characters.get()[0] = character;
+        p_characters.get()[1] = '\0';
         p_length = 1;
     }
 
@@ -104,21 +102,18 @@ namespace shade {
     }
 
     cstring::cstring(const char *data, const size_t length) {
-        allocate(length, /*clean_memory=*/false);
+        allocate(length);
         std::memcpy(p_characters.get(), data, length);
         p_characters.get()[length] = '\0';
         p_length = length;
     }
 
-    cstring::cstring(const cstring &other) {
-        allocate(other.capacity());
-        std::memcpy(p_characters.get(), other.to_c_string(), other.length());
-        p_length = other.length();
+    cstring::cstring(const cstring &other) : cstring(other, other.length()) {
     }
 
     cstring::cstring(const cstring &other, const size_t buffer_reservation) {
-        allocate(buffer_reservation);
         const auto other_length = other.length();
+        allocate(std::max(buffer_reservation, other_length));
         std::memcpy(p_characters.get(), other.to_c_string(), other_length);
         p_characters.get()[other_length] = '\0';
         p_length = other_length;
@@ -147,16 +142,12 @@ namespace shade {
 
     auto cstring::operator=(const cstring &other) -> cstring & {
         if (&other != this) {
-            //drop the current buffer first: allocate copies existing content forward, which would
-            //overflow when assigning a SHORTER string onto a longer one. We overwrite it anyway.
-            p_characters.reset();
-            p_capacity = 0;
+            //the current content is overwritten, so allocate does not have to keep it. The buffer is used again if it is large enough.
             p_length = 0;
-
-            allocate(other.capacity());
-            std::memset(p_characters.get(), 0, p_capacity);
+            allocate(other.length());
             std::memcpy(p_characters.get(), other.to_c_string(), other.length());
             p_length = other.length();
+            p_characters.get()[p_length] = '\0';
         }
         return *this;
     }
@@ -170,7 +161,7 @@ namespace shade {
     }
 
     auto cstring::operator+(const cstring &other) const -> cstring {
-        cstring result(*this);
+        cstring result(*this, length() + other.length());
         result.append(other);
 
         return result;
@@ -255,7 +246,7 @@ namespace shade {
 
     auto cstring::append(const cstring &other) -> void {
         const auto other_length = other.length();
-        allocate(p_length + other_length + 1, false);
+        allocate(p_length + other_length);
         std::memcpy(&p_characters.get()[p_length], other.to_c_string(), other_length);
         p_length += other_length;
         //to_c_string() relies on the null terminator
