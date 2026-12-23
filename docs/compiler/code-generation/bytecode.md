@@ -13,6 +13,8 @@ This document describes the contents of the bytecode: the parts of a program, th
 | external functions | the path, library, name and signature of each function with `@external_c` or `@external_host` |
 | types | what the [host interface](../../runtime/host-interface.md#requirements-for-other-designs) needs to compare and release structs and enums |
 
+The program also contains whether it is a debug build, for the checks that the runtime does itself.
+
 Every part has a number, its index in the list of its kind. Instructions refer to the number, and never to a name.
 
 ## Types

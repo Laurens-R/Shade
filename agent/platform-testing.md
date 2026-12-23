@@ -18,7 +18,7 @@ Update this table in the same change as the code or the test run. It is how one 
 | Part | macOS | Windows |
 |---|---|---|
 | everything before the backend | 1307 tests passed on 2026-12-23 | never built |
-| `backend`, steps 1 to 5 of the [order of building](../docs/compiler/code-generation/backend.md#order-of-building) | 132 tests passed on 2026-12-23, not committed yet | never built. On the Mac, the code and the tests are compiled only. |
+| `backend`, steps 1 to 5 of the [order of building](../docs/compiler/code-generation/backend.md#order-of-building) | 132 tests passed on 2026-12-23 | never built. On the Mac, the code and the tests are compiled only. |
 
 Write in a cell: the result, the date and the commit. For x64 code that has only been compiled, write `compiled only`. Never write that x64 works because the tests on macOS pass.
 
@@ -26,6 +26,7 @@ Write in a cell: the result, the date and the commit. For x64 code that has only
 
 - The design is the same for both platforms. A result that differs between them is a mistake in the code of one of them, and never a reason to change a test.
 - Write the x64 code in the same change as the ARM64 code, with the same tests.
+- Every limit is the lowest one of all platforms, see [Limits](../docs/compiler/code-generation/limits.md). If Windows has a lower one, tell the user and lower it for both.
 - Tests contain no conditions for a platform. If one is really needed, ask the user first.
 - Only the folder of a processor and `stack_check_operations` and `program_entry` in it know the rules of a processor or an operating system. If something else needs a condition for Windows, the design says where it belongs. If it does not, ask the user.
 - Use one build at a time, with at most 6 threads.

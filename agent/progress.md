@@ -172,3 +172,7 @@ Next steps:
 **Design of the backend, 2026-12-23:** drafts of `machine-layer.md` and `backend.md` are written, and wait for the approval of the user. x64 means Windows, on a separate machine: see [platform-testing.md](platform-testing.md). A build of the tests for x64 on the Mac was tried, and compiles and links.
 
 **Backend, part 1, 2026-12-23:** the user approved the design, and chose MSVC for Windows (Q345). `backend` turns all instructions of part 1 into machine code with `asmjit`, for ARM64 and x64, and runs it. All 1439 tests pass on ARM64. The code for x64 compiles and links, but has never run.
+
+**Design of the runtime for part 1, 2026-12-23:** drafts of `loading-and-running.md` and `limits.md` are written, and wait for the approval of the user.
+
+**Central limits, 2026-12-23:** all limits are constants in `shared/limits.hpp`, asked for by the user. The backend and the parser use them. The size of a function and of a program are not checked yet. All 1440 tests pass on ARM64, and the code for x64 compiles.

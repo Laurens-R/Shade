@@ -59,7 +59,8 @@ function(shade_configure_warnings target)
     endif()
 endfunction()
 
-SET( LIB_SHADE_SHARED shared/utils/cstring.hpp
+SET( LIB_SHADE_SHARED shared/limits.hpp
+        shared/utils/cstring.hpp
         shared/utils/cstring.cpp
         shared/utils/dense_enum_map.hpp
         shared/utils/flagutils.hpp

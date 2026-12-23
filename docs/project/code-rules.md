@@ -83,6 +83,7 @@ bool function_parser::parse_generic_parameters(const std::vector<language_token>
     - Local includes
 - Per logical include grouping, the includes are alphabetically sorted.
 - Always avoid indirect inclusion of classes and types. If type is directly needed, always directly include it's corresponding header. Never assume that types are included indirectly through some other header for a specific type. (exceptions are instances where for example the STL recommends against including a specific type header, because it is subject to change)
+- Every limit, such as the largest size or depth of something, is a constant in `shared/limits.hpp`. No other file contains the number, except for the tests.
 - Make everything `const` unless it must change.
 - Pass by const reference. Use a raw pointer only if the value can be absent (`nullptr`) or for working with memory directly.
 - Use `std::string_view` for fixed texts, such as error messages and keys, not `const char *`.

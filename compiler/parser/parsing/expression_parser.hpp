@@ -59,9 +59,6 @@ namespace shade {
             /// The comparison operators are the only ones that cannot be chained.
             static constexpr uint8_t p_comparison_precedence = 5;
 
-            /// The number of members, indexes and calls that can follow one value.
-            static constexpr size_t p_maximum_chain_length = 128;
-
             static name_scope get_name_scope(host_type host_environment_type, void *host_environment);
             /// The host of a scope in a body. Empty outside a body.
             static std::optional<code_host> get_body_host(const name_scope &scope);

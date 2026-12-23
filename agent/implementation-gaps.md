@@ -83,7 +83,8 @@ Closed on 2026-12-19, with tests in `tests/parser/code_map_tests.cpp`. What rema
 
 | Gap | Location |
 |---|---|
-| On ARM64, a conditional jump reaches 1 MB of code. A single function with more machine code than that gives a `backend_exception`. Found on 2026-12-23 by reading, not confirmed by running it. | `backend/machine/arm64` |
+| The [limits](../docs/compiler/code-generation/limits.md) for the size of a function and of a program are constants, but are not checked yet. On ARM64, a function with more than 1 MB of machine code gives a `backend_exception`. | `backend/machine/arm64` |
+| The time to generate a very large function grows faster than its size: 4,000 checks take about 0.27 s, and 1,000 take 0.026 s (debug build, measured on 2026-12-23). The cause was not investigated. | `backend` |
 
 ## Tests
 

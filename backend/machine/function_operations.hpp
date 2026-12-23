@@ -25,9 +25,6 @@ namespace shade {
             machine_state &p_state;
 
         public:
-            /// The largest number of parameters of a function.
-            static constexpr size_t maximum_parameter_count = 32;
-
             explicit function_operations(machine_state &state);
 
             /// Gives a function that can be called. Its code is added later.

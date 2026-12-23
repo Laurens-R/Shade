@@ -99,7 +99,7 @@ Each function has a [check in front of it](machine-layer.md#check-of-the-stack).
 
 - The size in the check is that of the stack slots of the function. How much `asmjit` needs for registers is not known yet at that moment.
 - The limit is therefore 128 KiB above the real end of the stack. That leaves room for these registers, and for C functions.
-- A function with more than 8 MiB of stack slots always gives the error, and its body is not generated. `asmjit` supports at most 16 MiB on ARM64.
+- A function with more than 768 KiB of stack slots always gives the error, and its body is not generated. This is one of the [limits](limits.md) that are the same on every platform.
 
 The runtime determines the limit, because that depends on the operating system. Windows only gives a thread the next page of its stack when the page before it has been used, and `asmjit` does not take care of that for a large function. On Windows, the runtime therefore uses each page up to the limit once, before the first call.
 

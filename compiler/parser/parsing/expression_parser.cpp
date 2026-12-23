@@ -13,6 +13,8 @@
 #include <string_view>
 #include <utility>
 
+#include <shared/limits.hpp>
+
 #include "../../ast/variable_identity.hpp"
 #include "../../lang/ops_and_actions.hpp"
 #include "../../lang/path_utils.hpp"
@@ -2355,8 +2357,8 @@ namespace shade {
         for (size_t chain_length = 0; token_index <= last_token_index && is_chain_part(tokens[token_index]); ++chain_length) {
             const auto &token = tokens[token_index];
 
-            if (chain_length == p_maximum_chain_length) {
-                context.log_error(token.line, token.column, cstring(std::format("This chain is too long. At most {} members, indexes and calls can follow a value.", p_maximum_chain_length)));
+            if (chain_length == limits::maximum_chain_length) {
+                context.log_error(token.line, token.column, cstring(std::format("This chain is too long. At most {} members, indexes and calls can follow a value.", limits::maximum_chain_length)));
                 return std::nullopt;
             }
 

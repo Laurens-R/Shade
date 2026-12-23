@@ -1,0 +1,67 @@
+//
+// Created by Laurens Ruijtenberg on 23/12/2026.
+//
+
+#ifndef SHADE_LIMITS_HPP
+#define SHADE_LIMITS_HPP
+
+#include <cstddef>
+
+/// All limits of Shade. They are the same on every platform, and are never written anywhere else in the code. A value can be changed here: the checks below do not compile if it no longer works on every platform. See /docs/compiler/code-generation/limits.md.
+namespace shade::limits {
+    inline constexpr size_t kibibyte = 1024;
+    inline constexpr size_t mebibyte = 1024 * kibibyte;
+
+    //the size of code
+
+    /// The number of instructions and operands of the bytecode in one function.
+    inline constexpr size_t maximum_function_size = 32'768;
+    /// The number of instructions and operands of the bytecode in all functions together.
+    inline constexpr size_t maximum_program_size = 4'194'304;
+
+    //the stack
+
+    /// The stack that a thread has at least: the default of Windows.
+    inline constexpr size_t smallest_thread_stack_size = 1 * mebibyte;
+    /// What the host can use of it before it calls Shade.
+    inline constexpr size_t host_stack_size = 128 * kibibyte;
+    /// What stays free for the registers that a function saves, and for C functions.
+    inline constexpr size_t reserved_stack_size = 128 * kibibyte;
+    /// What all calls in Shade can use together.
+    inline constexpr size_t maximum_stack_size = smallest_thread_stack_size - host_stack_size - reserved_stack_size;
+    /// The stack slots of one function. A larger function could never run.
+    inline constexpr size_t maximum_slots_size = maximum_stack_size;
+
+    //calls
+
+    /// The number of parameters that the machine layer passes directly. If there are more, the last ones are passed in memory.
+    inline constexpr size_t maximum_direct_parameter_count = 32;
+
+    //the source
+
+    /// The number of members, indexes and calls that can follow one value.
+    inline constexpr size_t maximum_chain_length = 128;
+    /// How deeply generic types and functions can need each other.
+    inline constexpr size_t maximum_instance_level = 64;
+    /// The number of characters in the full name of an instance. A name that doubles at each level, as in `pair<T, T>`, would use all memory long before the maximum level.
+    inline constexpr size_t maximum_instance_name_length = 65'536;
+
+    //what the platforms can do, which the limits above must respect
+
+    /// The machine code for one instruction or operand, in bytes. The largest one that was measured is 17.
+    inline constexpr size_t maximum_code_size_per_instruction = 24;
+    /// How far a conditional jump of ARM64 reaches, in bytes. x64 reaches further.
+    inline constexpr size_t shortest_conditional_jump = 1 * mebibyte;
+    /// How far a call of ARM64 reaches, in bytes. x64 reaches further.
+    inline constexpr size_t shortest_call = 128 * mebibyte;
+    /// The largest stack of one function that `asmjit` can make on ARM64, in bytes.
+    inline constexpr size_t smallest_maximum_frame_size = 16 * mebibyte;
+
+    static_assert(host_stack_size + reserved_stack_size < smallest_thread_stack_size, "There is no stack left for Shade.");
+    static_assert(maximum_function_size * maximum_code_size_per_instruction <= shortest_conditional_jump, "A jump in the largest function would not reach its target on every platform.");
+    static_assert(maximum_program_size * maximum_code_size_per_instruction <= shortest_call, "A call in the largest program would not reach its function on every platform.");
+    static_assert(maximum_function_size <= maximum_program_size, "The largest function must fit in a program.");
+    static_assert(maximum_slots_size + reserved_stack_size <= smallest_maximum_frame_size, "The stack of the largest function would not be possible on every platform.");
+} // shade::limits
+
+#endif //SHADE_LIMITS_HPP

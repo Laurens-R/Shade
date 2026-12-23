@@ -9,6 +9,7 @@ This document describes how a program that has been checked by the [code analysi
 | [Translation](code-generation/translation.md) | how each part of the language becomes bytecode, and the order in which it is built |
 | [Backend](code-generation/backend.md) | how bytecode becomes machine code that can be run |
 | [Machine layer](code-generation/machine-layer.md) | the basic operations, and how each processor does them |
+| [Limits](code-generation/limits.md) | the largest sizes, which are the same on every platform |
 
 Shade is always compiled to machine code, and never interpreted. The compiler does not produce an executable file: the machine code is made in memory, and runs inside the [runtime](../runtime/readme.md). All code is generated before the first statement of the program runs.
 

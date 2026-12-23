@@ -6,11 +6,13 @@
 
 #include <cstdint>
 
+#include <shared/limits.hpp>
+
 #include "register_types.hpp"
 
 namespace shade {
     size_t parameter_passing::get_direct_count(const size_t parameter_count) {
-        constexpr size_t maximum_count = function_operations::maximum_parameter_count;
+        constexpr size_t maximum_count = limits::maximum_direct_parameter_count;
 
         //the last parameter is then the address of the others
         return parameter_count > maximum_count ? maximum_count - 1 : parameter_count;

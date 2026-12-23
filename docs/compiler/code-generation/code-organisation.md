@@ -23,6 +23,7 @@ This document describes how the code of the [code generation](../code-generation
 - The compiler and the backend do not know each other. The bytecode is all that they share, so each can change and be tested without the other.
 - `runtime.load` gives the bytecode to the backend. The compiler has no part in that, so a file with bytecode can be loaded in the same way later.
 - Only `lib_shade_backend` is linked with `asmjit`.
+- All [limits](limits.md) are constants in `shared/limits.hpp`, so that every project uses the same ones.
 
 ## Division into files
 

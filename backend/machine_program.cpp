@@ -7,6 +7,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include <shared/limits.hpp>
+
 #include "leave_reason.hpp"
 
 namespace shade {
@@ -42,9 +44,6 @@ namespace shade {
     }
 
     void machine_program::set_stack_limit(const uintptr_t limit) {
-        //leaves room for the registers that a function saves, and for C functions
-        constexpr uint64_t reserved_size = 128 * 1024;
-
-        p_parts.state->stack_limit = limit + reserved_size;
+        p_parts.state->stack_limit = limit + limits::reserved_stack_size;
     }
 } // shade

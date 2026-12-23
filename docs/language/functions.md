@@ -145,7 +145,7 @@ geometry::area(10, 20);
 - Each argument is an [expression](expressions.md). Arguments are separated by a comma.
 - An argument cannot contain an assignment or a declaration.
 - The function can be named by a [path](modules.md#paths).
-- If functions call each other so deeply that there is no room left for another call, it is a runtime error.
+- If functions call each other so deeply that there is no room left for another call, it is a runtime error. All calls together can use 768 KiB of memory, on every platform.
 
 ## Overloading
 
@@ -508,6 +508,8 @@ If a host function fails, it can stop the program with a runtime error. How the 
 | Function already exists | Two functions with the same path have the same parameter types | compile |
 | Assignment in an argument | An argument contains an assignment or a declaration | compile |
 | Wrong number of arguments | A call has more arguments than there are parameters, or leaves out an argument without a default value | compile |
+| Function is too large | A function, or all module-level statements together, has more than the [largest size](../compiler/code-generation/limits.md) | compile |
+| Program is too large | All functions together have more than the largest size | compile |
 | Calls are too deep | There is no room left for another call, for example because a function keeps calling itself | runtime |
 | Argument does not convert | An argument cannot be [converted automatically](types/conversions.md#automatic-conversions) to the type of an ordinary or `const ref` parameter | compile |
 | Argument has another type | An argument for a `ref`, `owned ref` or `ptr` parameter has another underlying type. An integer literal for a `ptr` parameter is a raw address, and not an error. A `ptr T` for a `ptr ptr T` parameter gives the address of the variable, see [Pointers to pointers](types/references.md#pointers-to-pointers). | compile |

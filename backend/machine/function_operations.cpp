@@ -4,12 +4,16 @@
 
 #include "function_operations.hpp"
 
+#include <shared/limits.hpp>
+
 #include "../backend_exception.hpp"
 #include "machine_state.hpp"
 #include "processor_registers.hpp"
 #include "stack_check_operations.hpp"
 
 namespace shade {
+    static_assert(limits::maximum_direct_parameter_count <= asmjit::Globals::kMaxFuncArgs, "`asmjit` does not support this many parameters.");
+
     namespace {
         asmjit::TypeId get_type_id(const machine_type type) {
             switch (type) {
@@ -30,7 +34,7 @@ namespace shade {
         }
 
         asmjit::FuncSignature get_signature(const machine_signature &signature) {
-            if (signature.parameters.size() > function_operations::maximum_parameter_count) {
+            if (signature.parameters.size() > limits::maximum_direct_parameter_count) {
                 throw backend_exception("A function has too many parameters.");
             }
 

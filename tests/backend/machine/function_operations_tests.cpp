@@ -8,6 +8,8 @@
 
 #include <gtest/gtest.h>
 
+#include <shared/limits.hpp>
+
 #include <backend/backend_exception.hpp>
 #include <backend/machine/machine_code.hpp>
 
@@ -66,7 +68,7 @@ TEST(function_operations, maximum_number_of_parameters) {
     shade::machine_code code(execution);
     shade::machine_signature signature{.parameters = {machine_type::i64}};
 
-    for (size_t index = 1; index < shade::function_operations::maximum_parameter_count; index++) {
+    for (size_t index = 1; index < shade::limits::maximum_direct_parameter_count; index++) {
         signature.parameters.push_back(types[index % 6]);
     }
 

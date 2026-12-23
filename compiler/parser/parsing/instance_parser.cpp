@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include <shared/limits.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../../ast/ast_node.hpp"
@@ -37,12 +38,6 @@
 
 namespace shade {
     namespace {
-        /// The limit in /docs/language/generics/declarations.md#limits.
-        constexpr size_t maximum_level_count = 64;
-
-        /// A name that doubles at each level, as in `pair<T, T>`, would use all memory long before the maximum level.
-        constexpr size_t maximum_name_length = 65'536;
-
         const std::vector<language_token> &get_tokens(compile_context &context) {
             const auto *const tokens = context.get_program_structure().get_instance_queue().tokens;
 
@@ -78,7 +73,7 @@ namespace shade {
         const generic_use_scope use_scope(context, std::nullopt);
         const auto *const kind = second->is_function ? "functions" : "types";
         context.log_error(instance.first_use.line, instance.first_use.column, cstring(std::format("`{}` keeps needing new {}, such as `{}`. Generic {} can need each other up to {} levels deep.",
-                                                                                                 first->name.to_c_string(), kind, second->name.to_c_string(), kind, maximum_level_count)));
+                                                                                                 first->name.to_c_string(), kind, second->name.to_c_string(), kind, limits::maximum_instance_level)));
     }
 
     bool instance_parser::set_origin(instance_origin &origin, const language_token &token, compile_context &context) {
@@ -105,7 +100,7 @@ namespace shade {
         origin.needed_by = use->instance;
         origin.level = use->instance->level + 1;
 
-        if (origin.level > maximum_level_count || origin.name.length() > maximum_name_length) {
+        if (origin.level > limits::maximum_instance_level || origin.name.length() > limits::maximum_instance_name_length) {
             queue.is_limit_reached = true;
             report_too_many_levels(origin, context);
             mark_use();

@@ -9,6 +9,7 @@
 #include <cstdint>
 
 #include <shared/bytecode/block_dominance.hpp>
+#include <shared/limits.hpp>
 
 #include "../leave_reason.hpp"
 #include "instruction_lowering.hpp"
@@ -17,14 +18,13 @@
 
 namespace shade {
     stack_check function_lowering::get_stack_check(const bytecode_function &function) {
-        constexpr uint64_t maximum_size = 8 * 1024 * 1024;
         uint64_t size = 0;
 
         for (const auto &slot : function.slots) {
             //stops at the maximum, because the sum of very large slots does not have to fit
-            size += std::min<uint64_t>(slot.size, maximum_size) + slot.alignment;
+            size += std::min<uint64_t>(slot.size, limits::maximum_slots_size) + slot.alignment;
 
-            if (size > maximum_size) {
+            if (size > limits::maximum_slots_size) {
                 return {.reason = leave_reason::get_reason(execution_error_kind::calls_too_deep), .size = 0, .always_fails = true};
             }
         }

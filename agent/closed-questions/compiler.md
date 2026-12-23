@@ -78,3 +78,4 @@
 | Q343 | Is each subsystem of the code generation built completely before the next one, or first for a small part of the language? | First a small part of the language through all subsystems, one subsystem at a time. See [Order of building](../../docs/compiler/code-generation/translation.md#order-of-building). | 2026-12-23 |
 | Q346 | On which platforms is the generated code tested? | ARM64 on macOS now. The code for x64 is written at the same time, and compiled and run later by the user on a separate Windows machine. See [Machine layer](../../docs/compiler/code-generation/machine-layer.md#processors). | 2026-12-23 |
 | Q345 | Which C++ compiler is used on the Windows machine? | MSVC. | 2026-12-23 |
+| Q347 | What if the platforms have different limits? | Shade uses the lowest one on every platform, so that a program works on both. All limits are constants in one place, `shared/limits.hpp`. See [Limits](../../docs/compiler/code-generation/limits.md). | 2026-12-23 |

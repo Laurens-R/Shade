@@ -77,6 +77,20 @@ TEST(machine_program, function_with_too_many_slots) {
     EXPECT_EQ(program.run_to_end({}), create_error(execution_error_kind::calls_too_deep, 11));
 }
 
+TEST(machine_program, largest_slot_that_is_allowed) {
+    //without a limit of the thread, only the size of the slots counts
+    for (const auto &[size, kind] : {std::pair{size_t{768 * 1024 - 8}, shade::execution_result_kind::finished}, std::pair{size_t{768 * 1024}, shade::execution_result_kind::runtime_error}}) {
+        executed_program program;
+        const auto function = program.add_function({});
+        function_builder builder(program.program, function);
+        (void) builder.add_slot(size, 8);
+        builder.block_ends.return_values();
+        program.generate();
+
+        EXPECT_EQ(program.run_to_end({}).kind, kind) << size;
+    }
+}
+
 TEST(machine_program, position_of_each_call) {
     //the check of the stack only fails in the function with a large slot
     const int local = 0;
@@ -96,7 +110,7 @@ TEST(machine_program, position_of_each_call) {
     }
 
     function_builder builder(program.program, large);
-    (void) builder.add_slot(1024 * 1024, 8);
+    (void) builder.add_slot(640 * 1024, 8);
     builder.block_ends.return_values();
     program.generate();
     program.machine->set_stack_limit(get_limit(&local, 512 * 1024));
