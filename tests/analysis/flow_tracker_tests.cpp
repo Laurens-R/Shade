@@ -336,3 +336,49 @@ TEST_F(flow_tracker_test, loop_in_a_part_that_cannot_be_reached_after_branches) 
     EXPECT_TRUE(flow.is_reachable());
     EXPECT_FALSE(is_set());
 }
+
+TEST_F(flow_tracker_test, always_reached_in_branches) {
+    EXPECT_TRUE(flow.is_always_reached());
+    flow.begin_branches();
+    EXPECT_FALSE(flow.is_always_reached());
+    flow.end_branch();
+    flow.end_branches();
+    EXPECT_TRUE(flow.is_always_reached());
+    flow.begin_branches();
+    flow.stop();
+    flow.end_branch();
+    flow.end_branches();
+    EXPECT_TRUE(flow.is_reachable());
+    EXPECT_FALSE(flow.is_always_reached());
+    flow.start();
+    EXPECT_TRUE(flow.is_always_reached());
+}
+
+TEST_F(flow_tracker_test, always_reached_in_loops) {
+    flow.begin_loop();
+    EXPECT_TRUE(flow.is_always_reached());
+    flow.may_leave_loop();
+    EXPECT_FALSE(flow.is_always_reached());
+    flow.end_loop_body();
+    EXPECT_TRUE(flow.end_loop().empty());
+    EXPECT_TRUE(flow.is_always_reached());
+    flow.begin_loop();
+    flow.begin_branches();
+    flow.start_next_pass();
+    flow.end_branch();
+    flow.end_branches();
+    EXPECT_FALSE(flow.is_always_reached());
+}
+
+TEST_F(flow_tracker_test, endless_loop_in_a_branch) {
+    flow.begin_branches();
+    flow.begin_loop();
+    flow.end_loop_body();
+    EXPECT_FALSE(flow.has_endless_path());
+    EXPECT_TRUE(flow.end_loop().empty());
+    EXPECT_TRUE(flow.has_endless_path());
+    flow.end_branch();
+    flow.end_branches();
+    EXPECT_TRUE(flow.is_reachable());
+    EXPECT_FALSE(flow.is_always_reached());
+}

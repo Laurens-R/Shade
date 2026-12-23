@@ -118,6 +118,7 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/generic_parameter_parser.cpp
         compiler/parser/parsing/generic_parameter_parser.hpp
         compiler/generic_use_scope.hpp
+        compiler/analysis/all_checks.hpp
         compiler/analysis/analysis_context.cpp
         compiler/analysis/analysis_context.hpp
         compiler/analysis/code_analyzer.cpp
@@ -135,6 +136,8 @@ SET( LIB_SHADE_COMPILER
         compiler/analysis/checks/constant_field_check.hpp
         compiler/analysis/checks/constructor_field_check.cpp
         compiler/analysis/checks/constructor_field_check.hpp
+        compiler/analysis/checks/module_variable_check.cpp
+        compiler/analysis/checks/module_variable_check.hpp
         compiler/analysis/checks/move_source_check.cpp
         compiler/analysis/checks/move_source_check.hpp
         compiler/analysis/checks/moved_variable_check.cpp
@@ -145,6 +148,8 @@ SET( LIB_SHADE_COMPILER
         compiler/analysis/checks/ownership_check.hpp
         compiler/analysis/checks/reference_target_check.cpp
         compiler/analysis/checks/reference_target_check.hpp
+        compiler/analysis/checks/released_object_check.cpp
+        compiler/analysis/checks/released_object_check.hpp
         compiler/analysis/checks/return_path_check.cpp
         compiler/analysis/checks/return_path_check.hpp
         compiler/analysis/checks/value_copy_check.cpp
@@ -292,17 +297,22 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/analysis/constructor_field_check_tests.cpp
         tests/analysis/conversion_tests.cpp
         tests/analysis/flow_tracker_tests.cpp
+        tests/analysis/module_variable_check_tests.cpp
         tests/analysis/move_source_check_tests.cpp
         tests/analysis/moved_variable_check_tests.cpp
         tests/analysis/null_value_check_tests.cpp
         tests/analysis/ownership_check_tests.cpp
         tests/analysis/reference_target_check_tests.cpp
+        tests/analysis/released_object_check_tests.cpp
         tests/analysis/return_path_check_tests.cpp
         tests/analysis/specification_example_tests.cpp
         tests/analysis/value_copy_check_tests.cpp
         tests/analysis/value_type_check_tests.cpp
+        tests/benchmark/source_generator_tests.cpp
         tests/parser/variable_identity_tests.cpp
-        tests/parser/expression_parser_tests.cpp)
+        tests/parser/expression_parser_tests.cpp
+        benchmark/source_generator.cpp
+        benchmark/source_generator.hpp)
 target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(tests PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_shared)
 target_link_libraries(tests PRIVATE GTest::gtest_main )
@@ -311,6 +321,22 @@ include(GoogleTest)
 gtest_discover_tests(tests)
 
 add_executable(benchmark benchmark/main.cpp
-                         benchmark/nanobench.cpp)
-target_include_directories(benchmark PUBLIC ${CMAKE_SOURCE_DIR} /vendor/nanobench)
+        benchmark/nanobench.cpp
+        benchmark/analysis_benchmarks.cpp
+        benchmark/analysis_benchmarks.hpp
+        benchmark/ast_benchmarks.cpp
+        benchmark/ast_benchmarks.hpp
+        benchmark/compiler_benchmarks.cpp
+        benchmark/compiler_benchmarks.hpp
+        benchmark/lexer_benchmarks.cpp
+        benchmark/lexer_benchmarks.hpp
+        benchmark/meta_benchmarks.cpp
+        benchmark/meta_benchmarks.hpp
+        benchmark/parser_benchmarks.cpp
+        benchmark/parser_benchmarks.hpp
+        benchmark/parsed_program.cpp
+        benchmark/parsed_program.hpp
+        benchmark/source_generator.cpp
+        benchmark/source_generator.hpp)
+target_include_directories(benchmark PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(benchmark PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_shared)

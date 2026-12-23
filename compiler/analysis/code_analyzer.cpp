@@ -5,7 +5,6 @@
 #include "code_analyzer.hpp"
 
 #include <memory>
-#include <tuple>
 #include <vector>
 
 #include "../ast/ast_node.hpp"
@@ -16,36 +15,12 @@
 #include "../meta/type_expression.hpp"
 #include "../meta/variable_definition.hpp"
 
+#include "all_checks.hpp"
 #include "analysis_context.hpp"
-#include "checks/call_argument_check.hpp"
-#include "checks/constant_field_check.hpp"
-#include "checks/constructor_field_check.hpp"
-#include "checks/move_source_check.hpp"
-#include "checks/moved_variable_check.hpp"
-#include "checks/null_value_check.hpp"
-#include "checks/ownership_check.hpp"
-#include "checks/reference_target_check.hpp"
-#include "checks/return_path_check.hpp"
-#include "checks/value_copy_check.hpp"
-#include "checks/value_type_check.hpp"
 #include "code_walker.hpp"
 #include "value_use.hpp"
 
 namespace shade {
-    /// The checks for a value are in the order in which they run, see /docs/compiler/code-analysis.md#checks-in-the-first-version.
-    using all_checks = std::tuple<
-        return_path_check,
-        moved_variable_check,
-        constructor_field_check,
-        constant_field_check,
-        null_value_check,
-        move_source_check,
-        ownership_check,
-        reference_target_check,
-        value_copy_check,
-        value_type_check,
-        call_argument_check>;
-
     /// Whether the body was parsed for certain types. This includes a function that was generated for such a body.
     static bool is_in_instance(const function_definition &function) {
         return function.get_source_function().generic_function != nullptr;

@@ -239,8 +239,10 @@ It is an error to use a `ref` after the object that it refers to has been releas
 
 The compiler sees it for certain if one of these comes directly after `return`:
 
-- a local variable or an ordinary parameter, or a part of one, in a function that returns a `ref` or `ptr`
+- a local variable or an ordinary parameter, or a part of one, in a function that returns a `ref`, a `ptr` or a `T[]`
+- an object or array that a local variable or a parameter owns, or a part of one, in a function that returns a `ref`, `ptr` or `T[]` without `owned`. A part that is reached through a reference that owns nothing does not count.
 - a lambda that has captured a local variable or an ordinary parameter by reference
+- a lambda that refers to an object or array that a local variable or a parameter owns, because it has [captured](functions.md#capturing-a-reference) that variable
 
 An ordinary parameter is one that is not a reference itself. In every other case, the rule for a debug or release build applies.
 
@@ -255,6 +257,15 @@ b.value;                    // debug: runtime error, release: not checked
 func f() -> ref i32 {
     i32 x = 1;
     return x;               // compile error
+}
+
+func g(owned ref node n) -> ref node {
+    return n;               // compile error: n owns the object, and releases it
+}
+
+func h() -> i32[] {
+    i32[2] a;
+    return a;               // compile error
 }
 ```
 

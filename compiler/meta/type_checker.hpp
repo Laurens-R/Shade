@@ -247,6 +247,9 @@ namespace shade {
             /// Whether a reference can refer to a value of which the type must be the same. Accepts every value for a plain target or a `const ref`, see `get_conversion`.
             static std::expected<void, type_error> check_reference(ops_and_actions operation, const ast_node &value, const type_expression &target);
 
+            /// Whether a returned value still exists after the function. Only an error if it is certain that it does not, see /docs/language/structs.md#using-a-released-object.
+            static std::expected<void, type_error> check_released_value(const ast_node &value, const type_expression &target);
+
             /// Whether `=` can copy a value with this type. See /docs/language/structs.md#copying-and-moving.
             static bool can_be_copied(const type_expression &type);
 

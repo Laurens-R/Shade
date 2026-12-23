@@ -684,6 +684,53 @@ namespace shade {
             return returned != nullptr ? returned : find_returned_object(*branches[1]);
         }
 
+        /// Whether a variable with this type only refers to its value, so that the value can exist longer than the variable.
+        bool refers_to_value(const type_expression &type) {
+            return type.is_array() ? type.is_dynamic_array() : is_reference(type);
+        }
+
+        /// Whether a variable with this type refers to a value that something else owns.
+        bool is_borrowed(const type_expression &type) {
+            return refers_to_value(type) && !type.is_owned;
+        }
+
+        /// The local variable or parameter that contains or owns the value, or nullptr if the value is somewhere else.
+        const ast_node *find_containing_variable(const ast_node &value) {
+            const auto *container = &value;
+
+            while (is_part(*container)) {
+                container = &container->get_child_node(0);
+                const auto *const type = container->related_type_expression;
+
+                if (type == nullptr || is_borrowed(*type) || is_string(*type)) {
+                    return nullptr;
+                }
+            }
+
+            const bool is_local = container->variable.kind == variable_kind::local || container->variable.kind == variable_kind::parameter;
+
+            return container->type == ast_node_types::variable_reference && is_local ? container : nullptr;
+        }
+
+        /// Whether a reference that a lambda has captured refers to a variable that is released at the end of the function.
+        std::expected<void, type_error> check_released_captures(const ast_node &lambda) {
+            for (size_t index = 0; index < lambda.get_argument_node_count(); ++index) {
+                const auto &assignment = lambda.get_argument_node(index);
+                const auto &value = assignment.get_child_node(1);
+                const auto *const type = value.related_type_expression;
+
+                if (assignment.value != spelling::variables::reference_assignment || type == nullptr || is_type_unknown(value) || is_borrowed(*type)) {
+                    continue;
+                }
+
+                if (value.type == ast_node_types::variable_reference && find_containing_variable(value) != nullptr) {
+                    return fail(type->is_owned ? type_error_reason::released_owned_capture : type_error_reason::released_capture, &value, value.value);
+                }
+            }
+
+            return {};
+        }
+
         /// Whether the target only refers to a value that has the same type, so that nothing is converted. A `const ref` can refer to a converted value.
         bool needs_same_type(const type_expression &target) {
             return target.is_ptr() || target.is_owned || target.is_dynamic_array() || target.is_function() || (target.is_ref && !target.is_const);
@@ -2932,6 +2979,37 @@ namespace shade {
         const auto reason = is_returned_object(value) ? type_error_reason::result_not_copyable : type_error_reason::value_not_copyable;
 
         return fail(reason, &value, type.is_array() ? type.get_name() : type.get_underlying_type().get_name());
+    }
+
+    std::expected<void, type_error> type_checker::check_released_value(const ast_node &value, const type_expression &target) {
+        if (value.type == ast_node_types::conditional_expression) {
+            const auto [first, second] = get_branches(value);
+            const auto result = check_released_value(*first, target);
+
+            //it is only certain if it does not matter which branch is chosen
+            return !result && !check_released_value(*second, target) ? result : std::expected<void, type_error>{};
+        }
+
+        if (is_lambda(value)) {
+            return check_released_captures(value);
+        }
+
+        const auto *const type = value.related_type_expression;
+
+        if (!target.is_valid || target.is_owned || !refers_to_value(target) || type == nullptr || is_type_unknown(value)) {
+            return {};
+        }
+
+        const auto *const variable = find_containing_variable(value);
+        const bool is_address_of_pointer = target.pointer_count > 1 && type->is_ptr() && type->pointer_count + 1 == target.pointer_count;
+        //a parameter that is a reference itself is not an ordinary one
+        const bool is_reference_parameter = variable == &value && variable->variable.kind == variable_kind::parameter && is_borrowed(*type);
+
+        if (variable == nullptr || is_reference_parameter || (is_borrowed(*type) && !is_address_of_pointer)) {
+            return {};
+        }
+
+        return fail(type_error_reason::released_value, variable, variable->value);
     }
 
     std::expected<void, type_error> type_checker::check_returned_value(const ast_node &value, const type_expression &target) {

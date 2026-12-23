@@ -1,55 +1,54 @@
 //
-// Created by Laurens Ruijtenberg on 13/09/2026.
+// Created by Laurens Ruijtenberg on 23/12/2026.
 //
 
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdio>
+#include <print>
+#include <span>
 #include <string_view>
 
-#include <compiler/compile_context.hpp>
-#include <compiler/lexer/lexer.hpp>
-#include <compiler/parser/parser.hpp>
+#include "analysis_benchmarks.hpp"
+#include "ast_benchmarks.hpp"
+#include "compiler_benchmarks.hpp"
+#include "lexer_benchmarks.hpp"
+#include "meta_benchmarks.hpp"
+#include "parser_benchmarks.hpp"
 
-#include <vendor/nanobench/nanobench.hpp>
+namespace {
+    struct benchmark_domain {
+        std::string_view name;
+        void (*run)();
+    };
 
-int main() {
-    constexpr int lookup_count = 4096;
+    constexpr std::array domains = {
+        benchmark_domain{"lexer", shade::benchmarks::run_lexer_benchmarks},
+        benchmark_domain{"parser", shade::benchmarks::run_parser_benchmarks},
+        benchmark_domain{"ast", shade::benchmarks::run_ast_benchmarks},
+        benchmark_domain{"meta", shade::benchmarks::run_meta_benchmarks},
+        benchmark_domain{"analysis", shade::benchmarks::run_analysis_benchmarks},
+        benchmark_domain{"compiler", shade::benchmarks::run_compiler_benchmarks}
+    };
+}
 
-    ankerl::nanobench::Bench bench;
-    bench.title("shade")
-         .unit("lexer and parser")
-         //report per lookup, not per loop
-         .batch(lookup_count)
-         //the first result becomes the 100% baseline
-         .relative(true);
+/// The arguments are the names of the domains to measure. Without any, all of them are measured.
+int main(const int argument_count, const char *const *const arguments) {
+    const std::span names(arguments + 1, static_cast<size_t>(argument_count - 1));
 
-    shade::compile_context context;
-    constexpr std::string_view source = R"(
-        struct a {
-            func test(i32 a, i32 b) {
-                i32 c = a + b;
-            }
+    for (const std::string_view name : names) {
+        if (!std::ranges::contains(domains, name, &benchmark_domain::name)) {
+            std::println(stderr, "There are no benchmarks with the name `{}`.", name);
+            return 1;
         }
+    }
 
-        struct b {
-            func test(i32 a, i32 b) {
-                i32 c = a + b;
-            }
+    for (const auto &domain : domains) {
+        if (names.empty() || std::ranges::contains(names, domain.name, [](const char *const name) { return std::string_view(name); })) {
+            domain.run();
         }
-
-        struct c {
-            func test(i32 a, i32 b) {
-                i32 c = a + b;
-            }
-        }
-    )";
-
-    bench.run("parser - first pass (extra small)", [&] {
-        auto lexer = shade::lexer(source, context);
-        const auto tokens = lexer.tokenize();
-
-        auto parser = shade::parser(context, tokens);
-        parser.first_mapping_pass();
-        parser.second_parsing_pass();
-    });
+    }
 
     return 0;
 }

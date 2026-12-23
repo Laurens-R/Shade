@@ -189,6 +189,12 @@ namespace shade {
                 return "This size would not be used, because the arrays before it are null. Only `[]` or a size that is known during compilation can follow a `[]`.";
             case type_error_reason::value_not_constant:
                 return cstring(std::format("The value of `{}` is not known during compilation.", type));
+            case type_error_reason::released_capture:
+                return cstring(std::format("This lambda refers to `{}`, which is released when the function ends. Capture a copy of it instead.", type));
+            case type_error_reason::released_owned_capture:
+                return cstring(std::format("This lambda refers to the object or array that `{}` owns, which is released when the function ends.", type));
+            case type_error_reason::released_value:
+                return cstring(std::format("`{}` is released when the function ends, so a reference to it cannot be returned.", type));
             case type_error_reason::result_not_copyable:
                 return cstring(std::format("This call returns an object with its own memory, and a value of the type `{}` cannot be copied out of it. Use an `owned ref` instead.", type));
             case type_error_reason::result_without_owner:

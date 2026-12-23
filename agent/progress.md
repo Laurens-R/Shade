@@ -143,6 +143,8 @@ Next steps:
 
 **Code analysis, step 4, 2026-12-23:** built at the user's request, following [code-analysis.md](../docs/compiler/code-analysis.md). New: `value_use.hpp`, `null_value_check`, `move_source_check`, `ownership_check`, `reference_target_check`, `value_copy_check`, `value_type_check` and `call_argument_check`, and `value_converter` in `compiler/meta`, with the conversions that were in `expression_parser`. The rules are in `type_checker`, see [Values and their targets](../docs/compiler/type-checker.md#values-and-their-targets). To find false errors, the analysis was run once on every source of the parser tests that the parser accepts, with a temporary change in `parsed_source`: every error that it gave follows from the specification. The review added the examples of the specification as tests, and corrected `constant_field_check.one_value`, which moved a `const` field. Q313 to Q318 were logged, and answered and built on the same day: `check_returned_object` and `is_new_owned_value` in the type checker are new. After that, Q319 was answered and built with `is_lent_to_parameter`. All 959 tests pass.
 
+**Code analysis, step 5, 2026-12-23:** built at the user's request. New: `released_object_check`, with its rule in `type_checker::check_released_value`, and `module_variable_check`, with `is_always_reached` and `has_endless_path` in `flow_tracker`. Assigning to a module variable counts as a use, as the specification says (Q307). To find false errors, both checks were run once on the 3108 sources of the existing tests that the parser accepts, with a temporary change in `parsed_source`: they gave two errors, and both are right. Q320 and Q321 were logged, and answered and built on the same day in `check_released_value`. Q322 followed from them, and was answered and built as well. All 997 tests pass. All 994 tests pass.
+
 ## Working notes
 
 - Put each test in the subfolder of `tests` for the subsystem that it tests: `lang`, `lexer`, `meta`, `parser` or `shared`. Add a folder for a new subsystem. (Instruction from the user, 2026-12-19.)
@@ -150,3 +152,5 @@ Next steps:
 - Only `/docs/language` counts for the specification. What the compiler or the tests do now is not a source and not an argument for an answer. (Instruction from the user, 2026-12-19.)
 - No status markers such as `[Defined]` in the specification. Whatever it states is defined. (Instruction from the user, 2026-12-19.)
 - For documentation tasks, only write Markdown files. Do not build or run code. (Instruction from the user for the specification task, 2026-12-19.)
+
+**Benchmark, 2026-12-23:** built at the request of the user with nanobench, with one file for each domain, in [`benchmark`](../docs/compiler/benchmarks.md). The old benchmark was removed. The list of checks moved to `compiler/analysis/all_checks.hpp`, so that the benchmark uses the same one. The source comes from `source_generator`, and is tested in `tests/benchmark`. All 1001 tests pass.

@@ -47,6 +47,9 @@ namespace shade {
             std::vector<open_branches> p_branches;
             std::vector<open_loop> p_loops;
             size_t p_fact_count = 0;
+            /// Whether a path before the current point has ended at a `return` or `exit`, or stays in a loop.
+            bool p_has_ended_path = false;
+            bool p_has_endless_path = false;
 
             [[nodiscard]] size_t get_word_count() const;
 
@@ -57,6 +60,9 @@ namespace shade {
 
             /// Changes a fact, so that it is no longer the same as at the start of the pass of any loop.
             void change_fact(flow_state &state, size_t fact, bool is_set) const;
+
+            /// The code after this point cannot be reached from here.
+            void end_path();
 
         public:
             /// Starts a new body, without any facts.
@@ -76,6 +82,12 @@ namespace shade {
 
             /// Whether the program can come to this point.
             [[nodiscard]] bool is_reachable() const;
+
+            /// Whether every path from the start comes to this point. The body of a loop counts if it always runs at least once.
+            [[nodiscard]] bool is_always_reached() const;
+
+            /// Whether a path before the current point stays in a loop that never ends.
+            [[nodiscard]] bool has_endless_path() const;
 
             /// For `return` and `exit`: the code after it cannot be reached.
             void stop();

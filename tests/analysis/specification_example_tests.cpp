@@ -90,6 +90,15 @@ TEST(specification_examples, valid_declarations) {
     expect_analysis_errors("struct list<T> { owned T[] items; u64 count; func add(T value) { items[count] <- value; ++count; } func get(u64 i) -> ref T { return items[i]; } func pop() -> T { T x <- items[0]; return x; } }\nstruct file { constructor(string p) { } destructor() { } }\nfunc f(list<i32> a, list<owned ref file> b) { a.add(1); i32 x = a.pop(); a.get(0) = 2; b.add(new file(\"a\")); owned ref file g <- b.pop(); }", "");
 }
 
+TEST(specification_examples, released_object) {
+    expect_analysis_errors("func f() -> ref i32 {\n    i32 x = 1;\n    return x;\n}", "3:12 `x` is released when the function ends, so a reference to it cannot be returned.\n");
+    expect_analysis_errors("func adder(i32 n) -> owned ref func(i32) -> i32 {\n    return [n](i32 x) -> i32 { return x + n; };\n}\nowned ref func(i32) -> i32 f <- adder(5);\nf(1);", "");
+}
+
+TEST(specification_examples, function_that_is_called_before_a_variable_has_a_value) {
+    expect_analysis_errors("func print(i32 x) { }\nfunc get_limit() -> i32 { return limit; }\nprint(get_limit());\ni32 limit = 10;\nprint(get_limit());", "3:7 `get_limit` is called here, and uses `limit`. That variable has no value yet, because its declaration has not run at this point.\n");
+}
+
 TEST(specification_examples, one_error_for_each_invalid_value) {
     expect_one_error("ref node d := new node(7);");
     expect_one_error("file g = f;");

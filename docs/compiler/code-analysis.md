@@ -150,7 +150,7 @@ A `variable_use` contains the action and the node. The node has the [identity](p
 | `value_type_check` | No automatic conversion, argument does not convert, returned value has another type, invalid exit code, invalid variable of a `foreach` | value |
 | `call_argument_check` | Wrong number of arguments | node |
 | `released_object_check` | Use of a released object, only for the value after [`return`](../language/structs.md#using-a-released-object) | value |
-| `module_variable_check` | Function uses a variable without a value, if it is certain | variable, program |
+| `module_variable_check` | Function uses a variable without a value, if it is certain | flow, node, variable, program |
 
 The checks for a value are in the order in which they run.
 
@@ -240,6 +240,8 @@ A check asks for its facts at the start of a function. The facts of all checks a
 
 `flow_tracker` also keeps whether the current point can be reached at all. `return_path_check` only needs that: it is an error if the end of a function with a return type can be reached.
 
+For `module_variable_check`, it also tells whether *every* path comes to the current point (`is_always_reached`). That is not so inside a branch, in the body of a loop that may be skipped or left before that point, or after a `return`, an `exit` or an endless loop that a path before it can come to.
+
 ### Branches
 
 | Moment | What happens |
@@ -275,9 +277,26 @@ The result is the same as with repeated walks, but every node is visited once.
 
 ## The complete program
 
-`module_variable_check` needs to know what a called function does. It must not walk through that function for each call. While a function is walked, the check stores which module variables it uses and which functions it calls, but only at points that [every path reaches](../language/modules.md#program-start). At `on_program_end`, it follows these calls from the module-level statements, and visits each function at most once for each statement. No AST is read again.
+`module_variable_check` needs to know what a called function does. It must not walk through that function for each call. While a function is walked, the check stores the module variables that it uses at points that [every path reaches](../language/modules.md#program-start), and all its calls, in the order in which they run. Of the module-level statements, it stores the calls, and between which calls each variable is declared. No AST is read again.
 
-A call to a function value is not followed, because it is not certain which function it is.
+At `on_program_end`:
+
+1. It finds the functions that *may not return*: those with an `exit` or an endless loop, and those that call such a function. In each function, everything after a call to one is not certain, and is removed.
+2. Each function gets the variable with the last declaration of all variables that it certainly uses, directly or through the functions that it always calls. The variables are handled from the last declaration to the first, and passed on from a function to its callers. Each function gets a variable once, so recursion needs no special care.
+3. A call in a module-level statement is an error if the variable of the called function is declared after that call. One call gives one error, at the call.
+
+| Code | What the check does |
+|---|---|
+| Call to a function value or a lambda | Not followed, because it is not certain which function it is. It may not return either. |
+| Creating a lambda | Not a call. A module variable that it captures as a copy is used. |
+| Zero value of a struct with a constructor | A call to that constructor, also for the fields of a struct |
+| Call to a destructor | Not in the source, so its uses are not reported. If any destructor of the program may not return, nothing is certain, and the check reports nothing. |
+| External function | Uses no variables, and returns |
+| Function with errors | Not certain, as a function value |
+| Module-level call in a branch or loop | Checked: when it runs, the use is certain. A direct use of the variable there is an error as well. |
+| Module-level call that cannot be reached | Not checked. This is so after an `exit`, or after a call to a function that never returns. |
+| [Constant](parser/constants.md) | Has its value before the program runs, so it is not a use |
+| `main` | Runs after all module-level statements, so its calls are not checked |
 
 ## Results
 
@@ -322,6 +341,7 @@ If a value needs an automatic conversion, the AST must get a `conversion` node, 
 | `analysis_context` | What the checks share |
 | `module_statement` | The module-level statements of all modules, in the order of the source |
 | `value_use.hpp`, `variable_use.hpp` | The data of the events |
+| `all_checks.hpp` | The list of checks, in the order in which they run |
 | `checks/` | One `.cpp` and `.hpp` for each check, with the name of its class |
 
 `compiler/analysis` uses `ast`, `lang` and `meta`. Nothing in those folders, or in `parser`, uses `compiler/analysis`.
@@ -332,13 +352,18 @@ If a value needs an automatic conversion, the AST must get a `conversion` node, 
 - The facts are bits in one array, which is reused for every function.
 - Shared information, such as the variable and the required type, is determined once by the walker.
 
-The `benchmark` project must confirm this, with the same large source:
+The [`benchmark` project](benchmarks.md) must confirm this, with the same large source:
 
-| Measurement | Expected |
-|---|---|
-| the walker without checks, compared with all checks | much less than one extra walk for each check |
-| the parser, compared with the code analysis | the code analysis takes a small part of the time |
-| loops nested 1 and 8 deep, with the same number of nodes | nearly the same time |
+| Measurement | Limit | Measured on 2026-12-23 |
+|---|---|---|
+| all checks in one walk, compared with a separate walk for each check | at most half the time | 30% |
+| the code analysis, compared with the parser | at most 10% of the time | 6% |
+| loops nested 8 deep, compared with 1 deep and the same number of nodes | at most 25% longer | 16% |
+| a source that is 10 times as large | at most 11 times as long | 10.3 times |
+
+- The source is generated: about 50,000 lines without errors, with structs, methods, loops, lambdas, generics and calls.
+- It is measured in a release build. The benchmark only shows numbers and never fails, because timings differ for each computer.
+- What to do if a limit is exceeded is in [Benchmarks](benchmarks.md#when-a-limit-is-exceeded). The limits are relative, so they can be compared between computers.
 
 ## Tests
 

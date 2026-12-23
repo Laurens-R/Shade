@@ -57,6 +57,7 @@ The type checker answers the questions that the parser needs to give every expre
 | `check_new_object`, `check_returned_object`, `check_new_array` | Does this new object or array get an owner? | [Owned references](../language/types/references.md#errors), [Arrays](../language/types/arrays.md#arrays) |
 | `check_owned_argument` | Is a value with an owner moved to a parameter that becomes the owner? | [Passing arguments](../language/functions.md#passing-arguments) |
 | `check_reference` | Can this reference refer to this value? | [References](../language/types/references.md#errors) |
+| `check_released_value` | Does a returned value still exist after the function? | [Using a released object](../language/structs.md#using-a-released-object) |
 | `can_be_copied`, `check_copy`, `check_returned_value` | Can this value be copied, or returned? | [Copying and moving](../language/structs.md#copying-and-moving), [return](../language/statements.md#errors) |
 | `get_conversion` | To which type must this value be converted for its target, if that is possible? | [Automatic conversions](../language/types/conversions.md#automatic-conversions) |
 | `has_same_parameters` | Do two functions with the same name have the same parameter types, so that they cannot exist together? | [Name conflicts](../language/modules.md#name-conflicts) |
@@ -268,6 +269,7 @@ The code analysis asks whether a value fits the place that it [goes to](code-ana
 | `is_lent_to_parameter` | None: it tells whether a new object goes directly to a `ref` parameter, and is released after the call. `ownership_check` then skips the two questions about an object above. |
 | `check_owned_argument` | `argument_not_moved` |
 | `check_reference` | `constant_reference`, `temporary_reference`, `calculated_address`, `owned_elements_lent`, and otherwise `reference_to_other_type` |
+| `check_released_value` | `released_value`. For a lambda, `released_capture`, or `released_owned_capture` if the captured variable owns the object. Only if it is certain: a `? :` needs an error in both branches, and a part that is reached through a reference that owns nothing is not a part of the variable. |
 | `check_copy`, `check_returned_value` | `value_not_copyable`, or `result_not_copyable` for an `owned ref` that a call returns |
 | `get_conversion` | `text_without_conversion`, `literal_with_fraction`, `number_overflow`, and otherwise `conversion_not_possible` |
 

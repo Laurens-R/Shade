@@ -4,6 +4,7 @@
 
 #include "flow_tracker.hpp"
 
+#include <algorithm>
 #include <limits>
 #include <ranges>
 #include <utility>
@@ -65,6 +66,8 @@ namespace shade {
         p_branches.clear();
         p_loops.clear();
         p_fact_count = 0;
+        p_has_ended_path = false;
+        p_has_endless_path = false;
     }
 
     size_t flow_tracker::add_facts(const size_t count) {
@@ -109,8 +112,24 @@ namespace shade {
         return p_current.is_reachable;
     }
 
-    void flow_tracker::stop() {
+    bool flow_tracker::is_always_reached() const {
+        //a path that has left a loop, or has gone to its next pass, skips the rest of the body
+        const auto can_skip_rest = [](const open_loop &loop) { return loop.exit.is_reachable || loop.next_pass.is_reachable; };
+
+        return p_current.is_reachable && !p_has_ended_path && p_branches.empty() && std::ranges::none_of(p_loops, can_skip_rest);
+    }
+
+    bool flow_tracker::has_endless_path() const {
+        return p_has_endless_path;
+    }
+
+    void flow_tracker::end_path() {
         p_current.is_reachable = false;
+    }
+
+    void flow_tracker::stop() {
+        p_has_ended_path = p_has_ended_path || p_current.is_reachable;
+        end_path();
     }
 
     void flow_tracker::begin_branches() {
@@ -142,12 +161,12 @@ namespace shade {
 
     void flow_tracker::leave_loop() {
         may_leave_loop();
-        stop();
+        end_path();
     }
 
     void flow_tracker::start_next_pass() {
         p_loops.back().next_pass.join(p_current);
-        stop();
+        end_path();
     }
 
     void flow_tracker::end_loop_body() {
@@ -158,6 +177,11 @@ namespace shade {
         const size_t loop_block = p_loops.size();
         auto loop = std::move(p_loops.back());
         p_loops.pop_back();
+
+        if (p_current.is_reachable && !loop.exit.is_reachable) {
+            p_has_ended_path = true;
+            p_has_endless_path = true;
+        }
 
         std::vector<remembered_use> uses_of_set_facts;
 
