@@ -211,6 +211,30 @@ TEST_F(type_checker_tests, private_declarations) {
     EXPECT_EQ(get_message("x", true, deepest, outer), "`a::b::c::x` is private, so it can only be used inside the module `a::b::c`.");
 }
 
+//see /docs/language/types/references.md#assigning-to-references
+TEST_F(type_checker_tests, assignment_that_changes_the_variable_itself) {
+    type_expression reference = {.type = &point_type, .is_ref = true};
+    type_expression pointer = {.type = &point_type, .pointer_count = 1};
+    type_expression array = type_expression::create_array({{.is_dynamic = true}}, point_value, true, false);
+    type_expression fixed_array = type_expression::create_array({{.size = 2}}, reference, false, false);
+
+    for (const auto operation : {ops_and_actions::assignment, ops_and_actions::add_assign}) {
+        EXPECT_TRUE(type_checker::changes_variable(operation, create_node(point_value)));
+        EXPECT_TRUE(type_checker::changes_variable(operation, create_node(fixed_array)));
+        EXPECT_TRUE(type_checker::changes_variable(operation, ast_node{}));
+
+        for (auto *const type : {&reference, &pointer, &array}) {
+            EXPECT_FALSE(type_checker::changes_variable(operation, create_node(*type)));
+        }
+    }
+
+    for (const auto operation : {ops_and_actions::reference_assignment, ops_and_actions::move_assignment}) {
+        for (auto *const type : {&reference, &pointer, &array, &point_value}) {
+            EXPECT_TRUE(type_checker::changes_variable(operation, create_node(*type)));
+        }
+    }
+}
+
 //see /docs/language/variables.md#assignment
 TEST_F(type_checker_tests, assignment_target) {
     type_expression reference = {.type = &point_type, .is_ref = true};

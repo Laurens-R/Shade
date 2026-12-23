@@ -2537,6 +2537,13 @@ namespace shade {
         return std::ranges::any_of(function->related_type->fields, is_captured);
     }
 
+    bool type_checker::changes_variable(const ops_and_actions operation, const ast_node &target) {
+        const bool changes_address = operation == ops_and_actions::reference_assignment || operation == ops_and_actions::move_assignment;
+        const auto *const type = target.related_type_expression;
+
+        return changes_address || type == nullptr || !is_reference(*type);
+    }
+
     std::expected<void, type_error> type_checker::check_target(const ops_and_actions operation, const ast_node &target, const function_definition *function) {
         const bool changes_variable = operation == ops_and_actions::reference_assignment || operation == ops_and_actions::move_assignment;
 

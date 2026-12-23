@@ -101,6 +101,10 @@ namespace shade {
         return false;
     }
 
+    bool flow_tracker::is_fact_set(const size_t fact) const {
+        return has_bit(p_current, fact_block, fact);
+    }
+
     bool flow_tracker::is_reachable() const {
         return p_current.is_reachable;
     }

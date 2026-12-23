@@ -202,6 +202,9 @@ namespace shade {
             /// Whether a variable is an ordinary value in the source, although a lambda that captured it uses a reference. The function is the one that contains the use, and is `nullptr` for a module-level statement.
             static bool refers_to_plain_variable(const ast_node &variable, const function_definition *function);
 
+            /// Whether an assignment operator, also a compound one, gives the variable or field itself a new value. Otherwise, only the value that it refers to changes. If the type is not known yet, it counts as a value.
+            static bool changes_variable(ops_and_actions operation, const ast_node &target);
+
             /// Whether an assignment operator can change something that already exists. The function is the one that contains the assignment, and is `nullptr` for a module-level statement.
             static std::expected<void, type_error> check_target(ops_and_actions operation, const ast_node &target, const function_definition *function);
 

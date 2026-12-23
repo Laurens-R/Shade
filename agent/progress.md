@@ -71,6 +71,8 @@ Next steps:
 
 **Step 2, 2026-12-23:** the walk itself, with the first check. `code_analyzer` runs in `compile_from_source` after the parser. `return_path_check` reports a missing `return` at the `}` of the function. `flow_tracker` already has facts and loops with remembered uses, tested without an AST and through a check that only exists in `code_walker_tests.cpp`. `generic_use_scope` moved to `compiler`. What was left out is in [next-steps.md](next-steps.md).
 
+**Step 3, 2026-12-23:** the other flow checks, each with its own test file in `tests/analysis`. The walker determines the uses of variables once, with `type_checker::changes_variable` for the difference between `=` on a value and on a reference. More precise than the first design: `on_this_use` and `on_module_statements_start` are events of their own, and each assignment too many to a `const` field is an error. Q312 came up while building, and was answered and built on the same day in `moved_variable_check`. All 866 tests pass.
+
 ## Program structure (`compiler/meta`)
 
 **Status on 2026-12-19:** checked against the specification and made more robust at the user's request, with tests in `tests/meta`. Sizes and offsets follow [Layout](../docs/language/types/layout.md#layout), and one rule (`variable_definition::get_offset_for_next`) is used for fields, local variables and module variables. Adding a definition under a module or type that does not exist returns `nullptr`. `type_definition::alignment` was removed, because the alignment follows from the fields. Q101 was answered on the same day; Q102 and Q103 are open, and Q104 (arrays of references) is deferred by the user.

@@ -71,6 +71,9 @@ namespace shade {
             /// Whether the fact may be true here. If it is not, the use is remembered: a later part of a loop around it can still set the fact for the next pass.
             [[nodiscard]] bool use_fact(size_t fact, const ast_node &node);
 
+            /// Whether the fact may be true here, without looking at later passes of a loop. Only for a fact that is never set in a loop.
+            [[nodiscard]] bool is_fact_set(size_t fact) const;
+
             /// Whether the program can come to this point.
             [[nodiscard]] bool is_reachable() const;
 

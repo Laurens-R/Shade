@@ -7,14 +7,18 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 #include <gtest/gtest.h>
 
 #include <compiler/analysis/analysis_context.hpp>
 #include <compiler/analysis/code_walker.hpp>
 #include <compiler/analysis/flow_tracker.hpp>
+#include <compiler/analysis/variable_use.hpp>
 #include <compiler/ast/ast_node.hpp>
 #include <compiler/meta/function_definition.hpp>
+#include <compiler/meta/module_definition.hpp>
+#include <compiler/meta/program_structure.hpp>
 #include <compiler/meta/source_position.hpp>
 #include <shared/utils/cstring.hpp>
 
@@ -100,6 +104,62 @@ namespace {
                 report(*use.node);
             }
     };
+
+    /// Writes what happens to each variable, and where `this` is used as a whole.
+    class variable_check {
+        public:
+            explicit variable_check(shade::analysis_context &) {
+            }
+
+            void on_variable_use(const shade::variable_use &use) {
+                const std::string name = use.node->value.to_c_string();
+
+                switch (use.action) {
+                    case shade::variable_action::read: return add_event("read:" + name);
+                    case shade::variable_action::moved: return add_event("moved:" + name);
+                    case shade::variable_action::assigned: return add_event("assigned:" + name);
+                    case shade::variable_action::declared: return add_event("declared:" + name);
+                }
+            }
+
+            void on_this_use(const ast_node &node) {
+                add_event("this:" + std::to_string(node.token->column));
+            }
+    };
+
+    class module_check {
+        public:
+            explicit module_check(shade::analysis_context &) {
+            }
+
+            void on_module_statements_start(const std::vector<shade::module_definition *> &modules) {
+                add_event("modules:" + std::to_string(modules.size()));
+            }
+    };
+
+    template <typename... check_types>
+    std::string get_module_events(const std::string_view code) {
+        SCOPED_TRACE(code);
+        parsed_source source(code);
+        events.clear();
+        shade::analysis_context context(source.context);
+        std::vector<shade::module_definition *> modules = {source.get_module("")};
+        modules.append_range(source.context.get_program_structure().get_modules());
+        shade::code_walker<std::tuple<check_types...>>(context).walk_module_statements(modules);
+
+        return events;
+    }
+
+    /// The events of a method in a struct with the fields `x` and `y`. Its body starts at column 1 of the second line.
+    std::string get_method_events(const std::string_view body) {
+        parsed_source source(shade::cstring("struct p { i32 x; i32 y; func g(i32 z) { } func f(i32 a, ref p other) {\n" + std::string(body) + "\n} }"));
+        EXPECT_EQ(source.describe_errors(), "") << body;
+        events.clear();
+        shade::analysis_context context(source.context);
+        shade::code_walker<std::tuple<variable_check>>(context).walk_function(*source.get_function("p::f"));
+
+        return events;
+    }
 
     template <typename... check_types>
     std::string get_events(const std::string_view body) {
@@ -192,4 +252,60 @@ TEST(code_walker, facts_in_loops_in_loops) {
     expect_uses("while (c()) { use(1); while (c()) { set(); break; } clear(); }", "");
     expect_uses("while (c()) { foreach (i32 x in items) { use(1); set(); } }", "1");
     expect_uses("while (c()) { while (true) { use(1); if (c()) { break; } } set(); }", "1");
+}
+
+TEST(code_walker, uses_of_variables) {
+    EXPECT_EQ(get_events<variable_check>("i32 x; i32 y = a; i32 z <- a;"), "declared:x read:a declared:y moved:a declared:z");
+    EXPECT_EQ(get_events<variable_check>("a = a + 1;"), "read:a assigned:a");
+    EXPECT_EQ(get_events<variable_check>("a += use(a) ? 1 : 2;"), "read:a read:a assigned:a");
+    EXPECT_EQ(get_events<variable_check>("a++;"), "read:a assigned:a");
+    EXPECT_EQ(get_events<variable_check>("items[a] = 1;"), "read:items read:a");
+    //the length is read again before each pass
+    EXPECT_EQ(get_events<variable_check>("foreach (i32 x in items) { a = x; }"), "read:items read:items declared:x read:x assigned:a");
+    EXPECT_EQ(get_events<variable_check>("u64 s = sizeof(a);"), "declared:s");
+}
+
+TEST(code_walker, uses_of_references) {
+    EXPECT_EQ(get_events<variable_check>("items = { a };"), "read:a read:items");
+    EXPECT_EQ(get_events<variable_check>("items := items;"), "read:items assigned:items");
+    EXPECT_EQ(get_events<variable_check>("ref i32 r := a; r += 1;"), "read:a declared:r read:r read:r");
+    EXPECT_EQ(get_events<variable_check>("ref i32 r := a; r++;"), "read:a declared:r read:r");
+}
+
+TEST(code_walker, uses_of_moved_values) {
+    EXPECT_EQ(get_events<variable_check>("a <- c() ? a : a + 1;"), "moved:a read:a assigned:a");
+    EXPECT_EQ(get_events<variable_check>("i32 x <- items[a];"), "read:items read:a declared:x");
+}
+
+TEST(code_walker, uses_of_fields) {
+    EXPECT_EQ(get_method_events("x = y; this.x = this.y;"), "read:y assigned:x read:y assigned:x");
+    EXPECT_EQ(get_method_events("a = other.x; other.x = 1;"), "read:other assigned:a read:other");
+    EXPECT_EQ(get_method_events("a <- x;"), "moved:x assigned:a");
+    //the fields in the list belong to the new value
+    EXPECT_EQ(get_method_events("p q = { x = a, y <- a };"), "read:a moved:a declared:q");
+}
+
+TEST(code_walker, uses_of_this) {
+    EXPECT_EQ(get_method_events("g(a);"), "this:1 read:a");
+    EXPECT_EQ(get_method_events("this.g(a);"), "this:1 read:a");
+    EXPECT_EQ(get_method_events("other.g(a);"), "read:other read:a");
+    EXPECT_EQ(get_method_events("ref p q := this;"), "this:12 declared:q");
+    EXPECT_EQ(get_method_events("ref func() h := [a, ref x]() { };"), "read:a read:x declared:h");
+    //what is captured without a list has the position of its first use in the lambda
+    EXPECT_EQ(get_method_events("ref func() h := () { x = a; };"), "this:22 read:a declared:h");
+}
+
+TEST(code_walker, module_level_statements_in_the_order_of_the_source) {
+    constexpr std::string_view code = "i32 a = 1; module m { i32 b = 2; module n { i32 c = 3; } i32 d = 4; } i32 e = 5; module o { ; i32 f = 6; }";
+    EXPECT_EQ(get_module_events<variable_check>(code), "declared:a declared:b declared:c declared:d declared:e declared:f");
+    EXPECT_EQ((get_module_events<module_check, function_check>(code)), "modules:4");
+}
+
+TEST(code_walker, module_level_conditionals_stay_together) {
+    EXPECT_EQ(get_module_events<order_check>("i32 a = 1; module m { i32 b = 2; if (a > 3) { a = 4; } else if (a > 5) { a = 6; } else { a = 7; } } a = 8;"),
+              "a 1 = a b 2 = b a 3 > a 4 = a 5 > a 6 = a 7 = a 8 =");
+}
+
+TEST(code_walker, module_with_errors_is_skipped) {
+    EXPECT_EQ(get_module_events<variable_check>("i32 a = 1; module m { i32 b = x; } i32 c = 2;"), "declared:a declared:c");
 }

@@ -23,6 +23,7 @@ The type checker answers the questions that the parser needs to give every expre
 | `check_declaration_access` | Can the name of a struct, function or variable of a module be used in the code of this module? | [Visibility](../language/modules.md#visibility) |
 | `can_be_constant_type` | Can a variable with this type be a constant? | [Constants](../language/variables.md#constants) |
 | `check_assignment` | Does this operator fit the type of the target and the kind of value, in a declaration or an assignment? | [Assigning to references](../language/types/references.md#assigning-to-references), [Moving](../language/types/references.md#moving) |
+| `changes_variable` | Does this operator give the variable or field itself a new value, and not only the value that it refers to? | [Assigning to references](../language/types/references.md#assigning-to-references) |
 | `check_target` | Can this operator change the target? | [Assignment](../language/variables.md#assignment), [Modifiers](../language/types/type-expressions.md#modifiers) |
 | `get_inferred_type` | Which type does a variable get that is declared with `var`? | [Inferred types](../language/types/type-expressions.md#inferred-types) |
 | `has_valid_modifiers` | Is this combination of modifiers allowed? | [Modifiers](../language/types/type-expressions.md#modifiers) |

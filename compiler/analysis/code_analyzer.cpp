@@ -5,16 +5,21 @@
 #include "code_analyzer.hpp"
 
 #include <tuple>
+#include <vector>
 
 #include "../meta/function_definition.hpp"
+#include "../meta/module_definition.hpp"
 #include "../meta/program_structure.hpp"
 
 #include "analysis_context.hpp"
+#include "checks/constant_field_check.hpp"
+#include "checks/constructor_field_check.hpp"
+#include "checks/moved_variable_check.hpp"
 #include "checks/return_path_check.hpp"
 #include "code_walker.hpp"
 
 namespace shade {
-    using all_checks = std::tuple<return_path_check>;
+    using all_checks = std::tuple<return_path_check, moved_variable_check, constructor_field_check, constant_field_check>;
 
     /// Whether the body was parsed for certain types. This includes a function that was generated for such a body.
     static bool is_in_instance(const function_definition &function) {
@@ -53,6 +58,11 @@ namespace shade {
                 context.log_errors(*function);
             }
         };
+
+        std::vector<module_definition *> modules = {structure.get_global_module()};
+        modules.append_range(structure.get_modules());
+        walker.walk_module_statements(modules);
+        context.log_module_errors();
 
         analyze_functions(false);
         take_over_marks_of_templates(structure);

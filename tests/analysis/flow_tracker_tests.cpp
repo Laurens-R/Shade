@@ -42,6 +42,15 @@ TEST_F(flow_tracker_test, set_and_clear) {
     EXPECT_FALSE(is_set());
 }
 
+TEST_F(flow_tracker_test, asking_for_a_fact_is_not_remembered) {
+    flow.begin_loop();
+    EXPECT_FALSE(flow.is_fact_set(fact));
+    flow.set_fact(fact);
+    EXPECT_TRUE(flow.is_fact_set(fact));
+    flow.end_loop_body();
+    EXPECT_TRUE(flow.end_loop().empty());
+}
+
 TEST_F(flow_tracker_test, many_facts_do_not_influence_each_other) {
     constexpr size_t fact_count = 200;
     const size_t first_fact = flow.add_facts(fact_count);

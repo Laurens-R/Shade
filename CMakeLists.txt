@@ -125,6 +125,15 @@ SET( LIB_SHADE_COMPILER
         compiler/analysis/code_walker.hpp
         compiler/analysis/flow_tracker.cpp
         compiler/analysis/flow_tracker.hpp
+        compiler/analysis/module_statement.cpp
+        compiler/analysis/module_statement.hpp
+        compiler/analysis/variable_use.hpp
+        compiler/analysis/checks/constant_field_check.cpp
+        compiler/analysis/checks/constant_field_check.hpp
+        compiler/analysis/checks/constructor_field_check.cpp
+        compiler/analysis/checks/constructor_field_check.hpp
+        compiler/analysis/checks/moved_variable_check.cpp
+        compiler/analysis/checks/moved_variable_check.hpp
         compiler/analysis/checks/return_path_check.cpp
         compiler/analysis/checks/return_path_check.hpp
         compiler/parser/parsing/instance_parser.cpp
@@ -260,7 +269,10 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/analysis/analyzed_source.hpp
         tests/analysis/analysis_context_tests.cpp
         tests/analysis/code_walker_tests.cpp
+        tests/analysis/constant_field_check_tests.cpp
+        tests/analysis/constructor_field_check_tests.cpp
         tests/analysis/flow_tracker_tests.cpp
+        tests/analysis/moved_variable_check_tests.cpp
         tests/analysis/return_path_check_tests.cpp
         tests/parser/variable_identity_tests.cpp
         tests/parser/expression_parser_tests.cpp)

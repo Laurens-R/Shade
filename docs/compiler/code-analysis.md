@@ -59,12 +59,14 @@ class return_path_check {
 
 | Event | When | Receives |
 |---|---|---|
+| `on_module_statements_start` | Before the module-level statements of all modules together | the modules |
 | `on_function_start` | Before the body of a function | the function |
 | `on_function_exit` | At each `return`, and at the end of the body if it can be reached. Not at an `exit`. | the function and the place |
 | `on_function_end` | After the complete body | the function |
 | `on_node` | At a node with one of the types in `node_types` of the check | the node |
 | `on_value_use` | When a value goes somewhere, see [Uses of a value](#uses-of-a-value) | a `value_use` |
-| `on_variable_use` | When a variable, parameter or field is read, assigned, moved or declared | a `variable_use` |
+| `on_variable_use` | When a variable, parameter or field of `this` is read, assigned, moved or declared, see [Uses of a variable](#uses-of-a-variable) | a `variable_use` |
+| `on_this_use` | When `this` is used as a whole: `this` itself, but not `this.x`, and a call to a method of `this` by its name only | the node |
 | `on_remembered_use` | At the end of a loop, for a use of a fact that an earlier pass may have set, see [Loops](#loops) | a `remembered_use`: the fact and the node |
 | `on_program_end` | After all code | |
 
@@ -91,12 +93,39 @@ A `value_use` contains the node of the value, the type that is required, the ope
 
 The checks for a `value_use` run in a fixed order. The first one that reports an error stops the others for that value, so that `i32 a = null;` gives one error and not two.
 
+### Uses of a variable
+
+A `variable_use` contains the action and the node. The node has the [identity](parser/ast.md#ast-nodes) of the variable.
+
+| Action | When |
+|---|---|
+| `read` | The variable is used in any other way. Also if only the value that a reference refers to changes. |
+| `moved` | It is the value after `<-`, or in either branch of a `? :` there. This includes reading it. |
+| `assigned` | The variable itself gets a new value |
+| `declared` | It is declared, with or without an initial value, or as the variable of a `foreach` |
+
+| Code | Uses, in this order |
+|---|---|
+| `a = b;` for a plain value, `a := b;` | `b` read, `a` assigned |
+| `a = b;` for a `ref`, `ptr` or dynamic array | `b` read, `a` read |
+| `a += b;` | `a` read, `b` read, and then `a` assigned, or read again if it is a reference |
+| `a++` | `a` read, and then assigned if it is not a reference |
+| `a.x = b;`, `a[0] = b;` | `a` read, `b` read |
+| `i32 a <- b;` | `b` moved, `a` declared |
+
+- `type_checker::changes_variable` tells whether an operator changes the variable itself. For a type `T`, that is only known in an instance. In the template, it counts as a plain value, so that there is no error that may not hold for every type.
+- The assignment itself comes after the value, so a reference that is moved in the value cannot be used to store it: `a = f(<- a);` is an error for an `owned ref`.
+- While the walker walks through the value of an assignment, it remembers which variables were read in the target. A `moved` use of one of them has `is_used_in_target`. If the target is a complete variable, it is not such a use.
+- `this.x` is a use of the field `x`, the same as `x`. In `other.x`, only `other` is used.
+- The fields in an initializer list, and those of a lambda, belong to a new value. They are not a use.
+- Everything that a lambda captures is used at the `lambda` node. An error has the position of the first use in the lambda, or of the name in the capture list.
+
 ### Checks in the first version
 
 | Check | Error states in the specification | Uses |
 |---|---|---|
 | `return_path_check` | Missing `return`, reported at the `}` of the function | flow |
-| `moved_variable_check` | Use of a moved variable | flow |
+| `moved_variable_check` | Use of a moved variable, move of a variable in the target | flow |
 | `constructor_field_check` | Field without a value | flow |
 | `constant_field_check` | `const` field is given twice | flow |
 | `null_value_check` | `null` without a type, `null` for a type that cannot be null | value |
@@ -150,7 +179,7 @@ The walker follows the order in which the program runs, and not the order of the
 | `if` with its `else if` and `else` | each condition, with a branch for its body |
 | `while` | condition, body, back to the condition |
 | `for` | initializer, condition, body, update, back to the condition |
-| `foreach` | the array, the variable, body, back to the variable |
+| `foreach` | the array, the variable, body, back to the variable. If the array is a variable, it is read again before each pass, because its [length](../language/statements.md#foreach) is. |
 
 - The nodes of an `else if` and `else` follow the `if` in the same list, see [AST nodes](parser/ast.md#ast-nodes). The walker handles them together.
 - A `sizeof` is never executed, so nothing in it counts as a use.
@@ -182,6 +211,8 @@ Some checks depend on the path that the program takes. Shade has no `goto`, so t
 | `moved_variable_check` | parameter and local variable, and in module-level statements, variable of a module | when it is moved | when it gets a value, or is declared | a use while it is set |
 | `constructor_field_check` | field without a zero value | at the start of the constructor | when it is assigned | a use of the field or of [`this` as a whole](../language/structs.md#fields-in-a-constructor), or the end of the constructor, while it is set |
 | `constant_field_check` | `const` field | when it is assigned | never | an assignment while it is set |
+
+An error about `this` as a whole, or about the end of the constructor, names all fields that miss a value there. Each `return` with fields that miss a value is an error.
 
 A variable of a module that is moved in a function, and a captured variable that is moved in a lambda, get their [zero value](../language/types/references.md#moving) and have no fact. `move_source_check` verifies that their type has one.
 
@@ -235,9 +266,10 @@ A call to a function value is not followed, because it is not certain which func
 ### Errors
 
 - A check reports through `analysis_context`, which sets `has_errors` on the definition that is analyzed. An error in an instance only marks the instance, and not the code that uses it, unlike an error of the [parser](parser/ast.md#definitions-with-an-error): that code has already been analyzed, and no code is generated after any error.
+- An error in a module-level statement marks the module that contains the statement. The errors of all modules are logged together, in the order of the source.
 - An error in a generated function also marks the function or module around it, see [Generated definitions](generated-definitions.md).
 - The errors of a definition are collected, and logged in the order of the source. An error of a loop is only known at its end, and would otherwise come too late. The same error at the same place, found by a loop and by a loop around it, is logged once.
-- One problem gives one error. After an error about a fact, that fact is cleared, so that not every following use of a moved variable is reported.
+- One problem gives one error. After an error about a fact, that fact is cleared, so that not every following use of a moved variable is reported. `constant_field_check` is the exception: every assignment too many has to be removed, so each one is an error.
 - An error in an instance is reported at the [place of use](parser/struct-instances.md#errors-in-an-instance), with the same `generic_use_scope` as in the parser.
 
 ### Conversions
@@ -263,6 +295,7 @@ If a value needs an automatic conversion, the AST must get a `conversion` node, 
 | `code_walker.hpp` | The walk. A template, so it has no `.cpp` file. |
 | `flow_tracker` | Facts, branches and loops |
 | `analysis_context` | What the checks share |
+| `module_statement` | The module-level statements of all modules, in the order of the source |
 | `value_use.hpp`, `variable_use.hpp` | The data of the events |
 | `checks/` | One `.cpp` and `.hpp` for each check, with the name of its class |
 
