@@ -55,15 +55,21 @@ Everything is in `shared/bytecode`, with one class or struct for each file:
 
 | Part | Responsibility |
 |---|---|
-| `bytecode_type` | The [types](bytecode.md#types) of a register, with their size |
+| `bytecode_type`, `bytecode_number` | The [types](bytecode.md#types) of a register with their size, and the types of all numbers |
 | `opcode` | Only the `enum` with all instructions, in the order of the domains |
-| `opcode_properties` | Joins the tables of the domains to one `constexpr` table. A `static_assert` checks that each instruction is in it exactly once. |
+| `opcode_properties` | What must be known about each instruction |
+| `opcode_table` | Joins the tables of the domains to one `constexpr` table. It does not compile if an instruction is not in exactly one of them. |
 | `instruction` | One instruction |
 | `bytecode_block`, `bytecode_function`, `bytecode_program` | The [parts of a program](bytecode.md#parts-of-a-program). Only data. |
+| `instruction_writer` | Adds instructions and registers to a function. Only used by the domains and by `function_builder`. |
 | `function_builder` | The only way to add blocks and instructions. Gives out the numbers of blocks, slots and registers, and has one member for each domain, see [Domains](#domains). |
-| `bytecode_verifier` | Checks a function, see [Verification](bytecode.md#verification). The structure of the blocks and the use of registers are checked by a class each: `block_verifier` and `register_verifier`. The types of an instruction are checked by its domain. |
+| `bytecode_verifier` | Checks a function, see [Verification](bytecode.md#verification). It uses a class for each kind of rule: `block_verifier` for the structure of the blocks, `instruction_verifier` for a single instruction, which asks its domain to check the types, and `register_verifier` for the use of registers. |
+| `verification_error` | A mistake that the verifier found, with the block and the instruction |
+| `block_targets` | Gives the blocks that an instruction can continue with |
+| `block_dominance` | Tells which blocks always run before another one. Used by `register_verifier`, and later by the optimizer. |
 | `bytecode_printer` | Writes a function as [text](bytecode.md#notation) |
-| `runtime_function` | The list of the functions of the runtime that `call_runtime` can call, with their signatures |
+| `runtime_error_kind` | The errors that the instruction `check` can cause |
+| `runtime_function` | The list of the functions of the runtime that `call_runtime` can call, with their signatures. Both are added when these functions are designed. |
 
 ### Domains
 
@@ -158,7 +164,3 @@ The backend gets the same division. `backend/lowering` has a class for each doma
 | `tests/runtime` | A source is compiled and run |
 
 A helper `emitted_source` in `tests/emit` does for the bytecode what `parsed_source` and `analyzed_source` do for the steps before it. A domain `emit_benchmarks` is added to the [benchmarks](../benchmarks.md).
-
-## Code that is removed
-
-`compiler/emit/emit`, `runtime/vm`, `shared/instruction.hpp`, `shared/opcodes.hpp` and `shared/vmconstants.hpp` belong to the virtual machine of an earlier project. Nothing in the compiler uses them.

@@ -1,0 +1,81 @@
+//
+// Created by Laurens Ruijtenberg on 23/12/2026.
+//
+
+#include <cstddef>
+
+#include <gtest/gtest.h>
+
+#include <shared/bytecode/bytecode_number.hpp>
+#include <shared/bytecode/bytecode_type.hpp>
+
+#include "built_function.hpp"
+
+using shade::block_number;
+using shade::bytecode_type;
+using shade::file_number;
+using shade::register_number;
+using shade::slot_number;
+
+TEST(function_builder, starts_with_the_parameters_of_the_function) {
+    const built_function test({.parameters = {bytecode_type::i32, bytecode_type::f64}});
+
+    EXPECT_EQ(test.program.functions[0].blocks.size(), 1);
+    EXPECT_EQ(test.builder.get_block(), block_number{0});
+    EXPECT_EQ(test.parameter(0), register_number{0});
+    EXPECT_EQ(test.parameter(1), register_number{1});
+    EXPECT_EQ(test.builder.get_type(test.parameter(1)), bytecode_type::f64);
+}
+
+TEST(function_builder, a_new_block_does_not_become_the_current_one) {
+    built_function test;
+    const auto block = test.builder.add_block({bytecode_type::boolean});
+
+    EXPECT_EQ(block, block_number{1});
+    EXPECT_EQ(test.builder.get_block(), block_number{0});
+    test.builder.set_block(block);
+    EXPECT_EQ(test.builder.get_block(), block);
+    EXPECT_EQ(test.builder.get_type(test.builder.get_parameter(block, 0)), bytecode_type::boolean);
+}
+
+TEST(function_builder, block_is_ended) {
+    built_function test;
+    EXPECT_FALSE(test.builder.is_block_ended());
+    test.builder.constants.boolean(true);
+    EXPECT_FALSE(test.builder.is_block_ended());
+    test.builder.block_ends.return_values();
+    EXPECT_TRUE(test.builder.is_block_ended());
+}
+
+TEST(function_builder, slots_are_numbered) {
+    built_function test;
+    EXPECT_EQ(test.builder.add_slot(4, 4), slot_number{0});
+    EXPECT_EQ(test.builder.add_slot(24, 8), slot_number{1});
+    EXPECT_EQ(test.function().slots[1].size, 24);
+    EXPECT_EQ(test.function().slots[1].alignment, 8);
+}
+
+TEST(function_builder, the_same_position_is_stored_once) {
+    built_function test({.parameters = {bytecode_type::i32}});
+    test.builder.set_position({.file = file_number{0}, .line = 3});
+    test.builder.checks.check_divisor(test.parameter(0));
+    test.builder.checks.check_divisor(test.parameter(0));
+    EXPECT_EQ(test.function().positions.size(), 1);
+
+    test.builder.set_position({.file = file_number{0}, .line = 4});
+    test.builder.checks.check_divisor(test.parameter(0));
+    EXPECT_EQ(test.function().positions.size(), 2);
+    EXPECT_EQ(test.function().positions[1].line, 4);
+}
+
+TEST(function_builder, functions_can_be_added_while_one_is_filled) {
+    built_function test;
+    test.program.functions.reserve(1);
+
+    for (size_t index = 0; index < 100; ++index) {
+        test.program.functions.push_back({.name = "other"});
+    }
+
+    test.builder.block_ends.return_values();
+    EXPECT_EQ(test.print_last(), "return");
+}

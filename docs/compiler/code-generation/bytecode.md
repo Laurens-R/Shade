@@ -68,7 +68,11 @@ function 3 "largest" (i32, i32) -> i32
     return %3
 ```
 
-`%2` is a register. The type after the name of an instruction is that of its operands, or of the value in memory.
+- `%2` is a register.
+- The type after the name of an instruction is that of its operands, or of the value in memory. For a conversion, it is the type of the result: `%1 = extend_signed i64 %0`.
+- What an instruction refers to comes first, followed by its operands: `%2 = call 1, %0, %1` calls function 1. Only the error of a `check` comes last.
+- A check or call ends with its position: `check_divisor i32 %0 at 0:12` is line 12 of file 0.
+- An integer constant is written as a signed number.
 
 ## Instructions
 
@@ -214,7 +218,7 @@ Each check and each call has a position in the source: the file and the line. No
 
 ## Verification
 
-A verifier checks whether the bytecode of a function is correct. It runs in the tests and in a debug build of the compiler, after emitting and after each optimization. An error is a mistake in the compiler, so it gives a `compiler_exception`.
+A verifier checks whether the bytecode of a function is correct. It runs in the tests and in a debug build of the compiler, after emitting and after each optimization. It returns the first error. That is a mistake in the compiler, which gives a `compiler_exception` for it.
 
 - Each register gets a value once, and that happens before every use, on every path.
 - The number and the types of the operands, arguments, parameters and results are correct.

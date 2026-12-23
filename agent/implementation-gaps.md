@@ -22,6 +22,7 @@ The type rules of Q283 to Q301 are built since 2026-12-23. What is left:
 | Gap | Location | Source |
 |---|---|---|
 | A runtime error must report the file and the line, but `source_position` only has a line and a column. | `compiler/meta/source_position.hpp` | read |
+| `call_runtime` and the list of runtime functions do not exist, because these functions are not designed yet. The same holds for the part `types` of a `bytecode_program`, for the host interface. | `shared/bytecode` | read |
 
 ## Lexer
 

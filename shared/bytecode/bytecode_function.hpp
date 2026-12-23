@@ -1,0 +1,59 @@
+//
+// Created by Laurens Ruijtenberg on 23/12/2026.
+//
+
+#ifndef SHADE_BYTECODE_FUNCTION_HPP
+#define SHADE_BYTECODE_FUNCTION_HPP
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "bytecode_block.hpp"
+#include "bytecode_number.hpp"
+#include "bytecode_type.hpp"
+#include "function_signature.hpp"
+#include "instruction.hpp"
+
+namespace shade {
+    /// A place on the stack that exists until the function ends.
+    struct stack_slot {
+        size_t size = 0;
+        size_t alignment = 1;
+    };
+
+    /// A place in the source, for a runtime error.
+    struct bytecode_position {
+        file_number file{};
+        uint32_t line = 0;
+
+        bool operator==(const bytecode_position &) const = default;
+    };
+
+    /// A function in the bytecode. Use `function_builder` to fill it. See /docs/compiler/code-generation/bytecode.md#functions.
+    struct bytecode_function {
+        std::string name;
+        function_signature signature;
+        std::vector<stack_slot> slots;
+        /// The function starts at the first one.
+        std::vector<bytecode_block> blocks;
+        /// The type of each register, with its number as the index.
+        std::vector<bytecode_type> register_types;
+        /// The operands of all instructions, and the arguments of all targets.
+        std::vector<register_number> operands;
+        std::vector<block_target> targets;
+        std::vector<bytecode_position> positions;
+
+        [[nodiscard]] std::span<const register_number> get_operands(const instruction &instruction) const {
+            return std::span(operands).subspan(instruction.first_operand, instruction.operand_count);
+        }
+
+        [[nodiscard]] std::span<const register_number> get_arguments(const block_target &target) const {
+            return std::span(operands).subspan(target.first_argument, target.argument_count);
+        }
+    };
+} // shade
+
+#endif //SHADE_BYTECODE_FUNCTION_HPP

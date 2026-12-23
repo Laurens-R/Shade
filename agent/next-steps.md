@@ -53,9 +53,19 @@ First, five designs are made, in this order. Nothing is built before the user ha
 |---|---|---|
 | 1 | The [instructions of the bytecode](../docs/compiler/code-generation/bytecode.md) | approved by the user on 2026-12-23 |
 | 2 | The [organisation of the code](../docs/compiler/code-generation/code-organisation.md) of the compiler side, asked for by the user on 2026-12-23 | approved on 2026-12-23. The user wants clear separate `.cpp` and `.hpp` files for each domain, or even for each instruction, because an earlier project had everything in one large file. The section [Division into files](../docs/compiler/code-generation/code-organisation.md#division-into-files) was added for this. |
-| 3 | How each part of the language is [translated](../docs/compiler/code-generation/translation.md) to it. Only part 1 is written; the others follow before they are built. | draft, waits for the user |
+| 3 | How each part of the language is [translated](../docs/compiler/code-generation/translation.md) to it. Only part 1 is written; the others follow before they are built. | part 1 approved on 2026-12-23 |
 | 4 | The operations of the machine layer, and the classes of `backend` | not started |
 | 5 | The memory manager, the functions of the runtime, and its classes | not started |
+
+State of the code for part 1:
+
+| Subsystem | State |
+|---|---|
+| `shared/bytecode` | built on 2026-12-23, not committed yet, without `call_runtime` and the types for the host. Tests in `tests/bytecode`. All 1167 tests pass. The old code of the virtual machine is removed. |
+| `compiler/emit` | not started; its design is approved. `get_module_statements` moves to `compiler/meta` first. |
+| `backend`, `runtime` | not designed yet, see designs 4 and 5. Only the part of the runtime that part 1 needs is designed first; the memory manager can wait until part 4. |
+
+The user wants independent work done by subagents where possible.
 
 ## How the user wants to work
 

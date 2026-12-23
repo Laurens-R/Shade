@@ -62,11 +62,57 @@ endfunction()
 SET( LIB_SHADE_SHARED shared/utils/cstring.hpp
         shared/utils/cstring.cpp
         shared/utils/dense_enum_map.hpp
-        shared/instruction.hpp
-        shared/opcodes.hpp
         shared/utils/flagutils.hpp
         shared/utils/unicode.hpp
-        shared/utils/unicode.cpp)
+        shared/utils/unicode.cpp
+        shared/bytecode/block_dominance.cpp
+        shared/bytecode/block_dominance.hpp
+        shared/bytecode/block_targets.hpp
+        shared/bytecode/block_verifier.cpp
+        shared/bytecode/block_verifier.hpp
+        shared/bytecode/bytecode_block.hpp
+        shared/bytecode/bytecode_function.hpp
+        shared/bytecode/bytecode_number.hpp
+        shared/bytecode/bytecode_printer.cpp
+        shared/bytecode/bytecode_printer.hpp
+        shared/bytecode/bytecode_program.hpp
+        shared/bytecode/bytecode_type.hpp
+        shared/bytecode/bytecode_verifier.cpp
+        shared/bytecode/bytecode_verifier.hpp
+        shared/bytecode/function_builder.cpp
+        shared/bytecode/function_builder.hpp
+        shared/bytecode/function_signature.hpp
+        shared/bytecode/instruction.hpp
+        shared/bytecode/instruction_verifier.cpp
+        shared/bytecode/instruction_verifier.hpp
+        shared/bytecode/instruction_writer.cpp
+        shared/bytecode/instruction_writer.hpp
+        shared/bytecode/opcode.hpp
+        shared/bytecode/opcode_properties.hpp
+        shared/bytecode/opcode_table.hpp
+        shared/bytecode/register_verifier.cpp
+        shared/bytecode/register_verifier.hpp
+        shared/bytecode/runtime_error_kind.hpp
+        shared/bytecode/typed_instruction.hpp
+        shared/bytecode/verification_error.hpp
+        shared/bytecode/instructions/block_end_instructions.cpp
+        shared/bytecode/instructions/block_end_instructions.hpp
+        shared/bytecode/instructions/call_instructions.cpp
+        shared/bytecode/instructions/call_instructions.hpp
+        shared/bytecode/instructions/check_instructions.cpp
+        shared/bytecode/instructions/check_instructions.hpp
+        shared/bytecode/instructions/comparison_instructions.cpp
+        shared/bytecode/instructions/comparison_instructions.hpp
+        shared/bytecode/instructions/constant_instructions.cpp
+        shared/bytecode/instructions/constant_instructions.hpp
+        shared/bytecode/instructions/conversion_instructions.cpp
+        shared/bytecode/instructions/conversion_instructions.hpp
+        shared/bytecode/instructions/float_instructions.cpp
+        shared/bytecode/instructions/float_instructions.hpp
+        shared/bytecode/instructions/integer_instructions.cpp
+        shared/bytecode/instructions/integer_instructions.hpp
+        shared/bytecode/instructions/memory_instructions.cpp
+        shared/bytecode/instructions/memory_instructions.hpp)
 
 SET( LIB_SHADE_COMPILER
 
@@ -164,12 +210,6 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/enum_parser.hpp
         compiler/parser/scanning/parse_methods.cpp
         compiler/parser/scanning/parse_methods.hpp
-        runtime/vm/opcode_execution.hpp
-        compiler/emit/emit.cpp
-        compiler/emit/emit.hpp
-        runtime/vm/stack.cpp
-        runtime/vm/stack.hpp
-        shared/vmconstants.hpp
         compiler/parser/parsing/function_parser.cpp
         compiler/parser/parsing/function_parser.hpp
         compiler/meta/definition_pointer.hpp
@@ -223,9 +263,7 @@ SET( LIB_SHADE_COMPILER
 )
 
 SET( LIB_SHADE_RUNTIME
-        runtime/runtime.cpp
-        runtime/vm/vmstate.hpp
-        runtime/vm/register.hpp)
+        runtime/runtime.cpp)
 
 add_library(lib_shade_shared OBJECT ${LIB_SHADE_SHARED})
 target_include_directories(lib_shade_shared PUBLIC ${CMAKE_SOURCE_DIR})
@@ -245,6 +283,23 @@ enable_testing()
 add_executable(tests tests/lang/namespace_tests.cpp
         tests/ast/ast_node_tests.cpp
         tests/shared/cstring_tests.cpp
+        tests/bytecode/built_function.hpp
+        tests/bytecode/block_dominance_tests.cpp
+        tests/bytecode/block_verifier_tests.cpp
+        tests/bytecode/bytecode_printer_tests.cpp
+        tests/bytecode/bytecode_verifier_tests.cpp
+        tests/bytecode/function_builder_tests.cpp
+        tests/bytecode/instruction_verifier_tests.cpp
+        tests/bytecode/register_verifier_tests.cpp
+        tests/bytecode/instructions/block_end_instructions_tests.cpp
+        tests/bytecode/instructions/call_instructions_tests.cpp
+        tests/bytecode/instructions/check_instructions_tests.cpp
+        tests/bytecode/instructions/comparison_instructions_tests.cpp
+        tests/bytecode/instructions/constant_instructions_tests.cpp
+        tests/bytecode/instructions/conversion_instructions_tests.cpp
+        tests/bytecode/instructions/float_instructions_tests.cpp
+        tests/bytecode/instructions/integer_instructions_tests.cpp
+        tests/bytecode/instructions/memory_instructions_tests.cpp
         tests/lexer/lexer_tests.cpp
         tests/parser/parsed_source.hpp
         tests/parser/parser_tests.cpp
