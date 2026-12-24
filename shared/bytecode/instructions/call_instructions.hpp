@@ -6,6 +6,7 @@
 #define SHADE_CALL_INSTRUCTIONS_HPP
 
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
@@ -17,6 +18,7 @@
 #include "../instruction_writer.hpp"
 #include "../opcode.hpp"
 #include "../opcode_properties.hpp"
+#include "../runtime_function.hpp"
 #include "../typed_instruction.hpp"
 
 namespace shade {
@@ -28,13 +30,19 @@ namespace shade {
             /// The signature of the function that the instruction calls.
             static const function_signature &get_signature(const bytecode_program &program, const instruction &call);
 
+            /// Whether the call can have more arguments than the signature.
+            static bool has_variable_arguments(const bytecode_program &program, const instruction &call);
+            /// Checks the arguments that come after those of the signature.
+            static std::optional<std::string> check_variable_arguments(const typed_instruction &instruction, size_t first_index);
+
             std::vector<register_number> write_call(const instruction &call, const std::vector<register_number> &operands);
 
         public:
             static constexpr std::array properties = {
                 opcode_properties{.operation = opcode::call, .name = "call", .operand_count = std::nullopt, .results = result_rule::by_signature, .reference = reference_kind::function, .needs_position = true, .has_effect = true},
                 opcode_properties{.operation = opcode::call_address, .name = "call_address", .operand_count = std::nullopt, .results = result_rule::by_signature, .reference = reference_kind::signature, .needs_position = true, .has_effect = true},
-                opcode_properties{.operation = opcode::call_external, .name = "call_external", .operand_count = std::nullopt, .results = result_rule::by_signature, .reference = reference_kind::external_function, .needs_position = true, .has_effect = true}
+                opcode_properties{.operation = opcode::call_external, .name = "call_external", .operand_count = std::nullopt, .results = result_rule::by_signature, .reference = reference_kind::external_function, .needs_position = true, .has_effect = true},
+                opcode_properties{.operation = opcode::call_runtime, .name = "call_runtime", .operand_count = std::nullopt, .results = result_rule::by_signature, .reference = reference_kind::runtime_function, .needs_position = true, .has_effect = true}
             };
 
             explicit call_instructions(instruction_writer &writer);
@@ -42,7 +50,9 @@ namespace shade {
             std::vector<register_number> call(function_number function, const std::vector<register_number> &arguments);
             /// The address is the first operand, before the arguments.
             std::vector<register_number> call_address(register_number address, signature_number signature, const std::vector<register_number> &arguments);
-            std::vector<register_number> call_external(external_function_number function, const std::vector<register_number> &arguments);
+            /// The types are those of the arguments that come after the parameters.
+            std::vector<register_number> call_external(external_function_number function, const std::vector<register_number> &arguments, const std::vector<c_value_type> &variable_types = {});
+            std::vector<register_number> call_runtime(runtime_function function, const std::vector<register_number> &arguments);
 
             /// Returns the error if the arguments and the results do not fit the signature of the function that is called.
             static std::optional<std::string> check_types(const typed_instruction &instruction);

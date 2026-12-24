@@ -82,4 +82,6 @@ The rules without a type key are not used for the code map, but by the parsers o
 
 The range `function_return_type` also contains the `{` of the body, or the `;` of an external function, because it is captured with `take_token_until`. The type expression parser ignores it, because it stops at the end of the type.
 
+The `(…)` of a function can contain a `...`. `parse_signature` checks its place, and not the code map.
+
 The complete syntax is defined in [Grammar](../../language/grammar.md).

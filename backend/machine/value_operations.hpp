@@ -30,7 +30,9 @@ namespace shade {
             /// The address does not have to be aligned.
             void load(machine_register result, machine_register address, int64_t offset) const;
             void store(machine_register address, int64_t offset, machine_register value) const;
-            void slot_address(machine_register result, machine_slot slot) const;
+            /// Loads from a place on the stack, without a register for its address. The offset must be a multiple of the size of the value.
+            void load_slot(machine_register result, machine_slot slot, uint32_t offset) const;
+            void slot_address(machine_register result, machine_slot slot, uint32_t offset = 0) const;
             /// The address of a function in the same program. It can still be without code.
             void code_address(machine_register result, const machine_function &function) const;
             /// The address plus the index multiplied by the size. The index is an `i64`.

@@ -42,7 +42,7 @@ namespace shade {
             }
 
             const bool is_last = index + 1 == parts.size();
-            const auto condition = p_context.expressions.emit_register(part.get_argument_node(0));
+            const auto condition = p_context.statements.emit_condition(part.get_argument_node(0));
             const auto body = builder.add_block();
             const auto if_false = is_last ? get_end(end) : builder.add_block();
             builder.block_ends.branch(condition, {.block = body, .arguments = {}}, {.block = if_false, .arguments = {}});

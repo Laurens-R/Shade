@@ -217,14 +217,14 @@ second.value;                   // error: second was moved
 show();                         // ok: second is null in show
 ```
 
-The parts of the target of an assignment are [evaluated before the value](../expressions.md#order-of-evaluation). A variable that is used in the target can therefore not be moved in the value, because the result could be stored in an object that no longer exists. This also holds for a field of `this`, and for a variable that gets its zero value when it is moved. It does not matter whether the move is certain to happen.
+The parts of the target of an assignment are [evaluated before the value](../expressions.md#order-of-evaluation). A variable that is used in the target can therefore not be moved in the value, because the result could be stored in an object that no longer exists. This also holds for every field, as in `x.next.value = take(<- x.next);`, and for a variable that gets its zero value when it is moved. The compiler only compares what is written: it does not see that two different names refer to the same object, and an element of an array counts as the same as every other element of that array only if its index is the same constant. It does not matter whether the move is certain to happen.
 
 ```shade
 n.value = take(<- n);           // error: n is used in the target
 items[0] = count(<- items);     // error: items is used in the target
 
 i32 result = take(<- n);        // ok, but n cannot be used afterwards
-n := make(<- n);                // ok: n itself gets a new value
+n <- make(<- n);                // ok: n itself gets a new value
 ```
 
 | Type | What `a <- b;` transfers |
@@ -421,7 +421,7 @@ r :== x + 1;    // error
 | Address without a type | The value at the address in `ptr(...)` is used directly, as in `ptr(a) + 1` | compile |
 | Move between different kinds | One side of `<-` is a plain value, `ref`, `ptr` or `owned ref`, and the other side is another one of these. `null` is allowed for everything that can be null. | compile |
 | Use of a moved variable | A variable is used after it was moved, or may have been moved on any path, and has not been given a new value since | compile |
-| Move of a variable in the target | The value of an assignment moves a variable, or a field of `this`, that is used in the target, as in `n.value = take(<- n);`. Not if the variable itself gets the new value. | compile |
+| Move of a variable in the target | The value of an assignment moves a variable or field that is used in the target, as in `n.value = take(<- n);`. Not if the variable itself gets the new value. | compile |
 | Move without a zero value | A field, an array element, a variable of a module in a function, or a captured variable in a lambda is moved, and its type has no [zero value](../variables.md#zero-value). Also for another variable that a function or lambda can still reach, see [Moving](#moving). | compile |
 | Comparison without an address | One side of `:==` or `!==` is a literal or another temporary value. An integer literal next to a `ptr` is allowed. | compile |
 

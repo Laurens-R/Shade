@@ -1,0 +1,95 @@
+//
+// Created by Laurens Ruijtenberg on 24/12/2026.
+//
+
+#include "object_creator.hpp"
+
+#include <format>
+#include <stdexcept>
+
+#include <backend/execution_error.hpp>
+#include <shared/bytecode/struct_description.hpp>
+
+#include "../error_texts.hpp"
+#include "../runtime.hpp"
+#include "../runtime_error.hpp"
+#include "type_name.hpp"
+
+namespace shade {
+    namespace {
+        /// The source has no line for a block that the host creates.
+        constexpr block_origin host_origin = 0;
+    }
+
+    void *object_creator::allocate(const uint64_t size) const {
+        return reinterpret_cast<void *>(p_owner.p_memory.allocate(size, host_origin));
+    }
+
+    void *object_creator::allocate_array(const uint64_t length, const uint64_t element_size) const {
+        const auto address = p_owner.p_memory.allocate_array(length, element_size, host_origin);
+
+        if (address == 0) {
+            throw runtime_error(std::string(error_texts::get_text(execution_error_kind::no_memory_left)), "", 0);
+        }
+
+        return reinterpret_cast<void *>(address);
+    }
+
+    void object_creator::fail(const std::string_view text, const struct_description &description) {
+        throw std::logic_error(std::format("runtime: the struct `{}` {}.", description.path, text));
+    }
+
+    const struct_description &object_creator::get_struct(const std::type_index type) const {
+        const auto *const description = p_owner.p_host_types.find_struct(type);
+
+        if (description == nullptr) {
+            throw std::logic_error(std::format("runtime: the C++ type `{}` is not registered.", get_type_name(type)));
+        }
+
+        return *description;
+    }
+
+    int64_t object_creator::get_enum_zero_value(const std::type_index type) const {
+        const auto value = p_owner.p_host_types.find_enum_zero_value(type);
+
+        if (!value) {
+            throw std::logic_error(std::format("runtime: the C++ type `{}` is not registered.", get_type_name(type)));
+        }
+
+        return *value;
+    }
+
+    bool object_creator::has_constructors(const struct_description &description) {
+        return !description.constructors.empty();
+    }
+
+    void object_creator::check_zero_value(const std::type_index type) const {
+        if (const auto &description = get_struct(type); !description.zero_value_function) {
+            fail("has no zero value", description);
+        }
+    }
+
+    void object_creator::write_zero_value(const std::type_index type, void *const address) const {
+        const std::array arguments = {reinterpret_cast<uint64_t>(address)};
+        call(*get_struct(type).zero_value_function, arguments);
+    }
+
+    function_number object_creator::find_constructor(const struct_description &description, const std::vector<host_type_description> &parameters) const {
+        const auto &types = p_owner.p_host_types;
+        const auto is_same = [&](const std::string &name, const host_type_description &parameter) {
+            return types.find_missing_types(parameter).empty() && types.is_released_correctly(parameter) && types.get_name(parameter) == name;
+        };
+
+        for (const auto &constructor : description.constructors) {
+            if (std::ranges::equal(constructor.parameter_types, parameters, is_same)) {
+                return constructor.function;
+            }
+        }
+
+        fail("has no constructor with these parameters", description);
+    }
+
+    void object_creator::call(const function_number function, const std::span<const uint64_t> arguments) const {
+        p_owner.call(function, arguments, {});
+    }
+} // shade

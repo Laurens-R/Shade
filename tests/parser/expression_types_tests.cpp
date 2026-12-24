@@ -382,6 +382,32 @@ TEST(expression_types, explicit_conversions_of_literals) {
     expect_types({{"u8(5) + a", "(+ i32(u8(5)) a) : i32"}});
 }
 
+//a shift has the type of its left operand, so only a literal there takes the type of the context
+TEST(expression_types, shifts_of_literals) {
+    expect_types({
+        {"1 << a", "(<< 1 a) : i64"}, {"a + (1 << b)", "(+ a (<< 1 b)) : i32"}, {"a | (1 << b | 2)", "(| a (| (<< 1 b) 2)) : i32"}, {"a + (~(1 << b))", "(+ a (~ (<< 1 b))) : i32"},
+        {"a << b", "(<< a b) : i32"}, {"b + (a << 1)", "(+ b i64((<< a 1))) : i64"}
+    });
+
+    for (const auto &[expression, expected] : std::vector<std::pair<std::string_view, std::string_view>>{{"u8(1 << u)", "i64"}, {"i32(1 << u)", "i64"}, {"u8(1 << 2)", "u8"}}) {
+        SCOPED_TRACE(expression);
+        EXPECT_EQ(describe_converted_type(expression), expected);
+    }
+
+    expect_error_in_each_expression(does_not_fit("i32"), {"a + (4294967296 << a)"});
+}
+
+//a `bool` follows the number next to it, so with a literal, both take the type of the context
+TEST(expression_types, literals_next_to_a_bool) {
+    expect_types({
+        {"t * 10", "(* i64(t) 10) : i64"}, {"a + t * 10", "(+ a (* i32(t) 10)) : i32"}, {"a + 10 * t", "(+ a (* 10 i32(t))) : i32"}, {"a + (t << 2)", "(+ a (<< i32(t) 2)) : i32"},
+        {"d + t * 10", "(+ d (* f64(t) 10)) : f64"}, {"a + (t * 10 + t)", "(+ a (+ (* i32(t) 10) i32(t))) : i32"},
+        //an explicit conversion, or another number, does determine the type
+        {"a + i64(t) * 10", "(+ i64(a) (* i64(t) 10)) : i64"}, {"a + t * b", "(+ i64(a) (* i64(t) b)) : i64"}, {"a + (t << b)", "(+ i64(a) (<< i64(t) b)) : i64"}
+    });
+    expect_error_in_each_expression(does_not_fit("i32"), {"a + t * 4294967296"});
+}
+
 //see /docs/language/types/references.md#raw-addresses
 TEST(expression_types, raw_addresses) {
     expect_types({

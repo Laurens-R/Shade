@@ -50,14 +50,3 @@ TEST(call_lowering, call_address) {
 
     EXPECT_EQ(program.run({5}), std::vector<uint64_t>{0xFFFF'FFFB});
 }
-
-TEST(call_lowering, call_external_is_not_supported) {
-    executed_program program;
-    program.program.external_functions.push_back({.path = "f", .library = {}, .name = {}, .signature = {}});
-    const auto function = program.add_function({});
-    function_builder builder(program.program, function);
-    (void) builder.calls.call_external(shade::external_function_number{0}, {});
-    builder.block_ends.return_values();
-
-    EXPECT_THROW(program.generate(), shade::backend_exception);
-}

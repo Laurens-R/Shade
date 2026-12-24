@@ -66,6 +66,7 @@ class return_path_check {
 | `on_node` | At a node with one of the types in `node_types` of the check | the node |
 | `on_value_use` | When a value goes somewhere, see [Uses of a value](#uses-of-a-value). Returns whether the check reported an error. | a `value_use` |
 | `on_variable_use` | When a variable, parameter or field of `this` is read, assigned, moved or declared, see [Uses of a variable](#uses-of-a-variable) | a `variable_use` |
+| `on_moved_target_part` | When the value of an assignment moves a field or element that the target uses, such as `x.next` in `x.next.value = take(<- x.next);` | the node that is moved |
 | `on_this_use` | When `this` is used as a whole: `this` itself, but not `this.x`, and a call to a method of `this` by its name only | the node |
 | `on_remembered_use` | At the end of a loop, for a use of a fact that an earlier pass may have set, see [Loops](#loops) | a `remembered_use`: the fact and the node |
 | `on_program_end` | After all code | |
@@ -130,6 +131,7 @@ A `variable_use` contains the action and the node. The node has the [identity](p
 - `type_checker::changes_variable` tells whether an operator changes the variable itself. For a type `T`, that is only known in an instance. In the template, it counts as a plain value, so that there is no error that may not hold for every type.
 - The assignment itself comes after the value, so a reference that is moved in the value cannot be used to store it: `a = f(<- a);` is an error for an `owned ref`.
 - While the walker walks through the value of an assignment, it remembers which variables were read in the target. A `moved` use of one of them has `is_used_in_target`. If the target is a complete variable, it is not such a use.
+- It also remembers the fields and elements that were read in the target. If the value moves one of them, that is `on_moved_target_part`. `written_place` compares them as they are written, so another path to the same object is not found.
 - `this.x` is a use of the field `x`, the same as `x`. In `other.x`, only `other` is used.
 - The fields in an initializer list, and those of a lambda, belong to a new value. They are not a use.
 - Everything that a lambda captures is used at the `lambda` node. An error has the position of the first use in the lambda, or of the name in the capture list.
@@ -139,12 +141,12 @@ A `variable_use` contains the action and the node. The node has the [identity](p
 | Check | Error states in the specification | Uses |
 |---|---|---|
 | `return_path_check` | Missing `return`, reported at the `}` of the function | flow |
-| `moved_variable_check` | Use of a moved variable, move of a variable in the target | flow |
+| `moved_variable_check` | Use of a moved variable, move of a variable, field or element in the target | flow, moved part of a target |
 | `constructor_field_check` | Field without a value | flow |
 | `constant_field_check` | `const` field is given twice | flow |
 | `null_value_check` | `null` without a type, `null` for a type that cannot be null | value |
 | `move_source_check` | Move of a `const`, move between different kinds, move without a zero value | value, variable, program |
-| `ownership_check` | New object without an owner, argument is not moved | value |
+| `ownership_check` | New object without an owner, returned array without an owner, argument is not moved | value |
 | `reference_target_check` | `ref` to a temporary value, reference to another type, reference to a `const` without `const` | value |
 | `value_copy_check` | Struct or array cannot be copied, returned value cannot be copied, copy in a capture list | value |
 | `value_type_check` | No automatic conversion, argument does not convert, returned value has another type, invalid exit code, invalid variable of a `foreach` | value |
@@ -340,6 +342,7 @@ If a value needs an automatic conversion, the AST must get a `conversion` node, 
 | `flow_tracker` | Facts, branches and loops |
 | `analysis_context` | What the checks share |
 | `value_use.hpp`, `variable_use.hpp` | The data of the events |
+| `written_place` | Whether two variables, fields or elements are written in the same way, and their text for an error |
 | `all_checks.hpp` | The list of checks, in the order in which they run |
 | `checks/` | One `.cpp` and `.hpp` for each check, with the name of its class |
 

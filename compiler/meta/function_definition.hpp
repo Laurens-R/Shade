@@ -68,6 +68,8 @@ namespace shade {
         bool is_method = false;
         /// Whether the function is declared without a body. Its implementation follows from `attributes`, see /docs/compiler/parser/attributes.md#external-functions.
         bool is_external = false;
+        /// Whether a call can have any number of arguments after the parameters, because the declaration ends with `...`. Only for a C function.
+        bool has_variable_arguments = false;
         /// Whether the function can only be used inside its struct or module.
         bool is_private = false;
         /// False if an error has been logged for the signature, so that the number, names and types of the parameters are not certain.

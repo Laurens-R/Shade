@@ -24,9 +24,41 @@ TEST(move_source_check, constant) {
     expect_statement_errors("i32 a <- b ? i : c;", std::format("3:18 {}\n", constant_message));
     expect_statement_errors("number(<- c);", std::format("3:11 {}\n", constant_message));
     expect_statement_errors("i32[1] a = { <- c };", std::format("3:17 {}\n", constant_message));
-    //what the reference in the constant refers to is not moved, but the reference is
-    expect_statement_errors("ref file a <- o.r;", "");
     expect_statement_errors("i32 a = c; i32 d <- i; i32 e <- c + 1; const i32 g <- p.x;", "");
+}
+
+TEST(move_source_check, reference_in_a_constant) {
+    //the move changes the field itself, and not what it refers to
+    expect_statement_errors("ref file a <- o.r;", std::format("3:17 {}\n", constant_message));
+    expect_statement_errors("look(<- o.r);", std::format("3:11 {}\n", constant_message));
+    expect_statement_errors("ref file a <- b ? o.r : p.r;", std::format("3:21 {}\n", constant_message));
+
+    constexpr std::string_view types = "struct node { i32 v; owned ref node next := null; ref node other := null; } struct inner { owned i32[] d; } struct holder { owned ref node o; ref node r; ptr node p; owned i32[] d; i32[] e; inner i; owned ref node[2] list; const ref node k; } func take(owned ref node n) -> i32 { return 1; } func change(ref node n) { }\n";
+    const auto expect_errors = [&](const std::string_view code, const std::string_view errors) { expect_analysis_errors(std::string(types) + std::string(code), errors); };
+    const auto expect_constant = [&](const std::string_view parameters, const std::string_view statement, const std::string_view value) {
+        const auto code = std::format("func f({}) {{ {} }}", parameters, statement);
+        const auto token = value.find_last_of(".[");
+        SCOPED_TRACE(code);
+        expect_errors(code, std::format("2:{} {}\n", code.find(value) + (value[token] == '.' ? token + 2 : token + 1), constant_message));
+    };
+
+    for (const std::string_view parameter : {"const holder h", "const ref holder h", "const ptr holder h"}) {
+        expect_constant(parameter, "owned ref node x <- h.o;", "h.o");
+        expect_constant(parameter, "ref node x <- h.r;", "h.r");
+        expect_constant(parameter, "ptr node x <- h.p;", "h.p");
+        expect_constant(parameter, "owned i32[] x <- h.d;", "h.d");
+        expect_constant(parameter, "i32[] x <- h.e;", "h.e");
+        expect_constant(parameter, "owned i32[] x <- h.i.d;", "h.i.d");
+        expect_constant(parameter, "take(<- h.o);", "h.o");
+        expect_constant(parameter, "owned ref node x <- h.list[0];", "h.list[0]");
+    }
+
+    expect_constant("const holder[] s", "owned ref node x <- s[0].o;", "s[0].o");
+    expect_constant("const holder[2] s", "ref node x <- s[1].r;", "s[1].r");
+    //only the reference is a part of the constant, and not the object that it refers to
+    expect_errors("func f(const ref holder h) { owned ref node x <- h.r.next; ref node y <- h.r.other; owned ref node z <- h.o.next; i32 v <- h.r.v; }", "");
+    expect_errors("func f(const ref holder h) { h.r.next := new { v = 1 }; h.o.v = 2; change(h.o); ref node x := h.r; }", "");
+    expect_errors("func f(holder h) { ref node x <- h.r; owned ref node y <- h.o; owned i32[] z <- h.d; }", "");
 }
 
 TEST(move_source_check, different_kinds) {

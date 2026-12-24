@@ -18,6 +18,12 @@ namespace shade {
             /// Returns the first error in the function, with the block and instruction where it is. Empty if the function is correct.
             static std::optional<std::string> find_error(const bytecode_program &program, const bytecode_function &function);
 
+            /// Checks whether the start function and the end function exist, and can be called without values. Empty if they are correct, or if there are none.
+            static std::optional<std::string> find_entry_function_error(const bytecode_program &program);
+
+            /// Checks everything that the bytecode says about functions outside it, and about the functions that the host can call.
+            static std::optional<std::string> find_declaration_error(const bytecode_program &program);
+
             /// Returns the first error in the program, with the name of the function.
             static std::optional<std::string> find_error(const bytecode_program &program);
     };

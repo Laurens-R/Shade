@@ -6,6 +6,7 @@
 
 #include <shared/bytecode/bytecode_type.hpp>
 
+#include "../../meta/type_expression.hpp"
 #include "../creation/zero_value_emitter.hpp"
 #include "../function_context.hpp"
 #include "../type_translator.hpp"
@@ -16,12 +17,12 @@ namespace shade {
 
     register_number boolean_conversion_emitter::convert(const register_number value, const type_expression &from, const type_expression &to) {
         auto &builder = p_context.builder;
-        const auto to_type = type_translator::get_type(to);
+        const auto to_type = type_translator::get_value_type(to);
 
         if (to_type == bytecode_type::boolean) {
-            const auto zero = zero_value_emitter(p_context).emit(from);
+            const auto zero = zero_value_emitter(p_context).emit(from.get_underlying_type());
 
-            return is_floating_point(type_translator::get_type(from)) ? builder.comparisons.float_not_equal(value, zero) : builder.comparisons.not_equal(value, zero);
+            return is_floating_point(type_translator::get_value_type(from)) ? builder.comparisons.float_not_equal(value, zero) : builder.comparisons.not_equal(value, zero);
         }
 
         if (is_floating_point(to_type)) {

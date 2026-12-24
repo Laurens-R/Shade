@@ -112,7 +112,7 @@ TEST(module_statements, statements) {
         {"", "", ""},
         {"func f() { } struct a { }", "", ""},
         {"i32 a = 1; a = a + 1; ; f(a); func f(i32 x) { }", "(define a (= a 1)) (= a (+ a 1)) <empty> f[a]", ""},
-        {"i32 a; if (a > 1) { a = 1; } else if (a) { } else { a = 2; } while (a) { a = 0; }", "(define a) (if (> a 1) {(= a 1)}) (else-if a {}) (else {(= a 2)}) (while a {(= a 0)})", ""},
+        {"i32 a; if (a > 1) { a = 1; } else if (a) { } else { a = 2; } while (a) { a = 0; }", "(define a) (if (> a 1) {(= a 1)}) (else-if bool(a) {}) (else {(= a 2)}) (while bool(a) {(= a 0)})", ""},
         {"for (i32 i = 0; i < 5; i = i + 1) { i32 j = i; }", "(for (define i (= i 0)) (< i 5) (= i (+ i 1)) {(define j (= j i))})", ""},
         {"struct p { i32 x; func g() -> p { return this; } } p a; a.x = 1; a.g().x;", "(define a) (= a.x 1) a.g[].x", ""},
         {"i32 a = 1 + f(); func f() -> i32 { return 1; }", "(define a (= a (+ 1 f[])))", ""}
@@ -146,7 +146,7 @@ TEST(module_statements, reference_declared_with_a_value) {
     parsed_source source("i32 x;\nref i32 a = x; a; a = 5; module m { func f() { a; } }\nif (x) { ref i32 b = x; b; }");
     EXPECT_EQ(source.describe_errors(), "2:11 " + wrong_operator + "3:20 " + wrong_operator);
     EXPECT_EQ(describe_variables(source.get_module("")), "i32 x; ref i32 a;");
-    EXPECT_EQ(describe_module(source.get_module("")), "(define x) <error> a (= a 5) (if x {<error> b})");
+    EXPECT_EQ(describe_module(source.get_module("")), "(define x) <error> a (= a 5) (if bool(x) {<error> b})");
     EXPECT_EQ(describe_function(source.get_function("m::f")), "a");
 }
 
@@ -304,7 +304,7 @@ TEST(module_statements, private_statements) {
         {"i32 a; private a = 1;", "(define a) <error>", "1:8" + invalid_private},
         {"private;", "<error>", "1:1" + invalid_private},
         {"private if (1) { } ;", "<error>", "1:1" + invalid_private},
-        {"if (1) { private i32 a = 1; }", "(if 1 {<error>})", "1:10" + invalid_private}
+        {"if (1) { private i32 a = 1; }", "(if bool(1) {<error>})", "1:10" + invalid_private}
     });
 
     expect_errors("func f() { private i32 a = 1; }", "1:12" + invalid_private);
@@ -313,19 +313,19 @@ TEST(module_statements, private_statements) {
 //see /docs/language/variables.md#scope
 TEST(module_statements, variables_in_a_block) {
     expect_statements({
-        {"if (1) { i32 a = 1; a = 2; } i32 a = 3;", "(if 1 {(define a (= a 1)) (= a 2)}) (define a (= a 3))", ""},
-        {"if (1) { i32 a; } else { i64 a; } while (1) { i32 a; }", "(if 1 {(define a)}) (else {(define a)}) (while 1 {(define a)})", ""},
-        {"for (i32 i = 0; i; i = 1) { } for (i32 i = 0; i; i = 1) { i; }", "(for (define i (= i 0)) i (= i 1) {}) (for (define i (= i 0)) i (= i 1) {i})", ""},
-        {"if (1) { i32 a; }\na = 1;", "(if 1 {(define a)}) <error>", "2:1 Variable not found. Make sure to declare it at a valid scope.\n"},
-        {"for (i32 i = 0; i; i = 1) { }\ni;", "(for (define i (= i 0)) i (= i 1) {}) <error>", "2:1 " + unknown_token_message + "\n"},
-        {"if (1) { i32 a;\ni32 a; }", "(if 1 {(define a) <error>})", "2:5 " + name_in_use_message + "\n"},
-        {"if (1) { i32 a; if (1) {\ni32 a; } }", "(if 1 {(define a) (if 1 {<error>})})", "2:5 " + name_in_use_message + "\n"},
-        {"for (i32 i = 0; i; i = 1) {\ni32 i; }", "(for (define i (= i 0)) i (= i 1) {<error>})", "2:5 " + name_in_use_message + "\n"},
-        {"i32 a; if (1) {\ni32 a; }", "(define a) (if 1 {<error>})", "2:5 " + name_in_use_message + "\n"},
+        {"if (1) { i32 a = 1; a = 2; } i32 a = 3;", "(if bool(1) {(define a (= a 1)) (= a 2)}) (define a (= a 3))", ""},
+        {"if (1) { i32 a; } else { i64 a; } while (1) { i32 a; }", "(if bool(1) {(define a)}) (else {(define a)}) (while bool(1) {(define a)})", ""},
+        {"for (i32 i = 0; i; i = 1) { } for (i32 i = 0; i; i = 1) { i; }", "(for (define i (= i 0)) bool(i) (= i 1) {}) (for (define i (= i 0)) bool(i) (= i 1) {i})", ""},
+        {"if (1) { i32 a; }\na = 1;", "(if bool(1) {(define a)}) <error>", "2:1 Variable not found. Make sure to declare it at a valid scope.\n"},
+        {"for (i32 i = 0; i; i = 1) { }\ni;", "(for (define i (= i 0)) bool(i) (= i 1) {}) <error>", "2:1 " + unknown_token_message + "\n"},
+        {"if (1) { i32 a;\ni32 a; }", "(if bool(1) {(define a) <error>})", "2:5 " + name_in_use_message + "\n"},
+        {"if (1) { i32 a; if (1) {\ni32 a; } }", "(if bool(1) {(define a) (if bool(1) {<error>})})", "2:5 " + name_in_use_message + "\n"},
+        {"for (i32 i = 0; i; i = 1) {\ni32 i; }", "(for (define i (= i 0)) bool(i) (= i 1) {<error>})", "2:5 " + name_in_use_message + "\n"},
+        {"i32 a; if (1) {\ni32 a; }", "(define a) (if bool(1) {<error>})", "2:5 " + name_in_use_message + "\n"},
         {"i32 i; for (\ni32 i = 0; i; i = 1) { }", "(define i) <error>", "2:5 " + name_in_use_message + "\n"},
         //a path never leads to a variable in a block
-        {"if (1) { i32 a;\n::a = 1; }", "(if 1 {(define a) <error>})", "2:1 Variable not found. Make sure to declare it at a valid scope.\n"},
-        {"if (1) { owned i32 a; a = 1; }", "(if 1 {<error> (= a 1)})", "1:10 Invalid combination of type modifiers.\n"}
+        {"if (1) { i32 a;\n::a = 1; }", "(if bool(1) {(define a) <error>})", "2:1 Variable not found. Make sure to declare it at a valid scope.\n"},
+        {"if (1) { owned i32 a; a = 1; }", "(if bool(1) {<error> (= a 1)})", "1:10 Invalid combination of type modifiers.\n"}
     });
 
     parsed_source source("if (1) { i32 a = 1; } module m { for (i32 i = 0; i; i = 1) { i32 b; } func f() {\na = 1;\ni = 1;\nb = 1;\nm::i = 1; } }");
@@ -348,15 +348,15 @@ TEST(module_statements, variable_without_a_value) {
         {"i32 a = b;\ni32 b = 1;", "<error> (define b (= b 1))", "1:9 " + no_value_message + "\n"},
         {"a = 1;\ni32 a;", "<error> (define a)", "1:1 " + no_value_message + "\n"},
         {"if (a) { }\ni32 a;", "<error> (define a)", "1:5 " + no_value_message + "\n"},
-        {"if (1) { f(1 + a); }\ni32 a; func f(i32 x) { }", "(if 1 {<error>}) (define a)", "1:16 " + no_value_message + "\n"},
+        {"if (1) { f(1 + a); }\ni32 a; func f(i32 x) { }", "(if bool(1) {<error>}) (define a)", "1:16 " + no_value_message + "\n"},
         {"i32 a = a;", "<error>", "1:9 " + no_value_message + "\n"},
-        {"if (1) { i32 a = 1 + a; a = a + 1; }", "(if 1 {<error> (= a (+ a 1))})", "1:22 " + no_value_message + "\n"},
+        {"if (1) { i32 a = 1 + a; a = a + 1; }", "(if bool(1) {<error> (= a (+ a 1))})", "1:22 " + no_value_message + "\n"},
         {"for (i32 i = i; i; i = i + 1) { }", "<error>", "1:14 " + no_value_message + "\n"},
         {"i32 c = m::b; module m { i32 b = 2; }", "<error>", "1:9 " + no_value_message + "\n"},
         {"module m { i32 b = 2; } i32 c = m::b;", "(define c (= c b))", ""},
         {"module m { i32 b = a; } i32 a = 1;", "(define a (= a 1))", "1:20 " + no_value_message + "\n"},
         {"module m { } i32 c = m::b; module m { i32 b = 2; }", "<error>", "1:22 " + no_value_message + "\n"},
-        {"if (1) { i32 a = 1; a; }\na; i32 a = 2;", "(if 1 {(define a (= a 1)) a}) <error> (define a (= a 2))", "2:1 " + no_value_message + "\n"},
+        {"if (1) { i32 a = 1; a; }\na; i32 a = 2;", "(if bool(1) {(define a (= a 1)) a}) <error> (define a (= a 2))", "2:1 " + no_value_message + "\n"},
         //only a direct use is checked here
         {"f(); i32 a = 1; func f() -> i32 { return a; }", "f[] (define a (= a 1))", ""}
     });

@@ -244,12 +244,15 @@ namespace shade {
             return false;
         }
 
+        const bool is_logical = operation == ops_and_actions::logical_and || operation == ops_and_actions::logical_or || operation == ops_and_actions::logical_not;
+        const auto convert = is_logical ? value_converter::convert_to_condition : value_converter::convert_to_type;
+
         //the target is written as well, so a later step converts its value
         if (left != nullptr && !is_assignment) {
-            operation_node.set_left_node(value_converter::convert_to_type(*left, types->left));
+            operation_node.set_left_node(convert(*left, types->left));
         }
 
-        operation_node.set_right_node(value_converter::convert_to_type(operation_node.get_child_node(1), types->right));
+        operation_node.set_right_node(convert(operation_node.get_child_node(1), types->right));
         set_type(operation_node, types->result);
 
         if (!is_assignment) {
@@ -970,7 +973,7 @@ namespace shade {
 
         //an unknown type cannot be converted yet
         if (!types->right.is_void()) {
-            condition = value_converter::convert_to_type(condition, types->right);
+            condition = value_converter::convert_to_condition(condition, types->right);
         }
 
         return true;
@@ -1244,7 +1247,7 @@ namespace shade {
         const auto literal_type = type.is_raw_address() ? type_expression{.type = context.get_program_structure().get_type_definition(spelling::types::unsigned_int_64)} : type;
         auto converted_value = value;
 
-        if (type_checker::takes_type(converted_value, literal_type)) {
+        if (type_checker::takes_type_explicitly(converted_value, literal_type)) {
             value_converter::set_literal_type(converted_value, literal_type);
         }
 
@@ -1922,6 +1925,69 @@ namespace shade {
         return is_valid;
     }
 
+    bool expression_parser::apply_variable_arguments(ast_node &call_node, const function_definition &function, const name_scope &scope, compile_context &context) {
+        //with an error in the signature, it is not certain which arguments are for the `...`
+        if (!function.has_variable_arguments || !function.is_signature_valid) {
+            return true;
+        }
+
+        const type_checker checker(context.get_program_structure());
+        const size_t argument_count = call_node.get_argument_node_count();
+        bool is_valid = true;
+
+        const auto report = [&context, &is_valid](const type_error &error, const ast_node &argument) {
+            if (error.reason != type_error_reason::depends_on_generic) {
+                log_type_error(error, *argument.token, context);
+                is_valid = false;
+            }
+        };
+
+        const size_t result_count = type_checker::get_c_value_count(function.return_type);
+        size_t value_count = result_count > 1 ? result_count : 0;
+        bool has_too_many_values = false;
+
+        const auto add_value = [&report, &value_count, &has_too_many_values](const type_expression &type, const ast_node &argument) {
+            value_count += type_checker::get_c_value_count(type);
+            const auto result = type_checker::check_c_value_count(value_count);
+
+            if (!result && !has_too_many_values) {
+                report(result.error(), argument);
+                has_too_many_values = true;
+            }
+        };
+
+        for (size_t index = 0; index < std::min(function.arguments.size(), argument_count); ++index) {
+            add_value(function.arguments[index].type, call_node.get_argument_node(index));
+        }
+
+        for (size_t index = function.arguments.size(); index < argument_count; ++index) {
+            auto &argument = call_node.get_argument_node(index);
+            const auto type = checker.get_variable_argument_type(argument);
+
+            if (!type) {
+                report(type.error(), argument);
+                continue;
+            }
+
+            add_value(*type, argument);
+
+            //after a conversion, the code analysis no longer sees that the value is moved
+            if (argument.type == ast_node_types::move) {
+                if (const auto result = type_checker::check_moved_value(argument.get_child_node(0), *type, scope.function); !result) {
+                    report(result.error(), argument);
+                    continue;
+                }
+            }
+
+            //an address is passed as it is
+            if (!type->is_ptr() && !type->is_array()) {
+                argument = value_converter::convert_to_type(argument, *type);
+            }
+        }
+
+        return is_valid;
+    }
+
     bool expression_parser::apply_new_struct(ast_node &node, const std::vector<type_definition *> &structs, const name_scope &scope, compile_context &context) {
         const type_checker checker(context.get_program_structure());
         const bool is_list = node.type == ast_node_types::initializer_list;
@@ -2086,7 +2152,7 @@ namespace shade {
 
         call_node.related_function_definition = function;
 
-        if (!apply_parameter_types(call_node, *function, *choice, owner_type, scope, context)) {
+        if (!apply_parameter_types(call_node, *function, *choice, owner_type, scope, context) || !apply_variable_arguments(call_node, *function, scope, context)) {
             return false;
         }
 
@@ -2964,6 +3030,16 @@ namespace shade {
         statement_node.set_right_node(std::move(value_node));
 
         return statement_node;
+    }
+
+    ast_node expression_parser::parse_condition(const std::vector<language_token> &tokens, const size_t condition_from_index, const size_t condition_to_index, const host_type host_environment_type, void *host_environment, compile_context &context) {
+        auto condition = parse_sub_expression(tokens, condition_from_index, condition_to_index, host_environment_type, host_environment, context);
+
+        if (condition.node_state == ast_node_state::ok && !apply_condition_type(condition, context)) {
+            condition.node_state = ast_node_state::compiler_error;
+        }
+
+        return condition;
     }
 
     ast_node expression_parser::parse_sub_expression(const std::vector<language_token> &tokens, const size_t expression_from_index, const size_t expression_to_index, const host_type host_environment_type, void *host_environment, compile_context &context, const bool is_constant) {

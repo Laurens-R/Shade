@@ -18,6 +18,10 @@ Update this table in the same change as the code or the test run. It is how one 
 | Part | macOS | Windows |
 |---|---|---|
 | everything before the backend | 1307 tests passed on 2026-12-23 | never built |
+| `runtime` and `command` for part 1, with complete programs in `tests/programs` | all 1623 tests passed on 2026-12-23, not committed yet | never built. On the Mac, everything is compiled only, without the code for Windows. |
+| part 2: functions of C and of the host | all 1691 tests passed on 2026-12-23, not committed yet | never built. On the Mac, compiled only, without `runtime/platform/windows`. |
+| part 3: enums, structs, fixed arrays, `ref` and `ptr`, also for C and the host | all 1894 tests passed on 2026-12-23, not committed yet | never built. On the Mac, compiled only, without `runtime/platform/windows`. Start with `c_struct_calls`: a struct is passed by other rules than on macOS. |
+| part 4: `new`, destructors, moving, dynamic arrays, and owned values for the host | all 2468 tests passed on 2026-12-24, not committed yet | never built. On the Mac, compiled only, without `runtime/platform/windows`. |
 | `backend`, steps 1 to 5 of the [order of building](../docs/compiler/code-generation/backend.md#order-of-building) | 132 tests passed on 2026-12-23 | never built. On the Mac, the code and the tests are compiled only. |
 
 Write in a cell: the result, the date and the commit. For x64 code that has only been compiled, write `compiled only`. Never write that x64 works because the tests on macOS pass.
@@ -109,12 +113,26 @@ Look here first if a test only fails on Windows:
 
 ### What to check first in the code for x64
 
+- `runtime/platform/windows/thread_stack.cpp` has never been compiled, not even on the Mac. The tests `thread_stack.*` and `runtime.calls_that_are_too_deep_in_another_thread` check it.
+- `runtime.largest_function` shows whether the largest function also works on x64.
+
 These parts are only checked by reading, and are the least certain:
 
 - `cdq` and `cqo` with virtual registers in `x64/signed_division.cpp`: `asmjit` has no example of this. If it fails, use `mov` and `sar` for the upper half.
 - Two results of a function, in `x64/processor_registers.cpp`.
 - `xorps` and `andpd` when `asmjit` has moved a number to the stack.
 - MSVC has never compiled the tests. Some lambdas use a `constexpr` variable without capturing it, which it can reject.
+- `runtime/platform/windows/shared_library.cpp` has never been compiled. The tests `library_finder.*` and `c_function_programs.*` check it.
+- `call_c` in `x64/c_call_operations.cpp`, mostly the variable arguments: Windows needs a floating-point one in both kinds of registers. The tests `c_call_operations.*` check it. The address of the function is in a stack slot there, because `asmjit` writes to integer registers just before the call.
+- Structs for C, in `x64/c_struct_passing.cpp` and `x64/c_call_operations.cpp`. The tests `c_struct_calls.*` compare them with the C compiler. A struct that is passed by its address is copied to a multiple of 16 bytes: no test notices if that is wrong, so check it in the debugger.
+- `runtime/platform/windows/type_name.cpp` has never been compiled. The tests `host_types.*` use it.
+- `tests/c_library` must also be built by MSVC. It uses only a macro for its many structs, and nothing of Clang.
+- Shared stack slots for calls, in `backend/machine/x64/c_call_operations.cpp`. The tests `tests/backend/machine/shared_slots_tests.cpp` check that the copies of several structs in one call do not overlap. Run these before `c_struct_calls.*`.
+- The adapters for host and runtime functions, `host_call_adapter` and `runtime_call_adapter`. Nearly every program of part 4 uses the second one, so run `tests/backend` before `tests/programs`.
+- The order in which a host function releases its own owned parameters. The C++ compiler decides that, and MSVC can do it in another order than Clang. That is not a mistake in Shade.
+- The types for the host, such as `shade::value` with its `union`, and the constraints of `create_array`: MSVC has never compiled them.
+- `runtime.largest_function` and `largest_function_tests`: the size of the machine code was only measured on ARM64.
+- For part 2: whether `ucrtbase.dll` and `msvcrt.dll` have the functions in the examples of the [specification](../docs/language/functions.md#libraries-for-each-platform). This was written from memory. Also whether the output of `printf` and `print` stays in order, because `msvcrt` has its own buffer.
 
 ## Moving to the other machine
 

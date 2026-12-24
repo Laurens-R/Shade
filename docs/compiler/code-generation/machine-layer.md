@@ -61,6 +61,7 @@ One object gives access to all groups, as the `function_builder` does for the by
 | `copy` | copies a register to another one of the same type |
 | `load` `store` | reads or writes a value at an address plus a fixed offset. The address does not have to be aligned. |
 | `slot_address` | the address of a place on the stack |
+| `load_slot` | reads a value from a place on the stack, without a register for the address |
 | `code_address` | the address of a function in the same program. It is read from memory, because ARM64 can only refer directly to code within 1 MB. |
 | `element_address` | an address plus an index multiplied by a fixed size |
 
@@ -106,7 +107,7 @@ The calculations use the rounding of the thread. A host that changes the roundin
 |---|---|
 | `create_label` `place_label` | a place in the code of a function that can be jumped to |
 | `jump` | jumps to a label |
-| `jump_if_true` | jumps if an `i8` is not 0 |
+| `jump_if_true` | jumps if an integer is not 0. For an `i32` or `i64`, this is one instruction on ARM64. |
 | `return_values` | ends the function |
 
 ### Functions and calls
@@ -115,13 +116,14 @@ The calculations use the rounding of the thread. A host that changes the roundin
 |---|---|
 | `begin_function` `end_function` | a function with a signature of machine types |
 | `call` | calls a function of the same program |
-| `call_address` | calls the function at an address, with the rules of C |
+| `call_address` | calls the function at an address, with the same rules as `call` |
+| `call_c` | calls an existing C function at an address |
 
 - All functions of a program are in one `CodeHolder`, so that they can call each other directly.
-- Functions of Shade use the rules of C for their parameters too, so there is only one kind of call. `asmjit` knows these rules for each operating system, such as the 32 bytes that Windows wants to be free above the return address. Structs by value and variable arguments are added with [part 2](translation.md#order-of-building).
+- Functions of Shade use the rules of C for their parameters too, so there is only one kind of call. `asmjit` knows these rules for each operating system, such as the 32 bytes that Windows wants to be free above the return address.
 - Two results are returned in the first two registers for a result. A C function never has that, so it only holds between functions of Shade. A signature of `asmjit` has one result, so the second one is added to its details. This works on ARM64, and still has to be tested on x64.
-- `asmjit` allows 32 parameters. If a function has more, the caller puts all from the 32nd on in memory on its own stack, and passes the address of that memory as the last parameter.
-- A C function expects that an `i8` or `i16` parameter is extended to 32 bits. The signature of a C function therefore also contains the sign. This is added with part 2.
+- `asmjit` allows 32 parameters. If a function has more, the caller puts all from the 32nd on in memory on its own stack, and passes the address of that memory as the last parameter. All calls in a function share one slot for this.
+- An existing C function also needs the sign of small integers, and has other rules for the stack and for variable arguments. `call_c` does this, see [External functions](external-functions.md#in-the-machine-layer).
 
 ### Check of the stack
 
@@ -130,6 +132,16 @@ The calculations use the rounding of the thread. A host that changes the roundin
 - They compare the stack pointer, minus a fixed size, with a limit in memory. If there is no room, they jump to `leave` with the address of the caller.
 - They run before the function has saved or changed anything. They only use registers that a C function can change and that contain no parameter: `x16` and `x17`, or `r10` and `r11`.
 - `asmjit` only assigns registers inside a function, so these instructions can be written directly in front of it.
+
+### Large stack frames
+
+A load or store of ARM64 only reaches 4095 times the size of its value from the stack pointer. `asmjit` places the registers that do not fit in the processor after the stack slots, and uses that distance without a check. The layer solves this without a change to `asmjit`, in `large_frame_operations`:
+
+- If a function can use more than 4095 bytes of the stack, `x16` and `x17` stay free. The slots count for that, and 8 bytes or less for every other register, because each of them can need a place on the stack.
+- `far_memory_pass` runs after the registers have been chosen. A load or store that is too far away first gets its address in `x16`, with an `add` for the part of the distance above 4095. `x17` is only used if `x16` itself is stored.
+- Other functions do not change.
+
+An instruction of x64 reaches 2 GB from the stack pointer, so nothing is needed there.
 
 ## Entering and leaving
 

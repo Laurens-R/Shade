@@ -12,12 +12,13 @@
 #include <shared/limits.hpp>
 
 #include "../leave_reason.hpp"
+#include "host_call_lowering.hpp"
 #include "instruction_lowering.hpp"
 #include "parameter_passing.hpp"
 #include "register_types.hpp"
 
 namespace shade {
-    stack_check function_lowering::get_stack_check(const bytecode_function &function) {
+    stack_check function_lowering::get_stack_check(const bytecode_function &function, const call_slot_sizes &call_slots) {
         uint64_t size = 0;
 
         for (const auto &slot : function.slots) {
@@ -29,7 +30,7 @@ namespace shade {
             }
         }
 
-        return {.reason = leave_reason::get_reason(execution_error_kind::calls_too_deep), .size = static_cast<uint32_t>(size), .always_fails = false};
+        return {.reason = leave_reason::get_reason(execution_error_kind::calls_too_deep), .size = static_cast<uint32_t>(size) + call_slots.get_total(), .always_fails = false};
     }
 
     void function_lowering::create_registers(lowering_context &context, const std::vector<machine_register> &parameters) {
@@ -77,8 +78,9 @@ namespace shade {
     void function_lowering::lower(const program_lowering_context &program, const function_number number) {
         const auto &function = program.program.functions[get_index(number)];
         const auto &code = program.code;
-        const auto check = get_stack_check(function);
-        const auto parameters = code.functions.begin_function(program.functions[get_index(number)], check);
+        const auto call_slots = call_slot_sizes::create(program, function);
+        const auto check = get_stack_check(function, call_slots);
+        const auto parameters = code.functions.begin_function(program.functions[get_index(number)], check, reinterpret_cast<uint64_t>(&program.origins[get_index(number)]));
 
         if (check.always_fails) {
             code.functions.return_values({});
@@ -86,8 +88,9 @@ namespace shade {
             lowering_context context(program, function);
             create_registers(context, parameter_passing::receive_parameters(code, function.signature, parameters));
             create_slots(context);
+            host_call_lowering::create_place(context, call_slots.host_calls);
             lower_blocks(context);
-            context.failures.lower(code);
+            context.failures.lower(code, program.failure_positions);
         }
 
         code.functions.end_function();

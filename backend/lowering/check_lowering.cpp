@@ -35,8 +35,6 @@ namespace shade {
                 //the length is the second operand
                 context.code.comparisons.jump_if(integer_comparison::less_equal_unsigned, context.get_operand(instruction, 1), value, context.add_failure(instruction, execution_error_kind::index_out_of_bounds));
                 break;
-            case opcode::check_released:
-                throw backend_exception("The instruction check_released is not supported yet.");
             default:
                 throw backend_exception("The instruction belongs to another domain.");
         }

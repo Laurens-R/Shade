@@ -6,12 +6,16 @@
 
 #include <cstddef>
 #include <format>
+#include <utility>
 
 #include "block_verifier.hpp"
 #include "bytecode_number.hpp"
+#include "external_function_verifier.hpp"
+#include "host_function_verifier.hpp"
 #include "instruction_verifier.hpp"
 #include "opcode_table.hpp"
 #include "register_verifier.hpp"
+#include "struct_description_verifier.hpp"
 #include "verification_error.hpp"
 
 namespace shade {
@@ -65,17 +69,58 @@ namespace shade {
         return std::nullopt;
     }
 
+    std::optional<std::string> bytecode_verifier::find_entry_function_error(const bytecode_program &program) {
+        for (const auto &[function, name] : {std::pair{program.start_function, "start"}, std::pair{program.end_function, "end"}}) {
+            if (!function) {
+                continue;
+            }
+
+            if (get_index(*function) >= program.functions.size()) {
+                return std::format("The {} function does not exist.", name);
+            }
+
+            const auto &signature = program.functions[get_index(*function)].signature;
+
+            if (!signature.parameters.empty() || !signature.results.empty()) {
+                return std::format("The {} function cannot have parameters or results.", name);
+            }
+        }
+
+        return std::nullopt;
+    }
+
+    std::optional<std::string> bytecode_verifier::find_declaration_error(const bytecode_program &program) {
+        for (const auto &function : program.external_functions) {
+            if (const auto error = external_function_verifier::find_error(function)) {
+                return std::format("External function \"{}\": {}", function.declaration.path, *error);
+            }
+        }
+
+        for (const auto &callable : program.callable_functions) {
+            if (get_index(callable.function) >= program.functions.size()) {
+                return std::format("The function \"{}\" for the host does not exist.", callable.declaration.path);
+            }
+        }
+
+        return struct_description_verifier::find_error(program);
+    }
+
     std::optional<std::string> bytecode_verifier::find_error(const bytecode_program &program) {
+        //the calls use what is said about external functions
+        if (const auto error = find_declaration_error(program)) {
+            return error;
+        }
+
+        if (const auto error = host_function_verifier::find_error(program)) {
+            return error;
+        }
+
         for (const auto &function : program.functions) {
             if (const auto error = find_error(program, function)) {
                 return std::format("Function \"{}\": {}", function.name, *error);
             }
         }
 
-        if (program.start_function && get_index(*program.start_function) >= program.functions.size()) {
-            return "The start function does not exist.";
-        }
-
-        return std::nullopt;
+        return find_entry_function_error(program);
     }
 } // shade

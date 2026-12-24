@@ -15,16 +15,17 @@ The type rules of Q283 to Q301 are built since 2026-12-23. What is left:
 
 | Gap | Location | Source |
 |---|---|---|
-| The [host interface](../docs/runtime/host-interface.md) does not exist. It needs the [code generation](../docs/compiler/code-generation.md), of which only the overview is designed, and the memory manager, which is not designed yet. | `runtime` | read |
+| Of the [host interface](../docs/runtime/host-interface.md), strings (part 5) and function values (part 6) do not exist yet. | `runtime` | read |
 
 ## Code generation
 
 | Gap | Location | Source |
 |---|---|---|
-| A runtime error must report the file and the line, but `source_position` only has a line and a column. | `compiler/meta/source_position.hpp` | read |
 | A floating-point literal that is too large, such as `f64 a = 1e400;` or `f32 b = 1e300;`, gives no error in the source, although `conversions.md` requires one. The emitter then throws a `compiler_exception`. | `type_checker::takes_type` | tested |
-| A `bytecode_program` has one file with an empty name, because `compile_from_source` only receives a text. | `compiler/emit/bytecode_emitter.cpp` | read |
-| `call_runtime` and the list of runtime functions do not exist, because these functions are not designed yet. The same holds for the part `types` of a `bytecode_program`, for the host interface. | `shared/bytecode` | read |
+| An array moved into a small list (at most 4 KiB) is copied through a temporary place, and a `? :` that chooses between two `T[n]` for a `T[]` parameter copies the chosen one. Both are only slower than needed. | `compiler/emit` | read |
+| If C++ itself has no memory left while a runtime error is made, the exception ends the process of the host. | `host_call_guard`, `runtime::execute` | read |
+| The size of a program does not count parameters. Millions of functions with about 100 parameters are accepted, and fail while loading. | `bytecode_size` | read |
+| The number of steps of an array can overflow if its elements take 0 bytes and have more than one destructor, with a length of about 2^62. No destructor runs then. | `step_function_emitter` | read |
 
 ## Lexer
 
@@ -52,11 +53,9 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 | A floating-point value that is joined to a constant `string`, as in `"a" + 0.5`, is not calculated until code generation exists, because the text must be the same as in the running program (Q250). The `value` of a floating-point argument of an attribute is empty for the same reason. | `compiler/meta/constant_evaluator.cpp` | read |
 | The value of a `? :` is not calculated during compilation. It can be a default value, but not the size in a type, such as `i32[true ? 4 : 5]`, and `items[true ? 9 : 8]` is not checked against the bounds. `(c ? 1 : 2) * 2` next to an `i32` becomes an `i64`, because only a `? :` itself counts as a literal. | `compiler/meta/constant_evaluator.cpp` | read |
 | The type of an index that is not constant, and of a size of a new array that is not constant, is not checked: `items["a"]` with a variable instead of the literal gives no error. The [design](../docs/compiler/code-analysis.md#checks-in-the-first-version) has no check for it. | `compiler/meta/type_checker.cpp` | read |
-| A conversion to an enum of a value that is not constant must be checked by the generated code, which does not exist yet. | `compiler/emit` | read |
 | The parser does not know the value of a conversion of a floating-point value or a `? :`, so `i32[n][i32(4.0)]` would get the type `i32[][]` instead of `i32[][4]`. Both give an error in a size after the first one, see `is_unsupported_constant`. A constant is calculated, see [In a new array](../docs/compiler/parser/constants.md#in-a-new-array). | `compiler/parser/parsing/expression_parser.cpp` | run |
 | A `foreach` of which the elements must be converted for the variable, as in `foreach (i64 x in numbers)`, is accepted, but the AST does not show the conversion (Q313). | `compiler/analysis/checks/value_type_check.cpp` | run |
 | The AST has a node type for freeing (`free_statement`), but the specification has no `free`, and nothing uses it | `compiler/ast/ast_node.hpp` | read |
-| A `ref` or lambda that is used after the object that it refers to is gone is only reported directly after `return`, by `released_object_check`. The check for a debug build, for every other case, does not exist yet. | `compiler/emit` | read |
 | Generic parameters of a lambda itself, as in `<T>(T a) { }`, are an error, as the specification requires, but with a general message. | `compiler/parser/parsing/expression_parser.cpp` | run |
 | The code that releases the captured variables of a lambda is not generated, and the release address does not get a value. [Function values](../docs/compiler/function-values.md) describes what must happen, but not which part of the compiler makes that code. | `compiler/emit` | read |
 | In the type of a field, parameter, return value or module variable, only a type can be used in a [`sizeof`](../docs/compiler/parser/expressions.md#size-of-a-type), and no expression. A module variable that hides a type with the same name is not noticed there. In the signature of an instance of a generic function that is used outside generic code, such as `g<none>(a)`, an error in the [calculation of a size](../docs/compiler/parser/type-expressions.md#sizes-with-a-generic-parameter) is logged at the place in the template, and not at the call. Only the error that the size is less than 1 is logged at the call. | `compiler/ast/ast_node.hpp` | read |
@@ -78,12 +77,14 @@ Closed on 2026-12-19, with tests in `tests/parser/code_map_tests.cpp`. What rema
 | Gap | Location |
 |---|---|
 | An external function with generic parameters, as in `@external_host func f<T>(T x);`, gives a general error, and also the misleading error that the attribute can only be used for a function in a module: pass 1 sees it as a statement. | `compiler/parser/scanning/parse_methods.cpp` |
+| An external function with a body that has `...` and is written as `ref func f(...) { }`, gives a general error instead of the one about the body. | `compiler/parser/scanning/parse_methods.cpp` |
 
 ## Backend
 
 | Gap | Location |
 |---|---|
-| The [limits](../docs/compiler/code-generation/limits.md) for the size of a function and of a program are constants, but are not checked yet. On ARM64, a function with more than 1 MB of machine code gives a `backend_exception`. | `backend/machine/arm64` |
+| The largest function has only been generated on ARM64. The size of the code on x64 has not been measured. | `tests/runtime/runtime_tests.cpp` |
+| The verifier does not check values that only a damaged file could have, such as an opcode that does not exist or a wrong alignment. This is needed when bytecode can be read from a file. | `shared/bytecode/bytecode_verifier.cpp` |
 | The time to generate a very large function grows faster than its size: 4,000 checks take about 0.27 s, and 1,000 take 0.026 s (debug build, measured on 2026-12-23). The cause was not investigated. | `backend` |
 
 ## Tests

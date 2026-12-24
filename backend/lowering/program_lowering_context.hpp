@@ -7,12 +7,17 @@
 
 #include <vector>
 
+#include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_program.hpp>
 
 #include "../call_positions.hpp"
+#include "../external_target.hpp"
+#include "../function_origin.hpp"
 #include "../machine/machine_code.hpp"
 #include "../machine/machine_function.hpp"
 #include "../program_memory.hpp"
+#include "host_call_adapter.hpp"
+#include "runtime_call_adapter.hpp"
 
 namespace shade {
     /// What the lowering of all functions of a program shares.
@@ -21,8 +26,16 @@ namespace shade {
         const program_memory &memory;
         /// With the number of the function as the index.
         const std::vector<machine_function> &functions;
+        /// With the number of the external function as the index.
+        const std::vector<external_target> &targets;
+        /// With the number of the function as the index. The code contains the addresses of these.
+        const std::vector<function_origin> &origins;
         machine_code &code;
         call_positions &positions;
+        /// The positions of all checks and calls that can fail.
+        std::vector<bytecode_position> &failure_positions;
+        host_call_adapter &host_calls;
+        runtime_call_adapter &runtime_calls;
     };
 } // shade
 

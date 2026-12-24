@@ -152,6 +152,55 @@ TEST(moved_variable_check, move_of_a_variable_with_a_zero_value_in_the_target) {
     expect_analysis_errors("func f(i32[] s, i32 a) { ref func() g := [s, a]() { s[a] <- a; }; }", "1:61 " + get_target_message("a"));
 }
 
+TEST(moved_variable_check, move_of_a_part_in_the_target) {
+    constexpr std::string_view types = "struct node { i32 value; owned ref node next := null; i32[2] list = { 0, 0 }; inner part = { next := null }; } struct inner { owned ref node next; } func take(owned ref node n) -> i32 { return 1; } func take_struct(inner n) -> i32 { return 1; } func take_all(owned ref node[] n) -> i32 { return 1; } func pass(owned ref node n) -> owned ref node { return n; } func c() -> bool { return true; }\n";
+    //the `$` stands before the name or bracket that is reported, and is left out of the source
+    const auto expect_error = [&](const std::string_view body, const std::string_view name) {
+        SCOPED_TRACE(body);
+        const auto marker = body.find('$');
+        const std::string start = "func f(ref node x, ref node y, owned ref node[] items, owned ref node[] others, i32 i) { ";
+        expect_analysis_errors(std::format("{}{}{}{} }}", types, start, body.substr(0, marker), body.substr(marker + 1)), std::format("2:{} {}", start.size() + marker + 1, get_target_message(name)));
+    };
+    const auto expect_valid = [&](const std::string_view body) {
+        SCOPED_TRACE(body);
+        expect_analysis_errors(std::format("{}func f(ref node x, ref node y, owned ref node[] items, owned ref node[] others, i32 i) {{ {} }}", types, body), "");
+    };
+
+    expect_error("x.next.value = take(<- x.$next);", "x.next");
+    expect_error("x.next.value += take(<- x.$next);", "x.next");
+    expect_error("x.next.value <- take(<- x.$next);", "x.next");
+    expect_error("x.next.next := new node { value = take(<- x.$next) };", "x.next");
+    expect_error("x.next.next.value = take(<- x.$next);", "x.next");
+    expect_error("x.next.next.value = take(<- x.next.$next);", "x.next.next");
+    expect_error("x.next.value = c() ? take(<- x.$next) : 1;", "x.next");
+    expect_error("x.next.value = take(<- c() ? x.$next : y.next);", "x.next");
+    expect_error("x.part.next.value = take_struct(<- x.$part);", "x.part");
+    expect_error("x.next.list[0] = take(<- x.$next);", "x.next");
+    expect_error("items[0].value = take(<- items$[0]);", "items[0]");
+    expect_error("items[1 + 1].value = take(<- items$[2]);", "items[2]");
+    expect_error("items[0].next.value = take(<- items[0].$next);", "items[0].next");
+    //the value of the object is stored after it was moved
+    expect_error("x.next = node { value = take(<- x.$next) };", "x.next");
+    expect_error("items[0] = node { value = take(<- items$[0]) };", "items[0]");
+
+    //the target itself gets a new value
+    expect_valid("x.next <- pass(<- x.next); x.next := new node { value = take(<- x.next) }; items[0] <- pass(<- items[0]);");
+    expect_valid("x.next <- x.next.next; x.value <- x.value; items[0] <- items[1]; items[0] <- items[0];");
+    //another object, or something that the compiler does not compare
+    expect_valid("x.next.value = take(<- y.next); x.value = take(<- x.next); x.next.value = take(<- x.next.next); y.next.value = 1; x.value = take(<- y.next);");
+    expect_valid("items[0].value = take(<- items[1]); items[i].value = take(<- items[0]); items[i].value = take(<- items[i]); items[0].value = take(<- others[0]);");
+    expect_valid("x.next.value = 1; i32 a = take(<- x.next);");
+}
+
+TEST(moved_variable_check, move_of_a_field_or_module_variable_that_the_target_refers_to) {
+    const std::string start(declarations);
+    //such a variable has a zero value after the move, but the target was calculated before it
+    expect_analysis_errors(start + "owned ref node g := new node();\nfunc f() { g = node { value = take(<- g) }; }", "3:39 " + get_target_message("g"));
+    expect_analysis_errors(start + "struct p { owned ref node g; func f() { g = node { value = take(<- g) }; } }", "2:68 " + get_target_message("g"));
+    expect_analysis_errors(start + "struct p { owned ref node g; func f() { this.g = node { value = take(<- g) }; } }", "2:73 " + get_target_message("g"));
+    expect_analysis_errors(start + "struct p { owned ref node g; func f() { g := new node { value = take(<- g) }; } }", "");
+}
+
 TEST(moved_variable_check, moved_again) {
     expect_moved("i32 x <- a; i32 y <- $a; i32 z <- a;");
     expect_moved("a <- a; use(a);");

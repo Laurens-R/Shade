@@ -130,7 +130,7 @@ TEST(assignments, constant_fields_in_a_constructor) {
     for (const auto &[statement, expected] : std::vector<std::pair<std::string, std::string>>{
         {"a = x;", "(= a x)"}, {"this.a = x;", "(= this.a x)"}, {"a <- x;", "(<- a x)"}, {"b = x;", "(= b x)"}, {"p = q;", "(= p q)"}, {"p <- q;", "(<- p q)"},
         {"r := x;", "(:= r x)"}, {"this.r := y;", "(:= this.r y)"}, {"r <- y;", "(<- r y)"}, {"r := null;", "(:= r null)"}, {"k := x;", "(:= k x)"}, {"k <- z;", "(<- k z)"}, {"g := null;", "(:= g null)"},
-        {"if (x) { a = 1; } else { a = 2; }", "(if x {(= a 1)}) (else {(= a 2)})"}
+        {"if (x) { a = 1; } else { a = 2; }", "(if bool(x) {(= a 1)}) (else {(= a 2)})"}
     }) {
         SCOPED_TRACE(statement);
         parsed_source source((fields + "constructor" + parameters + statement + " } }").c_str());

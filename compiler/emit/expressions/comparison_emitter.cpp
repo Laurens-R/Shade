@@ -8,6 +8,7 @@
 
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
+#include "../../meta/type_expression.hpp"
 #include "../function_context.hpp"
 #include "../type_translator.hpp"
 
@@ -46,7 +47,7 @@ namespace shade {
     register_number comparison_emitter::emit(const ast_node &node) {
         const auto operation = get_operation_from_spelling(node.value);
         //the node itself is a `bool`, and both operands have the same type
-        const auto &operand_type = *node.get_child_node(0).related_type_expression;
+        const auto operand_type = node.get_child_node(0).related_type_expression->get_underlying_type();
         const auto left = p_context.expressions.emit_register(node.get_child_node(0));
         const auto right = p_context.expressions.emit_register(node.get_child_node(1));
         const auto register_type = type_translator::get_type(operand_type);

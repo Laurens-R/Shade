@@ -19,7 +19,7 @@ namespace shade {
         const auto value = p_context.expressions.emit_register(node.get_child_node(1));
         auto &builder = p_context.builder;
 
-        return is_floating_point(type_translator::get_type(*node.related_type_expression)) ? builder.floats.negate(value) : builder.integers.negate(value);
+        return is_floating_point(type_translator::get_value_type(*node.related_type_expression)) ? builder.floats.negate(value) : builder.integers.negate(value);
     }
 
     register_number arithmetic_emitter::calculate_integers(const ops_and_actions operation, const register_number left, const register_number right, const bool is_signed) {
@@ -60,7 +60,7 @@ namespace shade {
     }
 
     register_number arithmetic_emitter::calculate(const ops_and_actions operation, const register_number left, const register_number right, const type_expression &type, const language_token &token) {
-        if (is_floating_point(type_translator::get_type(type))) {
+        if (is_floating_point(type_translator::get_value_type(type))) {
             return calculate_floating_point(operation, left, right);
         }
 

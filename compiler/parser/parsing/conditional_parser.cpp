@@ -29,7 +29,7 @@ namespace shade {
                 return block_node;
             }
 
-            auto condition_node = expression_parser::parse_sub_expression(tokens, condition_range->from_token_index + 1, condition_range->to_token_index - 1, host_environment_type, host_environment, context);
+            auto condition_node = expression_parser::parse_condition(tokens, condition_range->from_token_index + 1, condition_range->to_token_index - 1, host_environment_type, host_environment, context);
             block_node.node_state = condition_node.node_state;
             block_node.add_argument_node(std::move(condition_node));
         }

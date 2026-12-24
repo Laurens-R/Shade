@@ -36,6 +36,8 @@ The type checker answers the questions that the parser needs to give every expre
 | `choose_list_struct` | Which of the structs with this name does an initializer list create? | [Structs with the same name](../language/generics/creating-structs.md#structs-with-the-same-name) |
 | `check_attribute_type` | Does the value of this argument have the type that the attribute needs, without a conversion? | [Attributes](../language/attributes.md) |
 | `check_external_type` | Can a C function have this parameter or return type? | [Exchanging values with C](../language/functions.md#exchanging-values-with-c) |
+| `get_c_value_count` | For how many of the values for a C function does this type count? | [Exchanging values with C](../language/functions.md#exchanging-values-with-c) |
+| `get_variable_argument_type` | Which type does C receive for an argument for `...`? | [Variable arguments](../language/functions.md#variable-arguments) |
 | `check_list_fields` | Can an initializer list with these fields create this struct? | [Creating a struct value](../language/structs.md#creating-a-struct-value) |
 | `check_list_elements` | Can a list with this number of elements create this array? | [Arrays](../language/types/arrays.md#arrays) |
 | `check_array_size` | Can a new array have this size? | [Arrays](../language/types/arrays.md#arrays) |
@@ -368,7 +370,7 @@ The type of the node is the type after the conversion, and child 0 is the value.
 
 A `ref` is used like the value itself, so reading through it gives no `conversion` node.
 
-The parser adds these nodes for operands, and the [code analysis](code-analysis.md#conversions) for every other value. Both use `value_converter`.
+The parser adds these nodes for operands, and the [code analysis](code-analysis.md#conversions) for every other value. Both use `value_converter`. For a condition, it also converts a `ptr bool`, which otherwise gives its [value](../language/types/conversions.md#automatic-conversions).
 
 An explicit conversion gives a node in every case, see [Explicit conversions](parser/expressions.md#explicit-conversions). An address from `ptr(...)` has no type of its own. Like `null`, it is skipped when generic arguments are derived, and it fits every `ptr`. A question that needs the type of the value at the address gives `address_without_type`.
 
@@ -384,7 +386,7 @@ An enum is a type of its own, see [Enums](../language/types/enums.md#enums). `is
 
 ## Literals and constants
 
-A literal starts with its [default type](../language/types/conversions.md#types-of-literals). If the other operand requires another type, and the value fits, the node of the literal gets that type. There is no `conversion` node, because nothing is converted when the program runs. `x * 2` is therefore an `i32` if `x` is one. A calculation with only literals follows the same rule as a whole.
+A literal starts with its [default type](../language/types/conversions.md#types-of-literals). If the other operand requires another type, and the value fits, the node of the literal gets that type. There is no `conversion` node, because nothing is converted when the program runs. `x * 2` is therefore an `i32` if `x` is one. A calculation with only literals follows the same rule as a whole. So does a shift with a literal on its left, and a calculation with only literals and such shifts: the right operand of a shift keeps its own type. An operand that is converted automatically from a `bool` does not count either, because it follows the other operand. Its `conversion` node then gets the new type. The token tells it apart from an explicit conversion, which does have a type of its own. Only an explicit conversion does not give its type to these.
 
 A character literal next to a string gets the type `string`, because it is joined as the character. Its `value` remains the number of the character.
 
@@ -433,7 +435,7 @@ An operand of the `+` can also be an integer constant, written as a decimal numb
 If there is only one function, there is nothing to choose. Its generic arguments are determined, and it is an error if their number is wrong. The number and types of the other arguments are not checked here: the [code analysis](code-analysis.md) does that. With several functions, the following steps are done:
 
 1. **Written arguments**: if there are any, only functions with that number of generic parameters remain.
-2. **Number of arguments**: a function remains if it has a parameter for every argument, and every other parameter has a default value.
+2. **Number of arguments**: a function remains if it has a parameter or a `...` for every argument, and every other parameter has a default value. The arguments for `...` play no part in the ranking. A function that needs its `...` is only considered if no other function remains after step 4. If it depends on a generic parameter whether another function remains, the choice is made in the instance. Of several functions that need their `...`, only the parameters that all of them have are compared.
 3. **Generic arguments**: they are the written ones, or the result of `derive_generic_arguments`. They are filled in in the types of the parameters. A function for which this fails does not match.
 4. **Conversions**: a function remains if `can_convert` is true for every argument.
 5. **Default values**: if a function without missing arguments remains, those with missing arguments are left out.
@@ -468,7 +470,9 @@ Steps 4 to 7 of [Choosing a function](#choosing-a-function) are then used with t
 
 ## Types of external functions
 
-`check_external_type` receives the type and whether it is a return type. It is only used for `@external_c`: a function with `@external_host` can use every type, as a function in Shade. An `owned ref`, an `owned` array and a function type are not allowed. An array and a `string` are not allowed as a return type, also not with `ref`. An array of which an element is a `ref`, a `string`, a dynamic array or a function is not allowed as a parameter. Only the type itself is checked, not the fields of a struct: whether a struct matches its counterpart cannot be checked.
+`check_external_type` receives the type and whether it is a return type. It is only used for `@external_c`: a function with `@external_host` can use every type, as a function in Shade. An `owned ref`, an `owned` array and a function type are not allowed. An array and a `string` are not allowed as a return type, also not with `ref`. An array of which an element is a `ref`, a `string`, a dynamic array or a function is not allowed as a parameter. A struct that [cannot be copied](../language/structs.md#copying-and-moving) is not allowed by value. The other properties of its fields are not checked: whether a struct matches its counterpart cannot be checked.
+
+`get_variable_argument_type` receives the node of an argument for [`...`](../language/functions.md#variable-arguments), and gives the type that C receives. A literal gets its default type first. An `f32` gives `f64`, and a `bool` and an integer smaller than 32 bits give `i32`. An enum follows the rule for its integer type. A `ref` gives the type that it refers to, and an owned variable the type without its owner. A temporary owned value and a move of an owned value keep the owner, so that they are an error. Every other type stays the same, and must be allowed by `check_external_type` as a parameter. `null` and `ptr(...)` give a `ptr` without a type.
 
 ## Generic code
 

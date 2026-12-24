@@ -7,12 +7,14 @@
 #include <new>
 
 #include "../backend_exception.hpp"
+#include "large_frame_operations.hpp"
 
 namespace shade {
     machine_state::machine_state(execution_state &execution) : execution(execution) {
         holder.init(memory->runtime.environment(), memory->runtime.cpu_features());
         holder.set_error_handler(this);
         holder.attach(&compiler);
+        large_frame_operations::prepare_compiler(*this);
         enter = compiler.new_label();
         leave = compiler.new_label();
     }

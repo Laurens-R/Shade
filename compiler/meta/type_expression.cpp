@@ -309,6 +309,37 @@ namespace shade {
         return std::ranges::any_of(array_parts, &array_part::is_dynamic);
     }
 
+    bool type_expression::contains_fixed_array() const {
+        if (is_array()) {
+            return !is_ref && !is_ptr();
+        }
+
+        return !is_void() && !is_stored_by_address() && std::ranges::any_of(type->fields, &type_expression::contains_fixed_array, &variable_definition::type_declaration);
+    }
+
+    bool type_expression::contains_by_value(const type_expression &other) const {
+        const auto get_name_of_value = [](type_expression type) {
+            type.is_const = false;
+            return type.get_name();
+        };
+
+        if (get_name_of_value(*this) == get_name_of_value(other)) {
+            return true;
+        }
+
+        if (is_void() || is_ref || is_ptr() || is_function()) {
+            return false;
+        }
+
+        if (is_array()) {
+            return get_element_type().contains_by_value(other);
+        }
+
+        return std::ranges::any_of(type->fields, [&other](const variable_definition &field) {
+            return field.type_declaration.contains_by_value(other);
+        });
+    }
+
     bool type_expression::contains_by_value(const type_definition &other) const {
         return !is_void() && !is_stored_by_address() && type->contains_by_value(other);
     }

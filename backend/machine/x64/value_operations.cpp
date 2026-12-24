@@ -28,6 +28,35 @@ namespace shade {
 
             return asmjit::x86::ptr(sum);
         }
+
+        asmjit::x86::Mem get_slot_memory(const machine_slot slot, const uint32_t offset) {
+            auto memory = asmjit::x86::ptr(asmjit::x86::gpq(slot.number), static_cast<int32_t>(offset));
+            memory.set_reg_home();
+
+            return memory;
+        }
+
+        void load_memory(machine_state &state, const machine_register result, asmjit::x86::Mem memory) {
+            auto &compiler = state.compiler;
+            memory.set_size(get_bit_count(result.type) / 8);
+
+            switch (result.type) {
+                case machine_type::i8:
+                case machine_type::i16:
+                    compiler.movzx(processor_registers::get_integer(result), memory);
+                    break;
+                case machine_type::i32:
+                case machine_type::i64:
+                    compiler.mov(processor_registers::get_integer(result), memory);
+                    break;
+                case machine_type::f32:
+                    compiler.movss(processor_registers::get_float(result), memory);
+                    break;
+                case machine_type::f64:
+                    compiler.movsd(processor_registers::get_float(result), memory);
+                    break;
+            }
+        }
     }
 
     void value_operations::constant(const machine_register result, const uint64_t bits) const {
@@ -57,26 +86,11 @@ namespace shade {
     }
 
     void value_operations::load(const machine_register result, const machine_register address, const int64_t offset) const {
-        auto &compiler = p_state.compiler;
-        auto memory = get_memory(p_state, address, offset);
-        memory.set_size(get_bit_count(result.type) / 8);
+        load_memory(p_state, result, get_memory(p_state, address, offset));
+    }
 
-        switch (result.type) {
-            case machine_type::i8:
-            case machine_type::i16:
-                compiler.movzx(processor_registers::get_integer(result), memory);
-                break;
-            case machine_type::i32:
-            case machine_type::i64:
-                compiler.mov(processor_registers::get_integer(result), memory);
-                break;
-            case machine_type::f32:
-                compiler.movss(processor_registers::get_float(result), memory);
-                break;
-            case machine_type::f64:
-                compiler.movsd(processor_registers::get_float(result), memory);
-                break;
-        }
+    void value_operations::load_slot(const machine_register result, const machine_slot slot, const uint32_t offset) const {
+        load_memory(p_state, result, get_slot_memory(slot, offset));
     }
 
     void value_operations::store(const machine_register address, const int64_t offset, const machine_register value) const {
@@ -104,10 +118,8 @@ namespace shade {
         }
     }
 
-    void value_operations::slot_address(const machine_register result, const machine_slot slot) const {
-        auto memory = asmjit::x86::ptr(asmjit::x86::gpq(slot.number));
-        memory.set_reg_home();
-        p_state.compiler.lea(processor_registers::get_integer(result), memory);
+    void value_operations::slot_address(const machine_register result, const machine_slot slot, const uint32_t offset) const {
+        p_state.compiler.lea(processor_registers::get_integer(result), get_slot_memory(slot, offset));
     }
 
     void value_operations::element_address(const machine_register result, const machine_register address, const machine_register index, const uint64_t size) const {

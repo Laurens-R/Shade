@@ -10,10 +10,12 @@
 #include <shared/bytecode/bytecode_number.hpp>
 
 namespace shade {
-    /// The result of an expression.
+    /// The result of an expression or a call.
     struct emitted_value {
-        /// Empty for a call to a function without a return type.
+        /// Empty for a call to a function without a return type. For a struct or fixed array, the address of the memory that contains it.
         std::optional<register_number> value;
+        /// Only for a reference that a call returns: the size of what it refers to.
+        std::optional<register_number> size;
     };
 } // shade
 

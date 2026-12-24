@@ -10,7 +10,7 @@
 #include "program_entry.hpp"
 
 namespace shade {
-    machine_code::machine_code(execution_state &execution) : p_state(std::make_unique<machine_state>(execution)), values(*p_state), integers(*p_state), floats(*p_state), comparisons(*p_state), conversions(*p_state), control(*p_state), functions(*p_state) {
+    machine_code::machine_code(execution_state &execution) : p_state(std::make_unique<machine_state>(execution)), values(*p_state), integers(*p_state), floats(*p_state), comparisons(*p_state), conversions(*p_state), control(*p_state), functions(*p_state), c_calls(*p_state) {
         program_entry::generate(*p_state);
     }
 

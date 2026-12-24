@@ -129,7 +129,7 @@ namespace shade {
             static bool apply_increment(ast_node &increment_node, const ast_node &operand, compile_context &context);
             /// Parses a `? :`. The nodes before the `?` form its condition, except for the target and operator of an assignment, and are replaced by the result. The branches are the tokens after the `?`. Returns false after logging an error.
             static bool parse_conditional(ast_node &node, std::vector<ast_node> &nodes, const std::vector<language_token> &tokens, const token_part &branches, const name_scope &scope, compile_context &context);
-            /// Converts the condition of a `? :` to a `bool`. Returns false after logging an error.
+            /// Converts the condition of a `? :` or a statement to a `bool`. Returns false after logging an error.
             static bool apply_condition_type(ast_node &condition, compile_context &context);
             /// Determines the type of a `? :`, and converts its branches to it. Does nothing if both branches get their type from the place where the result is used. Returns false after logging an error.
             static bool apply_conditional_type(ast_node &node, const name_scope &scope, compile_context &context);
@@ -183,6 +183,8 @@ namespace shade {
             static bool apply_expected_type(ast_node &value, const type_expression *type, const name_scope &scope, compile_context &context);
             /// Does the same for the arguments of a call. The owner is the type of the value that has the method. Returns false after logging an error.
             static bool apply_parameter_types(ast_node &call_node, const function_definition &function, const chosen_function &choice, const type_expression *owner_type, const name_scope &scope, compile_context &context);
+            /// Checks the arguments for `...`, and converts them in the same way as C. Does nothing for a function without it. Returns false after logging an error.
+            static bool apply_variable_arguments(ast_node &call_node, const function_definition &function, const name_scope &scope, compile_context &context);
             /// Fills in a type from the signature of a function that is called. Returns nothing if it is only known after monomorphizing.
             static std::optional<type_expression> get_type_in_call(const type_expression &type, const function_definition &function, const chosen_function &choice, const type_expression *owner_type, const language_token &token, compile_context &context);
             /// Lets a node with parsed arguments, or a parsed list, create a value of one of several structs with the same name. Returns false after logging an error.
@@ -258,7 +260,10 @@ namespace shade {
             /// Parses a statement: an expression, an assignment or a declaration.
             static ast_node parse(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type host_environment_type, void *host_environment, compile_context &context);
 
-            /// Parses an expression that must have a value, such as a condition. Assignments and declarations are errors. In a constant expression, a constant of a module can be used before its declaration.
+            /// Parses the condition of a statement, and converts it to a `bool`.
+            static ast_node parse_condition(const std::vector<language_token> &tokens, size_t condition_from_index, size_t condition_to_index, host_type host_environment_type, void *host_environment, compile_context &context);
+
+            /// Parses an expression that must have a value, such as the size of an array. Assignments and declarations are errors. In a constant expression, a constant of a module can be used before its declaration.
             static ast_node parse_sub_expression(const std::vector<language_token> &tokens, size_t expression_from_index, size_t expression_to_index, host_type host_environment_type, void *host_environment, compile_context &context, bool is_constant = false);
 
             /// Finds a variable that a constant expression can name: a constant, a constant of a module of which the value is being determined, or another variable of which the type is `const`. A constant of a module is completed first. Returns nothing for every other name. See /docs/compiler/parser/constants.md#using-a-constant.

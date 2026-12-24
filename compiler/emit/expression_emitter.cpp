@@ -5,6 +5,7 @@
 #include "expression_emitter.hpp"
 
 #include <format>
+#include <optional>
 #include <utility>
 
 #include "../ast/ast_node.hpp"
@@ -17,13 +18,24 @@
 #include "expressions/bitwise_emitter.hpp"
 #include "expressions/comparison_emitter.hpp"
 #include "expressions/conditional_expression_emitter.hpp"
+#include "expressions/enum_value_emitter.hpp"
 #include "expressions/increment_emitter.hpp"
+#include "expressions/length_emitter.hpp"
 #include "expressions/literal_emitter.hpp"
 #include "expressions/logical_emitter.hpp"
-#include "expressions/variable_value_emitter.hpp"
+#include "expressions/moved_value_emitter.hpp"
+#include "expressions/reference_comparison_emitter.hpp"
+#include "expressions/stored_value_emitter.hpp"
 #include "function_context.hpp"
+#include "type_translator.hpp"
 
 namespace shade {
+    namespace {
+        bool is_in_memory(const ast_node &node) {
+            return type_translator::get_storage(*node.related_type_expression) == storage_kind::in_memory;
+        }
+    }
+
     expression_emitter::expression_emitter(function_context &context) : p_context(context) {
     }
 
@@ -34,41 +46,60 @@ namespace shade {
             case ops_and_actions::multiply:
             case ops_and_actions::divide:
             case ops_and_actions::modulo:
-                return {.value = arithmetic_emitter(p_context).emit(node)};
+                return {.value = arithmetic_emitter(p_context).emit(node), .size = std::nullopt};
             case ops_and_actions::bitwise_and:
             case ops_and_actions::bitwise_or:
             case ops_and_actions::bitwise_xor:
             case ops_and_actions::bitwise_not:
             case ops_and_actions::bitwise_left_shift:
             case ops_and_actions::bitwise_right_shift:
-                return {.value = bitwise_emitter(p_context).emit(node)};
+                return {.value = bitwise_emitter(p_context).emit(node), .size = std::nullopt};
             case ops_and_actions::compare_equal:
             case ops_and_actions::compare_not_equal:
             case ops_and_actions::compare_less:
             case ops_and_actions::compare_less_equal:
             case ops_and_actions::compare_greater:
             case ops_and_actions::compare_greater_equal:
-                return {.value = comparison_emitter(p_context).emit(node)};
+                return {.value = comparison_emitter(p_context).emit(node), .size = std::nullopt};
+            case ops_and_actions::compare_reference_equal:
+            case ops_and_actions::compare_reference_not_equal:
+                return {.value = reference_comparison_emitter(p_context).emit(node), .size = std::nullopt};
             case ops_and_actions::logical_and:
             case ops_and_actions::logical_or:
             case ops_and_actions::logical_not:
-                return {.value = logical_emitter(p_context).emit(node)};
+                return {.value = logical_emitter(p_context).emit(node), .size = std::nullopt};
             default:
                 throw compiler_exception(std::format("expression_emitter: the operator `{}` is not supported yet.", node.value.to_c_string()));
         }
     }
 
+    emitted_value expression_emitter::emit_result(const ast_node &node) {
+        if (type_translator::get_address_level(*node.related_type_expression) > 0) {
+            return {.value = stored_value_emitter(p_context).emit(node), .size = std::nullopt};
+        }
+
+        return node.type == ast_node_types::function_call ? function_call_emitter(p_context).emit(node) : conditional_expression_emitter(p_context).emit(node);
+    }
+
     emitted_value expression_emitter::emit(const ast_node &node) {
         switch (node.type) {
+            case ast_node_types::array_list:
+            case ast_node_types::initializer_list: return {.value = p_context.places.emit(node), .size = std::nullopt};
             case ast_node_types::constant_value:
-            case ast_node_types::sizeof_statement: return {.value = literal_emitter(p_context).emit(node)};
-            case ast_node_types::conditional_expression: return conditional_expression_emitter(p_context).emit(node);
-            case ast_node_types::conversion: return {.value = conversion_emitter(p_context).emit(node)};
-            case ast_node_types::function_call: return function_call_emitter(p_context).emit(node);
-            case ast_node_types::increment: return {.value = increment_emitter(p_context).emit(node)};
+            case ast_node_types::sizeof_statement: return {.value = literal_emitter(p_context).emit(node), .size = std::nullopt};
+            case ast_node_types::conversion: return {.value = conversion_emitter(p_context).emit(node), .size = std::nullopt};
+            case ast_node_types::conditional_expression:
+            case ast_node_types::function_call: return emit_result(node);
+            case ast_node_types::enum_value: return {.value = enum_value_emitter(p_context).emit(node), .size = std::nullopt};
+            case ast_node_types::increment: return {.value = increment_emitter(p_context).emit(node), .size = std::nullopt};
+            case ast_node_types::move: return {.value = is_in_memory(node) ? p_context.places.emit(node) : moved_value_emitter(p_context).emit_registers(node.get_child_node(0), *node.related_type_expression).front(), .size = std::nullopt};
             case ast_node_types::operation: return emit_operation(node);
-            case ast_node_types::variable_reference: return {.value = variable_value_emitter(p_context).emit(node)};
-            case ast_node_types::zero_value: return {.value = zero_value_emitter(p_context).emit(*node.related_type_expression)};
+            case ast_node_types::length_of_statement: return {.value = length_emitter(p_context).emit(node), .size = std::nullopt};
+            case ast_node_types::member_access:
+            case ast_node_types::subscript:
+            case ast_node_types::this_reference:
+            case ast_node_types::variable_reference: return {.value = stored_value_emitter(p_context).emit(node), .size = std::nullopt};
+            case ast_node_types::zero_value: return {.value = is_in_memory(node) ? p_context.places.emit(node) : zero_value_emitter(p_context).emit(*node.related_type_expression), .size = std::nullopt};
             default: throw compiler_exception(std::format("expression_emitter: an expression of kind {} is not supported yet.", std::to_underlying(node.type)));
         }
     }

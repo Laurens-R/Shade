@@ -39,6 +39,8 @@ enum u8 flags { read = 1, write = read << 1 }   // error: read is not a number
 
 A number is converted to an enum with the name of the enum: `color(1)` is `color::green`. If no name has that value, it is a compile error if the compiler can see it, and otherwise a runtime error. An enum variable therefore always has one of its named values.
 
+If a function of C or of the host returns an enum, its value is checked in the same way. An enum inside a struct or array, or behind an address, is not checked: C and the host must give it a valid value.
+
 ## Errors
 
 | Error state | Raised when | Reported |
@@ -51,4 +53,4 @@ A number is converted to an enum with the name of the enum: `color(1)` is `color
 | Unknown name | `color::purple` is used, but `purple` is not in the list | compile |
 | Value is not constant | A given value is not a constant expression with an integer value, or uses another name of the enum | compile |
 | Missing explicit conversion | An enum is used where a number or another enum is required, or a number where an enum is required | compile |
-| No name with this value | A number is converted to an enum, and no name has that value | compile, runtime |
+| No name with this value | A number is converted to an enum, or a function of C or of the host returns one, and no name has that value | compile, runtime |

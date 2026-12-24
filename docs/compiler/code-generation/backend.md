@@ -27,7 +27,7 @@ class machine_program {
 - An argument or result is always 64 bits. Only the bits of its type count.
 - The code belongs to one `machine_program`. The addresses of its memory are therefore fixed values in the code, and no function needs a hidden parameter.
 - `call` can be used again while it runs, because the host and Shade can call each other.
-- The addresses of external functions become a parameter of `generate` in [part 2](translation.md#order-of-building).
+- In [part 2](translation.md#order-of-building), `generate` also gets the [targets of the external functions](external-functions.md#in-the-backend), and the address of the `runtime` object for the word in front of each function.
 
 `execution_result` tells how the call ended:
 
@@ -68,7 +68,8 @@ Most instructions are one operation of the machine layer. These are not:
 | `copy_memory` `clear_memory` | a call to `memmove` or `memset` of the C library |
 | `variable_address` `data_address` | a `constant` with the address |
 | `slot_address` `function_address` | `slot_address` `code_address` |
-| `call_external` `call_runtime` `check_released` | added with the [part](translation.md#order-of-building) that needs them. Until then, they give a `backend_exception`. |
+| `call_external` | a call through memory or by the rules of C, see [External functions](external-functions.md#in-the-backend) |
+| `call_runtime` | a call to an address in the table that the backend receives, see [Objects and ownership](objects-and-ownership.md). The first argument is the memory manager. Each runtime function that a program uses has one adapter with both addresses, as for [host functions](external-functions.md#calling-a-host-function), so they are not repeated at every call. |
 
 ### Failed checks
 
@@ -78,8 +79,15 @@ A check becomes a `jump_if` to a piece of code at the end of the function, so th
     jump_if equal %divisor, 0 -> failed
     ...
 failed:
-    call leave(division_by_zero, position 12)
+    number = 2
+    jump division_failed
+    ...
+division_failed:
+    call leave(division_by_zero, first position of the function + number)
 ```
+
+- Each check only has the first two instructions of its own. The call of `leave` is shared by all checks of the function with the same error, because a function can have very many of them.
+- The positions of all checks are in a list of the `machine_program`. The number in the code is counted from the first one of the function, so that it always fits in one instruction of ARM64.
 
 `exit` calls `leave` in the same way, with the code.
 
@@ -120,6 +128,8 @@ The runtime determines the limit, because that depends on the operating system. 
 | `backend/lowering` | `function_lowering` | One function: its registers, slots and blocks |
 | | `lowering_context`, `program_lowering_context` | What all parts share for one function, and for the program |
 | | `parameter_passing` | Puts parameters in memory if there are more than 32 |
+| | `call_slot_sizes` | How much of the stack the calls of a function need, which counts in the check of the stack |
+| | `runtime_call_adapter` | The adapter of each function of the runtime |
 | | `register_types` | The type in the machine layer for each type of the bytecode |
 | | `instruction_lowering` | Chooses the class for an instruction, and does nothing else |
 | | `constant_lowering`, `memory_lowering`, `integer_lowering`, `float_lowering`, `comparison_lowering`, `conversion_lowering`, `check_lowering`, `call_lowering`, `block_end_lowering` | One for each [domain](code-organisation.md#domains) |

@@ -24,6 +24,167 @@ TEST(reference_target_check, temporary_value) {
     expect_statement_errors("const ref i64 r := 5; const ref i64 s := l + 1; see(5); see(i); ref point t := point { x = 1 }; alter({ x = 1 }); ref i64 u := l; change(l);", "");
 }
 
+TEST(reference_target_check, new_value_in_the_update_of_a_for) {
+    constexpr std::string_view types = "struct point { i32 x; } struct file { i32 id; i32[2] n; owned i32[] m; destructor() { } } struct view { const ref file f; } struct number { const ref i32 n; } struct wide { const ref i64 n; } struct numbers { const i32[] n; } func make() -> file { return { id = 1, n = { 1, 2 }, m := null }; } func find() -> ref file { return null; } func list() -> owned i32[] { return null; } func look(const ref file f) { }\n";
+    constexpr std::string_view message = "This value exists until the end of the loop, so each pass would leave one behind. The update of a `for` cannot refer to a new value: use an `owned ref` with `new`.\n";
+    const auto expect_errors = [types](const std::string_view variable, const std::string_view update, const std::string_view errors) {
+        expect_analysis_errors(std::format("{}func f(bool c) {{ {} for (i32 i = 0; c;\n{}) {{ }} }}", types, variable, update), errors);
+    };
+
+    expect_errors("ref file r;", "r := make()", std::format("3:6 {}", message));
+    expect_errors("ref file r;", "r := { id = 1, n = { 1, 2 }, m := null }", std::format("3:6 {}", message));
+    expect_errors("ptr file r;", "r := make()", std::format("3:6 {}", message));
+    expect_errors("ref point r;", "r := point { x = 1 }", std::format("3:6 {}", message));
+    expect_errors("ref file r;", "r := c ? find() : null", "");
+    expect_errors("view r;", "r = { f := c ? make() : make() }", std::format("3:16 {}", message));
+    expect_errors("number r;", "r = { n := make().id }", std::format("3:19 {}", message));
+    expect_errors("numbers r;", "r = { n := make().n }", std::format("3:19 {}", message));
+    expect_errors("numbers r;", "r = { n := make().m }", std::format("3:19 {}", message));
+    expect_errors("number r;", "r = { n := list()[0] }", std::format("3:18 {}", message));
+    expect_errors("view r;", "r = { f := make() }", std::format("3:12 {}", message));
+
+    //nothing is left behind here
+    expect_errors("number r;", "r = { n := 5 }", "");
+    expect_errors("wide r;", "r = { n := make().id }", "");
+    expect_errors("ref file r;", "r := find()", "");
+    expect_errors("", "look(make())", "");
+    expect_errors("owned ref point r;", "r := new point { x = 1 }", "");
+    expect_errors("owned i32[] r;", "r := { 1, 2 }", "");
+}
+
+TEST(reference_target_check, new_value_as_the_default_value_of_a_field) {
+    constexpr std::string_view types = "struct point { i32 x; i32[2] n; } struct cell<T> { T x; } struct view { const ref point p; }\n";
+    constexpr std::string_view message = "Nothing would own this value for as long as the struct exists. The default value of a `ref`, `ptr` or `T[]` cannot refer to a new value: use an owned type, or give the field its value in a constructor.\n";
+    const auto expect_errors = [types](const std::string_view code, const std::string_view errors) {
+        expect_analysis_errors(std::string(types) + std::string(code), errors);
+    };
+
+    expect_errors("struct s { const ref point p := { x = 1, n = { 1, 2 } }; }", std::format("2:33 {}", message));
+    expect_errors("struct s { ref point p := point { x = 1, n = { 1, 2 } }; }", std::format("2:27 {}", message));
+    expect_errors("struct s { ptr point p := point { x = 1, n = { 1, 2 } }; }", std::format("2:27 {}", message));
+    expect_errors("struct s { const ref point p := true ? point { x = 1, n = { 1, 2 } } : point { x = 1, n = { 1, 2 } }; }", std::format("2:40 {}", message));
+    //a part of a new value is not constant, so it is never allowed
+    constexpr std::string_view constant = "Expected a constant expression. Only literals, constants, `sizeof`, enum values, integer conversions and calculations with them can be used.\n";
+    expect_errors("struct s { const ref i32 p := point { x = 1, n = { 1, 2 } }.x; }", std::format("2:61 {}", constant));
+    expect_errors("struct s { const i32[] p := point { x = 1, n = { 1, 2 } }.n; }", std::format("2:59 {}", constant));
+    expect_errors("struct s { const ref cell<i32> p := { x = 1 }; }", std::format("2:37 {}", message));
+
+    //only the instance knows that the value is a struct
+    expect_errors("struct s<T> { const ref T p := { x = 1, n = { 1, 2 } }; } s<point> a;", std::format("2:59 `s<point>` cannot be used: {} (2:32).\n", message.substr(0, message.size() - 2)));
+    expect_errors("struct s<T> { const ref cell<T> p := cell<T> { x = 1 }; } s<i32> a; s<i64> b;", std::format("2:38 {}", message));
+
+    //nothing has to own these values, or something does
+    expect_errors("struct s { ref point c := null; ptr i32 a := 0xFF; i32[] g := null; owned point[] d := { { x = 1, n = { 1, 2 } } }; owned i32[] e := { 1 }; point f = { x = 1, n = { 1, 2 } }; }", "");
+    expect_errors("func f(const ref point p := { x = 1, n = { 1, 2 } }) { } func g(const i32[] p := { 1, 2 }) { } func h(const ref i32 x := 5) { }", "");
+    expect_errors("const i32 d = 5; struct number { const ref i32 n; } struct s { const ref i32 q := d; number v = { n := d }; }", "");
+}
+
+TEST(reference_target_check, literal_as_the_default_value_of_a_field) {
+    constexpr std::string_view message = "Nothing would own this value for as long as the struct exists. The default value of a `ref`, `ptr` or `T[]` cannot refer to a new value: use an owned type, or give the field its value in a constructor.\n";
+
+    expect_analysis_errors("struct s {\nconst ref i32 a := 5; }", std::format("2:20 {}", message));
+    expect_analysis_errors("struct s {\nconst ref i64 a := i32(5); }", std::format("2:20 {}", message));
+    expect_analysis_errors("struct s {\nconst ref i32 a := 2 + 3; }", std::format("2:22 {}", message));
+    expect_analysis_errors("struct s {\nconst ref bool a := true; }", std::format("2:21 {}", message));
+    expect_analysis_errors("struct s {\nconst ref string a := \"x\"; }", std::format("2:24 {}", message));
+    expect_analysis_errors("enum color { red }\nstruct s { const ref color a := color::red; }", std::format("2:33 {}", message));
+    expect_analysis_errors("const i32 c = 5; struct s {\nconst ref i64 a := c; }", std::format("2:20 {}", message));
+    expect_analysis_errors("struct s<T> {\nconst ref T a := 5; } s<i32> a; s<i64> b;", std::format("2:18 {}", message));
+}
+
+TEST(reference_target_check, new_value_deeper_in_the_default_value_of_a_field) {
+    constexpr std::string_view types = "struct point { i32 x; } struct view { const ref point p; } struct number { const ref i32 n; } struct numbers { const i32[] n; } struct address { ptr point p; } struct outer { view v; }\n";
+    constexpr std::string_view message = "Nothing would own this value for as long as the struct exists. The default value of a `ref`, `ptr` or `T[]` cannot refer to a new value: use an owned type, or give the field its value in a constructor.\n";
+    const auto expect_errors = [types](const std::string_view code, const std::string_view errors) {
+        expect_analysis_errors(std::string(types) + std::string(code), errors);
+    };
+
+    expect_errors("struct s { view v = { p := { x = 1 } }; }", std::format("2:28 {}", message));
+    expect_errors("struct s { outer o = { v = { p := { x = 1 } } }; }", std::format("2:35 {}", message));
+    expect_errors("struct s { view[2] v = { { p := null }, { p := { x = 1 } } }; }", std::format("2:48 {}", message));
+    expect_errors("struct s { owned view[] v := { { p := { x = 1 } } }; }", std::format("2:39 {}", message));
+    expect_errors("struct s { number v = { n := 5 }; }", std::format("2:30 {}", message));
+    expect_errors("struct s { address v = { p := point { x = 1 } }; }", std::format("2:31 {}", message));
+    expect_errors("struct s { const ref i32[2] v = { 1, 2 }; }", std::format("2:35 {0}2:38 {0}", message));
+
+    expect_errors("struct s { view v = { p := null }; address a = { p := 0xFF }; owned view[] w := { { p := null } }; numbers n = { n := null }; view[2] x; }", "");
+}
+
+TEST(reference_target_check, new_value_in_a_list_in_the_default_value_of_a_parameter) {
+    constexpr std::string_view types = "struct point { i32 x; } struct view { const ref point p; } struct number { const ref i32 n; } struct numbers { const i32[] n; } struct address { ptr point p; } struct outer { view v; } struct cell<T> { const ref T v; } const i32 five = 5;\n";
+    constexpr std::string_view message = "Nothing would own this value. A list in the default value of a parameter cannot make a `ref`, `ptr` or `T[]` refer to a new value: use an owned type, or leave out the default value.\n";
+    const auto expect_errors = [types](const std::string_view code, const std::string_view errors) {
+        expect_analysis_errors(std::string(types) + std::string(code), errors);
+    };
+
+    expect_errors("func f(view v = { p := { x = 1 } }) { }", std::format("2:24 {}", message));
+    expect_errors("func f(outer o = { v = { p := { x = 1 } } }) { }", std::format("2:31 {}", message));
+    expect_errors("func f(number v = { n := 5 }) { }", std::format("2:26 {}", message));
+    //the parser already refuses a new array for a field that does not own it
+    constexpr std::string_view needs_owner = "A new array needs an owner, and `const i32[]` does not own its array. Use a type with `owned`.\n";
+    expect_errors("func f(numbers v = { n := { 1, 2 } }) { }", std::format("2:24 {}", needs_owner));
+    expect_errors("func f(numbers v = { n := i32[2] }) { }", std::format("2:24 {}", needs_owner));
+    expect_errors("func f(address v = { p := point { x = 1 } }) { }", std::format("2:27 {}", message));
+    expect_errors("func f(view[2] v = { { p := null }, { p := { x = 1 } } }) { }", std::format("2:44 {}", message));
+    expect_errors("func f(const ref i32[2] v = { 1, 2 }) { }", std::format("2:31 {0}2:34 {0}", message));
+    expect_errors("func f(const view[] v := { { p := { x = 1 } } }) { }", std::format("2:35 {}", message));
+    expect_errors("func f(const ref view v := { p := { x = 1 } }) { }", std::format("2:35 {}", message));
+    expect_errors("func f(view v = true ? view { p := { x = 1 } } : view { p := null }) { }", std::format("2:36 {}", message));
+    expect_errors("func f(const i32[][] v := { { 1 }, null }) { }", std::format("2:29 {}", message));
+
+    //every kind of function
+    expect_errors("struct s { func f(view v = { p := { x = 1 } }) { } }", std::format("2:35 {}", message));
+    expect_errors("struct s { constructor(view v = { p := { x = 1 } }) { } }", std::format("2:40 {}", message));
+    expect_errors("func f<T>(T a, view v = { p := { x = 1 } }) { } func g() { f(1); f(true); }", std::format("2:32 {}", message));
+    expect_errors("struct s<T> { func f(view v = { p := { x = 1 } }) { } } func g(s<i32> a, s<i64> b) { a.f(); b.f(); }", std::format("2:38 {}", message));
+    expect_errors("@external_host\nfunc f(view v = { p := { x = 1 } });", std::format("3:24 {}", message));
+    expect_errors("@external_c(library = \"c\")\nref func f(address v = { p := point { x = 1 } });", std::format("3:31 {}", message));
+
+    //the parameter itself can refer to a new value, and the others own nothing new
+    expect_errors("func a(const ref point p := { x = 1 }) { } func b(ref point p := point { x = 1 }) { } func c(const i32[] p := { 1, 2 }) { } func d(const ref i32 p := 5) { } func e(const point[] p := { { x = 1 } }) { } func f(const i32[] p := i32[3]) { } func g(const ref point p := true ? point { x = 1 } : point { x = 2 }) { }", "");
+    expect_errors("func a(view v = { p := null }) { } func b(address v = { p := 0xFF }) { } func c(number v = { n := five }) { } func d(numbers v = { n := null }) { } func e(point[2] v = { { x = 1 }, { x = 2 } }) { } func f(owned i32[][] v := { { 1 }, { 2 } }) { }", "");
+    //an argument in the source is not a default value
+    expect_errors("func f(view v) { } func g(number v) { } func h() { f({ p := { x = 1 } }); g({ n := 5 }); }", "");
+}
+
+TEST(reference_target_check, new_value_in_the_condition_of_a_loop) {
+    constexpr std::string_view types = "struct point { i32 x; } struct file { i32 id; i32[2] n; destructor() { } func test() -> bool { return true; } } struct view { const ref file f; func test() -> bool { return true; } } struct plain { ref point p; } struct pointer { ptr point p; } struct number { const ref i32 n; } struct outer { view v; } func make() -> file { return { id = 1, n = { 1, 2 } }; } func find() -> ref file { return null; } func files() -> owned file[] { return null; } func holder() -> view { return { f := null }; } func look(const ref file f) -> bool { return true; } func all(const file[] f) -> bool { return true; } func see(view v) -> bool { return true; } func count(number n) -> bool { return true; } func show(plain p) -> bool { return true; } func point_to(pointer p) -> bool { return true; } func deep(outer o) -> bool { return true; } func list(const view[] v) -> bool { return true; } func fixed(ref file[2] f) -> bool { return true; }\n";
+    constexpr std::string_view message = "This value exists until the end of the block, so each pass would leave one behind. The condition of a loop cannot make a stored reference refer to a new value: create the value before the loop, or pass it directly to a `ref` parameter.\n";
+
+    const auto expect_errors = [types](const std::string_view condition, const size_t column, const std::string_view text) {
+        const std::string errors = column == 0 ? "" : std::format("3:{} {}", column, text);
+        expect_analysis_errors(std::format("{}func f(bool c, file g) {{ while (\n{}) {{ }} }}", types, condition), errors);
+        expect_analysis_errors(std::format("{}func f(bool c, file g) {{ for (i32 i = 0;\n{}; ++i) {{ }} }}", types, condition), errors);
+        //the rest of a module-level statement is the same
+        expect_analysis_errors(std::format("{}bool c = true; file g = make(); while (\n{}) {{ }}", types, condition), errors);
+    };
+
+    expect_errors("see({ f := make() })", 12, message);
+    expect_errors("see({ f := file { id = 1, n = { 1, 2 } } })", 12, message);
+    expect_errors("show({ p := point { x = 1 } })", 13, message);
+    expect_errors("point_to({ p := point { x = 1 } })", 17, message);
+    expect_errors("count({ n := make().id })", 21, message);
+    expect_errors("count({ n := files()[0].id })", 25, message);
+    expect_errors("see({ f := files()[0] })", 19, message);
+    expect_errors("deep({ v = { f := make() } })", 19, message);
+    expect_errors("list({ { f := make() } })", 15, message);
+    expect_errors("fixed({ make(), g })", 9, message);
+    expect_errors("view { f := make() }.test()", 13, message);
+    expect_errors("c && !see({ f := c ? make() : make() })", 22, message);
+
+    //nothing is left behind here
+    expect_errors("look(make())", 0, message);
+    expect_errors("look(files()[0])", 0, message);
+    expect_errors("all({ make(), make() })", 0, message);
+    expect_errors("make().test()", 0, message);
+    expect_errors("see({ f := g })", 0, message);
+    expect_errors("see({ f := find() })", 0, message);
+    expect_errors("see({ f := holder().f })", 0, message);
+    expect_errors("count({ n := 5 })", 0, message);
+    //the body is a block, and an `if` is not a loop
+    expect_analysis_errors(std::string(types) + "func f(bool c) { while (c) { see({ f := make() }); ref file r := make(); if (see({ f := make() })) { } } }", "");
+}
+
 TEST(reference_target_check, another_type) {
     expect_statement_errors("ref i64 r := i;", "3:14 A `ref i64` cannot refer to a value of the type `i32`.\n");
     expect_statement_errors("change(i);", "3:8 A `ref i64` cannot refer to a value of the type `i32`.\n");

@@ -27,8 +27,7 @@ namespace shade {
         builder.block_ends.branch(left, deciding_value ? to_end : to_right, deciding_value ? to_right : to_end);
 
         builder.set_block(right_block);
-        const auto right = p_context.expressions.emit_register(node.get_child_node(1));
-        builder.block_ends.jump(end_block, {right});
+        p_context.scopes.emit_optional_part([&] { builder.block_ends.jump(end_block, {p_context.expressions.emit_register(node.get_child_node(1))}); });
 
         builder.set_block(end_block);
 

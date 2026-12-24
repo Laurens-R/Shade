@@ -9,14 +9,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compiler_exception.hpp>
-#include <compiler/emit/bytecode_emitter.hpp>
-#include <shared/utils/cstring.hpp>
-
 #include "emitted_source.hpp"
-
-using shade::compiler_exception;
-using shade::cstring;
 
 namespace {
     /// The code that stores the parameters `a` and `b` in slots 0 and 1. The next register is %4.
@@ -39,13 +32,6 @@ namespace {
         }
     }
 
-    void expect_not_supported(const std::string_view code) {
-        SCOPED_TRACE(code);
-        analyzed_source source{cstring(code)};
-
-        ASSERT_EQ(source.describe_errors(), "");
-        EXPECT_THROW(shade::bytecode_emitter::emit(source.context.get_program_structure()), compiler_exception);
-    }
 }
 
 TEST(assignment_emitter, declaration_with_a_value) {
@@ -352,14 +338,7 @@ TEST(assignment_emitter, check_of_a_compound_division_has_the_line_of_the_operat
 )");
 }
 
-TEST(assignment_emitter, other_operators_are_not_supported_yet) {
-    expect_not_supported("func test(i32 a) { ref i32 r := a; }");
-    expect_not_supported("func test(i32 a) { i32 b <- a; }");
-    expect_not_supported("func test(i32 a, i32 b) { a <- b; }");
-}
-
 TEST(assignment_emitter, other_types_are_not_supported_yet) {
     expect_not_supported("func test() { string a; }");
-    expect_not_supported("func test() { i32[3] a; }");
-    expect_not_supported("struct point { i32 x; } func test() { point a; }");
+    expect_not_supported("struct person { string name; } func test() { person a; }");
 }

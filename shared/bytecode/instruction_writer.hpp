@@ -5,6 +5,8 @@
 #ifndef SHADE_INSTRUCTION_WRITER_HPP
 #define SHADE_INSTRUCTION_WRITER_HPP
 
+#include <cstddef>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -27,6 +29,8 @@ namespace shade {
             bytecode_program &p_program;
             function_number p_function;
             block_number p_block{};
+            /// Where the next instruction goes in the block. Empty for its end.
+            std::optional<size_t> p_instruction_index;
             bytecode_position p_position;
 
             /// The number of the current position. Uses the last one again if it is the same.
@@ -44,6 +48,9 @@ namespace shade {
             /// The block that the next instructions are added to.
             [[nodiscard]] block_number get_block() const;
             void set_block(block_number block);
+            /// The next instructions go before this one of the block, or to its end if it is empty.
+            void set_instruction_index(std::optional<size_t> instruction_index);
+            [[nodiscard]] std::optional<size_t> get_instruction_index() const;
 
             /// The position of the next instructions. Only stored for an instruction that needs one.
             void set_position(const bytecode_position &position);

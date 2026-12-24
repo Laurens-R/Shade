@@ -40,6 +40,7 @@ namespace shade {
             void on_module_statements_start(const std::vector<module_definition *> &modules);
             void on_function_start(const function_definition &function);
             void on_variable_use(const variable_use &use);
+            void on_moved_target_part(const ast_node &node);
             void on_remembered_use(const remembered_use &use);
     };
 } // shade

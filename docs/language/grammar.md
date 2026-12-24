@@ -20,7 +20,7 @@ module_member       = { attribute } [ "private" ] ( module_definition
                     | statement ;
 
 external_function   = [ "ref" ] "func" identifier             (* "ref" with @external_c *)
-                      "(" [ parameter { "," parameter } ] ")"
+                      "(" [ parameter { "," parameter } [ "," "..." ] ] ")"    (* "..." with @external_c *)
                       [ "->" type_expression ] ";" ;
 
 enum_definition     = "enum" [ primitive_type ] identifier    (* an integer type *)

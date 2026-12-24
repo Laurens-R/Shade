@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <shared/bytecode/bytecode_number.hpp>
+#include <shared/bytecode/bytecode_printer.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 
 #include "built_function.hpp"
@@ -14,6 +15,7 @@
 using shade::block_number;
 using shade::bytecode_type;
 using shade::file_number;
+using shade::function_number;
 using shade::register_number;
 using shade::slot_number;
 
@@ -78,4 +80,38 @@ TEST(function_builder, functions_can_be_added_while_one_is_filled) {
 
     test.builder.block_ends.return_values();
     EXPECT_EQ(test.print_last(), "return");
+}
+
+TEST(function_builder, insert_at_an_earlier_place) {
+    built_function test({.results = {bytecode_type::i32}});
+    auto &builder = test.builder;
+    builder.constants.integer(bytecode_type::i32, 1);
+    const auto place = builder.get_place();
+    const auto two = builder.constants.integer(bytecode_type::i32, 2);
+    const auto end = builder.add_block();
+    builder.block_ends.jump(end);
+    builder.set_block(end);
+
+    builder.insert_at(place, [&] {
+        EXPECT_EQ(builder.get_block(), block_number{0});
+        builder.constants.integer(bytecode_type::i32, 3);
+        EXPECT_EQ(builder.get_place().instruction_index, place.instruction_index + 1);
+        builder.constants.integer(bytecode_type::i32, 4);
+    });
+
+    //the code continues where it was
+    EXPECT_EQ(builder.get_block(), end);
+    builder.block_ends.return_values({two});
+    EXPECT_EQ(shade::bytecode_printer::print(test.program, function_number{0}), R"(function 0 "test" () -> i32
+
+  block 0:
+    %0 = constant i32 1
+    %2 = constant i32 3
+    %3 = constant i32 4
+    %1 = constant i32 2
+    jump block 1
+
+  block 1:
+    return %1
+)");
 }

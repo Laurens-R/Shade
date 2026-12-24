@@ -1,0 +1,226 @@
+//
+// Created by Laurens Ruijtenberg on 23/12/2026.
+//
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <command/command.hpp>
+#include <shared/platform.hpp>
+
+using shade::command;
+
+namespace {
+    /// A source file that exists until the test ends.
+    class source_file {
+        private:
+            std::filesystem::path p_path;
+
+        public:
+            explicit source_file(const std::string_view source) : p_path(std::filesystem::temp_directory_path() / (std::string("shade_command_") + testing::UnitTest::GetInstance()->current_test_info()->name() + ".shade")) {
+                std::ofstream(p_path, std::ios::binary) << source;
+            }
+
+            ~source_file() {
+                std::error_code error;
+                std::filesystem::remove(p_path, error);
+            }
+
+            source_file(const source_file &) = delete;
+            source_file &operator=(const source_file &) = delete;
+
+            [[nodiscard]] std::string get_path() const {
+                return p_path.string();
+            }
+    };
+
+    /// Runs the command and compares its exit code and everything that it writes.
+    void expect_output(const std::vector<std::string_view> &arguments, const int32_t exit_code, const std::string_view output) {
+        std::ostringstream errors;
+
+        EXPECT_EQ(command::run(arguments, errors), exit_code);
+        EXPECT_EQ(errors.str(), output);
+    }
+
+    constexpr std::string_view usage = "Usage: shade [--debug] <file>\n";
+}
+
+TEST(command, exit_code_of_the_program) {
+    const source_file file("func main() { exit 42; }");
+    const auto path = file.get_path();
+
+    expect_output({path}, 42, "");
+    expect_output({"--debug", path}, 42, "");
+}
+
+TEST(command, program_that_finishes) {
+    const source_file file("i32 a = 1;\n");
+    expect_output({file.get_path()}, 0, "");
+}
+
+TEST(command, empty_file) {
+    const source_file file("");
+    expect_output({file.get_path()}, 0, "");
+}
+
+TEST(command, file_with_a_byte_order_mark_and_windows_line_endings) {
+    const source_file file("\xEF\xBB\xBF" "i32 a = 1;\r\nexit a / (a - 1);\r\n");
+    const auto path = file.get_path();
+    expect_output({path}, 1, path + ":2: An integer is divided by zero.\n");
+}
+
+TEST(command, compile_errors) {
+    const source_file file("i32 a = 1;\nb = 1;\n\n  c = 1;\n");
+    const auto path = file.get_path();
+    std::ostringstream errors;
+
+    EXPECT_EQ(command::run(std::vector<std::string_view>{path}, errors), 1);
+    const auto text = errors.str();
+    EXPECT_TRUE(text.starts_with(path + ":2:1: error: ")) << text;
+    EXPECT_NE(text.find("\n" + path + ":4:3: error: "), std::string::npos) << text;
+}
+
+TEST(command, runtime_error) {
+    const source_file file("i32 zero = 0;\n\nexit 1 / zero;\n");
+    const auto path = file.get_path();
+    expect_output({path}, 1, path + ":3: An integer is divided by zero.\n");
+}
+
+TEST(command, file_that_cannot_be_read) {
+    const auto missing = (std::filesystem::temp_directory_path() / "shade_file_that_does_not_exist.shade").string();
+    expect_output({missing}, 1, missing + ": error: The file cannot be read.\n");
+
+    const auto directory = std::filesystem::temp_directory_path().string();
+    expect_output({directory}, 1, directory + ": error: The file cannot be read.\n");
+}
+
+TEST(command, part_of_the_language_that_is_not_supported_yet) {
+    const source_file file("string a = \"text\";\n");
+    std::ostringstream errors;
+
+    EXPECT_EQ(command::run(std::vector<std::string_view>{file.get_path()}, errors), 3);
+    EXPECT_FALSE(errors.str().empty());
+}
+
+TEST(command, wrong_use) {
+    expect_output({}, 2, usage);
+    expect_output({"--debug"}, 2, usage);
+    expect_output({"a.shade", "b.shade"}, 2, usage);
+    expect_output({"--unknown", "a.shade"}, 2, usage);
+    expect_output({"--unknown"}, 2, usage);
+    expect_output({""}, 2, usage);
+}
+
+TEST(command, print) {
+    const source_file file(R"(
+@external_host
+func print(i8 value);
+@external_host
+func print(i32 value);
+@external_host
+func print(u64 value);
+@external_host
+func print(f32 value);
+@external_host
+func print(f64 value);
+@external_host
+func print(bool value);
+i8 a = -5;
+u64 b = 18446744073709551615;
+f32 c = 0.1;
+print(a);
+print(i32(1000));
+print(b);
+print(c);
+print(2.0);
+print(true);
+)");
+
+    testing::internal::CaptureStdout();
+    expect_output({file.get_path()}, 0, "");
+    EXPECT_EQ(testing::internal::GetCapturedStdout(), "-5\n1000\n18446744073709551615\n0.1\n2.0\ntrue\n");
+}
+
+TEST(command, library_next_to_the_source_file) {
+    const auto name = "shade_command_library" + std::string(shade::get_properties(shade::current_platform).library_extension);
+    const auto library = std::filesystem::temp_directory_path() / name;
+    std::filesystem::copy_file(std::filesystem::path(SHADE_TEST_LIBRARY_FOLDER) / ("shade_test_library" + library.extension().string()), library, std::filesystem::copy_options::overwrite_existing);
+
+    const source_file file("@external_c(library = \"shade_command_library\")\nref func return_i64(i64 value) -> i64;\nexit i32(return_i64(17));");
+    expect_output({file.get_path()}, 17, "");
+
+    std::filesystem::remove(library);
+}
+
+namespace {
+    constexpr std::string_view circle = "struct node { owned ref node next; }\nowned ref node a := new node();\na.next := new node();\nref node last := a.next;\nlast.next <- a;\n";
+}
+
+TEST(command, blocks_that_are_left) {
+    const source_file file(circle);
+    const auto path = file.get_path();
+
+    expect_output({"--debug", path}, 0, path + ":2: 1 block was not released.\n" + path + ":3: 1 block was not released.\n");
+    expect_output({path}, 0, "");
+}
+
+TEST(command, several_blocks_of_one_line_are_left) {
+    const source_file file("struct node { owned ref node next; }\nfunc make() -> owned ref node {\nreturn new node(); }\nowned ref node a <- make(); a.next <- make(); ref node last := a.next; last.next <- a;");
+    const auto path = file.get_path();
+    expect_output({"--debug", path}, 0, path + ":3: 2 blocks were not released.\n");
+}
+
+TEST(command, no_blocks_are_left) {
+    const source_file file("struct node { owned ref node next; } owned ref node a := new node(); a.next := new node(); owned i32[] b := { 1, 2 };");
+    expect_output({"--debug", file.get_path()}, 0, "");
+}
+
+TEST(command, blocks_after_exit_or_a_runtime_error) {
+    //nothing is released then, so the blocks are not mentioned
+    const source_file with_exit("owned i32[] a := { 1, 2 }; exit 0;");
+    expect_output({"--debug", with_exit.get_path()}, 0, "");
+
+    const source_file with_error("owned i32[] a := { 1, 2 };\na[2] = 1;");
+    const auto path = with_error.get_path();
+    expect_output({"--debug", path}, 1, path + ":2: The index is out of bounds.\n");
+}
+
+TEST(command, destructors_at_the_end) {
+    const source_file file("@external_host\nfunc print(i32 value);\ni32 zero;\nstruct part { i32 id; destructor() { print(id); if (id == 1) {\nzero = 1 / zero; } } }\npart a = { id = 1 }; part b = { id = 2 }; func main() { print(3); }");
+    const auto path = file.get_path();
+    testing::internal::CaptureStdout();
+    expect_output({"--debug", path}, 1, path + ":5: An integer is divided by zero.\n");
+    EXPECT_EQ(testing::internal::GetCapturedStdout(), "3\n2\n1\n");
+}
+
+TEST(command, exit_in_a_destructor_at_the_end) {
+    const source_file file("struct part { destructor() { exit 5; } } part a; owned i32[] b := { 1, 2 };");
+    const auto path = file.get_path();
+    expect_output({path}, 5, "");
+    expect_output({"--debug", path}, 5, "");
+}
+
+TEST(command, exit_code_of_the_program_wins) {
+    //the destructor does not run then
+    const source_file file("struct part { destructor() { exit 5; } } part a; func main() { exit 3; }");
+    expect_output({file.get_path()}, 3, "");
+}
+
+TEST(command, error_of_the_program_is_written_once) {
+    //the end of the program gives the same error again
+    const source_file file("struct part { destructor() { exit 5; } } part a; i32 zero;\nfunc main() { zero = 1 / zero; }");
+    const auto path = file.get_path();
+    expect_output({path}, 1, path + ":2: An integer is divided by zero.\n");
+    expect_output({"--debug", path}, 1, path + ":2: An integer is divided by zero.\n");
+}
+
+TEST(command, exit_with_blocks_that_are_left) {
+    const source_file file(std::string(circle) + "exit 4;");
+    expect_output({"--debug", file.get_path()}, 4, "");
+}

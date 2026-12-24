@@ -17,7 +17,7 @@ namespace shade {
 
     register_number bitwise_emitter::convert_position_count(const register_number count, const type_expression &type) {
         auto &builder = p_context.builder;
-        const auto target_type = type_translator::get_type(type);
+        const auto target_type = type_translator::get_value_type(type);
         const auto count_type = builder.get_type(count);
 
         if (count_type == target_type) {

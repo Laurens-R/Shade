@@ -7,10 +7,14 @@
 #include <shared/bytecode/bytecode_type.hpp>
 
 #include "../../ast/ast_node.hpp"
+#include "../../meta/type_definition.hpp"
+#include "../../meta/type_expression.hpp"
 #include "../function_context.hpp"
 #include "../type_translator.hpp"
 #include "boolean_conversion_emitter.hpp"
+#include "enum_conversion_emitter.hpp"
 #include "number_conversion_emitter.hpp"
+#include "reference_conversion_emitter.hpp"
 
 namespace shade {
     conversion_emitter::conversion_emitter(function_context &context) : p_context(context) {
@@ -18,14 +22,28 @@ namespace shade {
 
     register_number conversion_emitter::emit(const ast_node &node) {
         const auto &operand = node.get_child_node(0);
+        const auto &from = *operand.related_type_expression;
+        const auto &to = *node.related_type_expression;
+
+        if (reference_conversion_emitter::uses_address(from, to)) {
+            return reference_conversion_emitter(p_context).emit(operand);
+        }
+
         const auto value = p_context.expressions.emit_register(operand);
 
-        return convert(value, *operand.related_type_expression, *node.related_type_expression);
+        if (enum_conversion_emitter::needs_check(from, to)) {
+            const auto number = convert(value, from, to);
+            enum_conversion_emitter(p_context).check(number, *to.type, *node.token);
+
+            return number;
+        }
+
+        return convert(value, from, to);
     }
 
     register_number conversion_emitter::convert(const register_number value, const type_expression &from, const type_expression &to) {
-        const auto from_type = type_translator::get_type(from);
-        const auto to_type = type_translator::get_type(to);
+        const auto from_type = type_translator::get_value_type(from);
+        const auto to_type = type_translator::get_value_type(to);
 
         if (from_type == to_type) {
             return value;

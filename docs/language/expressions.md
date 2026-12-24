@@ -189,7 +189,7 @@ u32 b = 4294967288; // the same bits as a
 b >> 1;             // 2147483644
 ```
 
-The result has the type of the left operand. The right operand can have any integer type, and does not affect the type of the result, unless the left operand is a `bool`.
+The result has the type of the left operand. The right operand can have any integer type, and does not affect the type of the result, unless the left operand is a `bool`. A literal on the left takes the [type that is required](types/conversions.md#types-of-literals) for the result.
 
 ```shade
 i32 a = 1;
@@ -290,6 +290,8 @@ i32 i = c ? x : null;           // error: a number cannot be null
 ```
 
 With `<-`, the value of the chosen branch is [moved](types/references.md#moving). A variable in either branch counts as moved afterwards, because it may have been. A branch can also be a `new` object, if the result is an `owned ref`.
+
+If the result is a value, as in the last row of the table, a branch that is a variable is copied. This is a compile error if its type cannot be [copied](structs.md#copying-and-moving), also if a `const ref` refers to the result, as in `const ref file f := c ? a : file(1);`.
 
 ```shade
 owned ref node d <- c ? e : f;                  // e and f cannot be used anymore
@@ -476,6 +478,7 @@ struct b {
 | Operand is not a condition | An operand of `&&`, `\|\|` or `!`, or the condition of `? :`, cannot be converted to `bool` | compile |
 | Branches without a common type | The two branches of `? :` cannot be converted to one type, or one is `null` and the other cannot be null | compile |
 | Type of the branches is not known | Neither branch of `? :` has a type of its own, and the place where the result is used does not require one, as in `var a = c ? { } : { };` | compile |
+| Branch cannot be copied | The result of `? :` is a value that is not moved with `<-`, and a branch is a variable of a type that can only be moved | compile |
 | Branch without a value | A branch of `? :` calls a function that returns nothing | compile |
 | Missing `:` | A `?` has no `:` with a second branch | compile |
 | Assignment as a value | An assignment operator is used inside an expression, as in `b = (a += 1)` | compile |

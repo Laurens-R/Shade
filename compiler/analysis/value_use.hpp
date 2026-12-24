@@ -5,6 +5,8 @@
 #ifndef SHADE_VALUE_USE_HPP
 #define SHADE_VALUE_USE_HPP
 
+#include "../lang/default_value_kind.hpp"
+#include "../lang/loop_part.hpp"
 #include "../lang/ops_and_actions.hpp"
 
 namespace shade {
@@ -39,6 +41,10 @@ namespace shade {
         /// `unknown` if the value goes nowhere.
         ops_and_actions operation = ops_and_actions::unknown;
         value_place place;
+        /// The part of a loop that contains the value and runs again for each pass.
+        loop_part part_of_loop = loop_part::none;
+        /// What the default value belongs to that this is, or that contains it.
+        default_value_kind kind_of_default_value = default_value_kind::none;
 
         /// Whether the value goes to something, also if its type is not known.
         [[nodiscard]] bool has_target() const {

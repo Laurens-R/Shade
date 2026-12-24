@@ -5,6 +5,7 @@
 #include "../control_operations.hpp"
 
 #include "../machine_state.hpp"
+#include "../machine_type.hpp"
 #include "../processor_registers.hpp"
 
 namespace shade {
@@ -24,7 +25,13 @@ namespace shade {
     }
 
     void control_operations::jump_if_true(const machine_register condition, const machine_label target) const {
-        const auto value = processor_registers::get_integer(condition).r8();
+        auto value = processor_registers::get_integer(condition);
+
+        if (condition.type == machine_type::i8) {
+            value = value.r8();
+        } else if (condition.type == machine_type::i16) {
+            value = value.r16();
+        }
 
         p_state.compiler.test(value, value);
         p_state.compiler.jnz(asmjit::Label(target.number));

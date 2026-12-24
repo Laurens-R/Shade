@@ -152,6 +152,7 @@ When several tokens can match, the longest one wins.
 | Return type | `->` |
 | Dynamic array | `[]` |
 | Member access | `.` |
+| [Variable arguments](functions.md#variable-arguments) | `...` |
 | Attribute | `@` |
 | Assignment | `=` |
 | Compound assignment | `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` `<<=` `>>=` |

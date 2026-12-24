@@ -90,7 +90,7 @@ TEST(increment, in_expressions) {
         {"find(i++);", "find[(i ++)]"},
         {"for (i = 0; i < 10; ++i) { }", "(for (= i 0) (< i 10) (++ i) {})"},
         {"for (i32 x = 0; x < 10; x++) { }", "(for (define x (= x 0)) (< x 10) (x ++) {})"},
-        {"while (i--) { }", "(while (i --) {})"},
+        {"while (i--) { }", "(while bool((i --)) {})"},
         {"return; i++;", "return (i ++)"}
     }) {
         SCOPED_TRACE(body);

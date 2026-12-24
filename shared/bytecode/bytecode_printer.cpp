@@ -15,6 +15,7 @@
 #include "bytecode_type.hpp"
 #include "opcode_table.hpp"
 #include "runtime_error_kind.hpp"
+#include "runtime_function.hpp"
 
 namespace shade {
     namespace {
@@ -104,6 +105,8 @@ namespace shade {
 
         if (properties.reference == reference_kind::error) {
             parts.emplace_back(get_name(static_cast<runtime_error_kind>(instruction.reference)));
+        } else if (properties.reference == reference_kind::runtime_function) {
+            parts.emplace(parts.begin(), get_name(static_cast<runtime_function>(instruction.reference)));
         } else if (properties.reference != reference_kind::none) {
             parts.insert(parts.begin(), std::to_string(instruction.reference));
         }

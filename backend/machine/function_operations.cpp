@@ -4,35 +4,22 @@
 
 #include "function_operations.hpp"
 
+#include <algorithm>
+#include <cstddef>
+
 #include <shared/limits.hpp>
 
 #include "../backend_exception.hpp"
+#include "large_frame_operations.hpp"
 #include "machine_state.hpp"
 #include "processor_registers.hpp"
 #include "stack_check_operations.hpp"
+#include "type_ids.hpp"
 
 namespace shade {
     static_assert(limits::maximum_direct_parameter_count <= asmjit::Globals::kMaxFuncArgs, "`asmjit` does not support this many parameters.");
 
     namespace {
-        asmjit::TypeId get_type_id(const machine_type type) {
-            switch (type) {
-                case machine_type::i8:
-                case machine_type::i16:
-                case machine_type::i32:
-                    //the bits above a small integer are not defined, so it is passed as 32 bits
-                    return asmjit::TypeId::kInt32;
-                case machine_type::i64:
-                    return asmjit::TypeId::kInt64;
-                case machine_type::f32:
-                    return asmjit::TypeId::kFloat32;
-                case machine_type::f64:
-                    return asmjit::TypeId::kFloat64;
-            }
-
-            return asmjit::TypeId::kVoid;
-        }
-
         asmjit::FuncSignature get_signature(const machine_signature &signature) {
             if (signature.parameters.size() > limits::maximum_direct_parameter_count) {
                 throw backend_exception("A function has too many parameters.");
@@ -84,9 +71,13 @@ namespace shade {
         return {.entry = {p_state.compiler.new_label().id()}, .signature = signature};
     }
 
-    std::vector<machine_register> function_operations::begin_function(const machine_function &function, const std::optional<stack_check> &check) const {
+    std::vector<machine_register> function_operations::begin_function(const machine_function &function, const std::optional<stack_check> &check, const std::optional<uint64_t> word_in_front) const {
         const auto signature = get_signature(function.signature);
         auto &compiler = p_state.compiler;
+
+        if (word_in_front) {
+            compiler.embed_uint64(*word_in_front);
+        }
 
         compiler.bind(asmjit::Label(function.entry.number));
 
@@ -102,6 +93,8 @@ namespace shade {
             stack_check_operations::generate(p_state, *check, {node->label().id()});
         }
 
+        p_state.shared_slots = {};
+        p_state.function_register_index = compiler.virt_regs().size();
         add_second_result(function.signature, node->detail());
         compiler.add_func(node);
 
@@ -117,6 +110,7 @@ namespace shade {
     }
 
     void function_operations::end_function() const {
+        large_frame_operations::prepare_function(p_state);
         p_state.compiler.end_func();
     }
 
@@ -125,6 +119,25 @@ namespace shade {
         p_state.compiler._new_stack(asmjit::Out(memory), size, alignment);
 
         return {memory.base_id()};
+    }
+
+    machine_slot function_operations::get_shared_slot(const shared_slot use, const uint32_t size, const uint32_t alignment) const {
+        auto &slot = p_state.shared_slots[static_cast<size_t>(use)];
+
+        if (!slot) {
+            slot = create_slot(size, alignment);
+            return *slot;
+        }
+
+        auto &compiler = p_state.compiler;
+
+        //without memory for the slot, `asmjit` has stored the error
+        if (compiler.is_virt_id_valid(slot->number)) {
+            const auto *const memory = compiler.virt_reg_by_id(slot->number);
+            compiler.set_stack_size(slot->number, std::max(memory->virt_size(), size), std::max(memory->alignment(), alignment));
+        }
+
+        return *slot;
     }
 
     void function_operations::call(const machine_function &function, const std::vector<machine_register> &arguments, const std::vector<machine_register> &results) const {

@@ -11,10 +11,12 @@
 #include <span>
 #include <vector>
 
+#include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 
 #include "call_positions.hpp"
 #include "execution_result.hpp"
+#include "function_origin.hpp"
 #include "machine/executable_code.hpp"
 #include "machine/execution_state.hpp"
 #include "program_memory.hpp"
@@ -35,8 +37,12 @@ namespace shade {
         program_memory memory;
         executable_code code;
         call_positions positions;
+        /// With the number that the code gives to `leave` as the index.
+        std::vector<bytecode_position> failure_positions;
         /// With the number of the function as the index.
         std::vector<function_addresses> functions;
+        /// The same. The code contains the addresses of these.
+        std::vector<function_origin> origins;
     };
 
     /// A program in machine code, with the memory that it needs. It does not refer to the bytecode. See /docs/compiler/code-generation/backend.md#interface.
@@ -49,6 +55,9 @@ namespace shade {
 
             /// Runs a function until it returns, or until the program ends. Each argument and result is 64 bits, of which only those of its type count.
             [[nodiscard]] execution_result call(function_number function, std::span<const uint64_t> arguments = {}, std::span<uint64_t> results = {});
+
+            /// The address of the code, as in a function value.
+            [[nodiscard]] uint64_t get_address(function_number function) const;
 
             /// The lowest address that the stack can use.
             void set_stack_limit(uintptr_t limit);

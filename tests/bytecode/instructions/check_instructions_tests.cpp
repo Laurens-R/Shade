@@ -27,8 +27,7 @@ TEST(check_instructions, checks_of_an_address) {
     using method = void (check_instructions::*)(register_number);
 
     const std::vector<std::pair<method, std::string>> cases = {
-        {&check_instructions::check_null, "check_null"},
-        {&check_instructions::check_released, "check_released"}
+        {&check_instructions::check_null, "check_null"}
     };
 
     for (const auto &[add_instruction, name] : cases) {

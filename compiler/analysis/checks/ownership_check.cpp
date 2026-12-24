@@ -31,11 +31,14 @@ namespace shade {
             return false;
         }
 
-        if (p_context.report(type_checker::check_returned_object(use.operation, value, *use.type), value)) {
+        //an array for a parameter only has to exist during the call
+        const bool is_lent_array = use.place == value_place::argument && use.type->is_dynamic_array();
+
+        if (!is_lent_array && p_context.report(type_checker::check_returned_object(use.operation, value, *use.type), value)) {
             return true;
         }
 
-        //an array for a parameter only has to exist during the call, and the parser has checked the elements of a list
+        //the parser has checked for a new array in a list
         if (use.place == value_place::argument || use.place == value_place::element) {
             return p_context.report(type_checker::check_owned_argument(use.operation, value, *use.type), value);
         }

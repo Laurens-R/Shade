@@ -16,8 +16,10 @@
 
 #include <backend/execution_error.hpp>
 #include <backend/execution_result.hpp>
+#include <backend/external_target.hpp>
 #include <backend/machine_code_generator.hpp>
 #include <backend/machine_program.hpp>
+#include <backend/runtime_function_table.hpp>
 #include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_program.hpp>
@@ -36,12 +38,14 @@ struct executed_program {
     }
 
     /// Checks the bytecode and makes machine code of it.
-    void generate() {
+    void generate(const std::vector<shade::external_target> &targets = {}, const shade::runtime_function_table &runtime_functions = {}) {
+        ASSERT_EQ(shade::bytecode_verifier::find_declaration_error(program).value_or(""), "");
+
         for (const auto &function : program.functions) {
             ASSERT_EQ(shade::bytecode_verifier::find_error(program, function).value_or(""), "");
         }
 
-        machine = shade::machine_code_generator::generate(program);
+        machine = shade::machine_code_generator::generate(program, targets, nullptr, runtime_functions);
     }
 
     /// Runs a function that has to finish, and returns its results.

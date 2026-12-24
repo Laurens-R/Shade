@@ -174,7 +174,7 @@ TEST(function_parser, return_in_nested_blocks) {
     )");
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
     EXPECT_EQ(describe_function(source.get_function("f")),
-              "(if (> a 1) {(return 1)}) (else-if a {(return 2)}) (else {(while a {(return a)})}) "
+              "(if (> a 1) {(return 1)}) (else-if bool(a) {(return 2)}) (else {(while bool(a) {(return a)})}) "
               "(for (define i (= i 0)) (< i a) (= i (+ i 1)) {(return i)}) (return 0)");
     EXPECT_EQ(describe_function(source.get_function("s::g")), "(return a)");
     EXPECT_EQ(describe_function(source.get_function("s::h")), "return");
@@ -218,7 +218,7 @@ TEST(function_parser, exit_statement) {
         {"exit a + 1 * 2;", "(exit (+ a (* 1 2)))"},
         {"exit (a + 1) * 2;", "(exit (* (+ a 1) 2))"},
         {"exit g();", "(exit g[])"},
-        {"if (a > 1) { exit 1; } else { while (a) { exit; } }", "(if (> a 1) {(exit 1)}) (else {(while a {exit})})"},
+        {"if (a > 1) { exit 1; } else { while (a) { exit; } }", "(if (> a 1) {(exit 1)}) (else {(while bool(a) {exit})})"},
         {"{ exit 2; } exit 3;", "(block {(exit 2)}) (exit 3)"},
         //whether the code can be converted to an `i32` belongs to the checks of complete code
         {"exit \"a\";", "(exit \"a\")"}

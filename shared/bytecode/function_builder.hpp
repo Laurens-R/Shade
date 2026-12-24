@@ -6,12 +6,16 @@
 #define SHADE_FUNCTION_BUILDER_HPP
 
 #include <cstddef>
+#include <functional>
+#include <string>
 #include <vector>
 
 #include "bytecode_function.hpp"
 #include "bytecode_number.hpp"
 #include "bytecode_program.hpp"
 #include "bytecode_type.hpp"
+#include "code_place.hpp"
+#include "function_signature.hpp"
 #include "instruction_writer.hpp"
 #include "instructions/block_end_instructions.hpp"
 #include "instructions/call_instructions.hpp"
@@ -40,6 +44,9 @@ namespace shade {
             call_instructions calls;
             block_end_instructions block_ends;
 
+            /// Adds a function without code to a program. A builder can then fill it.
+            static function_number add_function(bytecode_program &program, const std::string &name, const function_signature &signature);
+
             /// The function must be in the program already, with its signature. Adds the first block, with the parameters of the function, and continues there.
             function_builder(bytecode_program &program, function_number function);
 
@@ -57,6 +64,11 @@ namespace shade {
 
             /// Whether the current block has an instruction that ends it, so that nothing can be added anymore.
             [[nodiscard]] bool is_block_ended() const;
+
+            /// The place where the next instruction goes.
+            [[nodiscard]] code_place get_place() const;
+            /// Adds the instructions of `emit_code` at a place where the code has already been. They may not end the block, and only use registers that have a value there.
+            void insert_at(const code_place &place, const std::function<void()> &emit_code);
 
             slot_number add_slot(size_t size, size_t alignment);
 

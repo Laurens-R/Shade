@@ -6,6 +6,8 @@
 
 #include <cstddef>
 #include <memory>
+#include <ranges>
+
 
 #include "../../ast/ast_node.hpp"
 #include "../../lang/spelling.hpp"
@@ -136,6 +138,13 @@ namespace shade {
         }
     }
 
+    bool function_parser::has_variable_arguments(const std::vector<language_token> &tokens, const std::vector<token_part> &parts, const function_definition &func) {
+        const auto &last_part = parts.back();
+        const bool is_only_token = last_part.from_token_index + 1 == last_part.end_token_index && tokens[last_part.from_token_index].has_spelling(spelling::functions::variable_arguments);
+
+        return is_only_token && parts.size() > 1 && attribute_parser::has_c_attribute(func);
+    }
+
     bool function_parser::check_external_type(const std::vector<language_token> &tokens, const type_expression &type, const bool is_return_type, const function_definition &func, compile_context &context) {
         if (!type.is_valid || !attribute_parser::is_implemented_in_c(func)) {
             return true;
@@ -152,6 +161,13 @@ namespace shade {
     }
 
     bool function_parser::parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func, const std::optional<code_host> &host) {
+        if (const auto positions = token_utils::find_outside_brackets(tokens, argument_part, spelling::functions::variable_arguments); !positions.empty()) {
+            const auto &token = tokens[positions.front()];
+            context.log_error(token.line, token.column, "`...` can only be used for a function with `@external_c`, as the last parameter and after at least one other.");
+            func.arguments.push_back({.name = cstring::empty(), .type = type_expression::create_unknown(argument_part.from_token_index, argument_part.from_token_index), .declaration_end_token_index = argument_part.end_token_index});
+            return false;
+        }
+
         auto argument = typed_declaration_parser::parse(tokens, argument_part, declaration_kinds::parameter, context, func.related_module->full_path, generic_scope::create(func), host);
 
         if (!check_external_type(tokens, argument.type, false, func, context)) {
@@ -206,6 +222,7 @@ namespace shade {
         func.return_type = return_type_range ? type_expression::create_unknown(return_type_range->from_token_index, return_type_range->to_token_index) : type_expression{};
         func.this_type = func.create_this_type();
         func.has_return_type = return_type_range.has_value();
+        func.has_variable_arguments = false;
         func.ast = nullptr;
         func.is_signature_valid = validate_function_name(tokens, ranges, context, func) && parse_generic_parameters(tokens, ranges, context, func);
 
@@ -223,7 +240,11 @@ namespace shade {
             }
 
             if (!arguments.is_empty()) {
-                for (const auto &argument : split_arguments(tokens, arguments)) {
+                const auto parts = split_arguments(tokens, arguments);
+                func.has_variable_arguments = has_variable_arguments(tokens, parts, func);
+                const size_t parameter_count = func.has_variable_arguments ? parts.size() - 1 : parts.size();
+
+                for (const auto &argument : parts | std::views::take(parameter_count)) {
                     func.is_signature_valid = parse_argument(tokens, argument, context, func) && func.is_signature_valid;
                 }
             }
@@ -231,6 +252,30 @@ namespace shade {
 
         if (return_type_range) {
             func.is_signature_valid = parse_return_type(tokens, *return_type_range, context, func) && func.is_signature_valid;
+        }
+
+        func.is_signature_valid = check_c_value_count(tokens, context, func) && func.is_signature_valid;
+
+        return true;
+    }
+
+    bool function_parser::check_c_value_count(const std::vector<language_token> &tokens, compile_context &context, const function_definition &func) {
+        if (!attribute_parser::has_c_attribute(func)) {
+            return true;
+        }
+
+        //only a struct as result needs registers for parameters
+        const size_t result_count = type_checker::get_c_value_count(func.return_type);
+        size_t count = result_count > 1 ? result_count : 0;
+
+        for (const auto &argument : func.arguments) {
+            count += type_checker::get_c_value_count(argument.type);
+
+            if (const auto result = type_checker::check_c_value_count(count); !result) {
+                const auto &token = tokens[argument.type.token_index_from];
+                context.log_error(token.line, token.column, result.error().get_message());
+                return false;
+            }
         }
 
         return true;

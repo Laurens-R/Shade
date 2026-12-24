@@ -10,6 +10,8 @@
 #include "../../compiler_exception.hpp"
 #include "../../lang/ops_and_actions.hpp"
 #include "compound_assignment_emitter.hpp"
+#include "move_assignment_emitter.hpp"
+#include "reference_assignment_emitter.hpp"
 #include "value_assignment_emitter.hpp"
 
 namespace shade {
@@ -21,6 +23,14 @@ namespace shade {
 
         if (operation == ops_and_actions::assignment) {
             return value_assignment_emitter(p_context).emit(node);
+        }
+
+        if (operation == ops_and_actions::reference_assignment) {
+            return reference_assignment_emitter(p_context).emit(node);
+        }
+
+        if (operation == ops_and_actions::move_assignment) {
+            return move_assignment_emitter(p_context).emit(node);
         }
 
         if (get_assigned_operation(operation) != ops_and_actions::unknown) {

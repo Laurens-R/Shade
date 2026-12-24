@@ -70,7 +70,7 @@ TEST(foreach_loops, nodes) {
         {"foreach (i32 x in i32[n]) { }", "(foreach (define x) (new owned i32[] n) {})"},
         {"foreach (i32 x in grid[0]) { }", "(foreach (define x) (at grid 0) {})"},
         {"foreach (i32[] row in grid) { foreach (i32 x in row) { n = x; } }", "(foreach (define row) grid {(foreach (define x) row {(= n x)})})"},
-        {"if (n) { foreach (i32 x in items) { } }", "(if n {(foreach (define x) items {})})"}
+        {"if (n) { foreach (i32 x in items) { } }", "(if bool(n) {(foreach (define x) items {})})"}
     }) {
         SCOPED_TRACE(body);
         EXPECT_EQ(describe(body), expected);

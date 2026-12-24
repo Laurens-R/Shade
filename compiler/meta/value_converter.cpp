@@ -11,6 +11,18 @@
 #include "type_expression.hpp"
 
 namespace shade {
+    namespace {
+        ast_node add_conversion(const ast_node &value, const type_expression &target) {
+            ast_node conversion;
+            conversion.type = ast_node_types::conversion;
+            conversion.token = value.token;
+            conversion.add_child_node(value);
+            conversion.set_type(target);
+
+            return conversion;
+        }
+    }
+
     void value_converter::set_literal_type(ast_node &value, const type_expression &type) {
         value.set_type(type);
 
@@ -54,12 +66,15 @@ namespace shade {
             return literal;
         }
 
-        ast_node conversion;
-        conversion.type = ast_node_types::conversion;
-        conversion.token = value.token;
-        conversion.add_child_node(value);
-        conversion.set_type(target);
+        return add_conversion(value, target);
+    }
 
-        return conversion;
+    ast_node value_converter::convert_to_condition(const ast_node &value, const type_expression &bool_type) {
+        //without a conversion, a `ptr bool` gives its value
+        if (!bool_type.is_void() && value.related_type_expression->is_ptr()) {
+            return add_conversion(value, bool_type);
+        }
+
+        return convert_to_type(value, bool_type);
     }
 } // shade

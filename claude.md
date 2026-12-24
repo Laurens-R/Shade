@@ -20,6 +20,7 @@ While working on this project, refer to /docs/ for all relevant information abou
 - only load certain pieces of documentation, agent files, memory, etc into context when they are actually needed. Never load in everything and be very specific about it.
 - under /docs/project you can find all information related to ways of working, coding standards etc. Always follow the rules in these files. The facts in this folder is always required in every session.
 - before starting to work on a design for something ALWAYS verify if a design doesn't already exist. Use the existing design always as a starting point.
+- "First make it work, then optimize" does not mean that the first version can be naive. If a smart solution or best practice is obvious, use it from the start.
 
 ## building & testing
 

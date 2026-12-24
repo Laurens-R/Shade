@@ -8,10 +8,13 @@ This document describes the contents of the bytecode: the parts of a program, th
 |---|---|
 | functions | see [Functions](#functions) |
 | start function | the function that contains the module-level statements, in the order in which they run |
+| end function | the function that releases the variables of all modules, see [Objects and ownership](objects-and-ownership.md#variables-of-modules). It does not exist if nothing must be released. |
+| release functions | the numbers of the functions "release an object" and "release a value", if the program has them. The host needs them to release its own values. |
 | module variables | the size, alignment and [path](../../language/modules.md#paths) of each one. Their memory is filled with zeros when the program is loaded. |
 | constant data | the texts of string literals, each followed by a null character. It cannot be changed. |
-| external functions | the path, library, name and signature of each function with `@external_c` or `@external_host` |
-| types | what the [host interface](../../runtime/host-interface.md#requirements-for-other-designs) needs to compare and release structs and enums |
+| external functions | the declaration, signature and libraries of each function with `@external_c` or `@external_host`, see [External functions](external-functions.md#in-the-bytecode) |
+| functions for the host | the declaration of each function that the host can call |
+| types | what the [host interface](../../runtime/host-interface.md#requirements-for-other-designs) needs to compare, create and release structs and enums: for each struct its fields, step function, number of steps, constructors with their parameter types, and the function that writes its zero value. For each enum its names and zero value. |
 
 The program also contains whether it is a debug build, for the checks that the runtime does itself.
 
@@ -180,11 +183,10 @@ A check does nothing if the condition holds. Otherwise it causes a [runtime erro
 | `check_null` address | the address is not 0 | use of a `ref`, `string`, dynamic array or function value |
 | `check_bounds` index, length | the index is less than the length, both read as unsigned | an element or a byte of a string |
 | `check_divisor` integer | the number is not 0 | `/` and `%` with integers |
-| `check_released` address | the memory at the address is still in use | use of a `ref`, only in a debug build |
 | `check` bool, fixed error | the value is true | every other runtime error, such as a negative size, a different number of elements, or a number that is no value of an enum |
 
 - An index is extended to an `i64` with its own sign before `check_bounds`. A negative index is then a very large unsigned number, so one comparison is enough.
-- `check_released` is the only instruction that depends on the kind of build.
+- The instructions are the same for a debug and a release build. Only the optimizer makes a difference.
 
 ### Calls
 
@@ -196,7 +198,7 @@ A check does nothing if the condition holds. Otherwise it causes a [runtime erro
 | `call_runtime` runtime function, arguments | a function of the runtime |
 
 - A call has as many results as the function.
-- `call_runtime` is used for everything that needs more than a few instructions, or memory: creating and releasing memory, working with strings, and converting numbers to text. The list of these functions belongs to the design of the runtime.
+- `call_runtime` is used for everything that needs more than a few instructions, or memory: creating and releasing memory, working with strings, and converting numbers to text. The list of these functions is in [Memory manager](../../runtime/memory.md).
 - A call can cause a runtime error. The program does not continue after the call then.
 
 ### End of a block
@@ -227,3 +229,6 @@ A verifier checks whether the bytecode of a function is correct. It runs in the 
 - Each block ends with one of the instructions for that, and has no others of them.
 - Every number refers to something that exists.
 - Each check and each call has a position.
+- The start function and the end function have no parameters and no results.
+- The functions for releasing and creating values, which the host uses, have the parameters that belong to them.
+- The signature of a host function, of a function that the host can call and of a constructor in a struct description fits the types in its declaration. `host_function_verifier` checks this.

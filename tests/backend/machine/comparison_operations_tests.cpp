@@ -114,3 +114,23 @@ TEST(comparison_operations, jump_if_true_only_uses_the_bits_of_an_i8) {
     EXPECT_EQ(code.run({to_argument(uint8_t{1})}), std::vector<uint64_t>{1});
     EXPECT_EQ(code.run({to_argument(uint8_t{0})}), std::vector<uint64_t>{0});
 }
+
+TEST(comparison_operations, jump_if_true_for_each_integer) {
+    for (const auto type : {machine_type::i8, machine_type::i16, machine_type::i32, machine_type::i64}) {
+        generated_code code([type](generated_code &code) {
+            const auto result = code.create(machine_type::i32);
+            const auto end = code.code.control.create_label();
+            code.code.values.constant(result, 1);
+            code.code.control.jump_if_true(code.argument(0, type), end);
+            code.code.values.constant(result, 0);
+            code.code.control.place_label(end);
+            code.store_result(0, result);
+        });
+        const auto highest_bit = uint64_t{1} << (shade::get_bit_count(type) - 1);
+        const auto other_bits = type == machine_type::i64 ? 0 : ~uint64_t{0} << shade::get_bit_count(type);
+
+        EXPECT_EQ(code.run({other_bits}), std::vector<uint64_t>{0});
+        EXPECT_EQ(code.run({other_bits | 1}), std::vector<uint64_t>{1});
+        EXPECT_EQ(code.run({highest_bit}), std::vector<uint64_t>{1});
+    }
+}

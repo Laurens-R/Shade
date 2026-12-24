@@ -48,6 +48,28 @@ TEST(call_argument_check, generic_code) {
     expect_analysis_errors("struct point { func m(i32 a) { } } func f<T>(T a) { a.m(); }\nfunc g(point p) { f(p); }", "2:19 `f<point>` cannot be used: The number of arguments is 0, but this function needs 1 (1:55).\n");
 }
 
+//see /docs/language/functions.md#variable-arguments
+TEST(call_argument_check, variable_arguments) {
+    const std::string code = "struct point { i32 x; } struct file { i32 x; destructor() { } } struct list { ptr u8[2] items; }\n@external_c(library = \"a\") ref func call(string format, i32 count = 1, ...);\nfunc f(point p, const file h, ref file r, string s, i32[] items, const i32[4] fixed, const list l, ptr i32 a) {\n";
+
+    expect_analysis_errors(code + "call(); }", "4:1 The number of arguments is 0, but this function needs at least 1.\n");
+    expect_analysis_errors(code + "call(\"\"); call(\"\", 2); call(\"\", 2, p, s, s + \"a\", null, 5, items, fixed, l.items, a, ptr(s), ptr(items), point { x = 1 }, true); }", "");
+    expect_analysis_errors(code + "call(\"\", s); }", "4:10 A value of the type `string` cannot be converted to `i32` automatically.\n");
+    expect_analysis_errors(code + "call(\"\", 2, h); }", "4:13 A value of the type `const file` cannot be exchanged with a C function.\n");
+    expect_analysis_errors(code + "call(\"\", 2, r); }", "4:13 A value of the type `file` cannot be exchanged with a C function.\n");
+    expect_analysis_errors(code + "owned ref point o := new point(); owned i32[] n := i32[4]; call(\"\", 2, o, n); o.x = 1; n[0] = 1; }", "");
+    expect_analysis_errors(code + "owned ref file o := new file(); call(\"\", 2, o); }", "4:45 A value of the type `file` cannot be exchanged with a C function.\n");
+    expect_analysis_errors(code + "u8 b; call(\"\", 2, <- b, <- s); i32 c = call; }", "4:40 `call` has variable arguments, so it can only be called, and not be used as a value.\n");
+}
+
+//the parser has already converted the arguments for `...`, so only the others are left for the code analysis
+TEST(call_argument_check, conversions_of_variable_arguments) {
+    analyzed_source source("@external_c(library = \"a\") ref func call(i64 first, ...);\nfunc f(u8 a, f32 b, ref u8 r) { call(a, a, b, r, 1); }");
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_function(source.get_function("f")), "call[i64(a) i32(a) f64(b) i32(r) 1]");
+}
+
 TEST(call_argument_check, damaged_source) {
     expect_no_crash_if_damaged("struct s { i32 x; func m(i32 a) { } } func f(i32 a, i32 b = 1) { } func g(s p, ref func(i32) h) { f(1, 2); p.m(1); h(1); }");
+    expect_no_crash_if_damaged("@external_c(library = \"a\", platform = \"macos\") ref func c(string x, i32 y = 1, ...); func c(i32 x) { } func f(u8 a) { c(\"\", 1, a, null, 2.5); c(1); }");
 }

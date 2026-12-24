@@ -80,13 +80,13 @@ namespace shade {
         check_null,
         check_bounds,
         check_divisor,
-        check_released,
         check,
 
         //calls, see call_instructions
         call,
         call_address,
         call_external,
+        call_runtime,
 
         //the end of a block, see block_end_instructions
         jump,

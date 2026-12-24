@@ -45,7 +45,7 @@ The code-checking subsystem checks whether every path returns, whether a variabl
 Started on 2026-12-23. The [overview](../docs/compiler/code-generation.md) is decided in Q326 to Q340. The user decided how this is built:
 
 - One subsystem at a time.
-- First the complete path without optimizations: bytecode, machine code and running it. The optimizer only comes after that works.
+- First the complete path without optimizations: bytecode, machine code and running it. The optimizer only comes after that works. That is no reason for a naive first version: see [First working, then fast](../docs/project/code-rules.md#first-working-then-fast).
 
 First, five designs are made, in this order. Nothing is built before the user has approved them:
 
@@ -55,17 +55,14 @@ First, five designs are made, in this order. Nothing is built before the user ha
 | 2 | The [organisation of the code](../docs/compiler/code-generation/code-organisation.md) of the compiler side, asked for by the user on 2026-12-23 | approved on 2026-12-23. The user wants clear separate `.cpp` and `.hpp` files for each domain, or even for each instruction, because an earlier project had everything in one large file. The section [Division into files](../docs/compiler/code-generation/code-organisation.md#division-into-files) was added for this. |
 | 3 | How each part of the language is [translated](../docs/compiler/code-generation/translation.md) to it. Only part 1 is written; the others follow before they are built. | part 1 approved on 2026-12-23 |
 | 4 | The operations of the [machine layer](../docs/compiler/code-generation/machine-layer.md), and the classes of the [backend](../docs/compiler/code-generation/backend.md) | approved by the user on 2026-12-23. The code for x64 is written together with that for ARM64, and tested later on a Windows machine: see [platform-testing.md](platform-testing.md). |
-| 5a | [Loading and running](../docs/runtime/loading-and-running.md) for part 1, and the [limits](../docs/compiler/code-generation/limits.md) | draft since 2026-12-23, waits for the approval of the user |
-| 5b | The memory manager, the functions of the runtime, and its classes | not started, needed for part 4 |
+| 5a | [Loading and running](../docs/runtime/loading-and-running.md) for part 1, and the [limits](../docs/compiler/code-generation/limits.md) | approved by the user on 2026-12-23, and built on the same day |
+| 6 | Part 2: functions of the host and of C, with numbers. See [the compiler side](../docs/compiler/code-generation/external-functions.md) and [the runtime side](../docs/runtime/external-functions.md). | built on 2026-12-23, see [progress.md](progress.md). Not run on Windows. |
+| 7 | Part 3: enums, structs, fixed arrays, `ref` and `ptr`. See [the emitter](../docs/compiler/code-generation/structs-and-references.md), [C](../docs/compiler/code-generation/external-functions.md#structs-and-addresses) and [the host](../docs/runtime/external-functions.md#types-of-part-3). | built on 2026-12-23, see [progress.md](progress.md). Not run on Windows. |
+| 5b, 8 | Part 4: `new`, destructors, moving and dynamic arrays. See [the memory manager](../docs/runtime/memory.md), [the emitter](../docs/compiler/code-generation/objects-and-ownership.md) and [the host](../docs/runtime/external-functions.md#types-of-part-4). | draft written on 2026-12-23, approved by the user on 2026-12-23, with Q375 to Q379. Built on 2026-12-24, see [progress.md](progress.md). Not run on Windows. |
+| 9 | Part 5: strings | next. The language is specified, the design is not written yet. It must be approved before anything is built. |
+| 10 | Part 6: function values and lambdas | after part 5 |
 
-State of the code for part 1:
-
-| Subsystem | State |
-|---|---|
-| `shared/bytecode` | built on 2026-12-23, without `call_runtime` and the types for the host. Tests in `tests/bytecode`. The old code of the virtual machine is removed. |
-| `compiler/emit` | built for part 1 on 2026-12-23. Tests in `tests/emit`. Everything else throws a `compiler_exception`. |
-| `backend` | built for part 1 on 2026-12-23. Its limits come from `shared/limits.hpp`. Tests in `tests/backend`. On x64 only compiled, see [platform-testing.md](platform-testing.md). `call_external`, `call_runtime` and `check_released` give a `backend_exception`. |
-| `runtime` | not built yet, see design 5a. This is the next step. Only the part of the runtime that part 1 needs is designed first; the memory manager can wait until part 4. |
+Parts 1 to 4 are built in all subsystems: `shared/bytecode`, `compiler/emit`, `backend`, `runtime` and `command`. Strings, function values and lambdas throw a `compiler_exception` in the emitter. What is missing is in [implementation-gaps.md](implementation-gaps.md).
 
 The user wants independent work done by subagents where possible.
 

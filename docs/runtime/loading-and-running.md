@@ -6,8 +6,8 @@ Only what [part 1](../compiler/code-generation/translation.md#order-of-building)
 
 | Subject | Part |
 |---|---|
-| Functions of the host and of C, `find_function`, and exceptions that pass through the host | 2 |
-| Memory for objects and arrays, `end`, and releasing the variables of modules | 4 |
+| Functions of the host and of C, `find_function`, and exceptions that pass through the host, see [External functions](external-functions.md) | 2 |
+| Memory for objects and arrays, `end`, and releasing the variables of modules, see [Memory manager](memory.md) | 4 |
 | Strings | 5 |
 
 ## State of a program
@@ -20,16 +20,18 @@ A `runtime` object is always in one of these states:
 | `loaded` | `load` succeeded | `running` |
 | `load_failed` | `load` returned errors | |
 | `running` | `run` has been called and has not returned | `finished` or `ended` |
-| `finished` | all statements and `main` have run | |
-| `ended` | `exit` or a runtime error ended the program. The object keeps the exit code or the error. | |
+| `finished` | all statements and `main` have run | `ended` or `closed` |
+| `ended` | `exit` or a runtime error ended the program. The object keeps the exit code or the error. | `closed` |
+| `closed` (part 4) | `end` has [released everything](memory.md#end-of-the-program) | |
 
+- `end` is allowed in each state except `running`, and always leads to `closed`. Only in `finished` does it release the variables of modules.
 - `load` is only allowed in `created`, and `run` only in `loaded`. Everything else is an error in the host, and throws a `std::logic_error` that says what is wrong.
 - A debug build of the program checks in both methods whether the thread is the one that called `load`. The bytecode therefore contains whether it is a debug build.
 
 ## Loading
 
 1. Check every function with the [verifier](../compiler/code-generation/bytecode.md#verification), in debug and release builds. Machine code of incorrect bytecode could do anything, and the bytecode does not have to come from the compiler.
-2. Check whether the [limits](../compiler/code-generation/limits.md) are respected.
+2. Check whether the [limits](../compiler/code-generation/limits.md) are respected, whether the alignment of each variable of a module is a power of two and at most 8, and whether the signature of each host function fits its declaration.
 3. Compare the program with what the host registered. In part 1, a program with an external function cannot be loaded.
 4. Let the backend generate the machine code.
 
@@ -53,7 +55,7 @@ A bytecode without a start function has nothing to run, and gives 0.
 
 ### Stack
 
-The limit is 768 KiB below the place where the host calls Shade, or the end of the stack of the thread if that is closer. The backend keeps an extra 128 KiB free below the limit, so the runtime asks for 896 KiB in total. See [Limits](../compiler/code-generation/limits.md#stack).
+The limit is 768 KiB below the place where the host calls Shade, or 64 KiB above the end of the stack of the thread if that is closer. The backend keeps an extra 128 KiB free below the limit, so the runtime asks for 896 KiB in total. See [Limits](../compiler/code-generation/limits.md#stack).
 
 | | How the end of the stack is found |
 |---|---|
@@ -73,27 +75,43 @@ If the host calls Shade again while Shade is running, the limit stays the same. 
 | `null_value` | A value that is null is used. |
 | `index_out_of_bounds` | The index is out of bounds. |
 | `division_by_zero` | An integer is divided by zero. |
-| `released_object` | An object is used after it was released. |
 | `calls_too_deep` | There is no room left for another call. |
+| `no_memory_left` (part 4) | There is no memory left. |
+| `target_released` (part 4) | The object that contains the target was released during the assignment. |
 | `negative_size` | The size of an array is negative. |
 | `different_number_of_elements` | The arrays do not have the same number of elements. |
 | `no_enum_name` | No name of the enum has this value. |
 | `variable_without_value` | A module variable is used before it has a value. |
+| `external_function_failed` (part 2) | the text that the runtime [stored](external-functions.md#errors-through-host-functions) |
 
 ## Names of source files
 
-`compile_from_path` reads the file, and gives its path to the bytecode as the name. `compile_from_source` only has a text: `compile_options` gets a field `source_name`, which can stay empty.
+`compile_from_path` reads the file, and gives its path to the bytecode as the name. If the file cannot be read, that is a compile error without a place in the source. `compile_from_source` only has a text: `compile_options` gets a field `source_name`, which can stay empty.
 
 ## The command
 
 `shade <file>` compiles, loads and runs one file:
 
-- Compile errors, load errors and a runtime error are written to the standard error stream, one on each line.
-- The exit code of the command is that of the program. After one of these errors, it is 1.
-- Without a file, or with more than one, it writes how it must be used, and the exit code is 2.
 - `--debug` before the file makes a debug build.
+- All errors are written to the standard error stream, one on each line:
 
-Until part 2, a program cannot write anything. Its only output is its exit code.
+| Error | Form |
+|---|---|
+| compile error | `main.shade:12:5: error: The text of the error.` with the line and the column |
+| compile error without a place, which has line 0 | `main.shade: error: The file cannot be read.` |
+| load error | `main.shade: error: ` followed by the path and the text |
+| runtime error | `main.shade:12: The index is out of bounds.` |
+
+| Exit code | Meaning |
+|---|---|
+| that of the program | the program ended normally or with `exit`, also if a destructor used that while the variables of modules were released |
+| 1 | a compile error, load error or runtime error |
+| 2 | wrong use of the command, such as no file or more than one. It writes how it must be used. |
+| 3 | the program uses a part of the language that is not supported yet, or there is a mistake in Shade itself. It writes the text of the exception. |
+
+A program can use the codes 1 to 3 itself too. On macOS, only the lowest 8 bits of an exit code reach the shell.
+
+From part 2 on, a program can write with [`print`](external-functions.md#functions-of-the-command). Until then, its only output is its exit code.
 
 ## Classes
 

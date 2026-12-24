@@ -47,7 +47,7 @@ namespace shade {
 
         const auto &condition = parts[condition_index];
         const auto initializer_node = parse_statement(parts[initializer_index]);
-        const auto condition_node = expression_parser::parse_sub_expression(tokens, condition.from_token_index, condition.end_token_index - 1, host_environment_type, host_environment, context);
+        const auto condition_node = expression_parser::parse_condition(tokens, condition.from_token_index, condition.end_token_index - 1, host_environment_type, host_environment, context);
         const auto update_node = parse_statement(parts[update_index]);
 
         for_node.add_argument_node(initializer_node);

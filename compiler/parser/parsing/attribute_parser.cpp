@@ -8,7 +8,10 @@
 #include <array>
 #include <format>
 #include <ranges>
+#include <string>
 #include <string_view>
+
+#include <shared/platform.hpp>
 
 #include "../../ast/ast_node.hpp"
 #include "../../lang/spelling.hpp"
@@ -28,8 +31,9 @@ namespace shade {
     struct known_argument {
         std::string_view name;
         std::string_view type_name;
-        /// If the argument is not required, the parser fills in the name of the function.
         bool is_required;
+        /// Whether the parser adds the argument with the name of the function if it is left out.
+        bool has_function_name = false;
     };
 
     /// An attribute that exists. All of them can only be used for an external function.
@@ -38,21 +42,50 @@ namespace shade {
         std::span<const known_argument> arguments;
         /// Whether the function is declared with `ref func` instead of `func`.
         bool is_declared_with_ref;
+        /// Whether a function can have the attribute more than once, for different platforms.
+        bool can_be_repeated;
     };
 
     static constexpr std::array external_c_arguments = {
         known_argument{.name = spelling::attributes::argument_library, .type_name = spelling::types::keyword_string, .is_required = true},
-        known_argument{.name = spelling::attributes::argument_name, .type_name = spelling::types::keyword_string, .is_required = false}
+        known_argument{.name = spelling::attributes::argument_name, .type_name = spelling::types::keyword_string, .is_required = false, .has_function_name = true},
+        known_argument{.name = spelling::attributes::argument_platform, .type_name = spelling::types::keyword_string, .is_required = false}
     };
 
     static constexpr std::array known_attributes = {
-        known_attribute{.name = spelling::attributes::external_host, .arguments = {}, .is_declared_with_ref = false},
-        known_attribute{.name = spelling::attributes::external_c, .arguments = external_c_arguments, .is_declared_with_ref = true}
+        known_attribute{.name = spelling::attributes::external_host, .arguments = {}, .is_declared_with_ref = false, .can_be_repeated = false},
+        known_attribute{.name = spelling::attributes::external_c, .arguments = external_c_arguments, .is_declared_with_ref = true, .can_be_repeated = true}
     };
 
     static const known_attribute *find_known_attribute(const cstring &name) {
         const auto *const found_attribute = std::ranges::find(known_attributes, name.to_std_string_view(), &known_attribute::name);
         return found_attribute == known_attributes.end() ? nullptr : found_attribute;
+    }
+
+    /// The platform of an attribute, or an empty text if it holds for every platform. Returns nothing if an error makes this uncertain.
+    static std::optional<cstring> get_platform(const attribute_instance &attribute) {
+        //an argument without a name can be any of them
+        if (std::ranges::contains(attribute.arguments, true, [](const attribute_argument &argument) { return argument.name.is_empty(); })) {
+            return std::nullopt;
+        }
+
+        const auto argument = std::ranges::find(attribute.arguments, spelling::attributes::argument_platform, [](const attribute_argument &written_argument) { return written_argument.name.to_std_string_view(); });
+
+        if (argument == attribute.arguments.end()) {
+            return cstring::empty();
+        }
+
+        return find_platform(argument->value.to_std_string_view()) ? std::optional(argument->value) : std::nullopt;
+    }
+
+    static cstring get_unknown_platform_message(const cstring &name) {
+        std::string names;
+
+        for (const auto &properties : platforms) {
+            names += std::format("{}`{}`", names.empty() ? "" : ", ", properties.name);
+        }
+
+        return cstring(std::format("There is no platform with the name `{}`. The platforms are: {}.", name.to_c_string(), names));
     }
 
     static const language_token &get_name_token(const std::vector<language_token> &tokens, const parsed_ranges &ranges) {
@@ -63,11 +96,13 @@ namespace shade {
         const auto &name = attributes[attribute_index].name;
         const auto earlier_attributes = attributes | std::views::take(attribute_index);
 
-        if (find_known_attribute(name) == nullptr) {
+        const auto *const known = find_known_attribute(name);
+
+        if (known == nullptr) {
             return cstring(std::format("There is no attribute with the name `{}`.", name.to_c_string()));
         }
 
-        if (std::ranges::contains(earlier_attributes, name, &attribute_instance::name)) {
+        if (!known->can_be_repeated && std::ranges::contains(earlier_attributes, name, &attribute_instance::name)) {
             return cstring(std::format("This declaration already has the attribute `{}`.", name.to_c_string()));
         }
 
@@ -75,13 +110,32 @@ namespace shade {
             return cstring(std::format("The attribute `{}` can only be used for a function in a module.", name.to_c_string()));
         }
 
-        const auto other_attribute = std::ranges::find_if(earlier_attributes, [](const attribute_instance &attribute) { return find_known_attribute(attribute.name) != nullptr; });
+        const auto other_attribute = std::ranges::find_if(earlier_attributes, [&name](const attribute_instance &attribute) { return attribute.name != name && find_known_attribute(attribute.name) != nullptr; });
 
         if (other_attribute != earlier_attributes.end()) {
             return cstring(std::format("A function cannot have both `{}` and `{}`.", other_attribute->name.to_c_string(), name.to_c_string()));
         }
 
         return std::nullopt;
+    }
+
+    std::optional<cstring> attribute_parser::find_repeated_platform(const std::vector<attribute_instance> &attributes, const size_t attribute_index) {
+        const auto &name = attributes[attribute_index].name;
+        const auto platform_name = get_platform(attributes[attribute_index]);
+
+        const bool is_repeated = platform_name && std::ranges::any_of(attributes | std::views::take(attribute_index), [&name, &platform_name](const attribute_instance &attribute) {
+            return attribute.name == name && get_platform(attribute) == platform_name;
+        });
+
+        if (!is_repeated) {
+            return std::nullopt;
+        }
+
+        if (platform_name->is_empty()) {
+            return cstring(std::format("This declaration already has the attribute `{}` without a platform.", name.to_c_string()));
+        }
+
+        return cstring(std::format("This declaration already has the attribute `{}` for the platform `{}`.", name.to_c_string(), platform_name->to_c_string()));
     }
 
     const known_attribute *attribute_parser::find_external_attribute(const function_definition &function) {
@@ -174,6 +228,8 @@ namespace shade {
             }
         } else if (expected_argument != nullptr && argument.value.is_empty()) {
             log_error(first_token, cstring(std::format("The argument `{}` cannot be empty or null.", argument.name.to_c_string())));
+        } else if (expected_argument != nullptr && expected_argument->name == spelling::attributes::argument_platform && !find_platform(argument.value.to_std_string_view())) {
+            log_error(first_token, get_unknown_platform_message(argument.value));
         }
     }
 
@@ -190,7 +246,7 @@ namespace shade {
 
             if (argument.is_required) {
                 context.log_error(name_token.line, name_token.column, cstring(std::format("The attribute `{}` needs the argument `{}`.", known.name, argument.name)));
-            } else {
+            } else if (argument.has_function_name) {
                 attribute.arguments.push_back({.name = argument.name, .value = function.name, .type = context.get_program_structure().get_type_definition(argument.type_name)});
             }
         }
@@ -214,8 +270,15 @@ namespace shade {
                 }
             }
 
-            if (known != nullptr) {
-                complete_arguments(get_name_token(tokens, ranges[index]), *known, attribute, *function, context);
+            if (known == nullptr) {
+                continue;
+            }
+
+            const auto &name_token = get_name_token(tokens, ranges[index]);
+            complete_arguments(name_token, *known, attribute, *function, context);
+
+            if (const auto message = find_repeated_platform(attributes, index)) {
+                context.log_error(name_token.line, name_token.column, *message);
             }
         }
     }
@@ -263,9 +326,13 @@ namespace shade {
         }
     }
 
-    bool attribute_parser::is_implemented_in_c(const function_definition &function) {
+    bool attribute_parser::has_c_attribute(const function_definition &function) {
         const auto *const attribute = find_external_attribute(function);
 
-        return function.is_external && attribute != nullptr && attribute->name == spelling::attributes::external_c;
+        return attribute != nullptr && attribute->name == spelling::attributes::external_c;
+    }
+
+    bool attribute_parser::is_implemented_in_c(const function_definition &function) {
+        return function.is_external && has_c_attribute(function);
     }
 } // shade

@@ -13,7 +13,7 @@
 | `while_type_key` | `loop_parser::parse_while` |
 | `raw_type_key` | `body_parser::parse_block` |
 
-The conditional and loop parsers pass the condition to the expression parser, without the surrounding parentheses. They pass their own body to `parse_body` again, so nesting works to any depth.
+The conditional and loop parsers pass the condition to the expression parser, without the surrounding parentheses. `expression_parser::parse_condition` converts it to a `bool`, in the same way as the operand of `!`. They pass their own body to `parse_body` again, so nesting works to any depth.
 
 A `for` header is divided at each `;` into exactly three expressions: initializer, condition and update. Any other number is an error.
 

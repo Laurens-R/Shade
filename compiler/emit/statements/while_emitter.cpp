@@ -25,13 +25,13 @@ namespace shade {
         builder.set_block(condition_block);
 
         block_number body{};
-        loop_blocks loop = {.next_pass = condition_block, .end = std::nullopt};
+        loop_blocks loop = {.next_pass = condition_block, .end = std::nullopt, .scope_count = p_context.scopes.get_count()};
 
         if (is_endless_condition(condition)) {
             body = builder.add_block();
             builder.block_ends.jump(body);
         } else {
-            const auto value = p_context.expressions.emit_register(condition);
+            const auto value = p_context.statements.emit_loop_condition(condition);
             body = builder.add_block();
             loop.end = builder.add_block();
             builder.block_ends.branch(value, {.block = body, .arguments = {}}, {.block = *loop.end, .arguments = {}});

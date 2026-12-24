@@ -25,6 +25,8 @@ namespace shade {
             static std::string_view get_body_key(function_kind kind);
             static bool validate_function_name(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
             static bool parse_generic_parameters(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func);
+            /// Whether the last of the parts between the parentheses is a `...` that is allowed there. `parse_argument` reports every other one.
+            static bool has_variable_arguments(const std::vector<language_token> &tokens, const std::vector<token_part> &parts, const function_definition &func);
             /// Checks whether an external function can have this type for a parameter or its return value. Returns false after logging an error.
             static bool check_external_type(const std::vector<language_token> &tokens, const type_expression &type, bool is_return_type, const function_definition &func, compile_context &context);
         public:
@@ -36,6 +38,9 @@ namespace shade {
 
             /// Parses the type between the `->` and the `{`, which is the last token of the range. The host is only needed for a function in a body. Returns false after logging an error.
             static bool parse_return_type(const std::vector<language_token> &tokens, const parsed_range &return_type_range, compile_context &context, function_definition &func, const std::optional<code_host> &host = std::nullopt);
+
+            /// Checks that every platform can pass the values of a function of C. Returns false after logging an error.
+            static bool check_c_value_count(const std::vector<language_token> &tokens, compile_context &context, const function_definition &func);
 
             /// The key of the range with the name. For a constructor or destructor, that is its keyword.
             static std::string_view get_name_key(function_kind kind);

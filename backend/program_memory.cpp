@@ -6,21 +6,23 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
+
+#include <shared/bytecode/module_variable_layout.hpp>
 
 namespace shade {
     program_memory::program_memory(const bytecode_program &program) : p_constant_data(program.constant_data) {
-        size_t size = 0;
+        auto layout = module_variable_layout::create(program);
         size_t alignment = alignof(std::max_align_t);
 
         for (const auto &variable : program.module_variables) {
-            size = (size + variable.alignment - 1) / variable.alignment * variable.alignment;
-            p_variable_offsets.push_back(size);
-            size += variable.size;
             alignment = std::max(alignment, variable.alignment);
         }
 
+        p_variable_offsets = std::move(layout.offsets);
+
         //the memory also exists without variables, so that there is always an address
-        size = std::max(size, size_t{1});
+        const size_t size = std::max(layout.size, size_t{1});
         const std::align_val_t memory_alignment{alignment};
         p_variables = {static_cast<std::byte *>(::operator new(size, memory_alignment)), aligned_release{memory_alignment}};
         std::memset(p_variables.get(), 0, size);

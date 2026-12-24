@@ -7,10 +7,15 @@
 #include <cstddef>
 #include <vector>
 
+#include <variant>
+
 #include <shared/bytecode/opcode.hpp>
 
 #include "../backend_exception.hpp"
+#include "c_call_lowering.hpp"
+#include "host_call_lowering.hpp"
 #include "parameter_passing.hpp"
+#include "runtime_call_lowering.hpp"
 
 namespace shade {
     namespace {
@@ -49,8 +54,20 @@ namespace shade {
                 code.functions.call_address(context.get_operand(instruction, 0), signature, parameter_passing::pass_arguments(code, get_operands(context, instruction, 1)), results);
                 break;
             }
-            case opcode::call_external:
-                throw backend_exception("The instruction call_external is not supported yet.");
+            case opcode::call_external: {
+                const auto &target = context.program.targets[instruction.reference];
+
+                if (const auto *const c_function = std::get_if<c_target>(&target)) {
+                    c_call_lowering::lower(context, instruction, *c_function);
+                } else {
+                    host_call_lowering::lower(context, instruction);
+                }
+
+                break;
+            }
+            case opcode::call_runtime:
+                runtime_call_lowering::lower(context, instruction);
+                break;
             default:
                 throw backend_exception("The instruction belongs to another domain.");
         }

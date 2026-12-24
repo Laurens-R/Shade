@@ -27,10 +27,13 @@ namespace shade {
             loop.end = p_context.builder.add_block();
         }
 
+        p_context.scopes.release_down_to(loop.scope_count);
         p_context.builder.block_ends.jump(*loop.end);
     }
 
     void loop_exit_emitter::emit_continue() {
-        p_context.builder.block_ends.jump(get_loop().next_pass);
+        const auto &loop = get_loop();
+        p_context.scopes.release_down_to(loop.scope_count);
+        p_context.builder.block_ends.jump(loop.next_pass);
     }
 } // shade

@@ -15,6 +15,9 @@ namespace shade {
             /// Gives a literal the type itself, and puts a conversion around every other value. Does nothing if the type is the same or void.
             static ast_node convert_to_type(const ast_node &value, const type_expression &target);
 
+            /// The same for a condition or an operand of a logical operator: also a `ptr bool` tells whether it refers to something.
+            static ast_node convert_to_condition(const ast_node &value, const type_expression &bool_type);
+
             /// Gives a calculation with literals another type as a whole.
             static void set_literal_type(ast_node &value, const type_expression &type);
     };

@@ -38,9 +38,13 @@ namespace shade {
         }
 
         const auto error = leave_reason::get_error(reason);
-        const auto position = error == execution_error_kind::calls_too_deep ? p_parts.positions.find(detail) : leave_reason::get_position(detail);
+        const auto position = error == execution_error_kind::calls_too_deep ? p_parts.positions.find(detail) : p_parts.failure_positions[detail];
 
         return {.kind = execution_result_kind::runtime_error, .exit_code = 0, .error = {.kind = error, .position = position}};
+    }
+
+    uint64_t machine_program::get_address(const function_number function) const {
+        return p_parts.functions[get_index(function)].function;
     }
 
     void machine_program::set_stack_limit(const uintptr_t limit) {

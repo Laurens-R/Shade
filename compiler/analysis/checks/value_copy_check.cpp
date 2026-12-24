@@ -41,13 +41,14 @@ namespace shade {
     }
 
     bool value_copy_check::on_value_use(const value_use &use) {
-        if (use.type == nullptr) {
-            return false;
-        }
-
         const bool is_returned = use.place == value_place::return_value;
 
         if (!is_returned && use.operation != ops_and_actions::assignment) {
+            //the result of a `? :` can be a new value, also if it is only used here or if a `const ref` refers to it
+            return use.operation != ops_and_actions::move_assignment && p_context.report(type_checker::check_branch_copies(*use.value), *use.value);
+        }
+
+        if (use.type == nullptr) {
             return false;
         }
 

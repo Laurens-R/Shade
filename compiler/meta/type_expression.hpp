@@ -154,6 +154,12 @@ namespace shade {
             return is_ref || is_ptr() || is_function() || has_dynamic_array_part() || has_address_elements();
         }
 
+        /// Whether a value of this type is a fixed array, or has one in it, at any depth.
+        [[nodiscard]] bool contains_fixed_array() const;
+
+        /// Whether a value of this type is a value of the other type, or has one in it, at any depth. Ignores whether they are constant.
+        [[nodiscard]] bool contains_by_value(const type_expression &other) const;
+
         /// Whether a value of this type has a value of the struct in it, at any depth. A struct for which that is true for itself would be infinitely large.
         [[nodiscard]] bool contains_by_value(const type_definition &other) const;
 

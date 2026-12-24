@@ -9,10 +9,12 @@
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
 #include "../../lang/ops_and_actions.hpp"
+#include "../../meta/type_expression.hpp"
 #include "../conversions/conversion_emitter.hpp"
 #include "../expressions/arithmetic_emitter.hpp"
 #include "../expressions/bitwise_emitter.hpp"
 #include "../function_context.hpp"
+#include "../type_translator.hpp"
 
 namespace shade {
     compound_assignment_emitter::compound_assignment_emitter(function_context &context) : p_context(context) {
@@ -42,15 +44,15 @@ namespace shade {
 
     void compound_assignment_emitter::emit(const ast_node &node) {
         const auto &target = node.get_child_node(0);
-        const auto &target_type = *target.related_type_expression;
+        const auto target_type = target.related_type_expression->get_underlying_type();
         const auto &calculation_type = *node.related_type_expression;
         auto &memory = p_context.builder.memory;
         conversion_emitter conversions(p_context);
 
-        const auto place = p_context.places.emit(target);
-        const auto left = conversions.convert(memory.load(place.type, place.address), target_type, calculation_type);
+        const auto address = p_context.places.emit(target);
+        const auto left = conversions.convert(memory.load(type_translator::get_type(target_type), address), target_type, calculation_type);
         const auto right = p_context.expressions.emit_register(node.get_child_node(1));
         const auto result = calculate(node, left, right);
-        memory.store(place.address, conversions.convert(result, calculation_type, target_type));
+        memory.store(address, conversions.convert(result, calculation_type, target_type));
     }
 } // shade

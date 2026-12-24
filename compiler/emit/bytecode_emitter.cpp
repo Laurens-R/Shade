@@ -4,35 +4,52 @@
 
 #include "bytecode_emitter.hpp"
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
+
+#include <shared/bytecode/bytecode_type.hpp>
+#include <shared/bytecode/function_builder.hpp>
 
 #include "../ast/ast_node.hpp"
 #include "../ast/variable_identity.hpp"
 #include "../compiler_exception.hpp"
 #include "../lang/spelling.hpp"
 #include "../meta/function_definition.hpp"
+#include "../meta/function_kind.hpp"
 #include "../meta/module_definition.hpp"
 #include "../meta/module_statement.hpp"
 #include "../meta/program_structure.hpp"
+#include "../meta/source_position.hpp"
+#include "../meta/value_converter.hpp"
+#include "creation/field_value_emitter.hpp"
+#include "creation/first_value_emitter.hpp"
+#include "creation/zero_value_emitter.hpp"
+#include "external_function_emitter.hpp"
 #include "function_context.hpp"
+#include "function_declarations.hpp"
+#include "lifetimes/end_function_emitter.hpp"
+#include "places/this_emitter.hpp"
+#include "struct_function_emitter.hpp"
+#include "type_list_emitter.hpp"
 #include "type_translator.hpp"
 
 namespace shade {
-    bytecode_emitter::bytecode_emitter(program_structure &structure) : p_structure(structure) {
+    bytecode_emitter::bytecode_emitter(program_structure &structure) : p_structure(structure), p_zeros(structure), p_variable_states(p_program), p_step_functions(p_program, p_numbers), p_release_functions(p_program) {
     }
 
-    std::vector<module_definition *> bytecode_emitter::get_modules() const {
-        std::vector<module_definition *> modules = {p_structure.get_global_module()};
-        modules.append_range(p_structure.get_modules());
+    std::vector<module_definition *> bytecode_emitter::get_modules(program_structure &structure) {
+        std::vector<module_definition *> modules = {structure.get_global_module()};
+        modules.append_range(structure.get_modules());
 
         return modules;
     }
 
-    std::vector<const function_definition *> bytecode_emitter::get_functions() const {
+    std::vector<const function_definition *> bytecode_emitter::get_functions(program_structure &structure) {
         std::vector<const function_definition *> functions;
 
-        for (const auto *const function : p_structure.get_functions()) {
+        for (const auto *const function : structure.get_functions()) {
             if (function->ast != nullptr && !function->is_generic()) {
                 functions.push_back(function);
             }
@@ -42,7 +59,7 @@ namespace shade {
     }
 
     void bytecode_emitter::add_module_variables() {
-        for (const auto *const module : get_modules()) {
+        for (const auto *const module : get_modules(p_structure)) {
             for (const auto &variable : module->variables) {
                 //one in a block is on the stack of the start function
                 if (variable.is_in_block) {
@@ -51,34 +68,108 @@ namespace shade {
 
                 p_numbers.add_variable(variable, create_number<variable_number>(p_program.module_variables.size()));
                 const std::string path = module->full_path.is_empty() ? "" : module->full_path.to_std_string() + std::string(spelling::modules::module_separator);
-                p_program.module_variables.push_back({.path = path + variable.name.to_std_string(), .size = variable.type_declaration.get_size(), .alignment = variable.type_declaration.get_alignment()});
+                p_program.module_variables.push_back({.path = path + variable.name.to_std_string(), .size = std::max(variable.type_declaration.get_size(), size_t{1}), .alignment = variable.type_declaration.get_alignment()});
             }
         }
     }
 
-    function_number bytecode_emitter::add_function(const cstring &name, const function_signature &signature) {
-        const auto number = create_number<function_number>(p_program.functions.size());
-        p_program.functions.push_back({.name = name.to_std_string(), .signature = signature});
+    void bytecode_emitter::add_external_functions() {
+        //also the ones that are never called, because the host must supply them
+        for (const auto *const function : p_structure.get_functions()) {
+            if (function->is_external) {
+                p_numbers.add_external_function(*function, create_number<external_function_number>(p_program.external_functions.size()));
+                p_program.external_functions.push_back(external_function_emitter::emit(*function));
+            }
+        }
+    }
 
-        return number;
+    program_context bytecode_emitter::get_context() {
+        return {.numbers = p_numbers, .zeros = p_zeros, .variable_states = p_variable_states, .step_functions = p_step_functions, .release_functions = p_release_functions};
+    }
+
+    void bytecode_emitter::add_parameters(function_context &context) {
+        auto &builder = context.builder;
+        const auto &function = *context.function;
+        size_t next_register = 0;
+
+        const auto get_next_register = [&] {
+            return builder.get_parameter(block_number{0}, next_register++);
+        };
+
+        if (type_translator::has_result_in_memory(function)) {
+            context.result_address = get_next_register();
+        }
+
+        if (function.is_method) {
+            const size_t size = get_size(bytecode_type::address);
+            context.this_slot = builder.add_slot(size, size);
+            builder.memory.store(builder.constants.slot_address(*context.this_slot), get_next_register());
+        }
+
+        for (size_t index = 0; index < function.arguments.size(); ++index) {
+            const variable_identity variable = {.kind = variable_kind::parameter, .index = index};
+            const auto &type = function.arguments[index].type;
+            //the function releases its own parameters
+            context.scopes.add_variable(variable, type, function.end_of_body);
+
+            //the caller has already made a copy
+            if (type_translator::get_storage(type) == storage_kind::in_memory) {
+                context.add_variable(variable, get_next_register());
+                continue;
+            }
+
+            context.add_variable(variable, type);
+            const auto address = *context.find_address(variable);
+            uint64_t offset = 0;
+
+            for (const auto register_type : type_translator::get_register_types(type)) {
+                builder.memory.store(address, get_next_register(), offset);
+                offset += get_size(register_type);
+            }
+        }
+    }
+
+    void bytecode_emitter::emit_early_values(function_context &context) {
+        for (const auto *const module : get_modules(p_structure)) {
+            for (const auto &variable : module->variables) {
+                const auto &type = variable.type_declaration;
+
+                //a use of a constant gives its value, so a reference to it must do the same
+                if (variable.is_constant() && p_variable_states.is_used(variable)) {
+                    first_value_emitter(context).emit(value_converter::convert_to_type(*variable.variable_expression, type), type, context.builder.constants.variable_address(p_numbers.get_variable(variable)));
+                    continue;
+                }
+
+                if (!p_variable_states.is_used(variable) || !p_zeros.exists_before_declaration(type) || zero_values::is_all_zero(type)) {
+                    continue;
+                }
+
+                //there is no constructor, so the position is not used
+                zero_value_emitter(context).emit_in_memory(type, context.builder.constants.variable_address(p_numbers.get_variable(variable)), {});
+            }
+        }
     }
 
     void bytecode_emitter::emit_function(const function_definition &function) {
-        function_context context(p_program, p_numbers.get_function(function), p_numbers);
+        function_context context(p_program, p_numbers.get_function(function), get_context(), &function);
         auto &builder = context.builder;
-
-        for (size_t index = 0; index < function.arguments.size(); ++index) {
-            const auto slot = context.add_slot({.kind = variable_kind::parameter, .index = index}, function.arguments[index].type);
-            builder.memory.store(builder.constants.slot_address(slot), builder.get_parameter(block_number{0}, index));
-        }
-
         std::vector<const ast_node *> statements;
 
         for (const auto &node : *function.ast) {
             statements.push_back(&node);
         }
 
+        context.flags.find_moves(statements);
+        context.scopes.open_block();
+        add_parameters(context);
+
+        if (function.kind == function_kind::constructor) {
+            field_value_emitter(context).emit_all(*function.related_type, this_emitter(context).emit(), function.end_of_body);
+            context.fields.add_flags(statements);
+        }
+
         context.statements.emit_all(statements);
+        context.scopes.close();
 
         if (builder.is_block_ended()) {
             return;
@@ -91,19 +182,26 @@ namespace shade {
         builder.block_ends.return_values();
     }
 
-    void bytecode_emitter::emit_start_function(const function_number number) {
-        function_context context(p_program, number, p_numbers);
+    std::vector<released_value> bytecode_emitter::emit_start_function(const function_number number) {
+        function_context context(p_program, number, get_context(), nullptr);
         auto &builder = context.builder;
+        context.scopes.open_statement();
+        emit_early_values(context);
+        context.scopes.close();
         std::vector<const ast_node *> statements;
 
-        for (const auto &statement : get_module_statements(get_modules())) {
+        for (const auto &statement : get_module_statements(get_modules(p_structure))) {
             statements.push_back(statement.node);
         }
 
-        context.statements.emit_all(statements);
+        context.flags.find_moves(statements);
+        context.scopes.open_program();
+        context.statements.emit_in_block(statements);
+        auto values = context.scopes.take_program_values();
 
+        //then the program always ends with `exit` or never, and nothing is released
         if (builder.is_block_ended()) {
-            return;
+            return {};
         }
 
         if (const auto *const main = p_structure.get_function_definition(spelling::functions::main_function)) {
@@ -113,27 +211,40 @@ namespace shade {
         }
 
         builder.block_ends.return_values();
+
+        return values;
     }
 
-    bytecode_program bytecode_emitter::emit(program_structure &structure) {
+    bytecode_program bytecode_emitter::emit(program_structure &structure, const compile_options &options) {
         bytecode_emitter emitter(structure);
-        const auto functions = emitter.get_functions();
-        //the source has no name yet, because only a text can be compiled
-        emitter.p_program.files.emplace_back();
+        const auto functions = get_functions(structure);
+        emitter.p_program.files.push_back(options.source_name.to_std_string());
+        emitter.p_program.is_debug_build = options.is_debug_build;
         emitter.add_module_variables();
+        emitter.add_external_functions();
+        type_list_emitter::emit(structure, emitter.p_program);
 
         for (const auto *const function : functions) {
-            emitter.p_numbers.add_function(*function, emitter.add_function(function->full_path, type_translator::get_signature(*function)));
+            const auto number = function_builder::add_function(emitter.p_program, function->full_path.to_std_string(), type_translator::get_signature(*function));
+            emitter.p_numbers.add_function(*function, number);
+
+            if (function_declarations::is_callable_by_host(*function)) {
+                emitter.p_program.callable_functions.push_back({.declaration = function_declarations::create(*function), .function = number});
+            }
         }
 
-        const auto start_function = emitter.add_function(cstring::empty(), {});
+        const auto start_function = function_builder::add_function(emitter.p_program, "", {});
         emitter.p_program.start_function = start_function;
 
         for (const auto *const function : functions) {
             emitter.emit_function(*function);
         }
 
-        emitter.emit_start_function(start_function);
+        end_function_emitter::emit(emitter.p_program, emitter.get_context(), emitter.emit_start_function(start_function));
+        emitter.p_step_functions.emit_all();
+        //these can need step functions that nothing else uses
+        struct_function_emitter::emit(structure, emitter.p_program, emitter.get_context());
+        emitter.p_step_functions.emit_all();
 
         return std::move(emitter.p_program);
     }

@@ -122,6 +122,24 @@ TEST(bytecode_verifier, start_function) {
     EXPECT_EQ(bytecode_verifier::find_error(test.program), "The start function does not exist.");
 }
 
+TEST(bytecode_verifier, start_function_cannot_have_parameters_or_results) {
+    built_function test({.parameters = {bytecode_type::i32}});
+    test.builder.block_ends.return_values();
+    test.program.start_function = function_number{0};
+
+    EXPECT_EQ(bytecode_verifier::find_error(test.program), "The start function cannot have parameters or results.");
+}
+
 TEST(bytecode_verifier, program_without_functions) {
     EXPECT_EQ(bytecode_verifier::find_error(bytecode_program{}), std::nullopt);
+}
+
+TEST(bytecode_verifier, end_function) {
+    built_function test({.parameters = {bytecode_type::i32}});
+    test.builder.block_ends.return_values();
+    test.program.end_function = function_number{0};
+    EXPECT_EQ(shade::bytecode_verifier::find_error(test.program), "The end function cannot have parameters or results.");
+
+    test.program.end_function = function_number{1};
+    EXPECT_EQ(shade::bytecode_verifier::find_error(test.program), "The end function does not exist.");
 }

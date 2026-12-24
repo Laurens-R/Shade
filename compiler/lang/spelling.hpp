@@ -55,6 +55,7 @@ namespace shade {
             inline constexpr std::string_view external_c = "external_c";
             inline constexpr std::string_view argument_library = "library";
             inline constexpr std::string_view argument_name = "name";
+            inline constexpr std::string_view argument_platform = "platform";
         } // attributes
 
         namespace visibility {
@@ -93,6 +94,7 @@ namespace shade {
             inline constexpr std::string_view begin_arguments = groups::begin_group;
             inline constexpr std::string_view end_arguments = groups::end_group;
             inline constexpr std::string_view func_argument_separator = groups::group_separator_arguments;
+            inline constexpr std::string_view variable_arguments = "...";
             inline constexpr std::string_view main_function = "main";
             inline constexpr std::string_view keyword_length = "length";
             inline constexpr std::string_view keyword_sizeof = "sizeof";

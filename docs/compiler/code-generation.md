@@ -7,9 +7,12 @@ This document describes how a program that has been checked by the [code analysi
 | [Bytecode](code-generation/bytecode.md) | the parts of a program, the types and all instructions |
 | [Organisation of the code](code-generation/code-organisation.md) | the folders, the classes and how they depend on each other |
 | [Translation](code-generation/translation.md) | how each part of the language becomes bytecode, and the order in which it is built |
+| [Structs, arrays and references](code-generation/structs-and-references.md) | the same for part 3: enums, structs, fixed arrays, `ref` and `ptr` |
+| [Objects and ownership](code-generation/objects-and-ownership.md) | the same for part 4: `new`, destructors, moving and dynamic arrays |
 | [Backend](code-generation/backend.md) | how bytecode becomes machine code that can be run |
 | [Machine layer](code-generation/machine-layer.md) | the basic operations, and how each processor does them |
 | [Limits](code-generation/limits.md) | the largest sizes, which are the same on every platform |
+| [External functions](code-generation/external-functions.md) | how functions of the host and of C are called |
 
 Shade is always compiled to machine code, and never interpreted. The compiler does not produce an executable file: the machine code is made in memory, and runs inside the [runtime](../runtime/readme.md). All code is generated before the first statement of the program runs.
 
@@ -70,8 +73,7 @@ The machine layer is a small set of basic operations, such as moving a value bet
 
 ### Calling C functions
 
-- A function is called directly if `asmjit` supports its signature.
-- For every other signature, such as one with a struct by value, an adapter is generated. It puts the values in the registers and on the stack as the platform prescribes, and calls the function.
+- The machine layer determines the registers and the places on the stack, as the platform prescribes. No separate adapter is generated, see [External functions](code-generation/external-functions.md#in-the-machine-layer).
 - The rules of each platform are only in the machine layer.
 - The tests call functions that are built by the C compiler, on each platform.
 

@@ -4,10 +4,9 @@
 
 #include "parameter_passing.hpp"
 
-#include <cstdint>
-
 #include <shared/limits.hpp>
 
+#include "../machine/shared_slot.hpp"
 #include "register_types.hpp"
 
 namespace shade {
@@ -37,6 +36,10 @@ namespace shade {
         return result;
     }
 
+    uint32_t parameter_passing::get_slot_size(const size_t argument_count) {
+        return static_cast<uint32_t>((argument_count - get_direct_count(argument_count)) * sizeof(uint64_t));
+    }
+
     std::vector<machine_register> parameter_passing::pass_arguments(const machine_code &code, const std::vector<machine_register> &arguments) {
         const size_t direct_count = get_direct_count(arguments.size());
 
@@ -44,7 +47,7 @@ namespace shade {
             return arguments;
         }
 
-        const auto slot = code.functions.create_slot(static_cast<uint32_t>((arguments.size() - direct_count) * sizeof(uint64_t)), alignof(uint64_t));
+        const auto slot = code.functions.get_shared_slot(shared_slot::memory_arguments, get_slot_size(arguments.size()), alignof(uint64_t));
         const auto address = code.values.create_register(machine_type::i64);
         code.values.slot_address(address, slot);
 

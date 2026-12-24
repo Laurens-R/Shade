@@ -116,6 +116,25 @@ TEST(conditional_expressions, conditions) {
     }
 }
 
+//the condition of a statement follows the same rules
+TEST(conditional_expressions, conditions_of_statements) {
+    for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string>>{
+        {"if (a) { }", "(if bool(a) {})"},
+        {"if (c) { } else if (d) { }", "(if c {}) (else-if bool(d) {})"},
+        {"if (s) { }", "(if bool(s) {})"},
+        {"if (items) { }", "(if bool(items) {})"},
+        {"while (a) { }", "(while bool(a) {})"},
+        {"for (a = 0; a; a++) { }", "(for (= a 0) bool(a) (a ++) {})"},
+        {"if (p) { }", error("3:5", "A value of the type `point` cannot be converted to `bool` automatically.")},
+        {"while (p) { }", error("3:8", "A value of the type `point` cannot be converted to `bool` automatically.")},
+        {"for (a = 0; p; a++) { }", error("3:13", "A value of the type `point` cannot be converted to `bool` automatically.")},
+        {"if (nothing()) { }", error("3:5", no_value)}
+    }) {
+        SCOPED_TRACE(body);
+        EXPECT_EQ(describe(body), expected);
+    }
+}
+
 TEST(conditional_expressions, values) {
     for (const auto &[body, nodes, type] : std::vector<std::tuple<std::string_view, std::string_view, std::string_view>>{
         {"c ? a : b;", "(? c a b)", "i32"},

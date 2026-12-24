@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 
+#include "c_call_operations.hpp"
 #include "comparison_operations.hpp"
 #include "control_operations.hpp"
 #include "conversion_operations.hpp"
@@ -36,6 +37,7 @@ namespace shade {
             conversion_operations conversions;
             control_operations control;
             function_operations functions;
+            c_call_operations c_calls;
 
             /// The code contains the address of the execution state, which must exist as long as the code.
             explicit machine_code(execution_state &execution);

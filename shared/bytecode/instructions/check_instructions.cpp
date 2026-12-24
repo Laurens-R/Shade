@@ -25,10 +25,6 @@ namespace shade {
         p_writer.write({.operation = opcode::check_divisor, .type = p_writer.get_type(divisor)}, std::array{divisor});
     }
 
-    void check_instructions::check_released(const register_number address) {
-        p_writer.write({.operation = opcode::check_released}, std::array{address});
-    }
-
     void check_instructions::check(const register_number condition, const runtime_error_kind error) {
         p_writer.write({.reference = std::to_underlying(error), .operation = opcode::check}, std::array{condition});
     }
@@ -38,7 +34,6 @@ namespace shade {
 
         switch (instruction.current.operation) {
             case opcode::check_null:
-            case opcode::check_released:
                 if (type != bytecode_type::address) {
                     return "The operand must be an address.";
                 }

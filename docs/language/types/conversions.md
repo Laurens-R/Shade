@@ -25,6 +25,24 @@ i32 n = 3;
 n * (1 / 2);        // 0: 1 / 2 is 0
 ```
 
+A shift has the type of its left operand, so a literal there takes the type that is required for the result. The right operand plays no part:
+
+```shade
+i32 n = 3;
+i32 bit = 1 << n;       // 1 is an i32
+u8 flags = 0;
+flags |= 1 << n;        // 1 is a u8
+var b = 1 << n;         // 1 is an i64: no type is required
+```
+
+A `bool` in a calculation [takes the type of the number next to it](../expressions.md#operands-of-different-types), so it does not determine a type. If that number is a literal, both get the required type:
+
+```shade
+bool t = true;
+i32 a = t * 10;         // t and 10 are an i32
+var b = t * 10;         // t and 10 are an i64: no type is required
+```
+
 If the context does not require a type, as with `var`, the literal gets a default type:
 
 | Literal | Default type |
@@ -57,7 +75,7 @@ These rules are a property of the type system. They are the same everywhere in t
 | integer | floating point | always; precision can be lost |
 | floating point | integer | always, except for a [literal](#types-of-literals); the value is rounded to the nearest integer |
 | `f32` | `f64` | always |
-| `f64` | `f32` | always; the value becomes the nearest `f32` |
+| `f64` | `f32` | always; the value becomes the nearest `f32`, or infinity if it is too large for one |
 | number, `bool` | `string` | always, except for a `ptr u8`; the value becomes text, see [Strings](primitive-types.md#strings) |
 | `string` | number | never, because the text may not contain a valid number |
 | number | `bool` | always; `true` if the number is not 0 |
@@ -65,6 +83,15 @@ These rules are a property of the type system. They are the same everywhere in t
 | `ptr`, `string`, `T[]` | `bool` | always; `true` if the value is not `null` |
 | `ref` | `bool` | always; follows the underlying value if that converts to `bool`, and is otherwise `true` if the reference is not `null` |
 | `T[]` | `T[n]` with the same elements | always; the elements are [copied](arrays.md#using-an-array). A different number of elements is a runtime error. |
+
+A `ptr bool` can be both a value and an address where a `bool` is required. In a condition, and as an operand of `!`, `&&` and `||`, it tells whether the address is not `null`, as every other `ptr`. Everywhere else, it gives the value:
+
+```shade
+bool x = false;
+ptr bool p := x;
+if (p) { }          // true: p refers to something
+bool b = p;         // false: the value of x
+```
 
 Every other conversion must be written explicitly.
 

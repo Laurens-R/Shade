@@ -20,6 +20,7 @@
 #include "generated_origin.hpp"
 #include "instance_origin.hpp"
 #include "layout_state.hpp"
+#include "source_position.hpp"
 #include "type_error.hpp"
 #include "type_expression.hpp"
 #include "variable_definition.hpp"
@@ -118,6 +119,9 @@ namespace shade {
 
             /// The module_definition to which this type belongs.
             module_definition *related_module = nullptr;
+
+            /// The name of a struct in the source. An instance has the name of its generic struct.
+            source_position name_position;
 
             /// The parsed_ranges instance that represents the parsed tokens for this type.
             parsed_ranges *related_token_capture = nullptr;

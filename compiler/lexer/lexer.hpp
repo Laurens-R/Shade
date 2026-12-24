@@ -44,6 +44,7 @@ namespace shade {
                     spelling::types::dynamic_array,
                     spelling::modules::module_separator,
                     spelling::functions::func_return_type,
+                    spelling::functions::variable_arguments,
                     spelling::structs::member_access,
                     spelling::attributes::attr_indicator,
                     spelling::variables::assignment,

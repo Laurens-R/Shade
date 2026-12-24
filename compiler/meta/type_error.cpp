@@ -5,6 +5,8 @@
 #include "type_error.hpp"
 
 #include <format>
+
+#include <shared/limits.hpp>
 #include <utility>
 
 namespace shade {
@@ -39,6 +41,8 @@ namespace shade {
                 return cstring(std::format("A new array needs an owner, and `{}` does not own its array. Use a type with `owned`.", type));
             case type_error_reason::attribute_argument_type:
                 return cstring(std::format("This argument must have the type `{}`, but its value has the type `{}`.", other_type, type));
+            case type_error_reason::branch_not_copyable:
+                return cstring(std::format("The result of this `? :` is a new value, and a value of the type `{}` cannot be copied to it. Use a `ref` for both branches, or an `if`.", type));
             case type_error_reason::calculated_address:
                 return "This is a value, and not an address. Write `ptr(...)` around a calculated address, or store the value in a variable first.";
             case type_error_reason::calculation_overflow:
@@ -115,6 +119,14 @@ namespace shade {
                 return cstring(std::format("A declaration with the type `{}` needs an address. Use `:=` instead of `=`.", type));
             case type_error_reason::negative_size:
                 return "The size of an array cannot be negative.";
+            case type_error_reason::new_value_in_condition:
+                return "This value exists until the end of the block, so each pass would leave one behind. The condition of a loop cannot make a stored reference refer to a new value: create the value before the loop, or pass it directly to a `ref` parameter.";
+            case type_error_reason::new_value_in_default_of_field:
+                return "Nothing would own this value for as long as the struct exists. The default value of a `ref`, `ptr` or `T[]` cannot refer to a new value: use an owned type, or give the field its value in a constructor.";
+            case type_error_reason::new_value_in_default_of_parameter:
+                return "Nothing would own this value. A list in the default value of a parameter cannot make a `ref`, `ptr` or `T[]` refer to a new value: use an owned type, or leave out the default value.";
+            case type_error_reason::new_value_in_update:
+                return "This value exists until the end of the loop, so each pass would leave one behind. The update of a `for` cannot refer to a new value: use an `owned ref` with `new`.";
             case type_error_reason::new_without_owner:
                 return "An object that is created with `new` needs an owner, so it can only go to an `owned ref`, with `:=` or `<-`.";
             case type_error_reason::no_array:
@@ -183,6 +195,8 @@ namespace shade {
                 return cstring(std::format("A `{}` cannot refer to a temporary value. Store it in a variable first.", type));
             case type_error_reason::text_without_conversion:
                 return "A `ptr u8` is not converted to a `string` automatically. Use `string(...)` to copy a text of C, or an index for a single byte.";
+            case type_error_reason::too_many_c_values:
+                return cstring(std::format("A C function can have at most {} parameters, and a call to it at most as many arguments. A struct counts as {} of them, also as a result.", type, limits::c_struct_value_count));
             case type_error_reason::unknown_field:
                 return cstring(std::format("The struct `{}` has no field `{}`.", other_type, type));
             case type_error_reason::unused_size:
@@ -203,6 +217,8 @@ namespace shade {
                 return cstring(std::format("A value of the type `{}` cannot be copied. Use `<-` to move it.", type));
             case type_error_reason::value_without_address:
                 return "This value has no address, because it is not stored anywhere. Only a variable, field, element or reference can be compared with `:==` and `!==`.";
+            case type_error_reason::variable_arguments_value:
+                return cstring(std::format("`{}` has variable arguments, so it can only be called, and not be used as a value.", type));
             case type_error_reason::wrong_argument_count:
                 return cstring(std::format("The number of arguments is {}, but this function needs {}.", type, other_type));
             case type_error_reason::wrong_element_count:

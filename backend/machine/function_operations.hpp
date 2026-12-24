@@ -14,6 +14,7 @@
 #include "machine_register.hpp"
 #include "machine_signature.hpp"
 #include "machine_slot.hpp"
+#include "shared_slot.hpp"
 #include "stack_check.hpp"
 
 namespace shade {
@@ -29,10 +30,12 @@ namespace shade {
 
             /// Gives a function that can be called. Its code is added later.
             [[nodiscard]] machine_function create_function(const machine_signature &signature) const;
-            /// Starts the code of a function, and returns its parameters.
-            [[nodiscard]] std::vector<machine_register> begin_function(const machine_function &function, const std::optional<stack_check> &check = std::nullopt) const;
+            /// Starts the code of a function, and returns its parameters. The 8 bytes in front of the function can get a value.
+            [[nodiscard]] std::vector<machine_register> begin_function(const machine_function &function, const std::optional<stack_check> &check = std::nullopt, std::optional<uint64_t> word_in_front = std::nullopt) const;
             void end_function() const;
             [[nodiscard]] machine_slot create_slot(uint32_t size, uint32_t alignment) const;
+            /// The slot that all uses of this kind in the function share. It becomes larger if this use needs more. The `stack_check` of the function must count it.
+            [[nodiscard]] machine_slot get_shared_slot(shared_slot use, uint32_t size, uint32_t alignment) const;
 
             void call(const machine_function &function, const std::vector<machine_register> &arguments, const std::vector<machine_register> &results) const;
             void call_address(machine_register address, const machine_signature &signature, const std::vector<machine_register> &arguments, const std::vector<machine_register> &results) const;

@@ -64,7 +64,7 @@ u8 c = 'b';
 "a" + c;            // "a98"
 ```
 
-A floating-point number is written with the fewest digits that give exactly the same value when read back. It always has a decimal point or an exponent:
+A floating-point number is written with the fewest digits that give exactly the same value when read back. It always has a decimal point or an exponent. Infinity is written as `inf` or `-inf`, and not a number as `nan`:
 
 ```shade
 "" + 0.1;           // "0.1"

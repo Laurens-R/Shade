@@ -6,6 +6,7 @@
 #define SHADE_PARAMETER_PASSING_HPP
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include <shared/bytecode/function_signature.hpp>
@@ -23,6 +24,8 @@ namespace shade {
 
         public:
             [[nodiscard]] static machine_signature get_machine_signature(const function_signature &signature);
+            /// How many bytes the arguments that are in memory take.
+            [[nodiscard]] static uint32_t get_slot_size(size_t argument_count);
             /// The arguments of the machine layer for the arguments of a function of Shade.
             [[nodiscard]] static std::vector<machine_register> pass_arguments(const machine_code &code, const std::vector<machine_register> &arguments);
             /// The parameters of a function of Shade, from those in the machine layer.

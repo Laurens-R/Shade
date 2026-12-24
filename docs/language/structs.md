@@ -42,7 +42,7 @@ field_declaration = type_expression identifier [ ( "=" | ":=" | "<-" ) expressio
 
 The type is always written out: [`var`](types/type-expressions.md#inferred-types) is not allowed. Two fields of a struct cannot have the same name.
 
-A default value is a constant expression, the same as for a [parameter](functions.md#default-values). Use a [constructor](#constructors-and-destructors) for anything else.
+A default value is a constant expression, the same as for a [parameter](functions.md#default-values). Use a [constructor](#constructors-and-destructors) for anything else. A default value cannot contain a `ref`, `ptr` or `T[]` that refers to something new, because nothing would own that for as long as the struct exists. This holds for a new struct value, a new array and a literal, also deeper in a list, as in `const ref file f := { id = 1 };`, `const ref i32 x := 5;` and `viewer v = { f := { id = 1 } };`. A [raw address](types/references.md#raw-addresses) for a `ptr` is possible, and so is a new array for an `owned T[]`. The default value of an `owned ref` can only be `null`, because `new` is not a constant expression.
 
 ```shade
 struct grid {
@@ -185,7 +185,8 @@ This only holds for the field itself, not for a part of it, and not for a field 
 
 - At the end of a block, its variables are released in the reverse order of their declaration.
 - When a struct value is released, the body of its destructor runs first. Then its fields are released, the last one first. The destructor can therefore still use every field.
-- The variables of modules are released when the program ends, in the reverse order in which they got their value. This is after `main`, or later if the [host](modules.md#program-start) keeps the program to call its functions. They are not released after [`exit`](statements.md#ending-the-program) or a runtime error.
+- The elements of an array are released in the same way, the last one first.
+- The variables of modules are released when the program ends, in the reverse order in which they got their value. This is after `main`, or later if the [host](modules.md#program-start) keeps the program to call its functions. They are not released after [`exit`](statements.md#ending-the-program) or a runtime error. A destructor that runs then can still use a variable that has already been released: one that owns an object or array is null, and a struct has its zero value. If the struct has a destructor, directly or in a field or element, or if its zero value needs a constructor, using it is a runtime error. This already holds while the destructor of the variable itself runs: it can use `this`, but not the name of the variable.
 
 ## Objects with their own memory
 
@@ -203,8 +204,8 @@ ref node d := new node(7);  // error: nobody would release it
 ```
 
 - An object that is created with `new` needs an owner. It cannot be assigned to a regular `ref` or a `ptr`.
-- If the `owned ref` already owns an object, that one is destroyed, and the new one takes its place. The values between the parentheses or braces are calculated first, so they can still use the old object: `a := new node(a.value);`.
-- An `owned ref` that a call returns needs an owner as well, so the same holds for it: `ref node e := make();` is an error. It can be used directly, as in `make().value`.
+- If the `owned ref` already owns an object, that one is destroyed, and the new one takes its place. The values between the parentheses or braces are calculated first, so they can still use the old object: `a := new node(a.value);`. While the old object is destroyed and the new one is made, `a` is null. This also holds for `a := null;`. If the destructor of the old object stores a new object in `a` during that statement, `a` owns that one afterwards, and is not null. A destructor can use its own object through `this`, as always.
+- An `owned ref` that a call returns needs an owner as well, so the same holds for it: `ref node e := make();` is an error, and so is `node[] f := make();` if the call returns an `owned node[]`. It can be used directly, as in `make().value`.
 - The exception is a `ref` parameter: a new object can be passed to it directly, and is released at the end of the statement. The same holds for a [new array](types/arrays.md#ownership). It does not hold for a `ptr` parameter, for a default value, or for a `? :` in which only one branch is a new object.
 
 ```shade
@@ -218,9 +219,9 @@ look(c ? make() : a);       // error: a already has an owner
 If there is also an [overload](functions.md#overloading) with an `owned ref` parameter, that one is used.
 
 - `<-` accepts every value, so it can be used with `new` too. `:=` is the normal way to write it, because nothing is moved.
-- A regular `ref` owns nothing. It can refer to an owned object, to a variable, or directly to a new value without `new`. Such a value exists until the end of the block.
+- A regular `ref` owns nothing. It can refer to an owned object, to a variable, or directly to a new value without `new`. Such a value exists until the end of the block. It exists as a whole, also if the reference only refers to a part of it, as in `const ref i32 x := make().id;`. The same holds for a new value that a `ref` in a list refers to, also if the list is an argument.
 - Nothing has to be released by hand. An object is released when its [owner](types/type-expressions.md#modifiers) is, and there is no statement that does it separately.
-- If there is no memory left, `new` gives null, and the constructor does not run. A program can check for this.
+- If there is no memory left, `new` gives null, and the constructor does not run. Its arguments have already been calculated then. A program can check for this.
 
 ```shade
 owned ref node a := new node(5);
@@ -231,11 +232,10 @@ if (a :== null) { }         // there was no memory left
 
 It is an error to use a `ref` after the object that it refers to has been released.
 
-| Build | What happens |
-|---|---|
-| every build | a compile error if the compiler can see it for certain, as when a function returns a `ref` to one of its local variables |
-| debug build | a runtime error at the moment the `ref` is used |
-| release build | not checked; the result is unpredictable |
+- If the compiler can see it for certain, it is a compile error, as when a function returns a `ref` to one of its local variables.
+- Every other case is not checked, in debug and release builds, and the result is unpredictable. The program must make sure that the owner still exists.
+
+The same holds for a `ref` to a variable that has been moved, until that variable gets a new value.
 
 The compiler sees it for certain if one of these comes directly after `return`:
 
@@ -244,15 +244,15 @@ The compiler sees it for certain if one of these comes directly after `return`:
 - a lambda that has captured a local variable or an ordinary parameter by reference
 - a lambda that refers to an object or array that a local variable or a parameter owns, because it has [captured](functions.md#capturing-a-reference) that variable
 
-An ordinary parameter is one that is not a reference itself. In every other case, the rule for a debug or release build applies.
+An ordinary parameter is one that is not a reference itself.
 
-A debug build checks that the memory at the address is still in use. A `ref` itself remains an address and a size in both builds. A `ref` that is left over but not used is not an error. A `ptr` is never checked.
+A `ref` that is left over but not used is not an error.
 
 ```shade
 owned ref node a := new node(5);
 ref node b := a;
 a := null;                  // the object is released
-b.value;                    // debug: runtime error, release: not checked
+b.value;                    // error, but not checked: the result is unpredictable
 
 func f() -> ref i32 {
     i32 x = 1;
@@ -274,6 +274,7 @@ func h() -> i32[] {
 - `=` copies a struct value with all its fields. The source stays usable.
 - A struct that has a destructor, or a field that is an `owned ref` or an `owned T[]`, directly or in a nested struct, cannot be copied. Using `=` with an existing variable or field of such a struct is a compile error.
 - A new value, from a constructor, an initializer list or a function call, goes directly into the variable. Nothing is copied, so `=` is always allowed for it.
+- If the variable has a value already, as in `p = point(1);`, the new value is made in another place first, because it can still use the old value of `p`. It then goes to `p`, and after that the old value is destroyed. A destructor that uses `p` itself therefore sees the new value. During the constructor, `this` therefore does not refer to `p` yet. Only for a declaration and for `new` does it already refer to the final place, so do not store it in the constructor otherwise. For `new`, this only holds for the constructor of the new object itself. In `new whole { part = part(5) }`, the values of the list are calculated before there is memory, so `this` in the constructor of `part` is not the final place.
 - An `owned ref` that a call returns is not a new value in this sense: it is an object with its own memory. `=` copies the value out of it, so that is a compile error if the struct cannot be copied. Use an `owned ref` for the variable instead.
 - `<-` moves a struct value. A variable cannot be used until it gets a new value, and a field or array element gets its zero value. See [Moving](types/references.md#moving).
 
@@ -318,6 +319,7 @@ Struct values cannot be compared with `==` or `!=`. This is a compile error; use
 | Field already exists | Two fields of a struct have the same name | compile |
 | Method with the name of a field | A method and a field of the same struct have the same name | compile |
 | Field without a type | The type of a field is `var` | compile |
+| Default value without an owner | The default value of a field contains a `ref`, `ptr` or `T[]` that refers to a new struct value, a new array or a literal | compile |
 | Infinite default value | The default value of a field needs itself again, directly or through other fields | compile |
 | Default value is not constant | The default value of a field is not a [constant expression](functions.md#default-values) | compile |
 | Method without a value | A method is called by its path, as in `m::c::f2()`, where there is no value that it works on | compile |
@@ -338,7 +340,8 @@ Struct values cannot be compared with `==` or `!=`. This is a compile error; use
 | Field without a value | A constructor uses a field that has no zero value, or `this` as a whole, before that field has been assigned, or ends without assigning it | compile |
 | New object without an owner | The result of `new`, or an `owned ref` that a call returns, does not go to an `owned ref`, but for example to a regular `ref` or a `ptr`, and is not passed directly to a `ref` parameter | compile |
 | `new` without a struct value | `new` is not followed by a constructor call, an initializer list or the zero value of a struct, as in `new i32(5)` | compile |
-| Use of a released object | A `ref` is used after the object that it refers to has been released. A compile error only if the compiler can see it for certain. See [Using a released object](#using-a-released-object). | compile, debug |
+| Use of a released object | A `ref` is used after the object that it refers to has been released. A compile error only if the compiler can see it for certain. See [Using a released object](#using-a-released-object). | compile, not checked |
+| Target is released | `:=` or `<-` gives an `owned ref` or `owned T[]` a new value, and the object or array that contains this owner is released during the assignment, by the destructor of the old object, by the constructor of the new one, or because objects own each other in a circle | runtime |
 | Struct cannot be copied | `=` is used with an existing variable or field, or an `owned ref` that a call returns, of a struct that has a destructor or an `owned ref` field, directly or in a nested struct | compile |
 | Unknown member | The type of the value has no field or method with this name. Types other than structs have no members. | compile |
 | Method without parentheses | A method is used as a value, as in `p.sum` | compile |
@@ -346,6 +349,6 @@ Struct values cannot be compared with `==` or `!=`. This is a compile error; use
 
 Not checked: the use of a `ptr` to a released object.
 
-Not an error: `new` when there is no memory left. It gives null.
+Not an error: `new` when there is no memory left. It gives null. Only a list for `new` with more than 4 KiB can give the runtime error for a [temporary copy](variables.md#where-a-variable-is-stored).
 
 For private members, see [Modules](modules.md#errors). For the arguments of methods and constructors, see [Functions](functions.md#errors). For the use of a value that has been moved, see [Null and references](types/references.md#errors).

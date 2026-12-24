@@ -27,7 +27,6 @@ namespace shade {
                 opcode_properties{.operation = opcode::check_null, .name = "check_null", .operand_count = 1, .needs_position = true, .has_effect = true},
                 opcode_properties{.operation = opcode::check_bounds, .name = "check_bounds", .operand_count = 2, .needs_position = true, .has_effect = true},
                 opcode_properties{.operation = opcode::check_divisor, .name = "check_divisor", .operand_count = 1, .has_type = true, .needs_position = true, .has_effect = true},
-                opcode_properties{.operation = opcode::check_released, .name = "check_released", .operand_count = 1, .needs_position = true, .has_effect = true},
                 opcode_properties{.operation = opcode::check, .name = "check", .operand_count = 1, .reference = reference_kind::error, .needs_position = true, .has_effect = true}
             };
 
@@ -37,8 +36,6 @@ namespace shade {
             /// Both are an `i64`.
             void check_bounds(register_number index, register_number length);
             void check_divisor(register_number divisor);
-            /// Only for a debug build.
-            void check_released(register_number address);
             void check(register_number condition, runtime_error_kind error);
 
             /// Returns the error if the types of the operands do not fit the instruction.

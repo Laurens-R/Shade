@@ -20,12 +20,15 @@ namespace shade {
 
             emitted_value emit_operation(const ast_node &node);
 
+            /// The value of a call or `? :`. If that is a reference, the value that it refers to.
+            emitted_value emit_result(const ast_node &node);
+
         public:
             explicit expression_emitter(function_context &context);
 
             emitted_value emit(const ast_node &node);
 
-            /// For an expression that must give a value in one register.
+            /// For an expression that must give a value. For a struct or fixed array, this is its address.
             register_number emit_register(const ast_node &node);
     };
 } // shade

@@ -409,3 +409,31 @@ TEST(overloads, function_with_an_invalid_signature) {
         EXPECT_EQ(describe_function(calls.get_function("f")), "g[1].x (+ 1 g[1]) g[1 2 3] g[] g[\"a\"] (define a (= a g[1])) <error>");
     }
 }
+
+//see /docs/language/functions.md#variable-arguments: a function that needs its `...` is only chosen if no other one matches
+TEST(overloads, variable_arguments) {
+    const std::string c_function = "@external_c(library = \"a\") ref func ";
+    const std::string parameters = "(i32 a, i64 b, string s, ref func() h)";
+
+    expect_choices(c_function + "g(string x, ...); func g(string x, string y) { } func g(string x, i32 y, i32 z = 1) { }", parameters, {
+        {"g(s)", "(string x)"}, {"g(s, s)", "(string x, string y)"}, {"g(s, a, a)", "(string x, i32 y, i32 z = 1)"}, {"g(s, a, s)", "(string x)"}, {"g(s, a, a, a)", "(string x)"}, {"g()", no_match}
+    });
+
+    //only the parameters count for the ranking
+    expect_choices(c_function + "g(i32 x, ...); " + c_function + "g(i64 x, ...);", parameters, {{"g(a, b)", "(i32 x)"}, {"g(b, a)", "(i64 x)"}, {"g(a)", "(i32 x)"}});
+    expect_choices(c_function + "g(f64 x, ...); " + c_function + "g(i64 x, i64 y, ...);", parameters, {{"g(b, b, b)", "(i64 x, i64 y)"}});
+    expect_choices(c_function + "g(i64 x, ...); " + c_function + "g(i64 x, i64 y, ...);", parameters, {{"g(b, b, b)", ambiguous}, {"g(b, b)", "(i64 x, i64 y)"}, {"g(b, s, b)", "(i64 x)"}});
+
+    //a parameter with a default value takes an argument before the `...` does
+    expect_choices(c_function + "g(string x, i32 y = 1, ...); func g() { }", parameters, {{"g(s)", "(string x, i32 y = 1)"}, {"g(s, a, s, b)", "(string x, i32 y = 1)"}, {"g(s, h, s)", no_match}});
+
+    //`...` is not a difference
+    expect_errors(c_function + "g(i32 a, ...); func g(i32 b) { }", "1:57 A function with this name and the same parameter types already exists.\n");
+
+    //which one is called is only known in the instance
+    parsed_source source(shade::cstring((c_function + "g(string x, ...); func g(string x, string[] y) { } func f<T>(T x) { g(\"\", x); } func h(string[] a) { f(a); f(1); }").c_str()));
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(source.get_function("f")->ast->at(0).related_function_definition, nullptr);
+    EXPECT_FALSE(source.get_function("f<string[]>")->ast->at(0).related_function_definition->has_variable_arguments);
+    EXPECT_TRUE(source.get_function("f<i64>")->ast->at(0).related_function_definition->has_variable_arguments);
+}

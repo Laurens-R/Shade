@@ -13,6 +13,7 @@
 #include "../../meta/function_definition.hpp"
 #include "../../meta/module_definition.hpp"
 #include "../analysis_context.hpp"
+#include "../written_place.hpp"
 
 namespace shade {
     static constexpr std::string_view moved_variable_message = "`{}` may have been moved, so it cannot be used until it gets a new value.";
@@ -79,6 +80,10 @@ namespace shade {
         } else if (!needs_value) {
             flow.clear_fact(*fact);
         }
+    }
+
+    void moved_variable_check::on_moved_target_part(const ast_node &node) {
+        p_context.add_error(node, cstring(std::format(target_variable_message, written_place::get_text(node).to_c_string())));
     }
 
     void moved_variable_check::on_remembered_use(const remembered_use &use) {

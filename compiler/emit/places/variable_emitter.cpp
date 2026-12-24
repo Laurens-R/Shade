@@ -4,31 +4,63 @@
 
 #include "variable_emitter.hpp"
 
+#include <shared/bytecode/bytecode_type.hpp>
+#include <shared/bytecode/runtime_error_kind.hpp>
+
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
 #include "../../meta/module_definition.hpp"
 #include "../../meta/variable_definition.hpp"
 #include "../function_context.hpp"
-#include "../type_translator.hpp"
+#include "../module_variable_states.hpp"
+#include "field_emitter.hpp"
 
 namespace shade {
     variable_emitter::variable_emitter(function_context &context) : p_context(context) {
     }
 
-    emitted_place variable_emitter::emit(const ast_node &node) {
-        const auto &variable = node.variable;
-        const auto type = type_translator::get_type(*node.related_type_expression);
+    void variable_emitter::check_has_value(const ast_node &node, const variable_definition &variable) {
+        //the code analysis reports this for a module-level statement
+        if (p_context.function == nullptr) {
+            return;
+        }
 
-        if (const auto slot = p_context.find_slot(variable)) {
-            return {.address = p_context.builder.constants.slot_address(*slot), .type = type};
+        p_context.variable_states.mark_used(variable);
+
+        if (p_context.zeros.exists_before_declaration(variable.type_declaration)) {
+            return;
+        }
+
+        auto &builder = p_context.builder;
+        const auto state = builder.constants.variable_address(p_context.variable_states.get_state(variable));
+        const auto has_value = builder.memory.load(bytecode_type::boolean, state);
+        p_context.set_position(*node.token);
+        builder.checks.check(has_value, runtime_error_kind::variable_without_value);
+    }
+
+    register_number variable_emitter::emit(const ast_node &node) {
+        if (node.variable.kind == variable_kind::field) {
+            return field_emitter(p_context).emit_of_this(node.variable.index);
+        }
+
+        if (const auto *const variable = module_variable_states::find_definition(node.variable)) {
+            check_has_value(node, *variable);
+        }
+
+        return emit_declared(node);
+    }
+
+    register_number variable_emitter::emit_declared(const ast_node &node) {
+        const auto &variable = node.variable;
+
+        if (const auto address = p_context.find_address(variable)) {
+            return *address;
         }
 
         if (variable.kind != variable_kind::module) {
             throw compiler_exception("variable_emitter: the variable has no place yet.");
         }
 
-        const auto number = p_context.numbers.get_variable(variable.related_module->variables[variable.index]);
-
-        return {.address = p_context.builder.constants.variable_address(number), .type = type};
+        return p_context.builder.constants.variable_address(p_context.numbers.get_variable(variable.related_module->variables[variable.index]));
     }
 } // shade

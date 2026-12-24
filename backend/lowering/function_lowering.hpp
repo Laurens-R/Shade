@@ -8,6 +8,7 @@
 #include <shared/bytecode/bytecode_number.hpp>
 
 #include "../machine/stack_check.hpp"
+#include "call_slot_sizes.hpp"
 #include "lowering_context.hpp"
 #include "program_lowering_context.hpp"
 
@@ -15,7 +16,8 @@ namespace shade {
     /// Lowers one function: its registers, slots and blocks.
     class function_lowering {
         private:
-            static stack_check get_stack_check(const bytecode_function &function);
+            /// The limit only holds for the slots of the function itself, because C needs another size on each platform.
+            static stack_check get_stack_check(const bytecode_function &function, const call_slot_sizes &call_slots);
             static void create_registers(lowering_context &context, const std::vector<machine_register> &parameters);
             static void create_slots(lowering_context &context);
             static void lower_blocks(lowering_context &context);

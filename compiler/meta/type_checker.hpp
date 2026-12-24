@@ -5,12 +5,15 @@
 #ifndef SHADE_TYPE_CHECKER_HPP
 #define SHADE_TYPE_CHECKER_HPP
 
+#include <cstddef>
 #include <expected>
 #include <memory>
 #include <optional>
 #include <string_view>
 #include <vector>
 
+#include "../lang/default_value_kind.hpp"
+#include "../lang/loop_part.hpp"
 #include "../lang/ops_and_actions.hpp"
 
 #include "chosen_function.hpp"
@@ -91,6 +94,9 @@ namespace shade {
             /// Whether a literal, or a calculation with literals, gets this type itself, so that it does not have to be converted.
             static bool takes_type(const ast_node &value, const type_expression &target);
 
+            /// The same for an explicit conversion. Only a calculation without variables then takes the type.
+            static bool takes_type_explicitly(const ast_node &value, const type_expression &target);
+
             /// The arguments for the generic parameters of a function, in the same order. The parameter types belong to the values at the same index.
             [[nodiscard]] std::expected<std::vector<type_expression>, type_error> derive_generic_arguments(
                 const std::vector<std::shared_ptr<type_definition>> &generic_parameters, const std::vector<type_expression> &parameter_types, const std::vector<const ast_node *> &values) const;
@@ -169,6 +175,15 @@ namespace shade {
             /// Whether a C function can have a parameter or return value with this type. See /docs/compiler/type-checker.md#types-of-external-functions.
             static std::expected<void, type_error> check_external_type(const type_expression &type, bool is_return_type);
 
+            /// The type that C receives for an argument for `...`, see /docs/language/functions.md#variable-arguments. An address keeps its type, and that of `null` is a `ptr` without a type.
+            [[nodiscard]] std::expected<type_expression, type_error> get_variable_argument_type(const ast_node &value) const;
+
+            /// Whether a C function can have this number of parameters or arguments.
+            static std::expected<void, type_error> check_c_value_count(size_t count);
+
+            /// The number of values of a parameter, argument or result for the limit of a C function. A struct can take several registers.
+            static size_t get_c_value_count(const type_expression &type);
+
             /// The type of the elements that a `foreach` goes through. Unlike an index, it cannot be used for a string.
             [[nodiscard]] std::expected<type_expression, type_error> get_foreach_type(const ast_node &value) const;
 
@@ -202,7 +217,7 @@ namespace shade {
             /// The operator with which a value goes to a parameter or an element of an array list. See /docs/language/functions.md#passing-arguments.
             static ops_and_actions get_passing_operation(const ast_node &value, const type_expression &target);
 
-            /// The types that the arguments of a call must have. An error if they are only known after monomorphizing.
+            /// The types that the arguments of a call must have. An argument for `...` has its own type, which is invalid if it is not known. An error if they are only known after monomorphizing.
             static std::expected<std::vector<type_expression>, type_error> get_parameter_types(const ast_node &call);
 
             /// Whether a call has an argument for every parameter without a default value, and no other ones.
@@ -229,7 +244,7 @@ namespace shade {
             /// Whether an object from `new` gets an owner. The target is nullptr if the value does not go anywhere.
             static std::expected<void, type_error> check_new_object(const ast_node &value, const type_expression *target);
 
-            /// Whether an object that a call returns as an `owned ref` gets an owner. With `=`, only its value is copied.
+            /// Whether an object that a call returns as an `owned ref`, or an `owned` array, gets an owner. With `=`, only its value or elements are copied. A `T[]` parameter does not need to be one, so this must not be used for such an argument.
             static std::expected<void, type_error> check_returned_object(ops_and_actions operation, const ast_node &value, const type_expression &target);
 
             /// Whether the value is a new object that goes directly to a `ref` parameter. It is released after the call, so it does not need an owner.
@@ -247,6 +262,16 @@ namespace shade {
             /// Whether a reference can refer to a value of which the type must be the same. Accepts every value for a plain target or a `const ref`, see `get_conversion`.
             static std::expected<void, type_error> check_reference(ops_and_actions operation, const ast_node &value, const type_expression &target);
 
+            /// The value that contains what the target refers to, if that is a field or element of it, and otherwise the value itself. nullptr if it is reached through a reference that owns nothing, because it is somewhere else then. All types must be known.
+            static const ast_node *find_container(const ast_node &value, const type_expression &target);
+
+            /// Whether this part of a loop can give this value to the target. The condition and the update cannot make a reference refer to a new struct value, or to a part of one, see /docs/language/statements.md#for.
+            static std::expected<void, type_error> check_reference_in_loop(loop_part part, ops_and_actions operation, const ast_node &value, const type_expression &target);
+
+            /// Whether a value in a default value can go to the target. A reference cannot refer to anything new, also not to a literal, because nothing would own it for as long as the struct exists. See /docs/language/structs.md#fields.
+            /// For a parameter, this only holds for the values in a list, see /docs/language/functions.md#default-values.
+            static std::expected<void, type_error> check_reference_in_default_value(default_value_kind kind, ops_and_actions operation, const ast_node &value, const type_expression &target);
+
             /// Whether a returned value still exists after the function. Only an error if it is certain that it does not, see /docs/language/structs.md#using-a-released-object.
             static std::expected<void, type_error> check_released_value(const ast_node &value, const type_expression &target);
 
@@ -255,6 +280,9 @@ namespace shade {
 
             /// Whether a value can go to the target with `=`: it is new, or it can be copied. Accepts a value of another type.
             static std::expected<void, type_error> check_copy(const ast_node &value, const type_expression &target);
+
+            /// Whether the branches of a `? :` can be copied, if its result is a new value. Accepts every other value. Must not be used if the result is moved or returned.
+            static std::expected<void, type_error> check_branch_copies(const ast_node &value);
 
             /// The same as `check_copy` for the value after `return`, where a local variable is moved.
             static std::expected<void, type_error> check_returned_value(const ast_node &value, const type_expression &target);

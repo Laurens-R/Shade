@@ -1,0 +1,140 @@
+//
+// Created by Laurens Ruijtenberg on 23/12/2026.
+//
+
+#include <algorithm>
+#include <string>
+
+#include <gtest/gtest.h>
+
+#include <compiler/compile_context.hpp>
+#include <compiler/compiler.hpp>
+#include <compiler/emit/bytecode_limit_check.hpp>
+#include <shared/bytecode/bytecode_program.hpp>
+
+#include "../bytecode/built_function.hpp"
+
+using shade::compiler;
+
+namespace {
+    std::string repeat(const std::string &text, const size_t count) {
+        std::string result;
+
+        for (size_t index = 0; index < count; ++index) {
+            result += text;
+        }
+
+        return result;
+    }
+
+    /// The errors of the compiler, one on each line.
+    std::string get_errors(const std::string &source) {
+        const auto program = compiler().compile_from_source(shade::cstring(source));
+        std::string errors;
+
+        if (!program) {
+            for (const auto &error : program.error()) {
+                errors += std::to_string(error.line) + ":" + std::to_string(error.column) + " " + error.message.to_std_string() + "\n";
+            }
+        }
+
+        return errors;
+    }
+
+    //`a = 1;` is a constant, an address and a store with two operands
+    constexpr size_t assignment_size = 5;
+    constexpr size_t maximum_size = 32'768;
+    //the return, and the zero that a variable gets at its declaration
+    constexpr size_t other_size = 1 + assignment_size;
+}
+
+TEST(bytecode_limit_check, function) {
+    const size_t largest_count = (maximum_size - other_size) / assignment_size;
+
+    EXPECT_EQ(get_errors("func test() {\ni32 a;\n" + repeat("a = 1;", largest_count) + "\n}"), "");
+    EXPECT_EQ(get_errors("func test() {\ni32 a;\n" + repeat("a = 1;", largest_count + 1) + "\n}"), "4:1 The function `test` is too large. The size is " + std::to_string((largest_count + 1) * assignment_size + other_size) + ", and at most 32768 is possible.\n");
+}
+
+TEST(bytecode_limit_check, module_level_statements) {
+    const auto errors = get_errors("func test() { }\ni32 a = 1;\n" + repeat("a = 1;", maximum_size / assignment_size));
+
+    EXPECT_TRUE(errors.starts_with("2:")) << errors;
+    EXPECT_NE(errors.find("All module-level statements together are too large."), std::string::npos) << errors;
+}
+
+TEST(bytecode_limit_check, instance_is_reported_where_it_is_used) {
+    const auto errors = get_errors("func test<T>() {\ni32 a;\n" + repeat("a = 1;", maximum_size / assignment_size + 1) + "\n}\n\ntest<i32>();");
+
+    EXPECT_TRUE(errors.starts_with("6:1 The function `test<i32>` is too large.")) << errors;
+}
+
+TEST(bytecode_limit_check, variables_of_modules) {
+    EXPECT_EQ(get_errors("u8[1073741824] a;"), "");
+    EXPECT_EQ(get_errors("u8[1073741825] a;"), "1:16 There is no room for this variable. The variables of all modules can take at most 1073741824 bytes together.\n");
+    EXPECT_EQ(get_errors("u8[1073741820] a;\nmodule m { u8 b;\ni32 c; }"), "3:5 There is no room for this variable. The variables of all modules can take at most 1073741824 bytes together.\n");
+}
+
+TEST(bytecode_limit_check, struct_with_too_many_owned_fields) {
+    std::string fields;
+
+    for (size_t index = 0; index < 3000; ++index) {
+        fields += "owned ref part field" + std::to_string(index) + ";";
+    }
+
+    EXPECT_EQ(get_errors("struct part { }\nstruct whole { " + fields + " } func test() { whole a; }"), "2:8 The struct `whole` has too many fields that must be released.\n");
+    //the name is that of the instance, and the place that of the struct in the source
+    EXPECT_EQ(get_errors("struct part { }\nmodule m {\nstruct whole<T> { T x; " + fields + " } }\nfunc test() { owned ref m::whole<i32> a; }"), "3:8 The struct `m::whole<i32>` has too many fields that must be released.\n");
+}
+
+TEST(bytecode_limit_check, struct_with_too_many_default_values) {
+    std::string fields;
+
+    for (size_t index = 0; index < 9000; ++index) {
+        fields += "i32 field" + std::to_string(index) + " = 5;";
+    }
+
+    EXPECT_EQ(get_errors("\nstruct whole { " + fields + " }"), "2:8 The struct `whole` has too many fields with a default value.\n");
+}
+
+TEST(bytecode_limit_check, too_many_variables_of_modules_to_release) {
+    const auto declare = [](const size_t count) {
+        std::string variables;
+
+        for (size_t index = 0; index < count; ++index) {
+            variables += "owned ref part variable" + std::to_string(index) + ";";
+        }
+
+        return "struct part { destructor() { } }\n" + variables;
+    };
+
+    EXPECT_EQ(get_errors(declare(1000)), "");
+    const auto errors = get_errors(declare(3000));
+    EXPECT_TRUE(errors.starts_with("2:16 The code that releases the variables of all modules is too large.")) << errors;
+    EXPECT_EQ(std::ranges::count(errors, '\n'), 1) << errors;
+}
+
+TEST(bytecode_limit_check, program_with_many_empty_functions) {
+    //each one is a return, and 8 for the function itself. The last one has 7 more instructions, which makes it exactly the largest program.
+    built_function empty;
+    empty.builder.block_ends.return_values();
+    built_function last;
+
+    for (size_t index = 0; index < 7; ++index) {
+        last.builder.constants.boolean(true);
+    }
+
+    last.builder.block_ends.return_values();
+    shade::bytecode_program program;
+    program.functions.assign(466'032, empty.function());
+    program.functions.push_back(last.function());
+    shade::compile_context context;
+    shade::bytecode_limit_check::check(context, program);
+    EXPECT_TRUE(context.get_errors().empty());
+
+    program.functions.push_back(empty.function());
+    shade::bytecode_limit_check::check(context, program);
+    ASSERT_EQ(context.get_errors().size(), 1);
+    //the program has no place in the source
+    EXPECT_EQ(context.get_errors()[0].line, 0);
+    EXPECT_EQ(context.get_errors()[0].message.to_std_string(), "The program is too large. The size is 4194313, and at most 4194304 is possible.");
+}

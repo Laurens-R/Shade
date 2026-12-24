@@ -25,6 +25,7 @@ namespace shade {
         array_value_null,
         array_without_owner,
         attribute_argument_type,
+        branch_not_copyable,
         calculated_address,
         calculation_overflow,
         calculation_without_integer,
@@ -63,6 +64,10 @@ namespace shade {
         needs_move_operator,
         needs_reference_operator,
         negative_size,
+        new_value_in_condition,
+        new_value_in_default_of_field,
+        new_value_in_default_of_parameter,
+        new_value_in_update,
         new_without_owner,
         no_array,
         no_common_type,
@@ -101,11 +106,13 @@ namespace shade {
         target_without_address,
         temporary_reference,
         text_without_conversion,
+        too_many_c_values,
         unknown_field,
         unused_size,
         value_not_constant,
         value_not_copyable,
         value_without_address,
+        variable_arguments_value,
         wrong_argument_count,
         wrong_element_count
     };
@@ -115,7 +122,7 @@ namespace shade {
         type_error_reason reason;
         /// The part of the expression that caused it. Empty if that is the value that the question was about.
         const ast_node *node = nullptr;
-        /// The names that the message is about: one or two types, a captured variable, a field and its struct, an array and the number of elements in its list, or the number of arguments and the one that is needed.
+        /// The names that the message is about: one or two types, a captured variable, a field and its struct, an array and the number of elements in its list, a function, or the number of arguments and the one that is needed.
         cstring type_name = cstring::empty();
         cstring other_type_name = cstring::empty();
 

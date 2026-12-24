@@ -72,6 +72,7 @@ The header has three parts, separated by `;`:
 
 - All three parts are required; none can be left empty. Write any other loop with `while`.
 - The initializer can declare the loop variable. That variable is only visible in the `for` statement, see [Variables](variables.md).
+- The update cannot make a `ref` or `ptr` refer to a [new struct value](structs.md#objects-with-their-own-memory), as in `r := file(2)`. Such a value exists until the end of the block, so each pass would leave one behind. Use an `owned ref` with `new` instead. The same holds for the condition of a `for` and a [`while`](#while), as in `while (see({ f := file(1) }))`. A new value can be passed directly to a `ref` parameter there, as in `while (look(file(1)))`, because it is released after the condition.
 
 ## foreach
 
@@ -163,6 +164,8 @@ Nothing after `exit` is executed, so a path that ends with `exit` does not need 
 
 If another program runs Shade as its [host](functions.md#exchanging-values-with-the-host), only the Shade program ends. The host receives the code.
 
+The variables of modules are released when the program ends. If a destructor that runs then uses `exit`, its code is that of the program, and the other variables are not released.
+
 Destructors no longer run after `exit`. Release an object first if it must still be cleaned up, for example with `f := null;` for an `owned ref`.
 
 ## Errors
@@ -175,6 +178,7 @@ Destructors no longer run after `exit`. Release an object first if it must still
 | Invalid condition | A condition cannot be [converted](types/conversions.md#automatic-conversions) to `bool` | compile |
 | `else` without an `if` | An `else` or `else if` does not directly follow the block of an `if` or `else if`. This includes every branch after an `else`. | compile |
 | Invalid header of a `for` | The header does not have exactly three parts, or one of them is empty | compile |
+| New value in a loop | The update of a `for`, or the condition of a `for` or `while`, makes a `ref` or `ptr` that is stored refer to a new struct value | compile |
 | `foreach` over something else | The value after `in` is not an array | compile |
 | Invalid variable of a `foreach` | The type of the variable does not fit the elements, with the rules for `=`, or for a `ref` or `ptr` those for `:=` | compile |
 | `return` outside a function | A `return` is a module-level statement | compile |

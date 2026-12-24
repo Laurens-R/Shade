@@ -45,6 +45,8 @@ A constructor can be called without values if it has no parameters, or if all of
 
 The elements of a new array get the zero value too: `counter[10]` calls that constructor for every element, and is a compile error if `counter` has constructors, but none that can be called without values.
 
+The elements of an array get their value in order, the first one first, and the fields of a struct in the order of their declaration. They are [released](structs.md#order-of-release) in the reverse order.
+
 ### Constants
 
 A `const` variable is a *constant* if its value is known during compilation:
@@ -134,6 +136,40 @@ i32 a = a;              // error: a has no value yet
 
 A parameter or local variable can have the same name as a field or a module variable, and then hides it. Use [`this`](structs.md#methods) or a [path](modules.md#paths) to reach the hidden one.
 
+## Where a variable is stored
+
+The place of a variable depends on where it is declared, and not on its size or type:
+
+| Variable | Where its value is stored | How long it exists |
+|---|---|---|
+| local variable or parameter of a function | on the stack | until the end of its block |
+| variable in a block of a module-level statement | on the stack | until the end of its block |
+| variable of a module | in static memory: one fixed block for all modules together | until the program ends |
+
+A plain value, a struct and an array with a fixed size are stored completely in the variable itself. `box[100] a;` therefore contains 100 elements, and no memory is requested for it. Only `new` and a new dynamic array, such as `box[n]`, request memory on the heap. The `owned ref` or `owned T[]` that owns it is a normal variable, and only contains the address and the size.
+
+The stack is small, so a large fixed array belongs in a module, or must be a dynamic array.
+
+Replacing a value can need a temporary copy, for example because the new value can still use the old one, as in `a = make(a);`. A copy of more than 4 KiB is on the heap, and is released directly after the assignment. If there is no memory left for it, that is a runtime error, and nothing has changed.
+
+**Static memory** is one block with a fixed place for each variable of a module:
+
+- It exists from the moment the program is loaded until the program has been removed completely. Its size is known during compilation, and no variable is added or moved while the program runs.
+- It starts with only zeros. The declaration of a variable gives it its value, in the order of the [module-level statements](modules.md#program-start). See [Variables of modules](modules.md) for a function that uses a variable before that.
+- It is not the heap: a variable has no owner and is not requested or released on its own. What a variable owns is released [when the program ends](structs.md#constructors-and-destructors).
+- All variables of all modules together can take 1 GiB. More is a compile error.
+
+A variable of a module cannot be on the stack, because functions use it, and the [host](functions.md#exchanging-values-with-the-host) can still call these after the module-level statements and `main` have ended. The stack of those statements no longer exists by then. This is the same as for a global variable in C and C++.
+
+```shade
+box[100000] a;                      // static memory
+
+func f() {
+    box[100] b;                     // stack
+    owned box[] c := box[100000];   // c is on the stack, its elements are on the heap
+}
+```
+
 ## Errors
 
 | Error state | Raised when | Reported |
@@ -149,5 +185,6 @@ A parameter or local variable can have the same name as a field or a module vari
 | Invalid target | The target of an assignment is not a variable, field or element, or it is the result of a call that returns the value itself or an `owned ref` | compile |
 | Assignment as a value | An assignment is used inside another expression, as in `if (a = 5)` | compile |
 | Several assignments | A statement contains more than one assignment, as in `a = b = 1;` | compile |
+| No memory left | There is no memory left for the temporary copy of a [large value](#where-a-variable-is-stored) | runtime |
 
 For a value of another type, see [Literals and conversions](types/conversions.md#errors). For the operators `=`, `:=` and `<-`, see [Null and references](types/references.md#errors). For `const` and `var`, see [Type expressions](types/type-expressions.md#errors).

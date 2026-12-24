@@ -439,3 +439,255 @@ TEST(external_functions, calls_give_no_further_errors) {
         EXPECT_EQ(describe_marks(source), "g");
     }
 }
+
+//see /docs/language/functions.md#libraries-for-each-platform
+TEST(attributes, platforms) {
+    parsed_source source("@external_c(library = \"libc\", platform = \"macos\")\n@external_c(library = \"ucrtbase\", name = \"_abs\", platform = \"win\" + \"dows\")\n@external_c(library = \"c\")\nref func abs(i32 value) -> i32;");
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_attributes(source.get_function("abs")->attributes),
+              "@external_c(library = \"libc\": string, platform = \"macos\": string, name = \"abs\": string) "
+              "@external_c(library = \"ucrtbase\": string, name = \"_abs\": string, platform = \"windows\": string) "
+              "@external_c(library = \"c\": string, name = \"abs\": string)");
+
+    //only one platform, and constants that are declared later
+    expect_errors("@external_c(platform = p, library = \"a\") ref func f(); const string p = \"windows\";", "");
+}
+
+//see /docs/language/attributes.md#errors
+TEST(attributes, wrong_platforms) {
+    const std::string unknown = "The platforms are: `macos`, `windows`.";
+
+    EXPECT_EQ(describe_arguments("library = \"a\", platform = \"linux\""), error("2:28", "There is no platform with the name `linux`. " + unknown));
+    EXPECT_EQ(describe_arguments("library = \"a\", platform = \"MacOS\""), error("2:28", "There is no platform with the name `MacOS`. " + unknown));
+    EXPECT_EQ(describe_arguments("library = \"a\", platform = \"\""), error("2:28", "The argument `platform` cannot be empty or null."));
+    EXPECT_EQ(describe_arguments("library = \"a\", platform = null"), error("2:28", "The argument `platform` cannot be empty or null."));
+    EXPECT_EQ(describe_arguments("library = \"a\", platform = 5"), error("2:28", "This argument must have the type `string`, but its value has the type `i64`."));
+    EXPECT_EQ(describe_arguments("platform = \"macos\""), error("2:2", missing_library));
+    expect_errors_and_marks("@external_host(platform = \"macos\") func f();", error("1:16", "The attribute `external_host` has no argument with the name `platform`."), "f");
+}
+
+//see /docs/language/attributes.md#errors: attribute is given twice
+TEST(attributes, repeated_platforms) {
+    const std::string for_macos = "@external_c(library = \"a\", platform = \"macos\")\n";
+    const std::string for_all = "@external_c(library = \"a\")\n";
+    const std::string function = "ref func f();";
+    const std::string_view twice_for_macos = "This declaration already has the attribute `external_c` for the platform `macos`.";
+    const std::string_view twice_for_all = "This declaration already has the attribute `external_c` without a platform.";
+
+    expect_errors_and_marks(for_macos + for_macos + function, error("2:2", twice_for_macos), "f");
+    expect_errors_and_marks(for_all + for_all + function, error("2:2", twice_for_all), "f");
+    expect_errors_and_marks(for_macos + for_all + for_macos + for_all + function, error("3:2", twice_for_macos) + error("4:2", twice_for_all), "f");
+
+    //it is not certain for which platform an attribute with an error is
+    const std::string for_unknown = "@external_c(library = \"a\", platform = \"x\")\n";
+    const std::string unknown_platform = "There is no platform with the name `x`. The platforms are: `macos`, `windows`.";
+    expect_errors_and_marks(for_all + for_unknown + for_unknown + function, error("2:28", unknown_platform) + error("3:28", unknown_platform), "f");
+    expect_errors_and_marks(for_all + "@external_c(\"a\") " + function, error("2:13", no_name), "f");
+
+    //the other rules hold for each of them
+    expect_errors_and_marks("@external_c(library = \"a\") @external_host\n@external_c(library = \"a\", platform = \"macos\") " + function,
+                            error("1:29", "A function cannot have both `external_c` and `external_host`.") + error("2:2", "A function cannot have both `external_host` and `external_c`."), "f");
+    expect_errors_and_marks(for_macos + "@external_c struct s { }", only_for_functions("1:2", "external_c") + only_for_functions("2:2", "external_c"), "s");
+}
+
+namespace {
+    constexpr std::string_view wrong_variable_arguments = "`...` can only be used for a function with `@external_c`, as the last parameter and after at least one other.";
+    constexpr std::string_view too_many_c_values = "A C function can have at most 32 parameters, and a call to it at most as many arguments. A struct counts as 4 of them, also as a result.";
+
+    /// The declaration of `call` on the first line, and the function `f` with this body on the second one. The body starts at column 17.
+    std::string with_variable_arguments(const std::string_view body) {
+        return "struct point { i32 x; } struct file { i32 x; destructor() { } } enum u8 small { a } enum u16 color { red } enum i64 large { b } func none() { } func make() -> owned ref point { return new point { x = 1 }; } "
+               "@external_c(library = \"libc\") ref func call(string format, ...) -> i32;\n"
+               "func f() { /**/ " + std::string(body) + " }";
+    }
+
+    std::string repeat(const std::string_view text, const size_t count) {
+        std::string result;
+
+        for (size_t index = 0; index < count; ++index) {
+            result += (index == 0 ? "" : ", ") + std::string(text) + (text.ends_with(' ') ? "x" + std::to_string(index) : "");
+        }
+
+        return result;
+    }
+}
+
+//see /docs/compiler/parser/attributes.md#external-functions
+TEST(variable_arguments, declarations) {
+    parsed_source source("@external_c(library = \"a\", platform = \"macos\") @external_c(library = \"b\", platform = \"windows\") ref func f(string format, i32 count = 1, ...) -> i32;\n@external_c(library = \"a\") ref func g(i32 x);");
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_TRUE(source.get_function("f")->has_variable_arguments);
+    EXPECT_FALSE(source.get_function("g")->has_variable_arguments);
+    EXPECT_EQ(describe_signature(source.get_function("f")), "(string format, i32 count = 1) -> i32");
+}
+
+//see /docs/language/functions.md#errors: wrong place of `...`
+TEST(variable_arguments, wrong_place) {
+    const std::string attribute = "@external_c(library = \"a\")\n";
+
+    expect_errors_and_marks(attribute + "ref func f(...);", error("2:12", wrong_variable_arguments), "f");
+    expect_errors_and_marks(attribute + "ref func f(..., i32 a);", error("2:12", wrong_variable_arguments), "f");
+    expect_errors_and_marks(attribute + "ref func f(i32 a, ..., i32 b);", error("2:19", wrong_variable_arguments), "f");
+    expect_errors_and_marks(attribute + "ref func f(i32 a, ..., ...);", error("2:19", wrong_variable_arguments), "f");
+    expect_errors_and_marks(attribute + "ref func f(i32 a ...);", error("2:18", wrong_variable_arguments), "f");
+    expect_errors_and_marks("@external_host func f(i32 a, ...);", error("1:30", wrong_variable_arguments), "f");
+    expect_errors_and_marks("func f(i32 a, ...) { }", error("1:15", wrong_variable_arguments), "f");
+    expect_errors_and_marks("struct s { func f(i32 a, ...) { } }", error("1:26", wrong_variable_arguments), "s::f");
+    expect_errors_and_marks("func f() { var g := (i32 a, ...) { }; }", error("1:29", wrong_variable_arguments), "f <lambda 1:21 of f>");
+
+    //the attribute is there, so only the body is wrong
+    expect_errors_and_marks(attribute + "func f(i32 a, ...) { }", error("2:6", "A function with `@external_c` cannot have a body."), "f");
+}
+
+//see /docs/language/functions.md#exchanging-values-with-c
+TEST(external_functions, structs_that_cannot_be_copied) {
+    const std::string code = "@external_c(library = \"a\")\nref func g";
+    //the structs come after the function, so their fields are parsed in another order than they are used
+    const std::string structs = ";\nstruct whole { i32 x; part[2] p; } struct part { owned ref point o; } struct point { i32 x; } struct file { destructor() { } }"
+                                "struct box<T> { T value; } struct closed<T> { T value; destructor() { } } struct outer<T> { box<closed<T>> inner; }";
+
+    for (const std::string signature : {
+        "(ref file a, ptr file b, file[2] c, ref whole d, box<i32> e, box<ref file> f)", "() -> ref file", "() -> ptr whole", "() -> box<point>", "(ref closed<i32> a, box<ptr closed<i32>> b)"
+    }) {
+        SCOPED_TRACE(signature);
+        expect_errors(code + signature + structs, "");
+    }
+
+    for (const auto &[signature, errors] : std::vector<std::pair<std::string, std::string>>{
+        {"(i32 a, file b)", not_exchangeable("2:19", "file")},
+        {"() -> file", not_exchangeable("2:17", "file")},
+        {"(whole a)", not_exchangeable("2:12", "whole")},
+        {"() -> whole", not_exchangeable("2:17", "whole")},
+        {"(box<part> a)", not_exchangeable("2:12", "box<part>")},
+        //the instance does not have its destructor yet
+        {"(closed<i32> a)", not_exchangeable("2:12", "closed<i32>")},
+        {"() -> box<closed<i32>>", not_exchangeable("2:17", "box<closed<i32>>")},
+        {"(outer<i32> a)", not_exchangeable("2:12", "outer<i32>")}
+    }) {
+        SCOPED_TRACE(signature);
+        expect_errors(code + signature + structs, errors);
+    }
+
+    const std::string call = "(i32 a, ...)" + structs + " func make() -> file { file f; return f; }\nfunc f(file a, ref file b, owned ref file c, box<closed<i32>> d, file[2] e) { ";
+    expect_errors(code + call + "g(1, ptr(e), e); }", "");
+
+    for (const auto &[argument, type] : std::vector<std::pair<std::string, std::string>>{{"a", "file"}, {"<- a", "file"}, {"b", "file"}, {"c", "file"}, {"d", "box<closed<i32>>"}, {"make()", "file"}}) {
+        SCOPED_TRACE(argument);
+        expect_errors(code + call + "\ng(1, " + argument + "); }", not_exchangeable("5:6", type));
+    }
+}
+
+//see /docs/compiler/type-checker.md#types-of-external-functions
+TEST(variable_arguments, conversions) {
+    for (const auto &[statements, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
+        {"call(\"a\");", "call[\"a\"]"},
+        {"call(\"a\", 5, 1.5, 'c', \"b\", true);", "call[\"a\" 5 1.5 99 \"b\" i32(true)]"},
+        {"i8 a; i16 b; i32 c; i64 d; call(\"\", a, b, c, d);", "(define a) (define b) (define c) (define d) call[\"\" i32(a) i32(b) c d]"},
+        {"u8 a; u16 b; u32 c; u64 d; call(\"\", a, b, c, d);", "(define a) (define b) (define c) (define d) call[\"\" i32(a) i32(b) c d]"},
+        {"f32 a; f64 b; bool c; call(\"\", a, b, c, a + a, u8(5));", "(define a) (define b) (define c) call[\"\" f64(a) b i32(c) f64((+ a a)) i32(u8(5))]"},
+        {"u8 a; ref u8 r := a; ref i32 s := null; call(\"\", r, s);", "(define a) (define r (:= r a)) (define s (:= s null)) call[\"\" i32(r) s]"},
+        {"call(\"\", small::a, color::red, large::b);", "call[\"\" i32(small::a) i32(color::red) large::b]"},
+        {"u8 a; call(\"\", <- a);", "(define a) call[\"\" i32((<- a))]"},
+        {"i32 a; ptr i32 p := a; ptr ptr i32 q := p; call(\"\", p, q, null);", "(define a) (define p (:= p a)) (define q (:= q p)) call[\"\" p q null]"},
+        {"string s; const string t = \"t\"; i32[4] a; i32[] b := a; call(\"\", s, t, a, b, ptr(s), ptr(a));", "(define s) (define t (= t \"t\")) (define a) (define b (:= b a)) call[\"\" s t a b ptr(s) ptr(a)]"},
+        {"point p; const point q = point { x = 1 }; ref point r := p; call(\"\", p, q, r, r.x);", "(define p) (define q (= q point{(= x 1)})) (define r (:= r p)) call[\"\" p q r r.x]"},
+        //an owned variable is only lent
+        {"owned ref point a := new point(); owned i32[] b := i32[4]; call(\"\", a, b);", "(define a (:= a (new point()))) (define b (:= b (new owned i32[] 4))) call[\"\" a b]"},
+        {"owned ref u8 a := null; owned ref u8 b := null; bool c; call(\"\", a, c ? a : b);", "(define a (:= a null)) (define b (:= b null)) (define c) call[\"\" i32(a) i32((? c a b))]"},
+        //a number is a raw address
+        {"i64 a; call(\"\", ptr(a));", "(define a) call[\"\" ptr(a)]"},
+        {"bool c; call(\"\", c ? 1 : 2, c ? null : null, c ? \"a\" : null);", "(define c) call[\"\" (? c 1 2) (? c null null) (? c \"a\" null)]"}
+    }) {
+        SCOPED_TRACE(statements);
+        parsed_source source(shade::cstring(with_variable_arguments(statements).c_str()));
+        EXPECT_EQ(source.describe_errors(), "");
+        EXPECT_EQ(describe_function(source.get_function("f")), expected);
+    }
+
+    parsed_source source(shade::cstring(with_variable_arguments("call(\"\", 5, 1.5, 'c');").c_str()));
+    const auto &call = source.get_function("f")->ast->at(0);
+    EXPECT_EQ(describe_type_of(call.get_argument_node(1)), "i64");
+    EXPECT_EQ(describe_type_of(call.get_argument_node(2)), "f64");
+    EXPECT_EQ(describe_type_of(call.get_argument_node(3)), "i64");
+}
+
+//see /docs/language/functions.md#errors
+TEST(variable_arguments, wrong_arguments) {
+    const auto other_elements = [](const std::string_view position, const std::string_view type) {
+        return error(position, "C cannot use the elements of a `" + std::string(type) + "`, because each of them consists of two parts. Use an array of `ptr`.");
+    };
+
+    for (const auto &[statements, errors] : std::vector<std::pair<std::string_view, std::string>>{
+        {"call(\"\", { x = 1 });", error("2:26", "The struct of this list is not known here. Write its name before the `{`.")},
+        {"call(\"\", { 1, 2 });", error("2:26", "The type of this array is not known here. Store it in a variable with a type first.")},
+        {"call(\"\", none());", error("2:26", "This function does not return a value, so its result cannot be used.")},
+        {"call(\"\", 9999999999999999999);", error("2:26", "This number does not fit in the type `i64`.")},
+        {"call(\"\", none);", not_exchangeable("2:26", "ref func()")},
+        {"call(\"\", make());", not_exchangeable("2:26", "owned ref point")},
+        {"call(\"\", new point());", not_exchangeable("2:26", "owned ref point")},
+        {"owned ref point a := new point(); call(\"\", <- a);", not_exchangeable("2:60", "owned ref point")},
+        {"owned i32[] a := i32[4]; call(\"\", <- a);", not_exchangeable("2:51", "owned i32[]")},
+        {"owned ref point a := null; bool c; call(\"\", c ? a : make());", not_exchangeable("2:63", "owned ref point")},
+        {"owned ref func() a := null; call(\"\", a);", not_exchangeable("2:54", "owned ref func()")},
+        {"call(\"\", i32[4]);", not_exchangeable("2:26", "owned i32[]")},
+        {"string[2] a; call(\"\", a);", other_elements("2:39", "string[2]")},
+        {"i32[2][] a; call(\"\", 1, a, 2);", other_elements("2:41", "i32[2][]")},
+        {"const u8 a = 1; call(\"\", <- a);", error("2:45", "This is `const`, or a part of something that is, so it cannot be moved.")},
+        {"call(\"\", { x = 1 }, none);", error("2:26", "The struct of this list is not known here. Write its name before the `{`.") + not_exchangeable("2:37", "ref func()")}
+    }) {
+        SCOPED_TRACE(statements);
+        expect_errors_and_marks(with_variable_arguments(statements), errors, "f");
+    }
+
+    expect_errors(with_variable_arguments("call(\"\", () { });"), not_exchangeable("2:26", "ref func()"));
+}
+
+//see /docs/language/functions.md#errors: function with `...` as a value
+TEST(variable_arguments, function_values) {
+    const std::string message = "`call` has variable arguments, so it can only be called, and not be used as a value.";
+    expect_errors_and_marks(with_variable_arguments("var g := call;"), error("2:26", message), "f");
+    expect_errors_and_marks(with_variable_arguments("ref func(string) -> i32 g := call;"), error("2:46", message), "f");
+}
+
+//see /docs/language/functions.md#errors: too many values for C
+TEST(variable_arguments, too_many_values) {
+    const std::string declaration = "@external_c(library = \"a\") ref func f(";
+
+    expect_errors(declaration + repeat("i32 ", 32) + ", ...);", "");
+    expect_errors(declaration + "\n" + repeat("i32 ", 32) + ",\ni32 y, i32 z);", error("3:1", too_many_c_values));
+    expect_errors(declaration + "\n" + repeat("i32 ", 32) + ",\ni32 y, ...);", error("3:1", too_many_c_values));
+    expect_errors("@external_host func f(" + repeat("i32 ", 40) + ");", "");
+
+    expect_errors(declaration + "i32 a, ...);\nfunc g() { f(" + repeat("1", 32) + "); }", "");
+    expect_errors(declaration + "i32 a, ...);\nfunc g() { f(" + repeat("1", 32) + ",\n1, 2); }", error("3:1", too_many_c_values));
+
+    //a struct can take 4 registers
+    const std::string point = "struct point { i32 x; }\n";
+    const std::string external = "@external_c(library = \"a\") ref func f(";
+    expect_errors(point + external + repeat("point ", 8) + ");", "");
+    expect_errors(point + external + repeat("point ", 7) + ", i32 a, ref point b, ptr point c, point[2] d) -> ref point;", "");
+    expect_errors(point + external + repeat("point ", 7) + ", i32 a,\npoint b);", error("3:1", too_many_c_values));
+    expect_errors(point + external + repeat("point ", 7) + ",\npoint b) -> point;", error("3:1", too_many_c_values));
+    expect_errors(point + external + "i32 a, ...) -> point;\nfunc g(point p) { f(" + repeat("1", 28) + ",\np, 1); }", error("4:1", too_many_c_values));
+    expect_errors(point + external + "i32 a, ...) -> point;\nfunc g(point p) { f(" + repeat("1", 24) + ", p); }", "");
+}
+
+//see /docs/compiler/type-checker.md#generic-code
+TEST(variable_arguments, generic_code) {
+    const std::string code = "struct point { i32 x; } @external_c(library = \"a\") ref func call(string format, ...);\nfunc g<T>(T x, ref T r) { call(\"\", x, r, u8(1)); }\n";
+
+    parsed_source source(shade::cstring((code + "func f(u8 a, f32 b, string s, point p) { g(a, a); g(b, b); g(s, s); g(p, p); }").c_str()));
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_function(source.get_function("g")), "call[\"\" x r i32(u8(1))]");
+    EXPECT_EQ(describe_function(source.get_function("g<u8>")), "call[\"\" i32(x) i32(r) i32(u8(1))]");
+    EXPECT_EQ(describe_function(source.get_function("g<f32>")), "call[\"\" f64(x) f64(r) i32(u8(1))]");
+    EXPECT_EQ(describe_function(source.get_function("g<string>")), "call[\"\" x r i32(u8(1))]");
+    EXPECT_EQ(describe_function(source.get_function("g<point>")), "call[\"\" x r i32(u8(1))]");
+}
+
+//see /docs/compiler/parser/attributes.md#external-functions
+TEST(variable_arguments, calls_give_no_further_errors) {
+    parsed_source source("@external_c(library = \"a\") ref func g(..., i32 x);\nfunc f() { g({ 1 }, 2, 3); var h := g; }");
+    EXPECT_EQ(source.describe_errors(), error("1:39", wrong_variable_arguments));
+    EXPECT_EQ(describe_marks(source), "g");
+}

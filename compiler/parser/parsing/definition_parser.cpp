@@ -250,6 +250,7 @@ namespace shade {
                 struct_definition.generic_parameter_count = generic_parameter_count;
                 auto *const added_type = program_structure.add_type_definition(struct_definition);
                 added_type->related_token_capture = &construct;
+                added_type->name_position = {.line = name_token->line, .column = name_token->column};
                 added_type->is_private = construct.contains_key(range_keys::private_keyword);
                 definitions.types.push_back({&construct, added_type, &parent_module});
                 definitions.all.push_back({&construct, added_type, from_token_index});

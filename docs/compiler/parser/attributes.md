@@ -23,7 +23,9 @@ The attributes that exist, and their arguments, are in one table in `attribute_p
 | Attribute | Arguments | Can be used for |
 |---|---|---|
 | `external_host` | none | an external function |
-| `external_c` | `library`: `string`, `name`: `string`, optional | an external function |
+| `external_c` | `library`: `string`, `name`: `string`, optional, `platform`: `string`, optional | an external function |
+
+The table also tells that `external_c` can be repeated. The names of the platforms are in [`shared/platform.hpp`](../code-generation/external-functions.md#platforms).
 
 If `name` is left out, it is added with the name of the function in Shade, without the path of its module. A later step therefore always finds both arguments.
 
@@ -48,6 +50,8 @@ An external function is an ordinary `function_definition` with `is_external`, an
 - `is_external` is `true` for every function without a body, also if its attribute is missing or wrong, so that calls give no further errors.
 - For `external_c`, the type checker checks each parameter and the return type with [`check_external_type`](../type-checker.md#types-of-external-functions).
 - Generic parameters do not match the rule for an external function in the code map, so they give a general error.
+- `...` is a token of its own. `parse_signature` accepts it as the last part between the parentheses, and sets `has_variable_arguments`. It is not in the list of parameters.
+- An argument for `...` is parsed as every other one. The parser then asks [`get_variable_argument_type`](../type-checker.md#types-of-external-functions) for its type, and adds a `conversion` node if that is another type. Later steps therefore need no rule for it.
 
 A function with a body and one of these attributes is an ordinary function with an error. Its signature and body are still parsed.
 
@@ -56,6 +60,12 @@ A function with a body and one of these attributes is an ordinary function with 
 | Error state in the specification | Found by | Logged at |
 |---|---|---|
 | Unknown attribute, Attribute is given twice, Attributes do not fit together, Attribute does not fit the declaration | step 1 | the name of the attribute; for two attributes, the later one |
+| Attribute is given twice, for the same platform | step 3, because the arguments must be known | the name of the later attribute |
+| Unknown platform | step 3 | the argument |
+| Wrong place of `...` | step 3, with the signature | the `...` |
+| Too many values for C | step 3 for the parameters, and at the call for the arguments | the first one that is too many |
+| Argument for `...` without a type, Argument for `...` cannot be exchanged | the call | the argument |
+| Function with `...` as a value | the use | the name of the function |
 | Attribute in the wrong place | step 1, if no declaration follows in the same scope | the `@` |
 | Argument without a name, Argument is given twice, Argument is not constant, Wrong arguments, Empty argument | step 3 | the argument, or the name of the attribute if an argument is missing |
 | Missing body | step 1, for a function without a body and without one of the two attributes | the name of the function |

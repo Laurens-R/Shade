@@ -11,11 +11,11 @@ Each part goes through all subsystems: the bytecode, the backend and the runtime
 | 1 | functions, numbers, `bool`, local variables, variables of modules, `if`, loops, `exit` | loading, running, runtime errors |
 | 2 | external functions of the host and of C, with numbers | registering functions, loading libraries |
 | 3 | enums, structs, fixed arrays, `ref` and `ptr` | |
-| 4 | `new`, destructors, moves and dynamic arrays | the memory manager |
+| 4 | `new`, destructors, moves and dynamic arrays | the [memory manager](../../runtime/memory.md) |
 | 5 | strings | the functions for text |
 | 6 | function values and lambdas | |
 
-Only part 1 is described here. The other parts are added before they are built. Until then, code that needs them gives a `compiler_exception` in the emitter, which says what is not supported yet.
+Part 1 is described here, part 2 in [External functions](external-functions.md), part 3 in [Structs, arrays and references](structs-and-references.md), and part 4 in [Objects and ownership](objects-and-ownership.md). The other parts are added before they are built. Until then, code that needs them gives a `compiler_exception` in the emitter, which says what is not supported yet.
 
 ## Which functions
 
@@ -26,8 +26,8 @@ Every function with a body is emitted, also if it is never called, because the [
 - Each parameter and each local variable has its own stack slot, with the size and alignment of its type. At the start of the function, each parameter is stored in its slot.
 - A variable in the body of a loop has one slot for all passes. Its declaration stores a value again in each pass.
 - A variable without an initial value gets its [zero value](../../language/variables.md#zero-value) at its declaration.
-- A variable of a module is in the memory for module variables, which starts with zeros. One that is declared in a block of a module-level statement is only visible there, and has a slot in the start function.
-- A use of a [constant](../parser/constants.md#what-is-stored) becomes its value, and does not read the variable. The variable still has a place, because a reference can refer to it.
+- A variable of a module is in [static memory](../../language/variables.md#where-a-variable-is-stored): the memory for module variables, which starts with zeros. One that is declared in a block of a module-level statement is only visible there, and has a slot in the start function.
+- A use of a [constant](../parser/constants.md#what-is-stored) becomes its value, and does not read the variable. The variable still has a place, because a reference can refer to it. If a function refers to a constant of a module, the start function writes its value there before the first statement, because the function can run before the declaration.
 
 ## Expressions
 

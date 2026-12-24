@@ -23,6 +23,18 @@ namespace shade {
         const bool is_moved = use.place == value_place::return_value && use.type->is_owned;
         const auto operation = is_moved ? ops_and_actions::move_assignment : use.operation;
 
-        return p_context.report(type_checker::check_reference(operation, *use.value, *use.type), *use.value);
+        if (p_context.report(type_checker::check_reference(operation, *use.value, *use.type), *use.value)) {
+            return true;
+        }
+
+        //the parameter itself can refer to a new value, because the call releases it
+        const bool is_argument = use.place == value_place::argument;
+
+        if (!is_argument && p_context.report(type_checker::check_reference_in_default_value(use.kind_of_default_value, operation, *use.value, *use.type), *use.value)) {
+            return true;
+        }
+
+        //an argument only has to exist until the end of the statement
+        return !is_argument && p_context.report(type_checker::check_reference_in_loop(use.part_of_loop, operation, *use.value, *use.type), *use.value);
     }
 } // shade

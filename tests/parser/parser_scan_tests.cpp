@@ -325,8 +325,8 @@ TEST(parser_analysis, damaged_source_does_not_crash) {
     EXPECT_EQ(describe_function(undamaged.get_function("m::n::f")), "g[\"s\" (<< 99 2)]");
     EXPECT_EQ(describe_function(undamaged.get_function("g")),
               "(define u (= u (* (+ 1 2) 3))) (define z) (= z null) "
-              "(if (&& (< u 4) (! (== t 5))) {(define v (= v u))}) (else-if t {f[]}) (else {<empty>}) "
-              "(for (define i (= i 0)) (< i u) (= i (+ i 1)) {(while (>> i 1) {g[s t]})}) "
+              "(if (&& (< u 4) (! (== t 5))) {(define v (= v u))}) (else-if bool(t) {f[]}) (else {<empty>}) "
+              "(for (define i (= i 0)) (< i u) (= i (+ i 1)) {(while bool((>> i 1)) {g[s t]})}) "
               "(define v (:= v u)) (-= v 2) (define r (<- r v)) (:= r null) g[(<- z) t]");
 
     const auto parse = [](const std::vector<shade::language_token> &damaged_tokens) {

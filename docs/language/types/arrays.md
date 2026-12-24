@@ -37,7 +37,7 @@ owned (ref node)[] b := ref node[n];
 
 `owned T[]` owns the array: it is released automatically when its owner goes out of scope. `T[]` without `owned` only refers to an array that something else owns. The two differ in the same way as `owned ref` and `ref`.
 
-A new array needs an owner, so it can only go to an `owned T[]`. The exception is a parameter: a new array or a list can be passed to a `T[]`, and is released at the end of the statement.
+A new array needs an owner, so it can only go to an `owned T[]`. The same holds for an `owned T[]` that a call returns. The exception is a parameter: a new array or a list can be passed to a `T[]`, and is released at the end of the statement.
 
 ```shade
 func sum(i32[] items) -> i32 { }
@@ -90,7 +90,8 @@ The [operators](references.md#value-and-address) work as for every other value a
 
 - `=` copies the elements into the existing array. The numbers of elements must be equal: a difference is a runtime error, or a compile error if the compiler can see it. An element that is a `ref` or `ptr` is copied as a [field](../structs.md#copying-and-moving) is: it then refers to the same thing. Elements that cannot be copied can only be moved. A dynamic array can be copied to a fixed one, and the other way around.
 - `:=` makes a `T[]` refer to another array. For an `owned T[]`, only a new array, a list and `null` are allowed after it.
-- `<-` moves an array without copying.
+- If the old elements have a destructor, they are destroyed after the new elements are in the array. A destructor that uses the array therefore sees the new ones.
+- `<-` moves an array without copying. If the target is an `owned T[]`, `a <- make();` is therefore faster than `a = make();`, which puts each element in the existing array. Use `=` if other references to the array must see the new elements, because `<-` releases the old array.
 
 As for every reference, `=` cannot be used in the [declaration](references.md#in-a-declaration) of a dynamic array.
 

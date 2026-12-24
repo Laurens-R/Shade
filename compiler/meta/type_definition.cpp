@@ -239,6 +239,7 @@ namespace shade {
         instance.related_node = related_node;
         instance.related_module = related_module;
         instance.related_token_capture = related_token_capture;
+        instance.name_position = name_position;
 
         //every argument is part of the name, because each combination of arguments is a different type
         type_expression written_type;

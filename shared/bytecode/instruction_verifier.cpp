@@ -23,6 +23,7 @@
 #include "opcode_properties.hpp"
 #include "opcode_table.hpp"
 #include "runtime_error_kind.hpp"
+#include "runtime_function.hpp"
 
 namespace shade {
     namespace {
@@ -131,6 +132,7 @@ namespace shade {
             case reference_kind::function: return check_index(program.functions.size(), "The function does not exist.");
             case reference_kind::external_function: return check_index(program.external_functions.size(), "The external function does not exist.");
             case reference_kind::signature: return check_index(program.signatures.size(), "The signature does not exist.");
+            case reference_kind::runtime_function: return check_index(runtime_function_count, "The function of the runtime does not exist.");
             case reference_kind::error: return check_index(runtime_error_kind_count, "The runtime error does not exist.");
         }
 

@@ -2,6 +2,7 @@
 // Created by Laurens Ruijtenberg on 23/12/2026.
 //
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <vector>
@@ -67,12 +68,43 @@ TEST(check_lowering, check) {
         {shade::runtime_error_kind::negative_size, execution_error_kind::negative_size},
         {shade::runtime_error_kind::different_number_of_elements, execution_error_kind::different_number_of_elements},
         {shade::runtime_error_kind::no_enum_name, execution_error_kind::no_enum_name},
-        {shade::runtime_error_kind::variable_without_value, execution_error_kind::variable_without_value}
+        {shade::runtime_error_kind::variable_without_value, execution_error_kind::variable_without_value},
+        {shade::runtime_error_kind::no_memory_left, execution_error_kind::no_memory_left},
+        {shade::runtime_error_kind::target_released, execution_error_kind::target_released}
     };
 
     for (const auto &[kind, expected] : errors) {
         expect_check({.parameters = {bytecode_type::boolean}}, [kind](function_builder &builder) {
             builder.checks.check(builder.get_parameter(block_number{0}, 0), kind);
         }, {1}, {0}, expected);
+    }
+}
+
+TEST(check_lowering, failures_of_several_functions) {
+    //the checks with the same error share their exit, but each one has its own position
+    executed_program program;
+
+    for (size_t index = 0; index < 3; index++) {
+        const auto function = program.add_function({.parameters = {bytecode_type::i64, bytecode_type::address, bytecode_type::i64}});
+        function_builder builder(program.program, function);
+        const auto line = static_cast<uint32_t>(index * 10);
+        builder.set_position({.file = shade::file_number{0}, .line = line + 1});
+        builder.checks.check_divisor(builder.get_parameter(block_number{0}, 0));
+        builder.set_position({.file = shade::file_number{0}, .line = line + 2});
+        builder.checks.check_null(builder.get_parameter(block_number{0}, 1));
+        builder.set_position({.file = shade::file_number{0}, .line = line + 3});
+        builder.checks.check_divisor(builder.get_parameter(block_number{0}, 2));
+        builder.block_ends.return_values();
+    }
+
+    program.generate();
+
+    for (size_t index = 0; index < 3; index++) {
+        const auto function = shade::create_number<shade::function_number>(index);
+        const auto line = static_cast<uint32_t>(index * 10);
+        EXPECT_EQ(program.run_to_end({1, 1, 1}, function), shade::execution_result{});
+        EXPECT_EQ(program.run_to_end({0, 1, 1}, function), create_error(execution_error_kind::division_by_zero, line + 1));
+        EXPECT_EQ(program.run_to_end({1, 0, 1}, function), create_error(execution_error_kind::null_value, line + 2));
+        EXPECT_EQ(program.run_to_end({1, 1, 0}, function), create_error(execution_error_kind::division_by_zero, line + 3));
     }
 }

@@ -79,6 +79,34 @@ TEST(ownership_check, new_array_without_an_owner) {
     expect_statement_errors("read({ 1, 2 }); read(i32[2]); read(d); d = { 1, 2 }; i32[] a := d; a = { 1 };", "");
 }
 
+TEST(ownership_check, returned_array_without_an_owner) {
+    constexpr std::string_view types = "struct view { i32[] a; } struct owner { owned i32[] a; } func make() -> owned i32[] { return { 1, 2 }; } func rows() -> owned i32[][] { return { { 1 } }; } func sum(i32[] a) -> i32 { return 1; } func same(i32[] a) -> i32[] { return a; } struct text { constructor(i32[] a) { } }\n";
+    constexpr std::string_view message = "A new array needs an owner, and `i32[]` does not own its array. Use a type with `owned`.";
+    //the `$` stands before the call that is reported, and is left out of the source
+    const auto expect_error = [&](const std::string_view code) {
+        const auto marker = code.find('$');
+        expect_analysis_errors(std::format("{}{}{}", types, code.substr(0, marker), code.substr(marker + 1)), std::format("2:{} {}\n", marker + 1, message));
+    };
+    const auto expect_valid = [&](const std::string_view code) { expect_analysis_errors(std::string(types) + std::string(code), ""); };
+
+    expect_error("func f() { i32[] a := $make(); }");
+    expect_error("func f(i32[] a) { a := $make(); }");
+    expect_error("func f(bool c, i32[] b) { i32[] a := c ? b : $make(); }");
+    expect_error("func f(view v) { v.a := $make(); }");
+    expect_error("func f() { view v = { a := $make() }; }");
+    expect_error("func f() { owned ref view v := new { a := $make() }; }");
+    expect_error("func f() { i32[1][] a = { $make() }; }");
+    expect_error("func f() -> i32[] { return $make(); }");
+    expect_error("func f(bool c, i32[] b) -> i32[] { return c ? $make() : b; }");
+    expect_error("i32[] a := $make();");
+    expect_analysis_errors(std::format("{}func f() {{ const i32[] a := make(); }}", types), "2:29 A new array needs an owner, and `const i32[]` does not own its array. Use a type with `owned`.\n");
+
+    expect_valid("func f() { owned i32[] a <- make(); a <- make(); a = make(); owned const i32[] b <- make(); }");
+    expect_valid("func f(i32[] a) { a = make(); a := same(make()); i32 x = make()[0]; u64 y = length(make()); make(); }");
+    expect_valid("func f(bool c, i32[] b) { sum(make()); sum(c ? make() : i32[2]); text t = text(make()); }");
+    expect_valid("func f() { owner o = { a <- make() }; owned i32[][] r <- { make(), make() }; foreach (i32[] row in rows()) { } foreach (i32 x in make()) { } i32[2] a = make(); }");
+}
+
 TEST(ownership_check, generic_code) {
     expect_analysis_errors("struct node { i32 v; } func f<T>(T a) { new node(); }\nfunc g() { f(1); f(\"\"); }", std::format("1:41 {}\n", new_message));
     expect_analysis_errors("struct box<T> { func add(T a) { } }\nstruct node { i32 v; } func g(box<owned ref node> b, owned ref node n) { b.add(new node()); b.add(<- n); }", "");

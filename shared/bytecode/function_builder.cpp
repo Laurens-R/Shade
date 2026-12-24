@@ -14,6 +14,13 @@ namespace shade {
         set_block(add_block(p_writer.get_function().signature.parameters));
     }
 
+    function_number function_builder::add_function(bytecode_program &program, const std::string &name, const function_signature &signature) {
+        const auto number = create_number<function_number>(program.functions.size());
+        program.functions.push_back({.name = name, .signature = signature});
+
+        return number;
+    }
+
     block_number function_builder::add_block(const std::vector<bytecode_type> &parameter_types) {
         bytecode_block block;
 
@@ -43,6 +50,22 @@ namespace shade {
         const auto &instructions = p_writer.get_function().blocks[get_index(get_block())].instructions;
 
         return !instructions.empty() && get_properties(instructions.back().operation).ends_block;
+    }
+
+    code_place function_builder::get_place() const {
+        const size_t instruction_count = p_writer.get_function().blocks[get_index(get_block())].instructions.size();
+
+        return {.block = get_block(), .instruction_index = p_writer.get_instruction_index().value_or(instruction_count)};
+    }
+
+    void function_builder::insert_at(const code_place &place, const std::function<void()> &emit_code) {
+        const auto current_block = get_block();
+        const auto current_index = p_writer.get_instruction_index();
+        set_block(place.block);
+        p_writer.set_instruction_index(place.instruction_index);
+        emit_code();
+        set_block(current_block);
+        p_writer.set_instruction_index(current_index);
     }
 
     slot_number function_builder::add_slot(const size_t size, const size_t alignment) {

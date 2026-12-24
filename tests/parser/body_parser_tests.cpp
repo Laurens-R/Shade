@@ -93,7 +93,7 @@ TEST(body_parser, while_loop) {
 TEST(body_parser, nested_bodies_use_the_names_of_the_function) {
     parsed_source source(in_function("i32 c = 1; if (a) { while (b) { for (i32 i = 0; i < c; i = i + a) { i32 d = c + i; d = b; } } }"));
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
-    EXPECT_EQ(describe_function(source.get_function("f")), "(define c (= c 1)) (if a {(while b {(for (define i (= i 0)) (< i c) (= i (+ i a)) {(define d (= d (+ c i))) (= d b)})})})");
+    EXPECT_EQ(describe_function(source.get_function("f")), "(define c (= c 1)) (if bool(a) {(while bool(b) {(for (define i (= i 0)) (< i c) (= i (+ i a)) {(define d (= d (+ c i))) (= d b)})})})");
 
     const auto &loop = source.get_function("f")->ast->at(1).get_child_node(0).get_child_node(0);
     ASSERT_EQ(loop.type, ast_node_types::loop_for);
@@ -130,18 +130,18 @@ TEST(body_parser, invalid_headers) {
         SCOPED_TRACE(body);
         parsed_source source(in_function(body));
         EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
-        EXPECT_EQ(describe_function(source.get_function("f")), "(if a {}) <error>");
+        EXPECT_EQ(describe_function(source.get_function("f")), "(if bool(a) {}) <error>");
     }
 }
 
 TEST(body_parser, variable_scope) {
     const std::vector<std::pair<std::string_view, std::string_view>> valid_bodies = {
-        {"if (a) { i32 c = 1; } i32 c = 2;", "(if a {(define c (= c 1))}) (define c (= c 2))"},
-        {"if (a) { i32 c = 1; } else { i32 c = 2; }", "(if a {(define c (= c 1))}) (else {(define c (= c 2))})"},
+        {"if (a) { i32 c = 1; } i32 c = 2;", "(if bool(a) {(define c (= c 1))}) (define c (= c 2))"},
+        {"if (a) { i32 c = 1; } else { i32 c = 2; }", "(if bool(a) {(define c (= c 1))}) (else {(define c (= c 2))})"},
         {"for (i32 i = 0; i < 1; i = i + 1) { } for (i32 i = 0; i < 1; i = i + 1) { }",
          "(for (define i (= i 0)) (< i 1) (= i (+ i 1)) {}) (for (define i (= i 0)) (< i 1) (= i (+ i 1)) {})"},
-        {"while (a) { i32 c = 1; } if (b) { i32 c = 1; c = 2; }", "(while a {(define c (= c 1))}) (if b {(define c (= c 1)) (= c 2)})"},
-        {"while (a) { i32 c; c = c + 1; } i32 c;", "(while a {(define c) (= c (+ c 1))}) (define c)"}
+        {"while (a) { i32 c = 1; } if (b) { i32 c = 1; c = 2; }", "(while bool(a) {(define c (= c 1))}) (if bool(b) {(define c (= c 1)) (= c 2)})"},
+        {"while (a) { i32 c; c = c + 1; } i32 c;", "(while bool(a) {(define c) (= c (+ c 1))}) (define c)"}
     };
 
     for (const auto &[body, expected] : valid_bodies) {
@@ -155,18 +155,18 @@ TEST(body_parser, variable_scope) {
     const std::vector<std::pair<std::string_view, std::string_view>> invalid_bodies = {
         {"i32 a = 1;", "<error>"},
         {"i32 c = 1; i32 c = 2;", "(define c (= c 1)) <error>"},
-        {"i32 c = 1; if (a) { i32 c = 2; }", "(define c (= c 1)) (if a {<error>})"},
-        {"if (b) { i32 a = 1; }", "(if b {<error>})"},
+        {"i32 c = 1; if (a) { i32 c = 2; }", "(define c (= c 1)) (if bool(a) {<error>})"},
+        {"if (b) { i32 a = 1; }", "(if bool(b) {<error>})"},
         {"i32 i = 1; for (i32 i = 0; i < 1; i = i + 1) { }", "(define i (= i 1)) <error>"},
         {"for (i32 i = 0; i < 1; i = i + 1) { i32 i = 1; }", "(for (define i (= i 0)) (< i 1) (= i (+ i 1)) {<error>})"},
-        {"if (a) { i32 c = 1; } c = 2;", "(if a {(define c (= c 1))}) <error>"},
+        {"if (a) { i32 c = 1; } c = 2;", "(if bool(a) {(define c (= c 1))}) <error>"},
         {"for (i32 i = 0; i < 1; i = i + 1) { } i = 1;", "(for (define i (= i 0)) (< i 1) (= i (+ i 1)) {}) <error>"},
-        {"while (a) { i32 c = 1; } g(c);", "(while a {(define c (= c 1))}) <error>"},
+        {"while (a) { i32 c = 1; } g(c);", "(while bool(a) {(define c (= c 1))}) <error>"},
         {"c = 1; i32 c = 1;", "<error> (define c (= c 1))"},
         {"i32 a;", "<error>"},
         {"i32 c; i32 c;", "(define c) <error>"},
-        {"i32 c; if (a) { i32 c; }", "(define c) (if a {<error>})"},
-        {"if (a) { i32 c; } c = 1;", "(if a {(define c)}) <error>"}
+        {"i32 c; if (a) { i32 c; }", "(define c) (if bool(a) {<error>})"},
+        {"if (a) { i32 c; } c = 1;", "(if bool(a) {(define c)}) <error>"}
     };
 
     for (const auto &[body, expected] : invalid_bodies) {
@@ -184,11 +184,11 @@ TEST(body_parser, variable_in_its_own_initial_value) {
     for (const auto &[body, expected, position] : std::vector<std::tuple<std::string, std::string_view, std::string_view>>{
         {"i32 c = c;", "<error>", "2:9"},
         {"i32 c = 1 + g(2 * (c)); c = c + 1;", "<error> (= c (+ c 1))", "2:20"},
-        {"if (1) { i32 c = c; }", "(if 1 {<error>})", "2:18"},
+        {"if (1) { i32 c = c; }", "(if bool(1) {<error>})", "2:18"},
         {"for (i32 i = i; i; i = i + 1) { }", "<error>", "2:14"},
         //the variable of the module is hidden
         {"i32 v = v;", "<error>", "2:9"},
-        {"i32 c = 1; if (c) { i32 d = c; c = d; } c = c;", "(define c (= c 1)) (if c {(define d (= d c)) (= c d)}) (= c c)", ""},
+        {"i32 c = 1; if (c) { i32 d = c; c = d; } c = c;", "(define c (= c 1)) (if bool(c) {(define d (= d c)) (= c d)}) (= c c)", ""},
         {"i32 v = ::v; v;", "(define v (= v v)) v", ""},
         {"i32 w = later; w;", "(define w (= w later)) w", ""}
     }) {
@@ -208,12 +208,12 @@ TEST(body_parser, variable_in_its_own_initial_value) {
 //see /docs/language/statements.md#break-and-continue
 TEST(body_parser, break_and_continue) {
     for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
-        {"while (a) { break; }", "(while a {break})"},
-        {"while (a) { continue; g(); }", "(while a {continue g[]})"},
+        {"while (a) { break; }", "(while bool(a) {break})"},
+        {"while (a) { continue; g(); }", "(while bool(a) {continue g[]})"},
         {"for (a = 0; a < 1; a = 1) { break; }", "(for (= a 0) (< a 1) (= a 1) {break})"},
         {"owned i32[] c := { 1 }; foreach (i32 x in c) { continue; }", "(define c (:= c owned i32[]{1})) (foreach (define x) c {continue})"},
-        {"while (a) { if (b) { break; } else if (a) { continue; } else { if (a) { break; } } }", "(while a {(if b {break}) (else-if a {continue}) (else {(if a {break})})})"},
-        {"while (a) { while (b) { break; } continue; }", "(while a {(while b {break}) continue})"}
+        {"while (a) { if (b) { break; } else if (a) { continue; } else { if (a) { break; } } }", "(while bool(a) {(if bool(b) {break}) (else-if bool(a) {continue}) (else {(if bool(a) {break})})})"},
+        {"while (a) { while (b) { break; } continue; }", "(while bool(a) {(while bool(b) {break}) continue})"}
     }) {
         SCOPED_TRACE(body);
         parsed_source source(in_function(body));
@@ -223,7 +223,7 @@ TEST(body_parser, break_and_continue) {
 
     parsed_source source("while (1) { break; } if (1) { while (1) { if (1) { continue; } } }");
     EXPECT_EQ(source.describe_errors(), "");
-    EXPECT_EQ(describe_module(source.get_module("")), "(while 1 {break}) (if 1 {(while 1 {(if 1 {continue})})})");
+    EXPECT_EQ(describe_module(source.get_module("")), "(while bool(1) {break}) (if bool(1) {(while bool(1) {(if bool(1) {continue})})})");
 
     const auto &loop = source.get_module("")->ast->at(0);
     EXPECT_EQ(loop.get_child_node(0).type, ast_node_types::break_statement);
@@ -258,10 +258,10 @@ TEST(body_parser, blocks) {
     for (const auto &[body, nodes] : std::vector<std::pair<std::string_view, std::string_view>>{
         {"{ }", "(block {})"},
         {"{ g(); { a = b; } } g();", "(block {g[] (block {(= a b)})}) g[]"},
-        {"if (a) { { g(); } } { }", "(if a {(block {g[]})}) (block {})"},
+        {"if (a) { { g(); } } { }", "(if bool(a) {(block {g[]})}) (block {})"},
         {"{ i32 c = 1; a = c; } i32 c = 2;", "(block {(define c (= c 1)) (= a c)}) (define c (= c 2))"},
         {"{ };", "(block {})"},
-        {"while (a) { { break; } { { continue; } } }", "(while a {(block {break}) (block {(block {continue})})})"},
+        {"while (a) { { break; } { { continue; } } }", "(while bool(a) {(block {break}) (block {(block {continue})})})"},
         {"{ return; }", "(block {return})"}
     }) {
         SCOPED_TRACE(body);

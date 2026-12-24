@@ -15,6 +15,10 @@ namespace shade {
         p_functions.emplace(&function, number);
     }
 
+    void definition_numbers::add_external_function(const function_definition &function, const external_function_number number) {
+        p_external_functions.emplace(&function, number);
+    }
+
     void definition_numbers::add_variable(const variable_definition &variable, const variable_number number) {
         p_variables.emplace(&variable, number);
     }
@@ -24,6 +28,16 @@ namespace shade {
 
         if (result == p_functions.end()) {
             throw compiler_exception(std::format("definition_numbers: the function `{}` is not in the bytecode.", function.full_path.to_c_string()));
+        }
+
+        return result->second;
+    }
+
+    external_function_number definition_numbers::get_external_function(const function_definition &function) const {
+        const auto result = p_external_functions.find(&function);
+
+        if (result == p_external_functions.end()) {
+            throw compiler_exception(std::format("definition_numbers: the external function `{}` is not in the bytecode.", function.full_path.to_c_string()));
         }
 
         return result->second;

@@ -104,6 +104,29 @@ TEST(value_operations, slots) {
     EXPECT_EQ(results[2] % 16, 0);
 }
 
+TEST(value_operations, load_from_a_slot) {
+    //the slot after the largest one is too far from the stack pointer for one instruction of ARM64
+    for (const uint32_t size : std::vector<uint32_t>{8, 100'000}) {
+        for (const auto type : all_types) {
+            generated_code code([type, size](generated_code &code) {
+                const auto slot = code.code.functions.create_slot(size + 16, 8);
+                const auto address = code.create(machine_type::i64);
+                const auto first = code.create(type);
+                const auto last = code.create(type);
+                code.code.values.slot_address(address, slot);
+                code.code.values.store(address, 0, code.argument(0, machine_type::i64));
+                code.code.values.store(address, size + 8, code.argument(1, machine_type::i64));
+                code.code.values.load_slot(first, slot, 0);
+                code.code.values.load_slot(last, slot, size + 8);
+                code.store_result(0, first);
+                code.store_result(1, last);
+            });
+
+            EXPECT_EQ(code.run({bits, bits}, 2), (std::vector{get_bits_of(type), get_bits_of(type)})) << size;
+        }
+    }
+}
+
 TEST(value_operations, element_address) {
     for (const uint64_t size : std::vector<uint64_t>{0, 1, 8, 12, 0x1'0000'0001}) {
         generated_code code([size](generated_code &code) {

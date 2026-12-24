@@ -99,6 +99,7 @@ open("a.txt", true);
 
 - After a parameter with a default value, every following parameter needs one too.
 - A default value is a constant expression, the same as the value of an argument of an [attribute](attributes.md): anything that the compiler can calculate. It can use [constants](variables.md#constants) of a module, but not other parameters, fields or function calls. A [`sizeof`](expressions.md#size-of-a-type) can name another parameter or field, because it only uses the type, and never the value.
+- A `ref` parameter can have a new value as its default value, as in `const ref part p := { }`. It is released after the call. In a list, a `ref`, `ptr` or `T[]` cannot refer to something new, as in `viewer v = { f := { id = 1 } }`, just as for the default value of a [field](structs.md#fields).
 - An [initializer list](structs.md#creating-a-struct-value) and a [list with the elements of an array](types/arrays.md#arrays) are constant expressions if every value in them is one. The type of the parameter determines the type of the list.
 - A [new array](types/arrays.md#arrays) such as `i32[10]` is a constant expression if every size is one, and no constructor is needed for its elements.
 - A default value follows the same rules as an argument that is [passed](#passing-arguments) to that parameter, also for a `ref` or `ptr`.
@@ -391,6 +392,26 @@ i32 a = abs(-5);
 - If the library or the function in it does not exist, it is a runtime error when the function is first called. A function that is never called is not reported.
 - The host must supply every function with `@external_host`, with the same types. This is checked before the first statement of the program runs, also for a function that is never called.
 
+### Libraries for each platform
+
+The name of a library is used exactly as it is written. Only the file extension is added: `.dylib` on macOS and `.dll` on Windows. Many libraries have another name on each platform. The attribute can then be repeated, with the argument `platform`:
+
+```shade
+@external_c(library = "libc", platform = "macos")
+@external_c(library = "ucrtbase", platform = "windows")
+ref func abs(i32 value) -> i32;
+```
+
+- The platforms are `"macos"` and `"windows"`.
+- An attribute without `platform` holds for every platform that has no attribute of its own. There can be only one without it, and one for each platform.
+- `name` can also be different for each platform.
+- If no attribute fits the platform on which the program runs, that is the same runtime error as for a library that does not exist.
+- The declaration is the same for every platform. If the types of a C function are different, such as those with a `long`, each platform needs a declaration of its own with another name in Shade.
+
+The other examples in this chapter use the names of macOS.
+
+A library is first searched in the folders that the [host](../runtime/host-interface.md#c-libraries) adds, and then where the operating system looks. The `shade` command adds the folder of the source file.
+
 ### Exchanging values with C
 
 One rule decides how every value is passed: C receives exactly what is stored in memory, and nothing is converted or copied invisibly. A `ptr` is the type for an address in C. A `ref`, `string` and `T[]` belong to Shade, because they also have a length. As an argument of their own, only their address is passed, so that they can be used for a pointer in C.
@@ -398,7 +419,7 @@ One rule decides how every value is passed: C receives exactly what is stored in
 | Shade | C | As a parameter | As a return type |
 |---|---|---|---|
 | numbers, `bool`, enums | the same value | yes | yes |
-| struct | a copy of the struct | yes | yes |
+| struct | a copy of the struct | yes, if it can be [copied](structs.md#copying-and-moving) | yes, if it can be copied |
 | `ptr T` | `T *` | yes | yes |
 | `ptr ptr T` | `T **` | yes | yes |
 | `ref T` | `T *` | yes, the address of the value | yes |
@@ -409,7 +430,7 @@ One rule decides how every value is passed: C receives exactly what is stored in
 
 Passing a function to C may be added later.
 
-**Structs** have the same [layout](types/layout.md#layout) as in C. The struct in Shade must be the counterpart of the one in C. The compiler does not check this. A field that is a `ref`, `string`, `T[]` or function takes 16 bytes, so use a `ptr` field for a pointer in C. The choice between a copy and a pointer must match the C function as well.
+**Structs** have the same [layout](types/layout.md#layout) as in C. The struct in Shade must be the counterpart of the one in C. The compiler does not check this. A field that is a `ref`, `string`, `T[]` or function takes 16 bytes, so use a `ptr` field for a pointer in C. The choice between a copy and a pointer must match the C function as well. A struct with a destructor or an owned field cannot be passed or returned by value, because C does not know ownership. Use a `ref` or `ptr` for it.
 
 **Arrays** can only be passed if their elements have the layout of C. The elements of a `string[]`, `ref node[]`, `i32[][]` and `ref func()[]` consist of two parts, so such a parameter is a compile error. Use an array of `ptr` instead, see [Lists of addresses](#lists-of-addresses). The length is not passed. Use a separate parameter if C needs it.
 
@@ -431,13 +452,13 @@ string home = string(getenv("HOME"));
 Many C functions store an address in a variable of the caller, through a `T **`. The parameter is a `ptr ptr T`, and the argument a variable with the type `ptr T`:
 
 ```shade
-@external_c(library = "sqlite3")
+@external_c(library = "libsqlite3")
 ref func sqlite3_open(string path, ptr ptr sqlite3 result) -> i32;
 
-@external_c(library = "sqlite3")
+@external_c(library = "libsqlite3")
 ref func sqlite3_exec(ptr sqlite3 db, string sql, ptr ptr u8 message) -> i32;
 
-@external_c(library = "sqlite3")
+@external_c(library = "libsqlite3")
 ref func sqlite3_free(ptr u8 text);
 
 ptr sqlite3 db;
@@ -464,6 +485,46 @@ execv("/bin/ls", arguments);        // a char ** in C
 - The program decides whether the list ends with a null.
 - C can keep the address of the list, as long as the array and the texts exist.
 - The parameter can be a `ptr T[]` or a `ptr ptr T`, which are both a `T **`. An array can only be passed to the first one. `ptr(arguments)` gives the address for the second one.
+
+#### Variable arguments
+
+Some C functions accept any number of arguments, such as `printf`. The declaration then has `...` as its last parameter:
+
+```shade
+@external_c(library = "libc", platform = "macos")
+@external_c(library = "msvcrt", platform = "windows")
+ref func printf(string format, ...) -> i32;
+
+i32 count = 5;
+printf("%d and %f\n", count, 1.5);
+```
+
+- `...` is only allowed with `@external_c`, and after at least one other parameter.
+- The arguments for `...` have no type to convert to. Each one has its own type, and a number literal its [default type](types/conversions.md#types-of-literals). The literal `5` is therefore an `i64`. Write `i32(5)` if C expects an `int`.
+- C itself converts such arguments, so Shade does the same: an `f32` becomes an `f64`, and a `bool` and an integer smaller than 32 bits become an `i32`. This is the only exception to the rule that nothing is converted.
+- Every type that can be a parameter for C is allowed. A `string` or array passes its address, and a `ref` the value that it refers to. `null` is an address of 0. For the address of any other value, such as a number or a struct, use a `ptr` variable:
+
+  ```shade
+  ptr i32 address := count;
+  scanf("%d", address);
+  ```
+
+- [`ptr(...)`](types/references.md#raw-addresses) means the same as everywhere else. `ptr(count)` is therefore not the address of `count`, but uses the number in it as a raw address.
+- A variable with an owner, such as an `owned ref` or `owned T[]`, passes its value or address in the same way, and stays the owner. A temporary value with an owner, such as the result of `new`, and a move are errors, because nothing would release the object after the call.
+- The compiler cannot check whether the arguments are what C expects.
+- For [overloading](#overloading), `...` does not count as a difference between two declarations. A function that needs its `...` for a call is only chosen if no other function matches. If several functions remain that need their `...`, only the parameters that all of them have are compared. The call is ambiguous if none is better:
+
+  ```shade
+  @external_c(library = "a")
+  ref func log(i64 a, ...);
+  @external_c(library = "a")
+  ref func log(i64 a, i64 b, ...);
+
+  log(1, 2);          // log(i64, i64, ...): it does not need its `...`
+  log(1, 2, 3);       // error: ambiguous
+  ```
+
+- Such a function cannot be used [as a value](#functions-as-values), because its type would not contain the `...`.
 
 ### Exchanging values with the host
 
@@ -502,6 +563,7 @@ If a host function fails, it can stop the program with a runtime error. How the 
 | Comma after the last item | A list of parameters or arguments ends with a `,` | compile |
 | Parameter without a default value | A parameter follows one that has a default value, but has none itself | compile |
 | Default value is not constant | A default value uses another parameter, a field, a function call or anything else that the compiler cannot calculate | compile |
+| Default value without an owner | A list in the default value of a parameter contains a `ref`, `ptr` or `T[]` that refers to something new | compile |
 | Default value does not fit | A default value could not be passed as an argument to its parameter, as in `ref i64 x := 5` | compile |
 | Missing return type | There is no type after `->` | compile |
 | Missing `return` | A path of a function with a return type does not end with `return` or `exit` | compile |
@@ -531,14 +593,19 @@ If a host function fails, it can stop the program with a runtime error. How the 
 | `ptr` is captured by reference | A capture list contains `ref` before a variable that is a `ptr` | compile |
 | Move into a lambda | A capture list contains a move, as in `[<- a]` | compile |
 | Copy in a capture list is not possible | A variable is captured as a copy, and its type cannot be [copied](structs.md#copying-and-moving), or it is an `owned ref func` or an `owned T[]` | compile |
-| Lambda or captured variable no longer exists | A lambda is called after the end of its block without an `owned ref func` that owns it, or after a variable that it captured by reference has been released. See [Using a released object](structs.md#using-a-released-object). | compile, debug |
+| Lambda or captured variable no longer exists | A lambda is called after the end of its block without an `owned ref func` that owns it, or after a variable that it captured by reference has been released. See [Using a released object](structs.md#using-a-released-object). | compile, not checked |
 | External function with a body | A function with `@external_host` or `@external_c` has a body | compile |
 | Wrong declaration of an external function | A function with `@external_c` is not declared with `ref func`, or one with `@external_host` is not declared with `func` | compile |
 | Array or string from C | A function with `@external_c` has an array or a `string` as its return type, also with `ref` | compile |
 | Array without the layout of C | A parameter of a function with `@external_c` is an array with elements that are a `ref`, a `string`, a dynamic array or a function | compile |
-| Type cannot be exchanged | A parameter or the return type of a function with `@external_c` is an `owned ref` or a function type | compile |
+| Type cannot be exchanged | A parameter or the return type of a function with `@external_c` is an `owned ref`, a function type, or a struct that cannot be [copied](structs.md#copying-and-moving) | compile |
 | External `main` | `main` in the global module has `@external_c` or `@external_host` | compile |
-| C function not found | A function with `@external_c` is called, and the library or the function in it does not exist | runtime |
+| Wrong place of `...` | `...` is not the last parameter, is the only one, or belongs to a function without `@external_c` | compile |
+| Argument for `...` without a type | An argument for `...` is something that has no type of its own, such as a list without a name. `null` and `ptr(...)` are allowed. | compile |
+| Argument for `...` cannot be exchanged | The type of an argument for `...` cannot be a parameter for C, or the argument is a temporary value with an owner or a move of one | compile |
+| Function with `...` as a value | A function with variable arguments is used as a value | compile |
+| Too many values for C | A function with `@external_c` has more than 32 parameters, or is called with more than 32 arguments. A struct that is passed by value counts as 4 of them, and so does one that is returned. | compile |
+| C function not found | A function with `@external_c` is called, and the library or the function in it does not exist, or no attribute fits the platform | runtime |
 | Host does not fit the program | The host does not supply a function with `@external_host`, or a function, struct or enum of the host is different from the one in Shade | runtime, before the first statement |
 | Host function fails | A function of the host reports an error | runtime |
 

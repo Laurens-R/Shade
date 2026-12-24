@@ -1,0 +1,99 @@
+//
+// Created by Laurens Ruijtenberg on 24/12/2026.
+//
+
+#include "struct_description_verifier.hpp"
+
+#include <cstddef>
+#include <format>
+#include <utility>
+
+#include "bytecode_type.hpp"
+
+namespace shade {
+    std::optional<std::string> struct_description_verifier::check_function(const bytecode_program &program, const function_number function, const function_signature &signature, const std::string_view name) {
+        if (get_index(function) >= program.functions.size()) {
+            return std::format("The {} does not exist.", name);
+        }
+
+        if (program.functions[get_index(function)].signature != signature) {
+            return std::format("The {} has the wrong parameters or results.", name);
+        }
+
+        return std::nullopt;
+    }
+
+    std::optional<std::string> struct_description_verifier::check_constructor(const bytecode_program &program, const constructor_description &constructor) {
+        if (get_index(constructor.function) >= program.functions.size()) {
+            return "A constructor does not exist.";
+        }
+
+        const auto &signature = program.functions[get_index(constructor.function)].signature;
+        const size_t parameter_count = constructor.parameter_types.size();
+
+        if (signature.parameters.empty() || signature.parameters.front() != bytecode_type::address || !signature.results.empty()) {
+            return "A constructor must have the address of the new value as its first parameter, and no results.";
+        }
+
+        //a value is in one or two registers
+        if (const size_t register_count = signature.parameters.size() - 1; register_count < parameter_count || register_count > 2 * parameter_count) {
+            return "The number of parameters of a constructor does not fit its function.";
+        }
+
+        return std::nullopt;
+    }
+
+    std::optional<std::string> struct_description_verifier::check_struct(const bytecode_program &program, const struct_description &type) {
+        if (type.step_function.has_value() != (type.step_count > 0)) {
+            return "There must be a step function if there are steps, and only then.";
+        }
+
+        if (type.step_function) {
+            if (auto error = check_function(program, *type.step_function, {.parameters = {bytecode_type::address, bytecode_type::i64}}, "step function")) {
+                return error;
+            }
+        }
+
+        for (const auto &constructor : type.constructors) {
+            if (auto error = check_constructor(program, constructor)) {
+                return error;
+            }
+        }
+
+        return type.zero_value_function ? check_function(program, *type.zero_value_function, {.parameters = {bytecode_type::address}}, "function for the zero value") : std::nullopt;
+    }
+
+    std::optional<std::string> struct_description_verifier::check_release_functions(const bytecode_program &program) {
+        bool needs_release = false;
+
+        for (const auto &type : program.structs) {
+            needs_release = needs_release || type.step_count > 0;
+        }
+
+        for (const auto &[function, name] : {std::pair{program.release_object_function, "function that releases an object"}, std::pair{program.release_value_function, "function that releases a value"}}) {
+            if (!function) {
+                if (needs_release) {
+                    return std::format("The {} is missing.", name);
+                }
+
+                continue;
+            }
+
+            if (auto error = check_function(program, *function, {.parameters = {bytecode_type::address, bytecode_type::address, bytecode_type::i64}}, name)) {
+                return error;
+            }
+        }
+
+        return std::nullopt;
+    }
+
+    std::optional<std::string> struct_description_verifier::find_error(const bytecode_program &program) {
+        for (const auto &type : program.structs) {
+            if (const auto error = check_struct(program, type)) {
+                return std::format("Struct \"{}\": {}", type.path, *error);
+            }
+        }
+
+        return check_release_functions(program);
+    }
+} // shade

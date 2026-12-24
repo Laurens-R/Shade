@@ -11,6 +11,7 @@ This document describes how the code of the [code generation](../code-generation
 | `compiler/optimize` | `lib_shade_compiler` | step 2, built last | `shared` |
 | `backend` | `lib_shade_backend` | steps 3 and 4: from bytecode to machine code | `shared`, `asmjit` |
 | `runtime` | `lib_shade_runtime` | loading and running a program, memory, strings, the host | `shared`, `backend` |
+| `command` | `lib_shade_command` | the `shade` command | `shared`, `compiler`, `runtime` |
 
 ```text
              shared/bytecode
@@ -41,7 +42,7 @@ Each subsystem is divided over small files, so that the code of one instruction 
 
 ```cpp
 struct compile_options {
-    /// Adds the checks that only a debug build has, and skips the optimizer.
+    /// Skips the optimizer, and adds the checks that the runtime only does in a debug build.
     bool is_debug_build = false;
 };
 
@@ -63,7 +64,7 @@ Everything is in `shared/bytecode`, with one class or struct for each file:
 | `instruction` | One instruction |
 | `bytecode_block`, `bytecode_function`, `bytecode_program` | The [parts of a program](bytecode.md#parts-of-a-program). Only data. |
 | `instruction_writer` | Adds instructions and registers to a function. Only used by the domains and by `function_builder`. |
-| `function_builder` | The only way to add blocks and instructions. Gives out the numbers of blocks, slots and registers, and has one member for each domain, see [Domains](#domains). |
+| `function_builder` | The only way to add blocks and instructions. Gives out the numbers of blocks, slots and registers, and has one member for each domain, see [Domains](#domains). It can also add instructions at an earlier `code_place`, for a flag that gets its first value at the start of a statement. |
 | `bytecode_verifier` | Checks a function, see [Verification](bytecode.md#verification). It uses a class for each kind of rule: `block_verifier` for the structure of the blocks, `instruction_verifier` for a single instruction, which asks its domain to check the types, and `register_verifier` for the use of registers. |
 | `verification_error` | A mistake that the verifier found, with the block and the instruction |
 | `block_targets` | Gives the blocks that an instruction can continue with |
@@ -127,20 +128,17 @@ Those three only choose. The logic is in a folder for each domain, with one clas
 | Folder | Classes |
 |---|---|
 | `statements` | `if_emitter`, `while_emitter`, `for_emitter`, `foreach_emitter`, `loop_exit_emitter` for `break` and `continue`, `return_emitter`, `exit_emitter` |
-| `expressions` | `literal_emitter`, `variable_value_emitter`, `arithmetic_emitter`, `bitwise_emitter`, `comparison_emitter`, `logical_emitter`, `increment_emitter`, `conditional_expression_emitter`, `length_emitter`, `lambda_emitter` |
-| `places` | `variable_emitter`, `field_emitter`, `element_emitter` |
+| `expressions` | `literal_emitter`, `enum_value_emitter`, `stored_value_emitter`, `arithmetic_emitter`, `bitwise_emitter`, `comparison_emitter`, `reference_comparison_emitter`, `logical_emitter`, `increment_emitter`, `conditional_expression_emitter`, `length_emitter`, `lambda_emitter` |
+| `places` | `variable_emitter`, `field_emitter`, `element_emitter`, `this_emitter` |
 | `assignments` | `assignment_emitter`, which chooses, and `declaration_emitter`, `value_assignment_emitter`, `reference_assignment_emitter`, `move_assignment_emitter`, `compound_assignment_emitter` |
 | `conversions` | `conversion_emitter`, which chooses, and `number_conversion_emitter`, `boolean_conversion_emitter`, `enum_conversion_emitter`, `text_conversion_emitter`, `reference_conversion_emitter`, `array_conversion_emitter` |
-| `calls` | `function_call_emitter`, `function_value_call_emitter`, `external_call_emitter`, `constructor_emitter`, `argument_emitter` |
-| `creation` | `initializer_list_emitter`, `array_list_emitter`, `new_object_emitter`, `new_array_emitter`, `zero_value_emitter` |
+| `calls` | `function_call_emitter`, `function_value_call_emitter`, `method_call_emitter`, `argument_emitter` |
+| `creation` | `first_value_emitter`, which chooses, and `field_value_emitter`, `initializer_list_emitter`, `array_list_emitter`, `element_loop`, `new_object_emitter`, `new_array_emitter`, `zero_value_emitter` |
 | `lifetimes` | `scope_tracker`, for what must be released at the end of a block, and `release_emitter`, for the code that does it |
 
 A class is only added when the [part of the language](translation.md#order-of-building) that needs it is built.
 
-Two small structs go between them:
-
-- `emitted_value`: the result of an expression. Nothing, one register, two registers, or the address of a value in memory.
-- `emitted_place`: the address of a variable, field or element, with its type.
+A small struct goes between them: `emitted_value`, the result of an expression. It is nothing, one register, two registers, or the address of a value in memory.
 
 ### Rules
 

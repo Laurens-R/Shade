@@ -6,6 +6,7 @@ The memory layout of a struct is the same as in C, so a struct can be exchanged 
 - Each field is aligned to the alignment of its own type. For a primitive number this is its size.
 - The size of the struct is rounded up to its largest alignment.
 - An empty struct takes 0 bytes, also as a field. Standard C has no empty struct; GCC and Clang do the same in C.
+- Two variables never have the same address, also if they take 0 bytes. Two fields or elements of 0 bytes can have the same address, so `a.x :== a.y` can be true for them.
 
 ```shade
 struct sample {

@@ -18,6 +18,8 @@ namespace shade::limits {
     inline constexpr size_t maximum_function_size = 32'768;
     /// The number of instructions and operands of the bytecode in all functions together.
     inline constexpr size_t maximum_program_size = 4'194'304;
+    /// What each function counts for in the size of the program, next to its instructions and operands. Its start and end need machine code as well.
+    inline constexpr size_t function_size_in_program = 8;
 
     //the stack
 
@@ -27,15 +29,32 @@ namespace shade::limits {
     inline constexpr size_t host_stack_size = 128 * kibibyte;
     /// What stays free for the registers that a function saves, and for C functions.
     inline constexpr size_t reserved_stack_size = 128 * kibibyte;
+    /// What stays free at the end of the stack of a thread, because the operating system uses it to notice that the stack is full.
+    inline constexpr size_t guard_stack_size = 64 * kibibyte;
+    /// The smallest part of the stack that an operating system makes usable at once.
+    inline constexpr size_t smallest_page_size = 4 * kibibyte;
     /// What all calls in Shade can use together.
     inline constexpr size_t maximum_stack_size = smallest_thread_stack_size - host_stack_size - reserved_stack_size;
     /// The stack slots of one function. A larger function could never run.
     inline constexpr size_t maximum_slots_size = maximum_stack_size;
+    /// A temporary place for replacing a value. A larger one is a block of the memory manager. Asking for a block takes little time compared with copying more than this.
+    inline constexpr size_t maximum_temporary_slot_size = 4 * kibibyte;
+
+    //the memory
+
+    /// The variables of all modules together. Every computer that Shade supports has more.
+    inline constexpr size_t maximum_module_variables_size = 1024 * mebibyte;
+    /// The largest alignment of a type: that of an address and of the largest numbers.
+    inline constexpr size_t maximum_alignment = 8;
 
     //calls
 
     /// The number of parameters that the machine layer passes directly. If there are more, the last ones are passed in memory.
     inline constexpr size_t maximum_direct_parameter_count = 32;
+    /// The number of parameters or arguments of a C function. It cannot get the last ones in memory, because it does not know that rule of Shade.
+    inline constexpr size_t maximum_c_value_count = maximum_direct_parameter_count;
+    /// A struct can take this many registers in a call of a C function, also as a result.
+    inline constexpr size_t c_struct_value_count = 4;
 
     //the source
 
@@ -48,8 +67,8 @@ namespace shade::limits {
 
     //what the platforms can do, which the limits above must respect
 
-    /// The machine code for one instruction or operand, in bytes. The largest one that was measured is 17.
-    inline constexpr size_t maximum_code_size_per_instruction = 24;
+    /// The machine code for one instruction or operand, in bytes. The largest one that was measured is 32: a host call with a result, in a function with large stack slots. It is an estimate for the checks below. No limit follows from it for the user.
+    inline constexpr size_t maximum_code_size_per_instruction = 32;
     /// How far a conditional jump of ARM64 reaches, in bytes. x64 reaches further.
     inline constexpr size_t shortest_conditional_jump = 1 * mebibyte;
     /// How far a call of ARM64 reaches, in bytes. x64 reaches further.
@@ -58,6 +77,8 @@ namespace shade::limits {
     inline constexpr size_t smallest_maximum_frame_size = 16 * mebibyte;
 
     static_assert(host_stack_size + reserved_stack_size < smallest_thread_stack_size, "There is no stack left for Shade.");
+    static_assert(guard_stack_size < host_stack_size, "The end of the stack would always be in the part for Shade.");
+    static_assert(maximum_temporary_slot_size < maximum_slots_size, "A temporary place would not fit on the stack.");
     static_assert(maximum_function_size * maximum_code_size_per_instruction <= shortest_conditional_jump, "A jump in the largest function would not reach its target on every platform.");
     static_assert(maximum_program_size * maximum_code_size_per_instruction <= shortest_call, "A call in the largest program would not reach its function on every platform.");
     static_assert(maximum_function_size <= maximum_program_size, "The largest function must fit in a program.");

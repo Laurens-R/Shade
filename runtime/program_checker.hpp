@@ -1,0 +1,33 @@
+//
+// Created by Laurens Ruijtenberg on 23/12/2026.
+//
+
+#ifndef SHADE_PROGRAM_CHECKER_HPP
+#define SHADE_PROGRAM_CHECKER_HPP
+
+#include <vector>
+
+#include <shared/bytecode/bytecode_program.hpp>
+
+#include "load_error.hpp"
+
+namespace shade {
+    /// Checks whether a program can be loaded. See /docs/runtime/loading-and-running.md#loading.
+    class program_checker {
+        private:
+            const bytecode_program &p_program;
+            std::vector<load_error> p_errors;
+
+            explicit program_checker(const bytecode_program &program);
+
+            /// The alignments and the total size.
+            void check_module_variables();
+            void check_functions();
+
+        public:
+            /// Returns all errors. Empty if the program can be loaded.
+            static std::vector<load_error> find_errors(const bytecode_program &program);
+    };
+} // shade
+
+#endif //SHADE_PROGRAM_CHECKER_HPP

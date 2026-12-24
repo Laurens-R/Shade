@@ -57,7 +57,7 @@ namespace shade {
 
     register_number literal_emitter::emit(const ast_node &node) {
         auto &constants = p_context.builder.constants;
-        const auto type = type_translator::get_type(*node.related_type_expression);
+        const auto type = type_translator::get_value_type(*node.related_type_expression);
 
         if (type == bytecode_type::boolean) {
             return constants.boolean(node.value.to_bool());

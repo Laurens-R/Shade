@@ -23,7 +23,7 @@ namespace shade {
             /// The label belongs to the next operation.
             void place_label(machine_label label) const;
             void jump(machine_label target) const;
-            /// Jumps if an `i8` is not 0.
+            /// Jumps if an integer is not 0.
             void jump_if_true(machine_register condition, machine_label target) const;
     };
 } // shade

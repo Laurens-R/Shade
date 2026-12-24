@@ -34,7 +34,14 @@ namespace shade {
             instruction.position = add_position();
         }
 
-        function.blocks[get_index(p_block)].instructions.push_back(instruction);
+        auto &instructions = function.blocks[get_index(p_block)].instructions;
+
+        if (p_instruction_index) {
+            instructions.insert(instructions.begin() + static_cast<std::ptrdiff_t>(*p_instruction_index), instruction);
+            ++*p_instruction_index;
+        } else {
+            instructions.push_back(instruction);
+        }
     }
 
     const bytecode_program &instruction_writer::get_program() const {
@@ -51,6 +58,14 @@ namespace shade {
 
     void instruction_writer::set_block(const block_number block) {
         p_block = block;
+    }
+
+    void instruction_writer::set_instruction_index(const std::optional<size_t> instruction_index) {
+        p_instruction_index = instruction_index;
+    }
+
+    std::optional<size_t> instruction_writer::get_instruction_index() const {
+        return p_instruction_index;
     }
 
     void instruction_writer::set_position(const bytecode_position &position) {

@@ -5,14 +5,19 @@
 #ifndef SHADE_MACHINE_STATE_HPP
 #define SHADE_MACHINE_STATE_HPP
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <asmjit/host.h>
 
 #include "code_memory.hpp"
 #include "execution_state.hpp"
+#include "machine_slot.hpp"
+#include "shared_slot.hpp"
 
 namespace shade {
     /// Everything of `asmjit` that the operations share. Only the machine layer includes this header.
@@ -23,6 +28,10 @@ namespace shade {
         execution_state &execution;
         asmjit::Label enter;
         asmjit::Label leave;
+        /// The registers of `asmjit` from this index on belong to the function that is generated now.
+        size_t function_register_index = 0;
+        /// The shared slots that the function that is generated now has already.
+        std::array<std::optional<machine_slot>, shared_slot_count> shared_slots{};
         /// Where the code starts, after it became executable.
         uint64_t base_address = 0;
         asmjit::Error first_error = asmjit::Error::kOk;

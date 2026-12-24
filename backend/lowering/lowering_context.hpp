@@ -6,6 +6,7 @@
 #define SHADE_LOWERING_CONTEXT_HPP
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include <shared/bytecode/bytecode_function.hpp>
@@ -21,6 +22,13 @@
 #include "program_lowering_context.hpp"
 
 namespace shade {
+    /// What all host calls of a function share. No value in it is used after the next call, and `asmjit` takes more time for each register.
+    struct host_call_place {
+        machine_slot slot;
+        machine_register address;
+        machine_register must_end;
+    };
+
     /// What all parts of the lowering share for one function.
     class lowering_context {
         public:
@@ -30,6 +38,8 @@ namespace shade {
             /// With the number of the register as the index.
             std::vector<machine_register> registers;
             std::vector<machine_slot> slots;
+            /// Only if the function calls a host function.
+            std::optional<host_call_place> host_calls;
             std::vector<machine_label> blocks;
             failure_exits failures;
 

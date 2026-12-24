@@ -30,6 +30,33 @@ TEST(value_copy_check, struct_that_cannot_be_copied) {
     expect_statement_errors("use(s);", std::format("3:5 A value of the type `file` {}\n", end_of_message));
 }
 
+TEST(value_copy_check, branches_of_a_new_value) {
+    constexpr std::string_view message = "The result of this `? :` is a new value, and a value of the type `file` cannot be copied to it. Use a `ref` for both branches, or an `if`.";
+
+    expect_statement_errors("const ref file x := c ? s : give();", std::format("3:25 {}\n", message));
+    expect_statement_errors("const ref file x := c ? s : h.a;", std::format("3:25 {}\n", message));
+    expect_statement_errors("const ref file x := c ? give() : (c ? give() : s);", std::format("3:48 {}\n", message));
+    expect_statement_errors("const ref file x := c ? r : give();", std::format("3:25 {}\n", message));
+    expect_statement_errors("look(c ? give() : s);", std::format("3:19 {}\n", message));
+    expect_statement_errors("i32 x = (c ? s : give()).h;", std::format("3:14 {}\n", message));
+    expect_statement_errors("c ? s : give();", std::format("3:5 {}\n", message));
+    expect_statement_errors("foreach (var x in c ? g : g) { }", "3:23 The result of this `? :` is a new value, and a value of the type `file[2]` cannot be copied to it. Use a `ref` for both branches, or an `if`.\n");
+    expect_statement_errors("use(c ? s : give());", std::format("3:9 A value of the type `file` {}\n", end_of_message));
+}
+
+TEST(value_copy_check, branches_that_are_not_copied) {
+    expect_statement_errors("ref file x := c ? r : r; look(c ? r : null); i32 y = (c ? r : r).h; const ref file z := c ? give() : file { h = 1 };", "");
+    expect_statement_errors("file x <- c ? s : give();", "");
+    expect_statement_errors("use(<- c ? s : give());", "");
+    expect_statement_errors("const ref file[] x := c ? d : d; const ref plain y := c ? p : { a := null, b := null };", "");
+}
+
+TEST(value_copy_check, returned_reference_to_a_branch) {
+    constexpr std::string_view types = "struct file { i32 h; destructor() { } }\n";
+    expect_analysis_errors(std::format("{}struct s {{ file a; file b; func f(bool c) -> const ref file {{ return c ? a : b; }} }}", types), "2:74 The result of this `? :` is a new value, and a value of the type `file` cannot be copied to it. Use a `ref` for both branches, or an `if`.\n");
+    expect_analysis_errors(std::format("{}func f(bool c, file a, file b) -> const ref file {{ return c ? a : b; }}", types), "2:63 `a` is released when the function ends, so a reference to it cannot be returned.\n");
+}
+
 TEST(value_copy_check, value_of_a_returned_object) {
     constexpr std::string_view types = "struct file { i32 h; destructor() { } } func make() -> owned ref file { return new file(); } func use(file a) { }\n";
     const auto get_message = [](const std::string_view position) { return std::format("{} This call returns an object with its own memory, and a value of the type `file` cannot be copied out of it. Use an `owned ref` instead.\n", position); };
