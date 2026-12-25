@@ -1,0 +1,241 @@
+// Work that is planned for later. Everything here is a function in a field, an array or a list.
+module scheduler {
+    enum u8 state { waiting = 1, running, done, failed = 200 }
+
+    private i32 clock = 0;
+    private string log = "";
+
+    // The smallest element is always at the front.
+    struct heap<T> {
+        private collections::list<T> items = { };
+        private owned ref func(ref T, ref T) -> bool is_before;
+
+        constructor(owned ref func(ref T, ref T) -> bool f) { is_before <- f; }
+
+        func size() -> u64 { return items.size(); }
+
+        func push(T value) {
+            items.add(<- value);
+            u64 at = items.size() - 1;
+            while (at > 0 && is_before(items.get(at), items.get((at - 1) / 2))) { items.swap(at, (at - 1) / 2); at = (at - 1) / 2; }
+        }
+
+        func pop() -> T {
+            items.swap(0, items.size() - 1);
+            T first <- items.pop();
+            u64 at = 0;
+
+            while (true) {
+                u64 best = at;
+                for (u64 child = 2 * at + 1; child <= 2 * at + 2; ++child) {
+                    if (child < items.size() && is_before(items.get(child), items.get(best))) { best = child; }
+                }
+                if (best == at) { break; }
+                items.swap(at, best);
+                at = best;
+            }
+
+            return first;
+        }
+    }
+
+    struct task {
+        i32 time;
+        string name;
+        owned ref func(ref task) -> state action;
+        state now = state::waiting;
+        owned ref task next := null;
+
+        destructor() { log += '~' + name; }
+    }
+
+    struct queue {
+        private owned ref heap<owned ref task> tasks := null;
+        i32[4] totals;
+
+        constructor() {
+            tasks := new heap<owned ref task>((ref task a, ref task b) -> bool {
+                return a.time != b.time ? a.time < b.time : a.name < b.name;
+            });
+        }
+
+        func plan(i32 time, string name, owned ref func(ref task) -> state action, owned ref task next := null) -> ref queue {
+            tasks.push(new { time = time, name = name, action <- action, next <- next });
+            return this;
+        }
+
+        func run(i32 until = 1_000) -> i32 {
+            i32 count = 0;
+
+            while (tasks.size() != 0) {
+                owned ref task t <- tasks.pop();
+                if (t.time > until) { tasks.push(<- t); break; }
+
+                clock = t.time;
+                t.now = state::running;
+                state result = t.action(t);
+                totals[i32(result) & 3] += ++count;
+
+                if (result == state::waiting) {
+                    t.time += 10;
+                    t.now = result;
+                    tasks.push(<- t);
+                } else if (t.next) {
+                    owned ref task following <- t.next;
+                    following.time += clock;
+                    tasks.push(<- following);
+                }
+            }
+
+            return count;
+        }
+    }
+
+    func counter(i32 times, ref func(i32) report_to) -> owned ref func(ref task) -> state {
+        return [times, report_to](ref task t) -> state {
+            report_to(clock);
+            return --times > 0 ? state::waiting : state::done;
+        };
+    }
+
+    func test() {
+        string seen = "";
+        i32 sum;
+
+        {
+            queue q;
+            ref func(i32) note := (i32 at) { seen += at + ";"; sum += at; };
+            q.plan(5, "b", counter(3, note)).plan(5, "a", (ref task t) -> state { seen += t.name; return state::failed; });
+            q.plan(1, "c", [](ref task t) -> state { return t.name == "c" ? state::done : state::failed; },
+                   new { time = 11, name = "d", action <- counter(1, note) });
+            q.plan(2_000, "late", counter(1, note));
+
+            report::same(q.run(), 6, #);
+            report::same(seen, "a5;12;15;25;", #);
+            report::same(log, "~c~a~d~b", #);
+            report::same(collections::join(q.totals, "+"), "2+8+0+11", #);
+            report::same(sum, 57, #);
+            log = "";
+        }
+
+        report::same(log, "~late", #);
+
+        heap<string> words = heap<string>((ref string a, ref string b) -> bool { return length(a) < length(b) || (length(a) == length(b) && a < b); });
+        foreach (string word in text::split("pear fig apple kiwi date plum banana", ' ')) { words.push(word); }
+        string order = "";
+        while (words.size()) { order += words.pop() + (words.size() ? "," : "."); }
+        report::same(order, "fig,date,kiwi,pear,plum,apple,banana.", #);
+    }
+}
+
+// Who releases what, and when. Each token writes its name when it is released.
+module lifetimes {
+    string trace = "";
+
+    struct token {
+        string name;
+        constructor(string n) { name = n; }
+        constructor(i32 n) { name = "#" + n; }
+        destructor() { trace += name; }
+        func rename(string n) -> ref token { name = n; return this; }
+    }
+
+    struct holder {
+        token first;
+        owned ref token second := null;
+        token[2] more;
+        owned ref holder below := null;
+
+        constructor(string prefix, i32 levels = 0) {
+            first = token(prefix + "1");
+            second := new token(prefix + "2");
+            more = { token(prefix + "3"), token(prefix + "4") };
+            if (levels > 0) { below := new holder(prefix + prefix, levels - 1); }
+        }
+
+        destructor() { trace += "("; }
+    }
+
+    // Gives what was released since the last time.
+    func taken() -> string { string result <- trace; trace = ""; return result; }
+
+    func make(string name) -> owned ref token { return new token(name); }
+    func value(string name) -> token { token t = token(name + "!"); t.name = name; return t; }
+    func pass(owned ref token t) -> owned ref token { t.name += "+"; return t; }
+    func look(const ref token t) -> u64 { return length(t.name); }
+
+    func leave(i32 how) -> i32 {
+        token outer = token("o");
+
+        for (i32 i = 0; i < 3; ++i) {
+            token inner = token(i);
+            if (i == how) { return i; }
+            if (i == how - 10) { continue; }
+            owned ref token late := new token("l");
+            if (i == how - 20) { break; }
+        }
+
+        { token block = token("b"); }
+        return -1;
+    }
+
+    func test() {
+        { token a = token("a"); token b = token("b"); owned ref token c := new token("c"); }
+        report::same(taken(), "cba", #);
+        { holder h = holder("x", 1); }
+        report::same(taken(), "((xx4xx3xx2xx1x4x3x2x1", #);
+
+        leave(1);
+        report::same(taken(), "l#0#1o", #);
+        leave(11);
+        report::same(taken(), "l#0#1l#2bo", #);
+        leave(21);
+        report::same(taken(), "l#0l#1bo", #);
+
+        {
+            owned ref token a <- pass(pass(make("p")));
+            report::same(a.name, "p++", #);
+            a := new token(a.name + "q");
+            report::same(taken(), "p++", #);
+            token b <- value("v");
+            b = value("w");
+            report::same(taken(), "v", #);
+            b.rename("r").rename("s");
+            report::same(look(make("temporary")) + look(b), 10, #);
+            report::same(taken(), "temporary", #);
+            a := null;
+        }
+
+        report::same(taken(), "p++qs", #);
+
+        {
+            owned ref token[] items := { make("1"), null, new token("3"), pass(new token(4)) };
+            owned ref token one <- items[0];
+            items[1] <- items[2];
+            items[2] := new token("n");
+            report::same(items[0] :== null && items[1].name == "3", true, #);
+            owned ref token[] others := owned ref token[2];
+            others[1] <- items[3];
+            items <- others;
+            report::same(taken(), "n3", #);
+        }
+
+        report::same(taken(), "1#4+", #);
+
+        {
+            token[1] single = { token("t") };
+            token t <- value("u");
+            collections::pair<token, i32> moved = { first <- t, second = 1 };
+            token kept = token(moved.first.name + "2");
+            owned ref func() -> string f := [ref kept]() -> string { return kept.name; };
+            owned ref collections::pair<token, owned ref token> p := new { second := new token("y"), first = token("x") };
+            report::same(f() + p.first.name + p.second.name, "u2xy", #);
+            report::same(single[0].name + taken(), "t", #);
+        }
+
+        report::same(taken(), "yxu2ut", #);
+    }
+}
+
+scheduler::test();
+lifetimes::test();

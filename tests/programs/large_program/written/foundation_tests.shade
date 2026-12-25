@@ -1,0 +1,33 @@
+module foundation {
+    func numbers() {
+        collections::list<i32> a;
+        a.add(3).add(1).add(2);
+        report::same(a.fold<i64>(0, (i64 s, ref i32 x) -> i64 { return s * 10 + x; }), 312, #);
+        a.swap(0, 2);
+        report::same(a.fold("", (string s, ref i32 x) -> string { return s + x; }), "213", #);
+        collections::table<string, owned ref collections::list<char>> t;
+        t.set("one", new collections::list<char>());
+        t.get("one").add('x').add('€');
+        t.set("two", new { });
+        report::same(t.get("one").size(), 2, #);
+        report::same(t.get("one").last(), '€', #);
+        report::same(t.has("three") || !t.remove("two"), false, #);
+        report::same(t.size(), 1, #);
+        owned i32[] n := { 5, 3, 9, -1 };
+        collections::sort(n);
+        report::same(collections::join(n), "-1, 3, 5, 9", #);
+        collections::sort(n, (i32 x, i32 y) -> bool { return x % 5 > y % 5; });
+        report::same(collections::join(n, "/"), "9/3/5/-1", #);
+        report::same(collections::join(collections::map(n, (i32 x) -> f32 { return f32(x) / 2; }), ""), "4.51.52.5-0.5", #);
+        report::same(text::replace("a-b-c", "-", "::"), "a::b::c", #);
+        report::same(text::in_base(0xFFFF_FFFF, 2), text::repeat("1", 32), #);
+        bool ok;
+        report::same(text::parse("-9041", ok), -9041, #);
+        report::same(ok, true, #);
+        report::same(count_c_bytes("h€"), 4, #);
+        collections::option<string> o = collections::option("x");
+        report::same(o.take() + o.has_value(), "xfalse", #);
+        report::same(o.get() == null, true, #);
+    }
+}
+foundation::numbers();

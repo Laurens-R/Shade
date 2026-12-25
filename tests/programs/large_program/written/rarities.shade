@@ -1,0 +1,148 @@
+// What the other parts seldom need, and here in several ways.
+module rarities {
+    private const u16 step = 100;
+    private enum u16 tone { low = 0x1F, middle = step * 2, high, highest = 0b1 << 15 }
+
+    // Three structs with one name, and the number of types tells which one is meant.
+    private struct result { string reason = "none"; }
+    private struct result<T> { T value; }
+    private struct result<T, E> { T value; E problem; bool is_right = True; }
+
+    struct account {
+        private i64 cents;
+        private string owner;
+        constructor(string o, i64 c = 1_00) { cents = c; owner = o; }
+        private constructor(i64 c, string o) { cents = c; owner = o; }
+
+        func split() -> account { cents /= 2; return account(cents, owner + "\'s other"); }
+
+        func booking() -> owned ref func(i64) -> i64 {
+            // Only what is in the list can be used, and that includes the object itself.
+            return [ref this, owner](i64 amount) -> i64 { cents += amount; return this.cents * (owner == this.owner ? 1 : -1); };
+        }
+
+        func on_all(i64[] amounts) -> i64 {
+            ref func(i64) -> i64 book := [ref this](i64 amount) -> i64 { this.cents += amount; return cents; };
+            foreach (i64 amount in amounts) { book(amount); }
+            return book(0);
+        }
+
+        func rename(string to) -> ref account { owner = to; return this; }
+        func text() -> string { return owner + ':' + cents; }
+    }
+
+    func texts() {
+        string long = "a text can
+ go on at the
+ next line";
+        report::same(long, "a text can go on at the next line", #);
+        report::same(length("a\0b\0"), 4, #);
+        report::same(count_c_bytes("a\0b\0"), 1, #);
+        report::same(byte_length("€\0\u{1F600}") * 10 + length("€\0\u{1F600}"), 83, #);
+        report::same('\'' == "it's"[2] && '\"' == '"' && "\'" == "'", TRUE, #);
+        report::same("\x41\u{42}\u{0043}" + '\x44' + '\u{45}', "ABCDE", #);
+        report::same("tab\there\r\n" != "tab	here\r\n", FALSE, #);
+
+        string joined = "\0";
+        joined += '\0';
+        joined = joined + "\0" + null_byte();
+        report::same(byte_length(joined) == 4 && joined == "\0\0\0\0", true, #);
+        report::same(substring("naïve café", 2, 1) + substring("naïve café", 9, 1), "ïé", #);
+    }
+
+    private func null_byte() -> char { return '\0'; }
+
+    func numbers() {
+        report::same(1_000.5 + 1e3 + 2.5E-1 + 1E+2 + 0.000_5e3, 2101.25, #);
+        report::same(1_2.3_4e0_1, 123.4, #);
+        report::same(f64(1e308) * 10.0 == f64(1e308) * 100.0, true, #);
+        report::same("" + 1e-7 + ' ' + 1.0e21 + ' ' + 1e5 + ' ' + 123456.0, "1e-07 1e+21 1e+05 123456.0", #);
+        report::same(0xFF_FF - 0b1111_0000 + 1_0, 65305, #);
+        report::same(i32(tone::middle) + i32(tone::high) + i32(tone::highest) + i32(tone::low), 200 + 201 + 32768 + 31, #);
+        report::same(tone(201) == tone::high && tone::low < tone::middle, True, #);
+    }
+
+    func same_names() {
+        result nothing = { };
+        result<i32> one = { value = 7 };
+        result<string, tone> two = { problem = tone::high, value = "x" };
+        var three = result { value = 1.5, problem = result { value = 'q' } };
+        three.is_right = three.problem.value == 'Q';
+        report::same(nothing.reason + one.value + two.value + i32(two.problem) + two.is_right + three.is_right, "none7x201truefalse", #);
+        report::same(sizeof(result<u8>) + sizeof(result<u8, i32>) * 10, 121, #);
+
+        collections::list<collections::pair<string, collections::option<collections::list<i32>>>> deep;
+        deep.add({ first = "a", second = collections::option<collections::list<i32>>() });
+        deep.add({ first = "b", second = collections::option<collections::list<i32>>(collections::list<i32> { }) });
+        deep.last().second.get().add(5);
+        deep.get(1).second.get().add(6);
+        deep.swap(0, 1);
+        report::same(deep.get(0).second.get().fold(0, (i32 sum, ref i32 x) -> i32 { return sum * 10 + x; }), 56, #);
+        report::same(deep.get(1).second.has_value() || !deep.get(0).second.has_value(), false, #);
+    }
+
+    func accounts() {
+        account a = account("ann");
+        account b = a.split();
+        owned ref func(i64) -> i64 book <- a.booking();
+        report::same(book(25), 75, #);
+        a.rename("bob").rename(a.text());
+        report::same(book(-5), -70, #);
+        report::same(a.on_all({ 1, 2, 3 }) + b.on_all({ }), 126, #);
+        report::same(a.text() + ' ' + b.text(), "bob:75:76 ann's other:50", #);
+    }
+
+    func many_brackets() {
+        u8[2][3][4] cube;
+        u8 n = 0;
+        foreach (var plane in cube) { foreach (var row in plane) { foreach (ref u8 cell in row) { cell = n++; } } }
+        report::same(cube[1][2][3] + cube[1][0][0] * 100, (23 + 1200) % 256, #); //still a u8
+        report::same(sizeof(cube) + length(cube) + length(cube[0]) + length(cube[0][0]), 33, #);
+
+        owned string[][] ragged := string[3][];
+        for (u64 i = 0; i < length(ragged); ++i) { ragged[i] := string[i + 1]; ragged[i][i] = text::repeat("*", i32(i) + 1); }
+        report::same(ragged[2][2] + ragged[0][0] + (ragged[1][0] == null ? "none" : "text"), "****none", #);
+
+        const i32[2][2] table = { { 1, 2 }, { 3, 4 } };
+        i32[2][2] copy = table;
+        copy[0] = table[1];
+        copy[1][0]--;
+        report::same(collections::join(copy[0], "") + collections::join(copy[1], ""), "3424", #);
+
+        (owned ref func(i32) -> i32)[2] shifts = { (i32 x) -> i32 { return x << 1; }, null };
+        shifts[1] <- shifts[0];
+        report::same(shifts[0] :== null ? shifts[1](21) : -1, i64(42), #);
+    }
+
+    func bare_addresses() {
+        i32[4] values = { 10, 20, 30, 40 };
+        ptr i32 first := values[0];
+        ptr i32 third := values[2];
+        ptr ptr i32 where := first;
+        where[0] := third;
+        report::same(first[0] + first[1] + values[0], 80, #);
+        report::same(first !== values[0] && first :== values[2] && !(first !== third), true, #);
+
+        u64 place = u64(0);
+        ptr i32 nowhere := ptr(place);
+        report::same(nowhere :== null || nowhere !== null && nowhere[0] == 1, true, #);
+        report::same(ptr("text") !== null, true, #);
+        const ptr u8 bytes := ptr("te\0xt");
+        report::same(string(bytes), "te", #);
+    }
+
+    func test() {
+        print('S');
+        print(0.1 + 0.2);
+        print(i32(~0));
+        print(!0);
+        texts();
+        numbers();
+        same_names();
+        accounts();
+        many_brackets();
+        bare_addresses();
+    }
+}
+
+rarities::test();

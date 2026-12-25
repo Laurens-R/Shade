@@ -1,0 +1,511 @@
+// A small language inside this one: text becomes tokens, tokens a tree, the tree instructions, and a machine runs those.
+module script {
+    enum u8 kind { number, name, symbol, end = 0xFF }
+
+    enum operation { push, load, add, subtract, multiply, divide, remainder, negate, less, choose_jump = 40, jump, store, call }
+
+    struct token {
+        kind type = kind::end;
+        string content = "";
+        u64 position;
+
+        func is(string expected) -> bool { return type == kind::symbol && content == expected; }
+    }
+
+    private func read_while(string source, ref u64 at, ref func(char) -> bool accepts) -> string {
+        u64 start = at;
+        while (at < length(source) && accepts(source[at])) { at++; }
+        return substring(source, start, at - start);
+    }
+
+    func scan(string source) -> owned ref collections::list<token> {
+        owned ref collections::list<token> tokens := new { };
+        u64 at = 0;
+
+        while (at < length(source)) {
+            char c = source[at];
+            u64 start = at;
+
+            if (text::is_space(c)) {
+                ++at;
+            } else if (text::is_digit(c)) {
+                tokens.add({ type = kind::number, content = read_while(source, at, text::is_digit), position = start });
+            } else if (text::is_letter(c)) {
+                string word = read_while(source, at, (char x) -> bool { return text::is_letter(x) || text::is_digit(x); });
+                tokens.add({ position = start, content = word, type = kind::name });
+            } else {
+                at++;
+                tokens.add(token { type = kind::symbol, content = c, position = start });
+            }
+        }
+
+        tokens.add({ position = at });
+        return tokens;
+    }
+
+    // Every node knows its parent and owns its children, so a tree has references in both directions.
+    struct node {
+        const kind type;
+        string content;
+        ref node parent := null;
+        owned ref node[] children := { };
+        private i32 depth_below = 0;
+
+        constructor(kind k, string c) { type = k; content = c; }
+
+        constructor(string c, owned ref node only) {
+            type = kind::symbol;
+            content = c;
+            children := { <- only };
+            children[0].parent := this;
+        }
+
+        constructor(string c, owned ref node left, owned ref node right) {
+            type <- kind::symbol;
+            content <- c;
+            children <- pair_up(<- left, <- right);
+            foreach (var child in children) { child.parent := this; }
+        }
+
+        func depth() -> i32 {
+            depth_below = 0;
+            foreach (const ref node child in children) {
+                i32 below = measure(child);
+                depth_below = below > depth_below ? below : depth_below;
+            }
+            return depth_below + 1;
+        }
+
+        func root() -> ref node { return parent :== null ? this : parent.root(); }
+    }
+
+    private func pair_up(owned ref node a, owned ref node b) -> owned ref node[] {
+        owned ref node[] both := { <- a, <- b };
+        return both;
+    }
+
+    private func measure(const ref node n) -> i32 {
+        i32 deepest = 0;
+        for (u64 i = 0; i < length(n.children); i++) { deepest = collections::largest(deepest, measure(n.children[i])); }
+        return deepest + 1;
+    }
+
+    struct parser {
+        private owned ref collections::list<token> tokens;
+        private u64 at = 0;
+        i32 errors = 0;
+
+        constructor(string source) { tokens <- scan(source); }
+
+        private func current() -> ref token { return tokens.get(at); }
+        private func accept(string symbol) -> bool { if (!current().is(symbol)) { return false; } at += 1; return true; }
+
+        private func primary() -> owned ref node {
+            if (accept("-")) { return new node("-", primary()); }
+
+            if (accept("(")) {
+                owned ref node inner <- conditional();
+                if (!accept(")")) { errors++; }
+                return inner;
+            }
+
+            token t = current();
+            if (t.type == kind::end || t.type == kind::symbol) { errors++; return new node(kind::number, "0"); }
+            at++;
+            return new node(t.type, t.content);
+        }
+
+        // One function for all levels: `level` says which operators belong to it.
+        private func binary(u64 level) -> owned ref node {
+            const string levels = "<|+-|*/%";
+            owned string[] operators <- text::split(levels, '|');
+            if (level == length(operators)) { return primary(); }
+
+            owned ref node left <- binary(level + 1);
+
+            while (current().type == kind::symbol && text::contains(operators[level], current().content)) {
+                string found = tokens.get(at++).content;
+                left := new node(found, <- left, binary(level + 1));
+            }
+
+            return left;
+        }
+
+        private func conditional() -> owned ref node {
+            owned ref node condition <- binary(0);
+            if (!accept("?")) { return condition; }
+
+            owned ref node result := new node("?", <- condition, conditional());
+            if (!accept(":")) { errors += 1; }
+            owned ref node other <- conditional();
+            other.parent := result;
+            owned ref node[] three := { <- result.children[0], <- result.children[1], <- other };
+            result.children <- three;
+            return result;
+        }
+
+        func parse() -> owned ref node {
+            owned ref node result <- conditional();
+            if (current().type != kind::end) { errors++; }
+            return result;
+        }
+    }
+
+    func show(const ref node n) -> string {
+        if (length(n.children) == 0) { return n.content; }
+        string result = "(" + n.content;
+        foreach (const ref node child in n.children) { result += " " + show(child); }
+        return result + ')';
+    }
+
+    func evaluate(const ref node n, ref func(string) -> i64 find) -> i64 {
+        bool ok = true;
+        if (n.type == kind::number) { return text::parse(n.content, ok); }
+        if (n.type == kind::name) { return find(n.content); }
+
+        const ref node[] c := n.children;
+        i64 first = evaluate(c[0], find);
+        if (n.content == "?") { return evaluate(first ? c[1] : c[2], find); }
+        if (length(c) == 1) { return -first; }
+
+        i64 second = evaluate(c[1], find);
+        return n.content == "+" ? first + second
+             : n.content == "-" ? first - second
+             : n.content == "*" ? first * second
+             : n.content == "/" ? first / second
+             : n.content == "%" ? first % second
+             : i64(first < second);
+    }
+
+    struct instruction { operation code; i64 value = 0; string name = null; }
+
+    struct compiler {
+        collections::list<instruction> code;
+        private collections::table<string, operation> names;
+
+        constructor() {
+            names.set("+", operation::add);
+            names.set("-", operation::subtract);
+            names.set("*", operation::multiply);
+            names.set("/", operation::divide);
+            names.set("%", operation::remainder);
+            names.set("<", operation::less);
+        }
+
+        func compile(const ref node n) -> ref compiler {
+            bool ok;
+
+            if (n.type == kind::number) {
+                code.add({ code = operation::push, value = text::parse(n.content, ok) });
+            } else if (n.type == kind::name) {
+                code.add({ code = operation::load, name = n.content });
+            } else if (n.content == "?") {
+                compile(n.children[0]);
+                u64 to_other = code.size();
+                code.add({ code = operation::choose_jump });
+                compile(n.children[1]);
+                u64 to_end = code.size();
+                code.add({ code = operation::jump });
+                code.get(to_other).value = i64(code.size());
+                compile(n.children[2]);
+                code.get(to_end).value = i64(code.size());
+            } else {
+                foreach (const ref node child in n.children) { compile(child); }
+                code.add({ code = length(n.children) == 1 ? operation::negate : names.get(n.content) });
+            }
+
+            return this;
+        }
+    }
+
+    struct machine {
+        private collections::stack<i64> values = { };
+        ref func(string) -> i64 find;
+        u32 steps = 0;
+
+        private func two(ref func(i64, i64) -> i64 calculate) {
+            i64 b = values.pop();
+            i64 a = values.pop();
+            values.push(calculate(a, b));
+        }
+
+        func run(ref collections::list<instruction> code) -> i64 {
+            for (u64 at = 0; at < code.size(); ++at) {
+                const ref instruction next := code.get(at);
+                operation o = next.code;
+                steps++;
+
+                if (o == operation::push) { values.push(next.value); }
+                else if (o == operation::load) { values.push(find(next.name)); }
+                else if (o == operation::add) { two((i64 a, i64 b) -> i64 { return a + b; }); }
+                else if (o == operation::subtract) { two((i64 a, i64 b) -> i64 { return a - b; }); }
+                else if (o == operation::multiply) { two([](i64 a, i64 b) -> i64 { return a * b; }); }
+                else if (o == operation::divide) { two((i64 a, i64 b) -> i64 { return a / b; }); }
+                else if (o == operation::remainder) { two((i64 a, i64 b) -> i64 { return a % b; }); }
+                else if (o == operation::less) { two((i64 a, i64 b) -> i64 { return a < b ? 1 : 0; }); }
+                else if (o == operation::negate) { values.push(-values.pop()); }
+                else if (o >= operation::choose_jump && o < operation::store) {
+                    if (o == operation::jump || !values.pop()) { at = u64(next.value) - 1; }
+                }
+            }
+
+            return values.pop();
+        }
+
+        func deepest() -> i32 { return values.deepest; }
+    }
+
+    // Runs a text in both ways, which must give the same value.
+    func run(string source, i64 expected, string tree, i32 id) {
+        collections::table<string, i64> variables;
+        variables.set("x", 7);
+        variables.set("y", -3);
+        variables.set("a_1", 1 << 40);
+
+        parser p = parser(source);
+        owned ref node root <- p.parse();
+        ref func(string) -> i64 find := (string name) -> i64 { return variables.has(name) ? variables.get(name) : -1; };
+        report::same(p.errors, 0, id);
+        report::same(show(root), tree, id);
+        report::same(evaluate(root, find), expected, id);
+
+        compiler c;
+        machine m = { find := find };
+        report::same(m.run(c.compile(root).code), expected, id);
+        foreach (const ref node child in root.children) { report::same(child.root() :== root, true, id); }
+    }
+
+    func test() {
+        run("1 + 2 * 3", 7, "(+ 1 (* 2 3))", #);
+        run("(1 + 2) * 3", 9, "(* (+ 1 2) 3)", #);
+        run("10 - 4 - 3", 3, "(- (- 10 4) 3)", #);
+        run("-x * -y", -21, "(* (- x) (- y))", #);
+        run("x / y", -2, "(/ x y)", #);
+        run("x % y + -x % 2", 0, "(+ (% x y) (% (- x) 2))", #);
+        run("x < y ? 100 : y < x ? 200 : 300", 200, "(? (< x y) 100 (? (< y x) 200 300))", #);
+        run("a_1 / 1024 / 1024", 1_048_576, "(/ (/ a_1 1024) 1024)", #);
+        run("((((unknown))))", -1, "unknown", #);
+        run("0 ? 1 / 0 : 5", 5, "(? 0 (/ 1 0) 5)", #);
+
+        parser wrong = parser("1 + * (2");
+        owned ref node tree <- wrong.parse();
+        report::same(wrong.errors, 2, #);
+        report::same(parser("(((1)))").parse().depth(), 1, #);
+        report::same(parser("1+2*3-4").parse().depth(), 4, #);
+
+        owned ref collections::list<token> tokens <- scan("été = x1;");
+        report::same(tokens.size(), 7, #);
+        report::same(tokens.get(0).content, "é", #);
+        report::same(tokens.last().type == kind::end && tokens.last().position == 9, true, #);
+        report::same(u8(tokens.last().type), 255, #);
+    }
+}
+
+// Money that moves between accounts. A journal owns every entry, and the accounts only refer to them.
+module ledger {
+    enum i16 currency { euro = 978, dollar = 840, yen = 392 }
+
+    const u64 history_size = u64(currency::yen) - 388;
+    private string trace = "";
+    private i32 next_number = 1;
+
+    struct amount {
+        private i64 cents;
+        currency unit = currency::euro;
+
+        constructor(f64 value, currency u = currency::euro) { cents = value * 100; unit = u; }
+        private constructor(i64 c, bool are_cents, currency u) { cents = c; unit = u; }
+
+        func plus(const ref amount other) -> amount { return amount(cents + other.cents, true, unit); }
+        func minus() -> amount { return amount(-cents, true, unit); }
+        func times(f64 factor) -> amount { return amount(i64(cents * factor), true, unit); }
+        func is_negative() -> bool { return cents < 0; }
+        func equals(amount other) -> bool { return cents == other.cents && unit == other.unit; }
+
+        func show() -> string {
+            i64 positive = is_negative() ? -cents : cents;
+            string sign = unit == currency::euro ? "€" : unit == currency::dollar ? "$" : "¥";
+            return (is_negative() ? "-" : "") + sign + positive / 100 + '.' + (positive % 100 < 10 ? "0" : "") + positive % 100;
+        }
+    }
+
+    struct entry {
+        const i32 number;
+        amount value;
+        string reason;
+
+        constructor(amount v, string r = "unknown") { number = next_number++; value = v; reason = r; }
+        destructor() { trace += "-" + number; }
+    }
+
+    struct account {
+        string owner_name;
+        private ref entry[history_size] history;
+        private u32 count;
+
+        constructor() { }
+        constructor(string name) { owner_name = name; }
+
+        func book(ref entry e) {
+            history[count % history_size] := e;
+            count++;
+        }
+
+        func balance() -> amount {
+            amount total = amount(0);
+            foreach (ref entry e in history) { if (e !== null) { total = total.plus(e.value); } }
+            return total;
+        }
+
+        func last(u32 back = 0) -> ref entry { return history[(count - 1 - back) % history_size]; }
+    }
+
+    struct journal {
+        private collections::list<owned ref entry> entries;
+        private collections::table<string, account> accounts;
+
+        func open(string name) -> ref account {
+            if (!accounts.has(name)) { accounts.set(name, account(name)); }
+            return accounts.get(name);
+        }
+
+        func move_money(string from, string to, amount a, string reason) -> bool {
+            if (a.is_negative()) { return move_money(to, from, a.minus(), reason + " (back)"); }
+            open(from).book(entries.add(new entry(a.minus(), reason)).last());
+            open(to).book(entries.add(new entry(a, reason)).last());
+            return entries.size() % 4 == 0;
+        }
+
+        func undo() { accounts = { }; entries.pop(); entries.pop(); }
+        func size() -> u64 { return entries.size(); }
+    }
+
+    func test() {
+        {
+            journal j;
+            report::same(j.move_money("ann", "bob", amount(12.34), "lunch"), false, #);
+            report::same(j.move_money("bob", "ann", amount(-5), "error"), true, #);
+            report::same(j.open("ann").balance().show(), "-€17.34", #);
+            report::same(j.open("bob").balance().show(), "€17.34", #);
+            report::same(j.open("bob").last().reason + j.open("ann").last(1).reason, "error (back)lunch", #);
+            report::same(j.open("carl").last(0) :== null, true, #);
+
+            for (i32 i = 0; i < 3; ++i) { j.move_money("dora", "carl", amount(i + 0.5).times(2.0), "gift " + i); }
+            report::same(j.open("carl").balance().equals(amount(9.0)), true, #);
+            report::same(j.open("carl").last().number, 10, #);
+            report::same(j.size(), 10, #);
+            trace = "";
+            j.undo();
+            report::same(trace, "-10-9", #);
+        }
+
+        // The list releases its array, of which the last element comes first.
+        report::same(trace, "-10-9-8-7-6-5-4-3-2-1", #);
+        report::same(amount(1.005, currency::yen).show(), "¥1.00", #);
+        report::same(amount(1, currency::dollar).equals(amount(1)), false, #);
+        report::same(sizeof(currency) * 100 + sizeof(amount), 216, #);
+        report::same(currency::yen < currency::euro && currency(840) == currency::dollar, true, #);
+    }
+}
+
+// Numbers in rows and columns, with sizes that are part of the type.
+module geometry {
+    const i32 side = 3;
+
+    struct vector<T> {
+        T x;
+        T y;
+        T z = 0;
+
+        func dot(const ref vector<T> other) -> T { return T(x * other.x + y * other.y + z * other.z); }
+        func plus(vector<T> other) -> vector<T> { other.x += x; other.y += y; other.z += z; return other; }
+        func each(ref func(T) -> T f) -> ref vector<T> { x = f(x); y = f(y); z = f(z); return this; }
+        func at(i32 i) -> ref T { if (i == 0) { return x; } else if (i == 1) { return this.y; } return z; }
+    }
+
+    struct matrix {
+        f64[side][side] cells;
+
+        func at(i32 row, i32 column) -> ref f64 { return cells[row][column]; }
+
+        func times(const ref matrix other) -> matrix {
+            matrix result;
+            for (i32 r = 0; r < side; ++r) {
+                for (i32 c = 0; c < side; ++c) {
+                    for (i32 k = 0; k < side; ++k) { result.cells[r][c] += cells[r][k] * other.cells[k][c]; }
+                }
+            }
+            return result;
+        }
+
+        func turned() -> matrix {
+            matrix result = this;
+            for (i32 r = 0; r < side; r++) { for (i32 c = 0; c < r; c++) { collections::swap(result.cells[r][c], result.at(c, r)); } }
+            return result;
+        }
+    }
+
+    func identity() -> matrix { return { cells = { { 1.0, 0.0, 0.0 }, { 0.0, 1.0, 0.0 }, { 0.0, 0.0, 1.0 } } }; }
+
+    func power(matrix m, u32 n) -> matrix {
+        matrix result = identity();
+        while (n) { if (n & 1) { result = result.times(m); } m = m.times(m); n >>= 1; }
+        return result;
+    }
+
+    // The same layout as in C, so its bytes can be copied by C.
+    struct packed { u8 a; i32 b; u8 c; f64 d; bool e; }
+    struct bytes_of<T> { u8[sizeof(T)] bytes; }
+
+    func test() {
+        matrix step = { cells = { { 1.0, 1.0, 0.0 }, { 1.0, 0.0, 0.0 }, { 0.0, 0.0, 2.0 } } };
+        matrix p = power(step, 10);
+        report::same(p.at(0, 0), 89.0, #);
+        report::same(p.cells[0][1] == p.turned().cells[0][1] && p.at(2, 2) == 1024, true, #);
+        p.at(1, 2) = -0.5;
+        p.at(1, 2) *= 3;
+        report::same(p.turned().at(2, 1), -1.5, #);
+
+        vector<i32> v = { x = 1, y = 2 };
+        vector<i32> w = v.plus({ x = 10, y = 20, z = 30 });
+        report::same(w.dot(v), 55, #);
+        report::same(w.each((i32 n) -> i32 { return n * n; }).at(2), 900, #);
+        w.at(1)--;
+        report::same(w.y, 483, #);
+        vector<u8> small = { x = 200, y = 100, z = 0 };
+        report::same(small.plus(small).x, 144, #);
+        report::same(vector<f32> { x = 0.5, y = 1.5 }.dot({ x = 2, y = 4 }), 7.0, #);
+
+        report::same(sizeof(packed), 32, #);
+        packed source = { a = 1, b = -2, c = 3, d = 0.25, e = true };
+        packed target = { a = 0, b = 0, c = 0, d = 0.0, e = false };
+        bytes_of<packed> between;
+        ptr packed from := source;
+        ptr packed to := target;
+        copy_c_bytes(ptr(between.bytes), ptr(u64_of(from)), sizeof(packed));
+        report::same(between.bytes[0] + between.bytes[8], 4, #);
+        copy_c_bytes(ptr(u64_of(to)), ptr(between.bytes), length(between.bytes));
+        report::same(target.b * i32(target.e) + target.d, -1.75, #);
+    }
+
+    // The address of a value as a number, through the bytes of the variable that has it.
+    private func u64_of(ptr packed p) -> u64 {
+        ptr ptr packed place := p;
+        u64 result = 0;
+        ptr u64 number := result;
+        p.a++;
+        number[0] = 0;
+        place[0].a--;
+        copy_address(place, number);
+        return result;
+    }
+
+    @external_c(library = "libc", name = "memcpy", platform = "macos")
+    @external_c(library = "ucrtbase", name = "memcpy", platform = "windows")
+    private ref func copy_address_bytes(ptr u64 target, ptr ptr packed source, u64 count) -> ptr u8;
+    private func copy_address(ptr ptr packed source, ptr u64 target) { copy_address_bytes(target, source, 8); }
+}
+
+script::test();
+ledger::test();
+geometry::test();
