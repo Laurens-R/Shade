@@ -21,6 +21,7 @@ namespace shade {
     class definition_numbers;
     class function_builder;
     class list_storage;
+    class source_table;
     class text_count_emitter;
     struct type_definition;
 
@@ -35,6 +36,7 @@ namespace shade {
             };
 
             bytecode_program &p_program;
+            const source_table &p_sources;
             const definition_numbers &p_numbers;
             text_count_emitter &p_text_counts;
             list_storage &p_lists;
@@ -61,7 +63,7 @@ namespace shade {
             function_number add_function(const std::string &released_name, const type_expression &type, bool is_for_elements);
 
         public:
-            step_function_emitter(bytecode_program &program, const definition_numbers &numbers, text_count_emitter &text_counts, list_storage &lists);
+            step_function_emitter(bytecode_program &program, const source_table &sources, const definition_numbers &numbers, text_count_emitter &text_counts, list_storage &lists);
 
             /// The address of the value, and the number of the step.
             static const function_signature &get_signature();

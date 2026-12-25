@@ -18,12 +18,12 @@ namespace shade {
         const auto &next_token = tokens[statement.range_from_index + 1];
 
         if (!is_in_loop) {
-            context.log_error(keyword.line, keyword.column, "This can only be used in the body of a `for`, `foreach` or `while`.");
+            context.log_error(keyword.position, "This can only be used in the body of a `for`, `foreach` or `while`.");
             return expression_parser::create_error_node();
         }
 
         if (!next_token.has_spelling(spelling::actions::end_of_statement)) {
-            context.log_error(next_token.line, next_token.column, "Only a `;` can follow `break` or `continue`.");
+            context.log_error(next_token.position, "Only a `;` can follow `break` or `continue`.");
             return expression_parser::create_error_node();
         }
 

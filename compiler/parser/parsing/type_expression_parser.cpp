@@ -126,7 +126,7 @@ namespace shade {
     }
 
     void type_expression_parser::reject(type_expression &type, const size_t token_index, const std::string_view message, const source_scope &scope) {
-        scope.context.log_error(scope.tokens[token_index].line, scope.tokens[token_index].column, message);
+        scope.context.log_error(scope.tokens[token_index].position, message);
         type.is_valid = false;
     }
 
@@ -405,7 +405,7 @@ namespace shade {
 
     std::optional<type_expression> type_expression_parser::parse_complete(const std::vector<language_token> &tokens, const token_part &part, compile_context &context, const cstring &current_namespace, const generic_scope &generics, const std::optional<code_host> &host) {
         const auto log_error = [&tokens, &context](const size_t token_index, const std::string_view message) {
-            context.log_error(tokens[token_index].line, tokens[token_index].column, message);
+            context.log_error(tokens[token_index].position, message);
             return std::nullopt;
         };
 

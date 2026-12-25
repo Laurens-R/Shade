@@ -34,7 +34,7 @@ namespace {
 
         if (!program) {
             for (const auto &error : program.error()) {
-                errors += std::to_string(error.line) + ":" + std::to_string(error.column) + " " + error.message.to_std_string() + "\n";
+                errors += std::to_string(error.position.line) + ":" + std::to_string(error.position.column) + " " + error.message.to_std_string() + "\n";
             }
         }
 
@@ -172,6 +172,6 @@ TEST(bytecode_limit_check, program_with_many_empty_functions) {
     shade::bytecode_limit_check::check(context, program);
     ASSERT_EQ(context.get_errors().size(), 1);
     //the program has no place in the source
-    EXPECT_EQ(context.get_errors()[0].line, 0);
+    EXPECT_EQ(context.get_errors()[0].position.line, 0);
     EXPECT_EQ(context.get_errors()[0].message.to_std_string(), "The program is too large. The size is 4194313, and at most 4194304 is possible.");
 }

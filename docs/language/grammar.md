@@ -7,9 +7,9 @@ Notation: `[ x ]` is optional, `{ x }` is zero or more times, `x | y` is a choic
 ## Program and declarations
 
 ```ebnf
-program             = { import | module_member } ;
+program             = { module_member } ;
 
-import              = "import" string_literal ";" ;
+import              = "import" string_literal ";" ;           (* anywhere, see below *)
 
 module_member       = { attribute } [ "private" ] ( module_definition
                                                   | struct_definition
@@ -210,6 +210,8 @@ binary_digit        = "0" | "1" ;
 hexadecimal_digit   = digit | "a" ... "f" | "A" ... "F" ;
 ```
 
+An `import` can be anywhere between two tokens. It is replaced by the content of the file [before the other rules are applied](modules.md#place-of-an-import), so no other rule contains it.
+
 For the definition of `identifier`, see [Identifiers](lexical-structure.md#identifiers).
 
 ## Errors
@@ -223,7 +225,7 @@ For the definition of `identifier`, see [Identifiers](lexical-structure.md#ident
 | Empty item in a list | A list contains two commas in a row, or starts or ends with a comma | compile |
 | Empty list | There is nothing between the `{` `}` of an enum, or the `<` `>` of generic parameters or arguments | compile |
 | Missing name | A module, struct, enum, function, parameter, variable or field has no name | compile |
-| Declaration in the wrong place | An import, module, struct, enum or function is defined inside a block, or a constructor or destructor outside a struct | compile |
+| Declaration in the wrong place | A module, struct, enum or function is defined inside a block, or a constructor or destructor outside a struct | compile |
 | `private` in the wrong place | `private` is not directly before a declaration in a module or struct, or is before a destructor | compile |
 | Import without a string | `import` is not followed by a string literal | compile |
 

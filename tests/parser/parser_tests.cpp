@@ -7,9 +7,10 @@
 #include <gtest/gtest.h>
 
 #include <compiler/compile_context.hpp>
-#include <compiler/lexer/lexer.hpp>
 #include <compiler/parser/parser.hpp>
 #include <compiler/parser/scanning/range_keys.hpp>
+
+#include "../lexer/tokenize.hpp"
 
 TEST(parser, basic_variable) {
     shade::compile_context context;
@@ -17,8 +18,7 @@ TEST(parser, basic_variable) {
         i32 test;
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -39,8 +39,7 @@ TEST(parser, basic_if) {
         };
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -63,8 +62,7 @@ TEST(parser, if_else) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -93,8 +91,7 @@ TEST(parser, if_else_if) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -126,8 +123,7 @@ TEST(parser, if_else_if_else) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -163,8 +159,7 @@ TEST(parser, basic_for) {
         };
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -186,8 +181,7 @@ TEST(parser, basic_while) {
         };
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -208,8 +202,7 @@ TEST(parser, basic_module) {
         module name { }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -234,8 +227,7 @@ TEST(parser, nested_module_2) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -271,8 +263,7 @@ TEST(parser, multiple_modules) {
         module b { }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -304,8 +295,7 @@ TEST(parser, module_with_variable) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -331,8 +321,7 @@ TEST(parser, basic_struct) {
         struct name { }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -356,8 +345,7 @@ TEST(parser, bare_function) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -383,8 +371,7 @@ TEST(parser, bare_function_with_return_type) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -412,8 +399,7 @@ TEST(parser, bare_function_with_generics_and_return_type) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -444,8 +430,7 @@ TEST(parser, struct_with_func) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -485,8 +470,7 @@ TEST(parser, module_with_func) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -528,8 +512,7 @@ TEST(parser, module_struct_func) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -575,8 +558,7 @@ TEST(parser, strings_with_the_text_of_a_symbol) {
         func b() { "{"; }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
 

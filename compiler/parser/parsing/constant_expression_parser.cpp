@@ -140,7 +140,7 @@ namespace shade {
         const auto name_index = find_unaccepted_name(tokens, expression, is_default_value, host, std::nullopt, context);
 
         if (name_index) {
-            context.log_error(tokens[*name_index].line, tokens[*name_index].column, not_constant_message);
+            context.log_error(tokens[*name_index].position, not_constant_message);
         }
 
         return !name_index;
@@ -148,7 +148,7 @@ namespace shade {
 
     bool constant_expression_parser::check_value(const ast_node &value, compile_context &context) {
         const auto log_error = [&value, &context](const cstring &message) {
-            context.log_error(value.token->line, value.token->column, message);
+            context.log_error(value.token->position, message);
             return false;
         };
 
@@ -193,7 +193,7 @@ namespace shade {
             }
 
             if (!struct_parser::complete_layout(tokens, *size.measured_type, context)) {
-                context.log_error(size.token->line, size.token->column, "The size of this type is needed to determine that same size.");
+                context.log_error(size.token->position, "The size of this type is needed to determine that same size.");
                 are_sizes_known = false;
                 return;
             }
@@ -207,7 +207,7 @@ namespace shade {
 
     std::optional<uint64_t> constant_expression_parser::calculate_array_size(const std::vector<language_token> &tokens, const ast_node &value, const language_token &first_token, compile_context &context) {
         const auto log_error = [&context](const language_token &token, const cstring &message) {
-            context.log_error(token.line, token.column, message);
+            context.log_error(token.position, message);
             return std::nullopt;
         };
 
@@ -233,7 +233,7 @@ namespace shade {
 
         if (!bits) {
             const auto &token = *bits.error().node->token;
-            context.log_error(token.line, token.column, bits.error().get_message());
+            context.log_error(token.position, bits.error().get_message());
             return std::nullopt;
         }
 

@@ -167,7 +167,7 @@ TEST(function_value_builder, declaration_with_an_error) {
         SCOPED_TRACE(code);
         analyzed_source source(shade::cstring(code + "\nfunc test() { var x := f; }"));
         EXPECT_GE(source.context.get_errors().size(), 1);
-        EXPECT_TRUE(std::ranges::all_of(source.context.get_errors(), [](const shade::diagnostic &error) { return error.line == 1; })) << source.describe_errors();
+        EXPECT_TRUE(std::ranges::all_of(source.context.get_errors(), [](const shade::diagnostic &error) { return error.position.line == 1; })) << source.describe_errors();
 
         if (const auto *const function = source.get_function("<value of f>")) {
             EXPECT_TRUE(function->has_errors);

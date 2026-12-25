@@ -17,25 +17,28 @@
 #include <runtime/standard_output.hpp>
 #include <shared/utils/cstring.hpp>
 
+#include "command_folder.hpp"
 #include "print_functions.hpp"
 
 namespace shade {
     namespace {
         constexpr std::string_view debug_option = "--debug";
+        constexpr std::string_view lib_folder_name = "lib";
         constexpr std::string_view usage = "Usage: shade [--debug] <file>";
 
         constexpr int32_t get_number(const command_exit_code code) {
             return static_cast<int32_t>(code);
         }
 
-        std::string describe(const std::string &path, const diagnostic &error) {
+        std::string describe(const diagnostic &error) {
+            const auto file = error.file.to_std_string_view();
             const auto message = error.message.to_std_string_view();
 
-            if (error.line == 0) {
-                return std::format("{}: error: {}", path, message);
+            if (error.position.line == 0) {
+                return std::format("{}: error: {}", file, message);
             }
 
-            return std::format("{}:{}:{}: error: {}", path, error.line, error.column, message);
+            return std::format("{}:{}:{}: error: {}", file, error.position.line, error.position.column, message);
         }
 
         std::string describe(const std::string &path, const load_error &error) {
@@ -69,11 +72,13 @@ namespace shade {
     }
 
     int32_t command::run_file(const command_arguments &arguments) const {
-        const auto program = compiler().compile_from_path(cstring(arguments.path), {.is_debug_build = arguments.is_debug_build});
+        const auto folder = command_folder::get();
+        const auto lib_folder = folder.empty() ? folder : folder / lib_folder_name;
+        const auto program = compiler().compile_from_path(cstring(arguments.path), {.is_debug_build = arguments.is_debug_build, .import_folder = lib_folder});
 
         if (!program) {
             for (const auto &error : program.error()) {
-                p_errors << describe(arguments.path, error) << '\n';
+                p_errors << describe(error) << '\n';
             }
 
             return get_number(command_exit_code::program_error);

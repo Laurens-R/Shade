@@ -15,6 +15,7 @@
 #include "meta/instance_origin.hpp"
 #include "meta/program_structure.hpp"
 #include "meta/source_position.hpp"
+#include "source/source_table.hpp"
 
 namespace shade {
     /// The use of generic code that the parser is working on. Errors in that code are reported at the place of use.
@@ -34,8 +35,10 @@ namespace shade {
     };
 
     struct diagnostic {
-        size_t line;
-        size_t column;
+        /// The name of the file, which can be empty for a source that is only a text.
+        cstring file;
+        /// Line 0 for an error that has no place in the source.
+        source_position position;
         cstring message;
         /// Empty for an error outside an instance.
         std::optional<position_in_instance> origin = std::nullopt;
@@ -47,8 +50,8 @@ namespace shade {
             std::vector<diagnostic> p_warnings;
             std::vector<diagnostic> p_information;
             std::vector<diagnostic> p_debug_messages;
-            std::vector<cstring> p_lookup_paths;
 
+            source_table p_source_table;
             program_structure p_program_structure;
             std::optional<generic_use> p_generic_use;
         public:
@@ -56,7 +59,7 @@ namespace shade {
             const std::vector<diagnostic> &get_warnings() const;
             const std::vector<diagnostic> &get_information() const;
             const std::vector<diagnostic> &get_debug_messages() const;
-            const std::vector<cstring> &get_lookup_paths() const;
+            source_table &get_source_table();
             program_structure &get_program_structure();
 
             /// Empty while the parser works on code that is not generic, or on the generic code itself.
@@ -66,12 +69,10 @@ namespace shade {
             /// The place outside an instance where something at the given token is used.
             source_position get_position_of_use(const language_token &token) const;
 
-            void log_error(const size_t line, const size_t column, const cstring &message);
-            void log_warning(const size_t line, const size_t column, const cstring &message);
-            void log_information(const size_t line, const size_t column, const cstring &message);
-            void log_debug(const size_t line, const size_t column, const cstring &message);
-
-            void add_lookup_path(const cstring &path);
+            void log_error(const source_position &position, const cstring &message);
+            void log_warning(const source_position &position, const cstring &message);
+            void log_information(const source_position &position, const cstring &message);
+            void log_debug(const source_position &position, const cstring &message);
     };
 } // shade
 

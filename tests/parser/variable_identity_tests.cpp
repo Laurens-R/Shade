@@ -132,12 +132,12 @@ TEST(function_positions, end_of_body) {
     parsed_source source("func f() {\n}\nstruct p {\n    constructor() {\n        f();\n    }\n}\nfunc g() {\n    ref func() h := () {\n    };\n}");
     ASSERT_EQ(source.describe_errors(), "");
 
-    EXPECT_EQ(source.get_function("f")->end_of_body, (shade::source_position{2, 1}));
-    EXPECT_EQ(source.get_function("p::constructor")->end_of_body, (shade::source_position{6, 5}));
+    EXPECT_EQ(source.get_function("f")->end_of_body, (shade::source_position{.line = 2, .column = 1}));
+    EXPECT_EQ(source.get_function("p::constructor")->end_of_body, (shade::source_position{.line = 6, .column = 5}));
 
     const auto &lambda = source.get_function("g")->ast->front().get_child_node(0).get_child_node(1);
     ASSERT_EQ(lambda.type, shade::ast_node_types::lambda);
-    EXPECT_EQ(lambda.related_function_definition->end_of_body, (shade::source_position{10, 5}));
+    EXPECT_EQ(lambda.related_function_definition->end_of_body, (shade::source_position{.line = 10, .column = 5}));
 }
 
 TEST(function_positions, first_use_of_an_instance) {

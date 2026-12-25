@@ -15,6 +15,7 @@
 
 #include "../ast/ast_node.hpp"
 #include "../ast/variable_identity.hpp"
+#include "../compile_context.hpp"
 #include "../compiler_exception.hpp"
 #include "../lang/spelling.hpp"
 #include "../meta/function_definition.hpp"
@@ -24,6 +25,7 @@
 #include "../meta/program_structure.hpp"
 #include "../meta/source_position.hpp"
 #include "../meta/value_converter.hpp"
+#include "../source/source_table.hpp"
 #include "creation/field_value_emitter.hpp"
 #include "creation/first_value_emitter.hpp"
 #include "creation/zero_value_emitter.hpp"
@@ -38,7 +40,7 @@
 #include "type_translator.hpp"
 
 namespace shade {
-    bytecode_emitter::bytecode_emitter(program_structure &structure) : p_structure(structure), p_zeros(structure), p_variable_states(p_program), p_release_functions(p_program), p_texts(p_program), p_text_counts(p_program), p_step_functions(p_program, p_numbers, p_text_counts, p_lists), p_share_functions(p_program, p_text_counts) {
+    bytecode_emitter::bytecode_emitter(compile_context &context) : p_structure(context.get_program_structure()), p_sources(context.get_source_table()), p_zeros(p_structure), p_variable_states(p_program), p_release_functions(p_program), p_texts(p_program), p_text_counts(p_program), p_step_functions(p_program, p_sources, p_numbers, p_text_counts, p_lists), p_share_functions(p_program, p_text_counts) {
     }
 
     std::vector<module_definition *> bytecode_emitter::get_modules(program_structure &structure) {
@@ -86,7 +88,7 @@ namespace shade {
     }
 
     program_context bytecode_emitter::get_context() {
-        return {.numbers = p_numbers, .zeros = p_zeros, .variable_states = p_variable_states, .step_functions = p_step_functions, .release_functions = p_release_functions, .texts = p_texts, .text_counts = p_text_counts, .share_functions = p_share_functions, .lists = p_lists};
+        return {.sources = p_sources, .numbers = p_numbers, .zeros = p_zeros, .variable_states = p_variable_states, .step_functions = p_step_functions, .release_functions = p_release_functions, .texts = p_texts, .text_counts = p_text_counts, .share_functions = p_share_functions, .lists = p_lists};
     }
 
     void bytecode_emitter::add_parameters(function_context &context) {
@@ -230,10 +232,15 @@ namespace shade {
         return values;
     }
 
-    bytecode_program bytecode_emitter::emit(program_structure &structure, const compile_options &options) {
-        bytecode_emitter emitter(structure);
+    bytecode_program bytecode_emitter::emit(compile_context &context, const compile_options &options) {
+        bytecode_emitter emitter(context);
+        auto &structure = emitter.p_structure;
         const auto functions = get_functions(structure);
-        emitter.p_program.files.push_back(options.source_name.to_std_string());
+
+        for (const auto &file : emitter.p_sources.get_files()) {
+            emitter.p_program.files.push_back(file.to_std_string());
+        }
+
         emitter.p_program.is_debug_build = options.is_debug_build;
         emitter.add_module_variables();
         emitter.add_external_functions();

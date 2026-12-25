@@ -320,7 +320,7 @@ TEST(characters, index_must_be_an_integer) {
             SCOPED_TRACE(index);
             const analyzed_source source(shade::cstring((std::string(values) + std::string(array) + "[" + std::string(index) + "]; }").c_str()));
             EXPECT_EQ(get_only_error_message(source), no_integer);
-            EXPECT_EQ(source.context.get_errors().front().line, 3);
+            EXPECT_EQ(source.context.get_errors().front().position.line, 3);
         }
 
         for (const std::string_view index : {"u", "w", "r", "q", "u + 1", "'a' - 96", "i32(x)", "i32(c)", "b ? u : 1", "b ? 'a' : 'b'", "length(d)", "a[u]", "r++", "1 << u", "i32(e)"}) {

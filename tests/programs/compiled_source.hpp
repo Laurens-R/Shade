@@ -20,7 +20,7 @@ inline shade::bytecode_program compile_source(const std::string_view source, con
 
     if (!program) {
         for (const auto &error : program.error()) {
-            ADD_FAILURE() << error.line << ":" << error.column << " " << error.message.to_std_string();
+            ADD_FAILURE() << error.position.line << ":" << error.position.column << " " << error.message.to_std_string();
         }
 
         return {};

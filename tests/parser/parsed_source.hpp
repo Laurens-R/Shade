@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,7 +17,6 @@
 #include <compiler/ast/ast_node.hpp>
 #include <compiler/compile_context.hpp>
 #include <compiler/lexer/language_token.hpp>
-#include <compiler/lexer/lexer.hpp>
 #include <compiler/lexer/token_kind.hpp>
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/meta/function_type.hpp>
@@ -27,6 +27,8 @@
 #include <compiler/parser/parser.hpp>
 #include <shared/utils/cstring.hpp>
 
+#include "../lexer/tokenize.hpp"
+
 /// Source code that has been through both passes of the parser, together with everything the results refer to.
 struct parsed_source {
     shade::compile_context context;
@@ -34,7 +36,12 @@ struct parsed_source {
     shade::parser parser;
 
     explicit parsed_source(const shade::cstring &source)
-        : tokens(shade::lexer(source, context).tokenize()), parser(context, tokens) {
+        : parsed_source([&source](shade::compile_context &context) { return tokenize(source, context); }) {
+    }
+
+    /// The parameter makes the tokens, which can come from several files.
+    explicit parsed_source(const std::function<std::vector<shade::language_token>(shade::compile_context &)> &load)
+        : tokens(load(context)), parser(context, tokens) {
         parser.first_mapping_pass();
         parser.second_parsing_pass();
         expect_marks_match_errors();
@@ -88,7 +95,7 @@ struct parsed_source {
         std::string result;
 
         for (const auto &error : context.get_errors()) {
-            result += std::to_string(error.line) + ":" + std::to_string(error.column) + " " + error.message.to_c_string() + "\n";
+            result += std::to_string(error.position.line) + ":" + std::to_string(error.position.column) + " " + error.message.to_c_string() + "\n";
         }
 
         return result;
@@ -97,7 +104,7 @@ struct parsed_source {
     /// Whether there is at least one error, and all of them have a position.
     bool has_only_errors_with_position() const {
         for (const auto &error : context.get_errors()) {
-            if (error.line == 0 || error.column == 0) {
+            if (error.position.line == 0 || error.position.column == 0) {
                 return false;
             }
         }

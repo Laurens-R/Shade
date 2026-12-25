@@ -17,7 +17,7 @@ There is one `.cpp` and `.hpp` for each domain. `main.cpp` contains the list of 
 
 | File in `benchmark` | Measures |
 |---|---|
-| `lexer_benchmarks` | converting source text into tokens |
+| `lexer_benchmarks` | converting source text into tokens, and [loading](source-loading.md) a program of one file and of many files |
 | `parser_benchmarks` | each pass of the parser |
 | `ast_benchmarks` | copying AST nodes |
 | `meta_benchmarks` | finding definitions by their path |

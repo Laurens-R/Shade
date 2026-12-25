@@ -29,7 +29,7 @@ namespace shade::benchmarks {
 
             //the emitter does not change the program, so it can be repeated
             bench.batch(instruction_count).run(std::string(kind.name), [&program] {
-                ankerl::nanobench::doNotOptimizeAway(bytecode_emitter::emit(program.context.get_program_structure()));
+                ankerl::nanobench::doNotOptimizeAway(bytecode_emitter::emit(program.context));
             });
         }
     }

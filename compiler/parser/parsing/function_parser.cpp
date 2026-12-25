@@ -15,6 +15,7 @@
 #include "../../meta/generic_scope.hpp"
 #include "../../meta/module_definition.hpp"
 #include "../../meta/program_structure.hpp"
+#include "../../meta/source_position.hpp"
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_definition.hpp"
 #include "../../meta/type_expression.hpp"
@@ -55,17 +56,15 @@ namespace shade {
             return true;
         }
 
-        size_t line = 0;
-        size_t column = 0;
+        source_position position;
 
         if (ranges.contains_key(range_keys::function_name)) {
             const auto range = ranges.get_captured_range(range_keys::function_name).value();
-            line = tokens[range.from_token_index].line;
-            column = tokens[range.from_token_index].column;
+            position = tokens[range.from_token_index].position;
         }
 
         if (!symbol_utils::is_valid_identifier(func.name)) {
-            context.log_error(line, column, "Invalid function name");
+            context.log_error(position, "Invalid function name");
             return false;
         }
 
@@ -73,24 +72,24 @@ namespace shade {
 
         if (func.is_method) {
             if (func.related_type == nullptr) {
-                context.log_error(line, column, "Could not resolve parent type.");
+                context.log_error(position, "Could not resolve parent type.");
                 return false;
             }
 
             if (func.related_type->find_field(func.name) != nullptr) {
-                context.log_error(line, column, "Function name conflicts with field in parent scope.");
+                context.log_error(position, "Function name conflicts with field in parent scope.");
                 return false;
             }
         } else {
             auto *const parent_module = program_structure.get_module_definition(func.parent_path);
 
             if (parent_module == nullptr) {
-                context.log_error(line, column, "Could not resolve parent module.");
+                context.log_error(position, "Could not resolve parent module.");
                 return false;
             }
 
             if (parent_module->find_variable(func.name) != nullptr) {
-                context.log_error(line, column, "Function name conflicts with variable in parent scope.");
+                context.log_error(position, "Function name conflicts with variable in parent scope.");
                 return false;
             }
         }
@@ -154,7 +153,7 @@ namespace shade {
 
         if (!result) {
             const auto &token = tokens[type.token_index_from];
-            context.log_error(token.line, token.column, result.error().get_message());
+            context.log_error(token.position, result.error().get_message());
         }
 
         return result.has_value();
@@ -163,7 +162,7 @@ namespace shade {
     bool function_parser::parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func, const std::optional<code_host> &host) {
         if (const auto positions = token_utils::find_outside_brackets(tokens, argument_part, spelling::functions::variable_arguments); !positions.empty()) {
             const auto &token = tokens[positions.front()];
-            context.log_error(token.line, token.column, "`...` can only be used for a function with `@external_c`, as the last parameter and after at least one other.");
+            context.log_error(token.position, "`...` can only be used for a function with `@external_c`, as the last parameter and after at least one other.");
             func.arguments.push_back({.name = cstring::empty(), .type = type_expression::create_unknown(argument_part.from_token_index, argument_part.from_token_index), .declaration_end_token_index = argument_part.end_token_index});
             return false;
         }
@@ -181,9 +180,9 @@ namespace shade {
         const bool is_default_value_missing = argument.is_valid && argument.default_value == nullptr && !func.arguments.empty() && func.arguments.back().default_value != nullptr;
 
         if (is_name_in_use) {
-            context.log_error(name_token.line, name_token.column, "An argument with this name already exists.");
+            context.log_error(name_token.position, "An argument with this name already exists.");
         } else if (is_default_value_missing) {
-            context.log_error(name_token.line, name_token.column, "This argument needs a default value, because the one before it has one.");
+            context.log_error(name_token.position, "This argument needs a default value, because the one before it has one.");
         }
 
         func.arguments.push_back({.name = argument.name, .type = argument.type, .default_value = argument.default_value, .declaration_end_token_index = argument_part.end_token_index});
@@ -197,7 +196,7 @@ namespace shade {
         const auto &first_token = tokens[return_type_range.from_token_index];
 
         if (return_type_range.from_token_index == end_token_index) {
-            context.log_error(first_token.line, first_token.column, "Expected a return type after `->`.");
+            context.log_error(first_token.position, "Expected a return type after `->`.");
             return false;
         }
 
@@ -235,7 +234,7 @@ namespace shade {
 
             if (func.kind == function_kind::destructor && !arguments.is_empty()) {
                 const auto &first_token = tokens[ranges.range_from_index];
-                context.log_error(first_token.line, first_token.column, "A destructor cannot have parameters.");
+                context.log_error(first_token.position, "A destructor cannot have parameters.");
                 func.is_signature_valid = false;
             }
 
@@ -269,7 +268,7 @@ namespace shade {
         }
 
         const auto &name_token = tokens[ranges.get_captured_range(range_keys::function_name)->from_token_index];
-        context.log_error(name_token.line, name_token.column, "The function `main` in the global module cannot have parameters or a return type. Write `func main() { }`, and use `exit` for an exit code.");
+        context.log_error(name_token.position, "The function `main` in the global module cannot have parameters or a return type. Write `func main() { }`, and use `exit` for an exit code.");
 
         return false;
     }
@@ -288,7 +287,7 @@ namespace shade {
 
             if (const auto result = type_checker::check_c_value_count(count); !result) {
                 const auto &token = tokens[argument.type.token_index_from];
-                context.log_error(token.line, token.column, result.error().get_message());
+                context.log_error(token.position, result.error().get_message());
                 return false;
             }
         }
@@ -314,7 +313,7 @@ namespace shade {
     void function_parser::parse_body(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, function_definition &func) {
         if (!ranges.contains_key(get_body_key(func.kind))) {
             const auto &first_token = tokens[ranges.range_from_index];
-            context.log_error(first_token.line, first_token.column, "Missing body in function definition");
+            context.log_error(first_token.position, "Missing body in function definition");
             return;
         }
 
@@ -328,7 +327,7 @@ namespace shade {
         }
 
         const auto &last_token = tokens[ranges.get_captured_range(get_body_key(func.kind))->to_token_index];
-        func.end_of_body = {.line = last_token.line, .column = last_token.column};
+        func.end_of_body = last_token.position;
         func.ast = std::make_shared<std::vector<ast_node>>(body_parser::parse_body(ranges.child_results, tokens, context, host_type::function, &func, false));
     }
 

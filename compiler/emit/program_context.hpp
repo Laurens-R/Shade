@@ -12,12 +12,14 @@ namespace shade {
     class module_variable_states;
     class release_function_emitter;
     class share_function_emitter;
+    class source_table;
     class step_function_emitter;
     class text_count_emitter;
     class zero_values;
 
     /// What the code of all functions shares.
     struct program_context {
+        const source_table &sources;
         const definition_numbers &numbers;
         const zero_values &zeros;
         module_variable_states &variable_states;

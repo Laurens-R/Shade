@@ -287,12 +287,8 @@ TEST(module_statements, invalid_statements) {
         {"f(); a = 1;", "<error> <error>", "1:1 " + unknown_token_message + "\n1:6 Variable not found. Make sure to declare it at a valid scope.\n"},
         {"if (a) { }", "<error>", "1:5 " + unknown_token_message + "\n"},
         {"foreach (i32 b in c) { }", "<error>", "1:19 " + unknown_token_message + "\n"},
-        {"import \"a.shade\";", "<error>", "1:1 `import` is not supported yet.\n"},
         {"i32 a; a := 1;", "(define a) <error>", "1:10 The address of a `i32` cannot change. Use `=` to change the value.\n"}
     });
-
-    expect_errors("module m { import \"a.shade\"; }", "1:12 `import` is not supported yet.\n");
-    expect_errors("func f() { import \"a.shade\"; }", "1:12 `import` is not supported yet.\n");
 }
 
 TEST(module_statements, private_statements) {

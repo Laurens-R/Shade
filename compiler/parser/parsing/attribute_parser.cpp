@@ -155,7 +155,7 @@ namespace shade {
             attributes.push_back({.name = name_token.text, .token_index = attribute_ranges.range_from_index});
 
             if (const auto message = find_error(attributes, attributes.size() - 1, function)) {
-                context.log_error(name_token.line, name_token.column, *message);
+                context.log_error(name_token.position, *message);
             }
         }
 
@@ -166,7 +166,7 @@ namespace shade {
         //an empty part has no token of its own
         const auto &first_token = tokens[part.from_token_index];
         const auto log_error = [&context](const language_token &token, const cstring &message) {
-            context.log_error(token.line, token.column, message);
+            context.log_error(token.position, message);
         };
 
         const size_t operator_index = part.from_token_index + 1;
@@ -245,7 +245,7 @@ namespace shade {
             }
 
             if (argument.is_required) {
-                context.log_error(name_token.line, name_token.column, cstring(std::format("The attribute `{}` needs the argument `{}`.", known.name, argument.name)));
+                context.log_error(name_token.position, cstring(std::format("The attribute `{}` needs the argument `{}`.", known.name, argument.name)));
             } else if (argument.has_function_name) {
                 attribute.arguments.push_back({.name = argument.name, .value = function.name, .type = context.get_program_structure().get_type_definition(argument.type_name)});
             }
@@ -278,7 +278,7 @@ namespace shade {
             complete_arguments(name_token, *known, attribute, *function, context);
 
             if (const auto message = find_repeated_platform(attributes, index)) {
-                context.log_error(name_token.line, name_token.column, *message);
+                context.log_error(name_token.position, *message);
             }
         }
     }
@@ -286,14 +286,14 @@ namespace shade {
     void attribute_parser::report_wrong_place(const std::vector<language_token> &tokens, const std::span<const parsed_ranges> ranges, compile_context &context) {
         for (const auto &attribute_ranges : ranges) {
             const auto &token = tokens[attribute_ranges.range_from_index];
-            context.log_error(token.line, token.column, "An attribute must be directly before a declaration.");
+            context.log_error(token.position, "An attribute must be directly before a declaration.");
         }
     }
 
     void attribute_parser::check_function(const std::vector<language_token> &tokens, const parsed_ranges &ranges, const function_definition &function, compile_context &context) {
         const auto log_error = [&tokens, &context](const parsed_range &range, const cstring &message) {
             const auto &token = tokens[range.from_token_index];
-            context.log_error(token.line, token.column, message);
+            context.log_error(token.position, message);
         };
 
         const auto name_range = *ranges.get_captured_range(range_keys::function_name);

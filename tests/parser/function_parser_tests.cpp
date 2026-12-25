@@ -11,7 +11,6 @@
 
 #include <compiler/ast/ast_node.hpp>
 #include <compiler/compile_context.hpp>
-#include <compiler/lexer/lexer.hpp>
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/meta/program_structure.hpp>
 #include <compiler/meta/type_definition.hpp>
@@ -21,6 +20,7 @@
 #include <compiler/parser/parsing/host_type.hpp>
 #include <shared/utils/cstring.hpp>
 
+#include "../lexer/tokenize.hpp"
 #include "parsed_source.hpp"
 
 TEST(function_parser, basic_parser) {
@@ -30,8 +30,7 @@ TEST(function_parser, basic_parser) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     ASSERT_EQ(tokens.size(), 6);
 
@@ -57,8 +56,7 @@ TEST(function_parser, basic_return) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
     parser.second_parsing_pass();
@@ -92,8 +90,7 @@ TEST(function_parser, basic_params) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     ASSERT_EQ(tokens.size(), 16);
 
@@ -125,8 +122,7 @@ TEST(function_parser, basic_param_fault) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
     parser.second_parsing_pass();
@@ -203,7 +199,7 @@ TEST(function_parser, invalid_return) {
 
 TEST(function_parser, return_outside_a_function) {
     shade::compile_context context;
-    const auto tokens = shade::lexer("return;", context).tokenize();
+    const auto tokens = tokenize("return;", context);
     const auto node = shade::expression_parser::parse(tokens, 0, tokens.size() - 1, shade::host_type::module, context.get_program_structure().get_global_module(), context);
     EXPECT_EQ(describe_node(node), "<error>");
     EXPECT_EQ(context.get_errors().size(), 1);

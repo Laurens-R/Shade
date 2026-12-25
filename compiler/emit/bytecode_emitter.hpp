@@ -24,15 +24,18 @@
 #include "zero_values.hpp"
 
 namespace shade {
+    class compile_context;
     class function_context;
     struct function_definition;
     struct module_definition;
     class program_structure;
+    class source_table;
 
     /// Makes the bytecode of a complete program. There must be no errors in the source, and the code analysis must have run. See /docs/compiler/code-generation/translation.md.
     class bytecode_emitter {
         private:
             program_structure &p_structure;
+            const source_table &p_sources;
             bytecode_program p_program;
             definition_numbers p_numbers;
             zero_values p_zeros;
@@ -44,7 +47,7 @@ namespace shade {
             step_function_emitter p_step_functions;
             share_function_emitter p_share_functions;
 
-            explicit bytecode_emitter(program_structure &structure);
+            explicit bytecode_emitter(compile_context &context);
 
             /// Must be done for all definitions first, because the code can use one that comes later.
             void add_module_variables();
@@ -64,7 +67,7 @@ namespace shade {
 
         public:
             /// Throws a `compiler_exception` if the program uses a part of the language that is not supported yet.
-            static bytecode_program emit(program_structure &structure, const compile_options &options = {});
+            static bytecode_program emit(compile_context &context, const compile_options &options = {});
 
             /// The global module first.
             static std::vector<module_definition *> get_modules(program_structure &structure);

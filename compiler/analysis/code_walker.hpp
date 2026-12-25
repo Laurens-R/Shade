@@ -631,7 +631,7 @@ namespace shade {
                 }
 
                 notify_node<ast_node_types::return_statement>(node);
-                notify_function_exit({.line = node.token->line, .column = node.token->column});
+                notify_function_exit(node.token->position);
                 p_context.get_flow().stop();
             }
 

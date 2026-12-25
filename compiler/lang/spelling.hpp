@@ -62,6 +62,13 @@ namespace shade {
             inline constexpr std::string_view keyword_private = "private";
         } // visibility
 
+        namespace imports {
+            /// The first part of the path of an import can be the name of a fixed folder. See /docs/language/modules.md#fixed-folders.
+            inline constexpr char fixed_folder_indicator = '$';
+            inline constexpr std::string_view project_folder = "$project";
+            inline constexpr std::string_view lib_folder = "$lib";
+        } // imports
+
         namespace modules {
             inline constexpr std::string_view keyword_module = "module";
             inline constexpr std::string_view keyword_import = "import";

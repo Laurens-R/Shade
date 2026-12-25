@@ -158,7 +158,7 @@ TEST(bytecode_emitter, unsupported_value_is_reported) {
     ASSERT_EQ(source.describe_errors(), "");
 
     source.get_function("test")->ast->front().get_child_node(1).value = "1e400";
-    EXPECT_THROW(shade::bytecode_emitter::emit(source.context.get_program_structure()), compiler_exception);
+    EXPECT_THROW(shade::bytecode_emitter::emit(source.context), compiler_exception);
 }
 
 TEST(bytecode_emitter, compiler_gives_the_bytecode) {
@@ -174,5 +174,5 @@ TEST(bytecode_emitter, compiler_gives_the_errors) {
 
     ASSERT_FALSE(program.has_value());
     ASSERT_EQ(program.error().size(), 1);
-    EXPECT_EQ(program.error().front().line, 1);
+    EXPECT_EQ(program.error().front().position.line, 1);
 }

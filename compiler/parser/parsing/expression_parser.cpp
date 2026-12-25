@@ -194,7 +194,7 @@ namespace shade {
 
     bool expression_parser::validate_operand_order(const std::vector<ast_node> &nodes, compile_context &context) {
         const auto log_error = [&context](const ast_node &node, const std::string &message) {
-            context.log_error(node.token->line, node.token->column, cstring(message));
+            context.log_error(node.token->position, cstring(message));
             return false;
         };
 
@@ -330,7 +330,7 @@ namespace shade {
 
             while (!operator_stack.empty() && (operator_stack.back().precedence > precedence || (operator_stack.back().precedence == precedence && !is_right_associative(node)))) {
                 if (precedence == p_comparison_precedence && operator_stack.back().precedence == p_comparison_precedence) {
-                    context.log_error(node.token->line, node.token->column, "Comparisons cannot be chained. Use `&&` or parentheses.");
+                    context.log_error(node.token->position, "Comparisons cannot be chained. Use `&&` or parentheses.");
                     return create_error_node();
                 }
 
@@ -521,7 +521,7 @@ namespace shade {
         auto *const function = get_source_function(scope);
 
         if (function == nullptr || function->this_type.is_void()) {
-            context.log_error(token.line, token.column, "`this` can only be used in a method.");
+            context.log_error(token.position, "`this` can only be used in a method.");
             return std::nullopt;
         }
 
@@ -623,7 +623,7 @@ namespace shade {
         const bool can_be_used_early = scope.is_constant && variable.is_in_module() && variable.is_constant();
 
         if (token_index < variable.declaration_end_token_index && !can_be_used_early) {
-            context.log_error(token.line, token.column, "This variable has no value yet, because its declaration has not run at this point.");
+            context.log_error(token.position, "This variable has no value yet, because its declaration has not run at this point.");
             return false;
         }
 
@@ -662,7 +662,7 @@ namespace shade {
 
         if (list.is_empty()) {
             const auto &token = tokens[from_token_index];
-            context.log_error(token.line, token.column, type_expression_parser::empty_generic_list_message);
+            context.log_error(token.position, type_expression_parser::empty_generic_list_message);
             return std::nullopt;
         }
 
@@ -821,7 +821,7 @@ namespace shade {
         }
 
         if (is_name_in_use(name_token.text, type.token_index_to, scope)) {
-            context.log_error(name_token.line, name_token.column, name_in_use_message);
+            context.log_error(name_token.position, name_in_use_message);
             return nullptr;
         }
 
@@ -895,7 +895,7 @@ namespace shade {
         const bool is_before_number = assignment_index + 1 < tokens.size() && tokens[assignment_index + 1].kind == token_kind::number;
         const bool looks_like_comparison = token.has_spelling(spelling::variables::move_assignment) && is_before_number;
 
-        context.log_error(token.line, token.column, looks_like_comparison ? cstring(std::format("{} Write a space after the `<` to compare with a negative number.", message)) : cstring(message));
+        context.log_error(token.position, looks_like_comparison ? cstring(std::format("{} Write a space after the `<` to compare with a negative number.", message)) : cstring(message));
     }
 
     void expression_parser::set_variable(ast_node &node, const found_variable &variable, const language_token &token) {
@@ -922,7 +922,7 @@ namespace shade {
 
     void expression_parser::log_type_error(const type_error &error, const language_token &value_token, compile_context &context) {
         const auto &token = error.node != nullptr ? *error.node->token : value_token;
-        context.log_error(token.line, token.column, error.get_message());
+        context.log_error(token.position, error.get_message());
     }
 
     void expression_parser::set_type(ast_node &node, const std::optional<type_expression> &type) {
@@ -937,7 +937,7 @@ namespace shade {
         constexpr std::string_view invalid_target_message = "Only a variable, field or element can be assigned to, or the type of the declaration is unknown.";
 
         const auto log_error = [&context](const language_token &token, const std::string_view message) {
-            context.log_error(token.line, token.column, message);
+            context.log_error(token.position, message);
             return false;
         };
 
@@ -980,7 +980,7 @@ namespace shade {
         const auto argument_range = argument_result.get_captured_range(range_keys::function_arguments);
 
         if (!argument_result.matched || !argument_range) {
-            context.log_error(call_node.token->line, call_node.token->column, "The arguments of this function call are never closed.");
+            context.log_error(call_node.token->position, "The arguments of this function call are never closed.");
             return std::nullopt;
         }
 
@@ -1101,7 +1101,7 @@ namespace shade {
         const auto condition_begin = condition_nodes.empty() ? nodes.begin() : std::next(condition_nodes.begin());
 
         if (condition_begin == nodes.end()) {
-            context.log_error(token.line, token.column, "`?` has no value to its left.");
+            context.log_error(token.position, "`?` has no value to its left.");
             return false;
         }
 
@@ -1126,7 +1126,7 @@ namespace shade {
         }
 
         if (!separator) {
-            context.log_error(token.line, token.column, "Expected a `:` and a second value after this `?`.");
+            context.log_error(token.position, "Expected a `:` and a second value after this `?`.");
             return false;
         }
 
@@ -1172,13 +1172,13 @@ namespace shade {
         }
 
         if (split_call_arguments(tokens, value).size() != 1) {
-            context.log_error(node.token->line, node.token->column, measured_value_count_message);
+            context.log_error(node.token->position, measured_value_count_message);
             return false;
         }
 
         if (is_declaration) {
             const auto &value_token = tokens[value.from_token_index];
-            context.log_error(value_token.line, value_token.column, "Only a type can be used in this `sizeof`. The types of variables are not all known here, so an expression is not supported yet.");
+            context.log_error(value_token.position, "Only a type can be used in this `sizeof`. The types of variables are not all known here, so an expression is not supported yet.");
             return false;
         }
 
@@ -1210,14 +1210,14 @@ namespace shade {
         const auto value_range = value_result.get_captured_range(range_keys::statement_expression);
 
         if (!value_result.matched || !value_range) {
-            context.log_error(sizeof_token.line, sizeof_token.column, "The value of this `sizeof` is never closed. Check for a missing `)`.");
+            context.log_error(sizeof_token.position, "The value of this `sizeof` is never closed. Check for a missing `)`.");
             return std::nullopt;
         }
 
         const token_part value_part = {value_range->from_token_index + 1, value_range->to_token_index};
 
         if (value_part.is_empty()) {
-            context.log_error(sizeof_token.line, sizeof_token.column, measured_value_count_message);
+            context.log_error(sizeof_token.position, measured_value_count_message);
             return std::nullopt;
         }
 
@@ -1240,7 +1240,7 @@ namespace shade {
     std::optional<size_t> expression_parser::parse_length(ast_node &node, const std::vector<language_token> &tokens, const size_t length_token_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
         const auto &length_token = tokens[length_token_index];
         const auto log_error = [&length_token, &context](const std::string_view message) {
-            context.log_error(length_token.line, length_token.column, message);
+            context.log_error(length_token.position, message);
             return std::nullopt;
         };
 
@@ -1281,7 +1281,7 @@ namespace shade {
     std::optional<size_t> expression_parser::parse_substring(ast_node &node, const std::vector<language_token> &tokens, const size_t substring_token_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
         const auto &substring_token = tokens[substring_token_index];
         const auto log_error = [&substring_token, &context](const std::string_view message) {
-            context.log_error(substring_token.line, substring_token.column, message);
+            context.log_error(substring_token.position, message);
             return std::nullopt;
         };
 
@@ -1331,7 +1331,7 @@ namespace shade {
     std::optional<size_t> expression_parser::parse_conversion(ast_node &node, const std::vector<language_token> &tokens, const size_t type_token_index, const size_t arguments_index, const type_expression &type, const size_t last_token_index, const name_scope &scope, compile_context &context) {
         const auto &type_token = tokens[type_token_index];
         const auto log_error = [&type_token, &context](const std::string_view message) {
-            context.log_error(type_token.line, type_token.column, message);
+            context.log_error(type_token.position, message);
             return std::nullopt;
         };
 
@@ -1405,7 +1405,7 @@ namespace shade {
 
     bool expression_parser::parse_enum_value(ast_node &node, const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index, type_definition &enum_definition, const name_scope &scope, compile_context &context) {
         const auto log_error = [&context](const language_token &token, const std::string_view message) {
-            context.log_error(token.line, token.column, message);
+            context.log_error(token.position, message);
             return false;
         };
 
@@ -1495,7 +1495,7 @@ namespace shade {
         const auto type = has_derived_arguments ? type_expression{.type = structs.front()} : type_expression_parser::parse(tokens, type_token_index, generic_arguments.next_token_index - 1, context, module_path, generics, get_body_host(scope));
 
         if (!type) {
-            context.log_error(node.token->line, node.token->column, unknown_token_message);
+            context.log_error(node.token->position, unknown_token_message);
             return std::nullopt;
         }
 
@@ -1523,7 +1523,7 @@ namespace shade {
         if (is_allocated && !type_checker::is_struct_value(*type)) {
             //the `new` comes directly before the type
             const auto &new_token = tokens[type_token_index - 1];
-            context.log_error(new_token.line, new_token.column, invalid_allocation_message);
+            context.log_error(new_token.position, invalid_allocation_message);
             return std::nullopt;
         }
 
@@ -1568,7 +1568,7 @@ namespace shade {
         }
 
         if (variable.constant_state == layout_state::in_progress) {
-            context.log_error(name_token.line, name_token.column, "The value of this constant depends on itself.");
+            context.log_error(name_token.position, "The value of this constant depends on itself.");
             return false;
         }
 
@@ -1578,7 +1578,7 @@ namespace shade {
     std::optional<size_t> expression_parser::parse_new_array(ast_node &node, const std::vector<language_token> &tokens, const size_t type_token_index, const cstring &type_path, const written_generic_arguments &generic_arguments, const size_t last_token_index, const name_scope &scope, compile_context &context) {
         const size_t first_bracket_index = generic_arguments.next_token_index;
         const auto log_error = [&tokens, &context](const size_t token_index, const std::string_view message) {
-            context.log_error(tokens[token_index].line, tokens[token_index].column, message);
+            context.log_error(tokens[token_index].position, message);
             return std::nullopt;
         };
 
@@ -1679,7 +1679,7 @@ namespace shade {
         }
 
         const auto log_error = [&node, &context] {
-            context.log_error(node.token->line, node.token->column, unknown_token_message);
+            context.log_error(node.token->position, unknown_token_message);
             return std::nullopt;
         };
 
@@ -1708,7 +1708,7 @@ namespace shade {
     std::optional<size_t> expression_parser::parse_allocation(ast_node &node, const std::vector<language_token> &tokens, const size_t new_token_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
         const size_t value_index = new_token_index + 1;
         const auto log_error = [&tokens, new_token_index, &context] {
-            context.log_error(tokens[new_token_index].line, tokens[new_token_index].column, invalid_allocation_message);
+            context.log_error(tokens[new_token_index].position, invalid_allocation_message);
             return std::nullopt;
         };
 
@@ -1775,7 +1775,7 @@ namespace shade {
         const auto list_result = parse_methods::get_instance().raw_scope.try_capture(tokens, from_token_index, last_token_index);
         const auto list_range = list_result.get_captured_range(range_keys::raw_scope);
         const auto log_error = [&tokens, from_token_index, &context](const std::string_view message) {
-            context.log_error(tokens[from_token_index].line, tokens[from_token_index].column, message);
+            context.log_error(tokens[from_token_index].position, message);
             return std::nullopt;
         };
 
@@ -1822,7 +1822,7 @@ namespace shade {
         const bool is_operator_valid = is_assignment_operation(operation) && get_assigned_operation(operation) == ops_and_actions::unknown;
 
         if (!is_operator_valid || !token_utils::is_identifier(name_token)) {
-            context.log_error(name_token.line, name_token.column, invalid_list_field_message);
+            context.log_error(name_token.position, invalid_list_field_message);
             return create_error_node();
         }
 
@@ -1894,7 +1894,7 @@ namespace shade {
             auto &field = *created_type.type->find_field(field_node.value);
 
             if (field.is_private && !can_access_private) {
-                context.log_error(field_node.token->line, field_node.token->column, private_member_message);
+                context.log_error(field_node.token->position, private_member_message);
                 is_valid = false;
                 continue;
             }
@@ -2175,13 +2175,13 @@ namespace shade {
         }
 
         if (values.size() != 1) {
-            context.log_error(node.token->line, node.token->column, conversion_value_count_message);
+            context.log_error(node.token->position, conversion_value_count_message);
             return false;
         }
 
         //a conversion is not a call, so there is nothing that the value could be moved to
         if (values.front()->type == ast_node_types::move) {
-            context.log_error(values.front()->token->line, values.front()->token->column, assignment_in_expression_message);
+            context.log_error(values.front()->token->position, assignment_in_expression_message);
             return false;
         }
 
@@ -2272,7 +2272,7 @@ namespace shade {
         const auto &chosen_function = *choice->function;
 
         if (chosen_function.is_method && chosen_function.is_private && !type_checker::can_access_private(*chosen_function.related_type, scope.function)) {
-            context.log_error(call_node.token->line, call_node.token->column, private_member_message);
+            context.log_error(call_node.token->position, private_member_message);
             return false;
         }
 
@@ -2385,7 +2385,7 @@ namespace shade {
 
     std::optional<size_t> expression_parser::parse_member(ast_node &value, const std::vector<language_token> &tokens, const size_t access_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
         const auto log_error = [&tokens, &context](const size_t token_index, const std::string_view message) {
-            context.log_error(tokens[token_index].line, tokens[token_index].column, message);
+            context.log_error(tokens[token_index].position, message);
             return std::nullopt;
         };
 
@@ -2482,7 +2482,7 @@ namespace shade {
         const auto index_range = bracket_result.get_captured_range(range_keys::type_expression_fixed_array_range);
 
         if (!index_range) {
-            context.log_error(first_token.line, first_token.column, "Expected an index between `[` and `]`.");
+            context.log_error(first_token.position, "Expected an index between `[` and `]`.");
             return std::nullopt;
         }
 
@@ -2567,7 +2567,7 @@ namespace shade {
             const auto &token = tokens[token_index];
 
             if (chain_length == limits::maximum_chain_length) {
-                context.log_error(token.line, token.column, cstring(std::format("This chain is too long. At most {} members, indexes and calls can follow a value.", limits::maximum_chain_length)));
+                context.log_error(token.position, cstring(std::format("This chain is too long. At most {} members, indexes and calls can follow a value.", limits::maximum_chain_length)));
                 return std::nullopt;
             }
 
@@ -2707,7 +2707,7 @@ namespace shade {
             }
 
             if (current_token.has_spelling(spelling::structs::member_access)) {
-                context.log_error(current_token.line, current_token.column, "`.` has no value to its left.");
+                context.log_error(current_token.position, "`.` has no value to its left.");
                 return false;
             }
 
@@ -2728,7 +2728,7 @@ namespace shade {
 
                 //outside a body, there is nothing that could run a lambda
                 if (!host) {
-                    context.log_error(current_token.line, current_token.column, unknown_token_message);
+                    context.log_error(current_token.position, unknown_token_message);
                     return false;
                 }
 
@@ -2748,7 +2748,7 @@ namespace shade {
                 const auto group_range = group_result.get_captured_range(range_keys::statement_expression);
 
                 if (!group_result.matched || !group_range) {
-                    context.log_error(current_token.line, current_token.column, "Could not parse sub expression. Check for a missing `)`.");
+                    context.log_error(current_token.position, "Could not parse sub expression. Check for a missing `)`.");
                     return false;
                 }
 
@@ -2867,7 +2867,7 @@ namespace shade {
 
             if (variable) {
                 if (generic_arguments->types) {
-                    context.log_error(current_token.line, current_token.column, no_function_message);
+                    context.log_error(current_token.position, no_function_message);
                     return false;
                 }
 
@@ -2888,7 +2888,7 @@ namespace shade {
 
             if (auto *const enum_definition = find_enum_of_value(symbol_path, scope, context)) {
                 if (generic_arguments->types) {
-                    context.log_error(current_token.line, current_token.column, no_function_message);
+                    context.log_error(current_token.position, no_function_message);
                     return false;
                 }
 
@@ -2927,7 +2927,7 @@ namespace shade {
                 const auto *const source_function = get_source_function(scope);
 
                 if (first_function.is_method && (source_function == nullptr || source_function->related_type != first_function.related_type)) {
-                    context.log_error(current_token.line, current_token.column, "A method needs a value to work on. Call it with `.` after that value.");
+                    context.log_error(current_token.position, "A method needs a value to work on. Call it with `.` after that value.");
                     return false;
                 }
 
@@ -2938,7 +2938,7 @@ namespace shade {
 
                 if (!is_followed_by_call) {
                     if (first_function.is_method) {
-                        context.log_error(current_token.line, current_token.column, method_without_call_message);
+                        context.log_error(current_token.position, method_without_call_message);
                         return false;
                     }
 
@@ -2976,7 +2976,7 @@ namespace shade {
                 continue;
             }
 
-            context.log_error(current_token.line, current_token.column, unknown_token_message);
+            context.log_error(current_token.position, unknown_token_message);
             return false;
         }
 
@@ -2986,7 +2986,7 @@ namespace shade {
     ast_node expression_parser::parse_value(const std::vector<language_token> &tokens, const token_part &expression, const name_scope &scope, compile_context &context) {
         if (expression.is_empty()) {
             const auto &token = tokens[std::min(expression.from_token_index, tokens.size() - 1)];
-            context.log_error(token.line, token.column, "Expected an expression.");
+            context.log_error(token.position, "Expected an expression.");
             return create_error_node();
         }
 
@@ -3007,7 +3007,7 @@ namespace shade {
         //quotes do not become a node, so without a string between them there is nothing left
         if (nodes.empty()) {
             const auto &token = tokens[expression.from_token_index];
-            context.log_error(token.line, token.column, "Expected an expression.");
+            context.log_error(token.position, "Expected an expression.");
             return create_error_node();
         }
 
@@ -3084,7 +3084,7 @@ namespace shade {
 
         //a `const ref` would only refer to a copy
         if (is_text && is_reference && !type.is_array() && !type.is_function()) {
-            context.log_error(name_token.line, name_token.column, "The variable of a `foreach` over a string gets a copy of each character, so it cannot be a `ref` or `ptr`.");
+            context.log_error(name_token.position, "The variable of a `foreach` over a string gets a copy of each character, so it cannot be a `ref` or `ptr`.");
             return false;
         }
 
@@ -3097,9 +3097,9 @@ namespace shade {
 
         //the normal message tells which operator to use, but a `foreach` has none
         if (result.error().reason == type_error_reason::needs_move_operator) {
-            context.log_error(name_token.line, name_token.column, "The variable of a `foreach` cannot be an `owned ref`, because the array still owns its elements.");
+            context.log_error(name_token.position, "The variable of a `foreach` cannot be an `owned ref`, because the array still owns its elements.");
         } else if (result.error().reason == type_error_reason::array_needs_move_operator) {
-            context.log_error(name_token.line, name_token.column, "The variable of a `foreach` cannot be an `owned` array, because the array around it still owns its elements.");
+            context.log_error(name_token.position, "The variable of a `foreach` cannot be an `owned` array, because the array around it still owns its elements.");
         } else {
             log_type_error(result.error(), name_token, context);
         }
@@ -3112,7 +3112,7 @@ namespace shade {
 
         if (!type) {
             const auto &token = tokens[declaration.from_token_index];
-            context.log_error(token.line, token.column, "Expected a type and a name before the `in`.");
+            context.log_error(token.position, "Expected a type and a name before the `in`.");
             return false;
         }
 
@@ -3121,7 +3121,7 @@ namespace shade {
         const bool is_followed_by_in = end_of_name >= declaration.end_token_index;
 
         if (!is_followed_by_in && token_utils::is_identifier(tokens[name_index])) {
-            context.log_error(tokens[end_of_name].line, tokens[end_of_name].column, "Only `in` can follow the name of the variable in a `foreach`.");
+            context.log_error(tokens[end_of_name].position, "Only `in` can follow the name of the variable in a `foreach`.");
         }
 
         //the variable still exists after an error, so that using it does not give more errors
@@ -3154,7 +3154,7 @@ namespace shade {
     ast_node expression_parser::parse_return(const std::vector<language_token> &tokens, const token_part &statement, const name_scope &scope, compile_context &context) {
         const auto &return_token = tokens[statement.from_token_index];
         const auto log_error = [&return_token, &context](const std::string_view message) {
-            context.log_error(return_token.line, return_token.column, message);
+            context.log_error(return_token.position, message);
             return create_error_node();
         };
 
@@ -3253,7 +3253,7 @@ namespace shade {
 
     ast_node expression_parser::parse(const std::vector<language_token> &tokens, const size_t expression_from_index, const size_t expression_to_index, const host_type host_environment_type, void *host_environment, compile_context &context) {
         if (host_environment_type == host_type::type) {
-            context.log_error(tokens[expression_from_index].line, tokens[expression_from_index].column, "Statements are not allowed within a type definition: use a method instead.");
+            context.log_error(tokens[expression_from_index].position, "Statements are not allowed within a type definition: use a method instead.");
             return create_error_node();
         }
 
@@ -3272,16 +3272,11 @@ namespace shade {
         const auto scope = get_name_scope(host_environment_type, host_environment);
         const auto &first_token = tokens[statement.from_token_index];
 
-        if (first_token.has_spelling(spelling::modules::keyword_import)) {
-            context.log_error(first_token.line, first_token.column, "`import` is not supported yet.");
-            return create_error_node();
-        }
-
         if (first_token.has_spelling(spelling::visibility::keyword_private)) {
             statement.from_token_index++;
 
             if (host_environment_type != host_type::module || !find_declared_name(tokens, statement)) {
-                context.log_error(first_token.line, first_token.column, "`private` can only be used for a declaration in a module or struct.");
+                context.log_error(first_token.position, "`private` can only be used for a declaration in a module or struct.");
                 return create_error_node();
             }
         }
@@ -3307,7 +3302,7 @@ namespace shade {
 
         if (assignment_index == statement.from_token_index) {
             const auto &token = tokens[assignment_index];
-            context.log_error(token.line, token.column, "Assignment at start of expression. An assignment must always point to a variable or field.");
+            context.log_error(token.position, "Assignment at start of expression. An assignment must always point to a variable or field.");
             return create_error_node();
         }
 
@@ -3340,7 +3335,7 @@ namespace shade {
         }
 
         if (is_type_inferred && !has_assignment) {
-            context.log_error(definition_node.token->line, definition_node.token->column, "A variable that is declared with `var` needs an initial value, because its type follows from it.");
+            context.log_error(definition_node.token->position, "A variable that is declared with `var` needs an initial value, because its type follows from it.");
             definition_node.node_state = ast_node_state::compiler_error;
             return definition_node;
         }

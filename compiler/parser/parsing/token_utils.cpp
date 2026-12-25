@@ -106,8 +106,9 @@ namespace shade {
     bool token_utils::are_adjacent_symbols(const language_token &first, const language_token &second) {
         return first.kind == token_kind::symbol
                && second.kind == token_kind::symbol
-               && first.line == second.line
-               && first.column + first.text.length() == second.column;
+               && first.position.part == second.position.part
+               && first.position.line == second.position.line
+               && first.position.column + first.text.length() == second.position.column;
     }
 
     path_in_source token_utils::read_path(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t last_token_index) {

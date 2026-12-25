@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -43,7 +44,7 @@ struct definition_builder_tests : testing::Test {
     type_expression i32_value = {.type = program.get_type_definition("i32")};
     type_expression i64_value = {.type = program.get_type_definition("i64")};
 
-    generated_origin create_origin(const size_t line, const function_definition *surrounding_function) const {
+    generated_origin create_origin(const uint32_t line, const function_definition *surrounding_function) const {
         return {.kind = generated_kind::lambda, .position = {.line = line, .column = 5}, .surrounding_function = surrounding_function};
     }
 };

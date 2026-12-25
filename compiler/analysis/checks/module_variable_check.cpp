@@ -21,10 +21,6 @@
 #include "../analysis_context.hpp"
 
 namespace shade {
-    static source_position get_position(const ast_node &node) {
-        return {.line = node.token->line, .column = node.token->column};
-    }
-
     /// Calls the action for the callers of each function in the list, and for their callers if the action returns true for them.
     static void visit_callers(const std::vector<std::vector<size_t>> &callers, std::vector<size_t> functions, const auto &visit) {
         while (!functions.empty()) {
@@ -236,7 +232,7 @@ namespace shade {
         switch (node.type) {
             case ast_node_types::function_call:
                 if (!node.is_function_value) {
-                    add_call(get_position(node), node.related_function_definition);
+                    add_call(node.token->position, node.related_function_definition);
                 }
 
                 return;
@@ -245,12 +241,12 @@ namespace shade {
                 return;
             case ast_node_types::variable_definition:
                 if (node.get_child_node_count() == 0 && &node != p_foreach_variable) {
-                    add_zero_value(get_position(node), node.related_type_expression);
+                    add_zero_value(node.token->position, node.related_type_expression);
                 }
 
                 return;
             case ast_node_types::zero_value:
-                return add_zero_value(get_position(node), node.related_type_expression);
+                return add_zero_value(node.token->position, node.related_type_expression);
             case ast_node_types::exit_statement:
                 if (p_is_in_function && p_context.get_flow().is_reachable()) {
                     p_functions.back().may_not_return = true;

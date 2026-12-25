@@ -12,7 +12,10 @@
 #include <gtest/gtest.h>
 
 #include <command/command.hpp>
+#include <command/command_folder.hpp>
 #include <shared/platform.hpp>
+
+#include "../source/source_folder.hpp"
 
 using shade::command;
 
@@ -327,4 +330,40 @@ TEST(command, error_of_the_program_is_written_once) {
 TEST(command, exit_with_blocks_that_are_left) {
     const source_file file(std::string(circle) + "exit 4;");
     expect_output({"--debug", file.get_path()}, 4, "");
+}
+
+TEST(command, errors_in_an_imported_file) {
+    const source_folder folder;
+    const auto path = folder.get("main.shade").string();
+    const auto imported_path = folder.get("a.shade").string();
+
+    folder.add("main.shade", "import \"none.shade\";");
+    expect_output({path}, 1, path + ":1:8: error: The file `none.shade` cannot be found.\n");
+
+    folder.add("main.shade", "import \"a.shade\";");
+    folder.add("a.shade", "\ni32 a = b;");
+    expect_output({path}, 1, imported_path + ":2:9: error: Could not parse expression. Unknown token found.\n");
+
+    folder.add("a.shade", "i32 zero = 0;\n\nexit 1 / zero;");
+    expect_output({path}, 1, imported_path + ":3: An integer is divided by zero.\n");
+
+    folder.add("a.shade", circle);
+    expect_output({"--debug", path}, 0, imported_path + ":2: 1 block was not released.\n" + imported_path + ":3: 1 block was not released.\n");
+}
+
+TEST(command, lib_folder_is_next_to_the_command) {
+    //the command of a test is the program with the tests
+    const auto lib_folder = shade::command_folder::get() / "lib";
+    const auto imported_file = lib_folder / "shade_command_lib_folder_test.shade";
+    std::filesystem::create_directories(lib_folder);
+    std::ofstream(imported_file, std::ios::binary) << "func get() -> i32 { return 42; }";
+
+    const source_file file("import \"shade_command_lib_folder_test.shade\"; exit get();");
+    expect_output({file.get_path()}, 42, "");
+
+    const source_folder folder;
+    folder.add("main.shade", "import \"$lib/shade_command_lib_folder_test.shade\"; exit get();");
+    expect_output({folder.get("main.shade").string()}, 42, "");
+
+    std::filesystem::remove(imported_file);
 }

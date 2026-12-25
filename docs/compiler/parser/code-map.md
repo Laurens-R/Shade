@@ -33,7 +33,7 @@ In each scope, the parser tries the rules in a fixed order and uses the first on
 
 ## Token kinds
 
-A token has a text, a position in the source, and a kind:
+A token has a text, a [position in the source](../source-loading.md#positions), and a kind:
 
 | `token_kind` | Tokens |
 |---|---|

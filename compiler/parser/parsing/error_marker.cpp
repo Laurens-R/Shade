@@ -17,13 +17,9 @@
 #include "../../meta/variable_definition.hpp"
 
 namespace shade {
-    static source_position get_position(const language_token &token) {
-        return {token.line, token.column};
-    }
-
     /// Whether a position is in a range of tokens, or between two of them. The lexer can report something that has no token.
     static bool contains_position(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index, const source_position &position) {
-        return get_position(tokens[from_token_index]) <= position && position <= get_position(tokens[to_token_index]);
+        return tokens[from_token_index].position <= position && position <= tokens[to_token_index].position;
     }
 
     static size_t get_first_token_index(const variable_definition &variable) {
@@ -82,7 +78,7 @@ namespace shade {
         auto &program_structure = context.get_program_structure();
 
         for (const auto &error : context.get_errors()) {
-            const source_position position = {error.line, error.column};
+            const source_position position = error.position;
 
             //the last definition around the position is the innermost one
             const auto inside_to_outside = std::views::reverse(definitions);

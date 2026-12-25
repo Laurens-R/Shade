@@ -4,7 +4,6 @@
 
 #include "step_function_emitter.hpp"
 
-#include <cstdint>
 #include <format>
 #include <ranges>
 
@@ -16,6 +15,7 @@
 #include "../../meta/function_definition.hpp"
 #include "../../meta/type_definition.hpp"
 #include "../../meta/variable_definition.hpp"
+#include "../../source/source_table.hpp"
 #include "../definition_numbers.hpp"
 #include "../texts/text_count_emitter.hpp"
 #include "../type_translator.hpp"
@@ -23,7 +23,7 @@
 #include "release_rules.hpp"
 
 namespace shade {
-    step_function_emitter::step_function_emitter(bytecode_program &program, const definition_numbers &numbers, text_count_emitter &text_counts, list_storage &lists) : p_program(program), p_numbers(numbers), p_text_counts(text_counts), p_lists(lists) {
+    step_function_emitter::step_function_emitter(bytecode_program &program, const source_table &sources, const definition_numbers &numbers, text_count_emitter &text_counts, list_storage &lists) : p_program(program), p_sources(sources), p_numbers(numbers), p_text_counts(text_counts), p_lists(lists) {
     }
 
     const function_signature &step_function_emitter::get_signature() {
@@ -159,7 +159,7 @@ namespace shade {
 
         if (const auto *const destructor = type.type->find_destructor()) {
             const auto others = start_part(1);
-            builder.set_position({.file = file_number{0}, .line = static_cast<uint32_t>(destructor->end_of_body.line)});
+            builder.set_position({.file = p_sources.get_file(destructor->end_of_body), .line = destructor->end_of_body.line});
             builder.calls.call(p_numbers.get_function(*destructor), {address});
             builder.set_position({});
             builder.block_ends.return_values();

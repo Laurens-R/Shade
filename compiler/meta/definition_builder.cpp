@@ -22,7 +22,10 @@ namespace shade {
                     const auto *const function = origin.surrounding_function;
                     const auto surroundings = function == nullptr ? "" : std::format(" of {}", function->full_path.to_c_string());
 
-                    return std::format("lambda {}:{}{}", origin.position.line, origin.position.column, surroundings);
+                    //two files can both have a lambda at the same line and column
+                    const auto part = origin.position.part == 0 ? "" : std::format("{}:", origin.position.part);
+
+                    return std::format("lambda {}{}:{}{}", part, origin.position.line, origin.position.column, surroundings);
                 }
                 case generated_kind::external_function_value:
                     if (origin.external_function == nullptr) {

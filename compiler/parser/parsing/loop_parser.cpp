@@ -25,7 +25,7 @@ namespace shade {
         constexpr size_t update_index = 2;
 
         const auto log_error = [&](const size_t token_index, const std::string_view message) {
-            context.log_error(tokens[token_index].line, tokens[token_index].column, message);
+            context.log_error(tokens[token_index].position, message);
             return false;
         };
 
@@ -88,7 +88,7 @@ namespace shade {
 
         if (!header_range) {
             const auto &first_token = tokens[for_ranges.range_from_index];
-            context.log_error(first_token.line, first_token.column, "Missing for-loop conditions");
+            context.log_error(first_token.position, "Missing for-loop conditions");
             for_node.node_state = ast_node_state::compiler_error;
             return for_node;
         }
@@ -114,7 +114,7 @@ namespace shade {
         const auto header_range = foreach_ranges.get_captured_range(range_keys::foreach_loop_header);
 
         if (!header_range) {
-            context.log_error(foreach_node.token->line, foreach_node.token->column, "Missing header of the foreach loop.");
+            context.log_error(foreach_node.token->position, "Missing header of the foreach loop.");
             foreach_node.node_state = ast_node_state::compiler_error;
             return foreach_node;
         }
@@ -127,7 +127,7 @@ namespace shade {
 
         if (separators.empty()) {
             const auto &header_token = tokens[header_range->from_token_index];
-            context.log_error(header_token.line, header_token.column, "Expected `in` between the variable and the array of a `foreach`.");
+            context.log_error(header_token.position, "Expected `in` between the variable and the array of a `foreach`.");
         } else {
             is_valid = expression_parser::parse_foreach_header(foreach_node, tokens, {header.from_token_index, separators.front()}, {separators.front() + 1, header.end_token_index}, block_host, host_environment, context);
         }

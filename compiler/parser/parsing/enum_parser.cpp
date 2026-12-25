@@ -36,7 +36,7 @@ namespace shade {
         const auto *const integer_type = context.get_program_structure().get_type_definition(type_token.text);
 
         if (integer_type == nullptr || !integer_type->is_integer()) {
-            context.log_error(type_token.line, type_token.column, "The type of an enum must be an integer type.");
+            context.log_error(type_token.position, "The type of an enum must be an integer type.");
             return;
         }
 
@@ -45,7 +45,7 @@ namespace shade {
 
     std::optional<uint64_t> enum_parser::parse_value(const std::vector<language_token> &tokens, const token_part &value_part, const size_t name_index, declaration_scope &scope, const type_definition &type, compile_context &context) {
         const auto log_error = [&context](const language_token &token, const cstring &message) {
-            context.log_error(token.line, token.column, message);
+            context.log_error(token.position, message);
             return std::nullopt;
         };
 
@@ -83,7 +83,7 @@ namespace shade {
 
     std::optional<uint64_t> enum_parser::parse_entry(const std::vector<language_token> &tokens, const token_part &part, declaration_scope &scope, const std::optional<uint64_t> previous_value, type_definition &type, compile_context &context) {
         const auto log_error = [&context](const language_token &token, const cstring &message) {
-            context.log_error(token.line, token.column, message);
+            context.log_error(token.position, message);
         };
 
         const auto &name_token = tokens[part.from_token_index];
@@ -132,7 +132,7 @@ namespace shade {
 
         if (contents.is_empty()) {
             const auto &begin_token = tokens[body->from_token_index];
-            context.log_error(begin_token.line, begin_token.column, "An enum needs at least one name.");
+            context.log_error(begin_token.position, "An enum needs at least one name.");
             return;
         }
 
@@ -150,7 +150,7 @@ namespace shade {
 
             const bool is_last = index + 1 == parts.size();
             const auto &comma = tokens[is_last ? commas.back() : commas[index]];
-            context.log_error(comma.line, comma.column, is_last ? "There cannot be a comma after the last name." : "Expected a name.");
+            context.log_error(comma.position, is_last ? "There cannot be a comma after the last name." : "Expected a name.");
         }
     }
 

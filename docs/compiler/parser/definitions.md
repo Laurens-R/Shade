@@ -182,7 +182,7 @@ The statements of all modules are parsed in the order of the source, so not modu
 - `private` can only be used for a declaration of the module itself. It is an error before any other statement, also before a declaration in a block.
 - A statement that directly uses a variable of a module before the end of its declaration is an error, because the variable has no value yet. This also holds for a variable of another module, and for the initial value of the variable itself. For a local variable, only the last one applies, see [Expressions](expressions.md#1-declaration-or-assignment). All modules are in the same list of tokens, so the position of a token tells which of two statements runs first.
 - A function that uses such a variable is not checked here. That belongs to the checks of complete code, see [Type checker](../type-checker.md#scope).
-- `import` gives the error that it is not supported yet.
+- An `import` has already been performed by the [`source_loader`](../source-loading.md).
 
 Each module has its own list, although the statements of all modules [run in the order of the source](../../language/modules.md#program-start). That order follows from the position of `token`, which every node of a statement has, except an `empty` one. A later step that needs the order of the whole program, such as generating code, combines the lists and sorts the statements by that position. The order is not stored separately.
 

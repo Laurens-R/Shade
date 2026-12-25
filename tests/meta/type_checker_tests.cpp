@@ -130,7 +130,7 @@ TEST_F(type_checker_tests, element_type) {
 }
 
 TEST_F(type_checker_tests, index) {
-    const shade::language_token token("3", shade::token_kind::number, 1, 1);
+    const shade::language_token token("3", shade::token_kind::number, {.line = 1, .column = 1});
     ast_node three;
     three.type = ast_node_types::constant_value;
     three.value = "3";
@@ -872,8 +872,8 @@ TEST_F(type_checker_tests, foreach_elements) {
 
 //see /docs/compiler/type-checker.md#new-arrays
 TEST_F(type_checker_tests, new_arrays) {
-    const shade::language_token zero_token("0", shade::token_kind::number, 1, 1);
-    const shade::language_token one_token("1", shade::token_kind::number, 1, 1);
+    const shade::language_token zero_token("0", shade::token_kind::number, {.line = 1, .column = 1});
+    const shade::language_token one_token("1", shade::token_kind::number, {.line = 1, .column = 1});
     const auto create_number = [](const shade::language_token &token) {
         ast_node number;
         number.type = ast_node_types::constant_value;

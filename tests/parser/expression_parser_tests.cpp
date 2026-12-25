@@ -14,7 +14,6 @@
 #include <compiler/ast/ast_node.hpp>
 #include <compiler/compile_context.hpp>
 #include <compiler/lexer/language_token.hpp>
-#include <compiler/lexer/lexer.hpp>
 #include <compiler/lexer/token_kind.hpp>
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/meta/program_structure.hpp>
@@ -24,6 +23,7 @@
 #include <compiler/parser/parsing/host_type.hpp>
 #include <shared/utils/cstring.hpp>
 
+#include "../lexer/tokenize.hpp"
 #include "parsed_source.hpp"
 
 static shade::ast_node parse_in_global_module(const std::vector<shade::language_token> &tokens, shade::compile_context &context) {
@@ -37,8 +37,7 @@ TEST(expression_parser, basic_parser) {
         10 * 20 / 12;
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     const auto node = parse_in_global_module(tokens, context);
 
@@ -58,13 +57,13 @@ TEST(expression_parser, basic_parser) {
 
 TEST(expression_parser, function_in_module) {
     shade::compile_context context;
-    const auto tokens = shade::lexer("module m { func g() { } }", context).tokenize();
+    const auto tokens = tokenize("module m { func g() { } }", context);
     auto parser = shade::parser(context, tokens);
     parser.first_mapping_pass();
     parser.second_parsing_pass();
 
     const auto &program = context.get_program_structure();
-    const auto expression_tokens = shade::lexer("m::g;", context).tokenize();
+    const auto expression_tokens = tokenize("m::g;", context);
     const auto node = parse_in_global_module(expression_tokens, context);
 
     ASSERT_EQ(node.type, shade::ast_node_types::function_call);
@@ -77,7 +76,7 @@ TEST(expression_parser, string_with_the_text_of_a_symbol) {
         SCOPED_TRACE(text);
         shade::compile_context context;
         const auto source = shade::cstring("\"") + text + "\";";
-        const auto tokens = shade::lexer(source, context).tokenize();
+        const auto tokens = tokenize(source, context);
 
         const auto &program = context.get_program_structure();
         const auto node = parse_in_global_module(tokens, context);
@@ -91,7 +90,7 @@ TEST(expression_parser, string_with_the_text_of_a_symbol) {
 
 TEST(expression_parser, character_is_distinguished_from_number) {
     shade::compile_context context;
-    const auto tokens = shade::lexer("\"a\" + 'b';", context).tokenize();
+    const auto tokens = tokenize("\"a\" + 'b';", context);
     const auto node = parse_in_global_module(tokens, context);
 
     ASSERT_EQ(node.type, shade::ast_node_types::operation);
@@ -102,7 +101,7 @@ TEST(expression_parser, character_is_distinguished_from_number) {
 }
 
 static void register_functions(const std::string_view source, shade::compile_context &context) {
-    const auto tokens = shade::lexer(source, context).tokenize();
+    const auto tokens = tokenize(source, context);
     auto parser = shade::parser(context, tokens);
     parser.first_mapping_pass();
     parser.second_parsing_pass();
@@ -122,7 +121,7 @@ TEST(expression_parser, function_call_arguments) {
         register_functions("func g() { }", context);
         const auto error_count = context.get_errors().size();
 
-        const auto tokens = shade::lexer(expression, context).tokenize();
+        const auto tokens = tokenize(expression, context);
         const auto node = parse_in_global_module(tokens, context);
 
         EXPECT_EQ(context.get_errors().size(), error_count);
@@ -136,7 +135,7 @@ TEST(expression_parser, function_call_as_operand) {
     register_functions("func g() -> i32 { }", context);
     const auto error_count = context.get_errors().size();
 
-    const auto tokens = shade::lexer("g(1) + 2;", context).tokenize();
+    const auto tokens = tokenize("g(1) + 2;", context);
     const auto node = parse_in_global_module(tokens, context);
 
     ASSERT_EQ(context.get_errors().size(), error_count);
@@ -153,7 +152,7 @@ TEST(expression_parser, invalid_function_call_arguments) {
         register_functions("func g() { }", context);
         const auto error_count = context.get_errors().size();
 
-        const auto tokens = shade::lexer(expression, context).tokenize();
+        const auto tokens = tokenize(expression, context);
         const auto node = parse_in_global_module(tokens, context);
 
         EXPECT_GT(context.get_errors().size(), error_count);
@@ -163,15 +162,14 @@ TEST(expression_parser, invalid_function_call_arguments) {
 
 TEST(expression_parser, function_call_in_function) {
     shade::compile_context context;
-    const auto tokens = shade::lexer(R"(
+    const auto tokens = tokenize(R"(
         module m {
             func g() { }
         }
         func g(i32 a) { }
         func f() { g(1); m::g(); }
     )",
-        context)
-                            .tokenize();
+        context);
     auto parser = shade::parser(context, tokens);
     parser.first_mapping_pass();
     parser.second_parsing_pass();
@@ -502,14 +500,14 @@ TEST(expression_parser, variable_of_module_is_found_in_function) {
     ASSERT_TRUE(source.context.get_errors().empty()) << source.describe_errors();
     auto *module = source.context.get_program_structure().get_module_definition("m");
 
-    const auto declaration = shade::lexer("i32 count = 1;", source.context).tokenize();
+    const auto declaration = tokenize("i32 count = 1;", source.context);
     const auto declaration_node = shade::expression_parser::parse(declaration, 0, declaration.size() - 1, shade::host_type::module, module, source.context);
     EXPECT_EQ(describe_node(declaration_node), "(define count (= count 1))");
 
     for (const std::string_view path : {"m::f", "m::n::f"}) {
         for (const std::string_view expression : {"count + 1;", "m::count + 1;", "::m::count + 1;"}) {
             SCOPED_TRACE(expression);
-            const auto tokens = shade::lexer(expression, source.context).tokenize();
+            const auto tokens = tokenize(expression, source.context);
             const auto node = shade::expression_parser::parse(tokens, 0, tokens.size() - 1, shade::host_type::function, source.get_function(path), source.context);
             EXPECT_EQ(describe_node(node), "(+ count 1)");
         }

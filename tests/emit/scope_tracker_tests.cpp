@@ -370,7 +370,7 @@ TEST(scope_tracker, code_that_runs_several_times_with_new_values) {
             return true;
         }
 
-        EXPECT_NO_THROW(shade::bytecode_emitter::emit(source.context.get_program_structure())) << code;
+        EXPECT_NO_THROW(shade::bytecode_emitter::emit(source.context)) << code;
 
         return false;
     };

@@ -79,9 +79,8 @@ geometry::point p;
 - Each file is loaded once, however often it is imported.
 - Files can import each other, directly or through other files. This is not an error. The compiler keeps track of the files that are already loaded and of those that are being loaded. Importing such a file again has no effect, so a cycle always ends.
 - All imports are performed before any code is compiled. Together, the files form one big source, which is then compiled as a whole.
-
 - The content of the imported file replaces the import. Module-level statements can therefore come before and after it.
-- An import can be placed anywhere in a file, but not inside a module, struct or function.
+- An import can be placed anywhere, see [Place of an import](#place-of-an-import).
 
 ```shade
 i32 x = 1;              // runs first
@@ -89,11 +88,73 @@ import "a.shade";       // then the statements of a.shade
 i32 y = 2;              // runs last
 ```
 
-The path of an imported file is resolved in this order. The first file that exists is used:
+### What an import makes visible
 
-1. relative to the file that contains the import
-2. relative to the project folder, which is the folder of the main file: the file that is given to the compiler
-3. relative to each search folder that was given to the compiler
+A declaration of a loaded file can be used in every other file, also in one that does not import it itself. An import therefore only determines which files are loaded, and [where](#place-of-an-import) their content is.
+
+```shade
+// main.shade
+import "game.shade";    // game.shade imports geometry.shade
+
+geometry::point p;      // allowed
+```
+
+The [global module](#the-global-module) is shared by all files too, and `private` does not hide anything in it from another file. A file that is meant to be used in other programs should therefore put its declarations in a module of its own.
+
+### Place of an import
+
+An import has no knowledge of the language: it only puts the content of the file in its place. It can therefore be placed anywhere, also inside a module, struct or function. The result must be valid Shade, as if the content had been written there.
+
+```shade
+module geometry {
+    import "shapes.shade";      // everything in shapes.shade belongs to geometry
+}
+```
+
+- Because each file is loaded once, only the first import in the big source has an effect. Another import of `shapes.shade`, in or outside another module, adds nothing.
+- A bracket or statement can start in one file and end in another. If a `}` is missing in an imported file, the error can therefore be reported in the file after it.
+- A comment, string or other token must end in the file in which it starts.
+
+### Finding a file
+
+An imported file is looked for in this order. The first file that exists is used:
+
+1. in the folder of the file that contains the import
+2. in the *lib folder*. For the [`shade` command](../runtime/loading-and-running.md#the-command), that is the folder `lib` next to the command itself. A host that uses the compiler chooses this folder, or has none.
+
+```shade
+import "shapes/circle.shade";
+import "shapes\\circle.shade";      // the same file
+import "/shared/colors.shade";      // an absolute path
+```
+
+- Both `/` and `\` can be used between folders, on every platform. In a string, a `\` is written as `\\`.
+- The path is used as it is written, so with the extension.
+- An absolute path is used directly.
+- If the compiler receives a text instead of a main file, that text has no folder. An import in it then only uses step 2.
+
+#### Fixed folders
+
+A path can start with the name of a folder. It then leads to the same file from everywhere, also if the file with the import is moved:
+
+| Name | Folder |
+|---|---|
+| `$project` | the *project folder*: the folder of the main file, which is the file that is given to the compiler. A host that uses the compiler can choose another folder. |
+| `$lib` | the lib folder |
+
+```shade
+import "$project/shapes/circle.shade";
+import "$lib/json.shade";
+```
+
+- The name is replaced by the complete path of the folder. The file is only looked for there, and not in the steps above.
+- The name must be the whole first part of the path, up to the first `/` or `\`, and is case-sensitive. `$library/a.shade` is an error, and not a file in `$lib`.
+- Every other name that starts with a `$` is an error there. In the rest of the path, a `$` is an ordinary character. A folder that is really called `$lib` can be reached with `./$lib/a.shade`.
+- If the compiler receives a text instead of a main file, there is only a `$project` if the host has chosen the folder. Without a lib folder, there is no `$lib`. Using a name without a folder is an error.
+
+#### The same file
+
+Two imports are of the same file if they lead to the same place after `..` and symbolic links have been followed. The text of the import does not matter: `import "circle.shade";` in two folders can load two different files. The main file counts as loaded from the start, so importing it has no effect.
 
 ## The global module
 
@@ -198,8 +259,10 @@ For a program of several files, the order in the [big source](#importing-files) 
 |---|---|---|
 | Path as the name of a module | A module is defined with a path, as in `module a::b { }` | compile |
 | Parts with a different visibility | A module is opened again, and only one of the two parts is marked with `private`. Reported at the part that differs from the first one. | compile |
-| Import in the wrong place | An `import` is inside a module, struct or function | compile |
-| File not found | An imported file does not exist relative to the importing file, the project folder or any search folder | compile |
+| File not found | An imported file does not exist in any of the places where it is [looked for](#finding-a-file) | compile |
+| Unknown folder name | The path of an import starts with a `$`, but not with `$project` or `$lib` | compile |
+| Folder does not exist | An import uses `$project` in a program without a project folder, or `$lib` without a lib folder | compile |
+| File cannot be read | An imported file exists, but cannot be read | compile |
 | Unknown name | A relative path has no match in the current module, any enclosing module or the global module, or a path that starts with `::` does not exist | compile |
 | Private declaration | A private module, struct, enum, function or variable is used outside the module that contains it | compile |
 | Private member | A private field, method or constructor is used outside its struct. A struct with other generic arguments is another struct. | compile |

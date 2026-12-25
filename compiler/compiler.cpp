@@ -4,79 +4,57 @@
 
 #include "compiler.hpp"
 
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <optional>
-#include <string>
-#include <string_view>
-#include <system_error>
 
 #include "analysis/code_analyzer.hpp"
 #include "emit/bytecode_emitter.hpp"
 #include "emit/bytecode_limit_check.hpp"
-#include "lexer/lexer.hpp"
+#include "lexer/language_token.hpp"
 #include "parser/parser.hpp"
+#include "source/source_loader.hpp"
 
 namespace shade {
     namespace {
-        /// Empty if the file cannot be read.
-        std::optional<std::string> read_file(const std::filesystem::path &path) {
-            std::error_code error;
-
-            //a directory can be opened on macOS, but not read
-            if (std::filesystem::is_directory(path, error)) {
-                return std::nullopt;
+        /// Does everything after loading. The tokens are empty if a file is missing.
+        std::expected<bytecode_program, std::vector<diagnostic>> compile(compile_context &context, const std::optional<std::vector<language_token>> &tokens, const compile_options &options) {
+            if (!tokens) {
+                return std::unexpected(context.get_errors());
             }
 
-            std::ifstream file(path, std::ios::binary);
+            auto parser = shade::parser(context, *tokens);
 
-            if (!file) {
-                return std::nullopt;
+            //the first pass finds all types, so that the second pass can resolve them without requiring declarations in source order.
+            parser.first_mapping_pass();
+            parser.second_parsing_pass();
+
+            //everything without an error can still be checked, so this also runs after an error of the parser
+            code_analyzer(context).analyze();
+
+            if (!context.get_errors().empty()) {
+                return std::unexpected(context.get_errors());
             }
 
-            return std::string(std::istreambuf_iterator(file), {});
+            //todo optimize the bytecode, unless this is a debug build.
+            auto program = bytecode_emitter::emit(context, options);
+            bytecode_limit_check::check(context, program);
+
+            if (!context.get_errors().empty()) {
+                return std::unexpected(context.get_errors());
+            }
+
+            return program;
         }
     }
 
     std::expected<bytecode_program, std::vector<diagnostic>> compiler::compile_from_source(const cstring &source, const compile_options &options) {
         compile_context context;
 
-        auto lexer = shade::lexer(source, context);
-        const auto tokens = lexer.tokenize();
-
-        auto parser = shade::parser(context, tokens);
-
-        //the first pass finds all types, so that the second pass can resolve them without requiring declarations in source order.
-        parser.first_mapping_pass();
-        parser.second_parsing_pass();
-
-        //everything without an error can still be checked, so this also runs after an error of the parser
-        code_analyzer(context).analyze();
-
-        if (!context.get_errors().empty()) {
-            return std::unexpected(context.get_errors());
-        }
-
-        //todo optimize the bytecode, unless this is a debug build.
-        auto program = bytecode_emitter::emit(context.get_program_structure(), options);
-        bytecode_limit_check::check(context, program);
-
-        if (!context.get_errors().empty()) {
-            return std::unexpected(context.get_errors());
-        }
-
-        return program;
+        return compile(context, source_loader(context, options).load_text(source), options);
     }
 
     std::expected<bytecode_program, std::vector<diagnostic>> compiler::compile_from_path(const cstring &source_path, const compile_options &options) {
-        const auto source = read_file(source_path.to_c_string());
+        compile_context context;
 
-        if (!source) {
-            //the error has no place in the source
-            return std::unexpected(std::vector{diagnostic{.line = 0, .column = 0, .message = "The file cannot be read."}});
-        }
-
-        return compile_from_source(cstring(std::string_view(*source)), {.is_debug_build = options.is_debug_build, .source_name = source_path});
+        return compile(context, source_loader(context, options).load_file(source_path), options);
     }
 } // shade

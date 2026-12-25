@@ -144,7 +144,7 @@ TEST(return_path_check, together_with_errors_of_the_parser) {
     //a function with an error is not analyzed, and the others are
     analyzed_source source("func f() -> i32 { unknown(); }\nfunc g() -> i32 { }");
     EXPECT_EQ(source.context.get_errors().size(), 2) << source.describe_errors();
-    EXPECT_EQ(source.context.get_errors().back().line, 2);
+    EXPECT_EQ(source.context.get_errors().back().position.line, 2);
     EXPECT_EQ(source.context.get_errors().back().message, message);
 }
 

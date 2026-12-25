@@ -100,7 +100,7 @@ namespace shade {
         }
 
         const auto &token = tokens[external_function.related_token_capture->get_captured_range(range_keys::function_name)->from_token_index];
-        const source_position position = {.line = token.line, .column = token.column};
+        const source_position position = token.position;
         const generated_origin origin = {.kind = generated_kind::external_function_value, .position = position, .external_function = &external_function};
 
         auto &value_function = definition_builder(context.get_program_structure()).create_function(origin, *external_function.related_module, create_parameters(external_function), external_function.return_type);

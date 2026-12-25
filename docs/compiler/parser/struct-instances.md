@@ -69,6 +69,8 @@ The error must be reported at the [place of use](../../language/generics/using-p
 40:5  `list<point>::sort` cannot be used: This operator cannot be used with the type `point` (12:20).
 ```
 
+If the generic code is in another file, the name of that file comes first: `(shapes/list.shade:12:20)`.
+
 There is only one instance for each combination, and each body is parsed once for it. An error is therefore reported once for each type. It marks both the instance and the code that uses it, see [Definitions with an error](ast.md#definitions-with-an-error).
 
 ## Limits

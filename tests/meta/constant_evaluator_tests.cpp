@@ -17,6 +17,7 @@
 #include <compiler/lexer/language_token.hpp>
 #include <compiler/lexer/token_kind.hpp>
 #include <compiler/meta/constant_evaluator.hpp>
+#include <compiler/meta/source_position.hpp>
 #include <compiler/meta/type_definition.hpp>
 #include <compiler/meta/type_error.hpp>
 
@@ -34,7 +35,7 @@ struct constant_evaluator_tests : testing::Test {
         ast_node node;
         node.type = ast_node_types::constant_value;
         node.value = text;
-        node.token = &tokens.emplace_back(text, kind, 1, 1);
+        node.token = &tokens.emplace_back(text, kind, shade::source_position{.line = 1, .column = 1});
 
         return node;
     }

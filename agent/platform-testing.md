@@ -26,6 +26,7 @@ Update this table in the same change as the code or the test run. It is how one 
 | the faster parser, and three crashes that its review found | all 3222 tests passed on 2026-12-25, not committed yet | never built. On the Mac, compiled only. A short text in a `cstring` has at most 15 characters there, and 22 on the Mac. If a test fails, run `cstring.*`, `name_table.*` and `path_utils.*` first |
 | the faster emitter and backend | all 3194 tests passed on 2026-12-25, not committed yet | never built. On the Mac, compiled only, and compared with an interpreter in a small x64 emulator. If a test fails, run `integer_operations.*`, `comparison_operations.*` and `value_operations.*` first: constants are now part of the instructions. |
 | part 6: function values and lambdas, also for C and the host | all 3172 tests passed on 2026-12-25, not committed yet | never built. On the Mac, compiled only, without `runtime/platform/windows`. If MSVC refuses something, look first at the templates in `runtime/host/function_creator.hpp` and `runtime/host/host_type.hpp`. |
+| `import` | all 3286 tests passed on 2026-12-25, not committed yet | never built. On the Mac, compiled only, without `command/platform/windows`. |
 | `backend`, steps 1 to 5 of the [order of building](../docs/compiler/code-generation/backend.md#order-of-building) | 132 tests passed on 2026-12-23 | never built. On the Mac, the code and the tests are compiled only. |
 
 Write in a cell: the result, the date and the commit. For x64 code that has only been compiled, write `compiled only`. Never write that x64 works because the tests on macOS pass.
@@ -126,6 +127,8 @@ These parts are only checked by reading, and are the least certain:
 - Two results of a function, in `x64/processor_registers.cpp`.
 - `xorps` and `andpd` when `asmjit` has moved a number to the stack.
 - MSVC has never compiled the tests. Some lambdas use a `constexpr` variable without capturing it, which it can reject.
+- `command/platform/windows/command_folder.cpp` has never been compiled. The tests `command_folder.*` and `command.lib_folder_is_next_to_the_command` check it.
+- Some tests of `source_loader` make symbolic links. Windows only allows that for an administrator or in developer mode, so turn that on first.
 - `runtime/platform/windows/shared_library.cpp` has never been compiled. The tests `library_finder.*` and `c_function_programs.*` check it.
 - `call_c` in `x64/c_call_operations.cpp`, mostly the variable arguments: Windows needs a floating-point one in both kinds of registers. The tests `c_call_operations.*` check it. The address of the function is in a stack slot there, because `asmjit` writes to integer registers just before the call.
 - Structs for C, in `x64/c_struct_passing.cpp` and `x64/c_call_operations.cpp`. The tests `c_struct_calls.*` compare them with the C compiler. A struct that is passed by its address is copied to a multiple of 16 bytes: no test notices if that is wrong, so check it in the debugger.

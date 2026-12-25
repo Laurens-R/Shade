@@ -72,7 +72,7 @@ namespace shade {
 
         const generic_use_scope use_scope(context, std::nullopt);
         const auto *const kind = second->is_function ? "functions" : "types";
-        context.log_error(instance.first_use.line, instance.first_use.column, cstring(std::format("`{}` keeps needing new {}, such as `{}`. Generic {} can need each other up to {} levels deep.",
+        context.log_error(instance.first_use, cstring(std::format("`{}` keeps needing new {}, such as `{}`. Generic {} can need each other up to {} levels deep.",
                                                                                                  first->name.to_c_string(), kind, second->name.to_c_string(), kind, limits::maximum_instance_level)));
     }
 
@@ -88,7 +88,7 @@ namespace shade {
         auto &queue = context.get_program_structure().get_instance_queue();
 
         const auto mark_use = [&use, &token, &context] {
-            error_marker::mark(use->definition, {token.line, token.column}, get_tokens(context));
+            error_marker::mark(use->definition, token.position, get_tokens(context));
         };
 
         //the error is reported once, at the first use, but this instance cannot be completed either
@@ -212,7 +212,7 @@ namespace shade {
         }
 
         if (is_calculated && type.is_valid && !type.has_valid_array_size()) {
-            context.log_error(token.line, token.column, type_expression_parser::array_too_large_message);
+            context.log_error(token.position, type_expression_parser::array_too_large_message);
             type.is_valid = false;
         }
     }
@@ -229,7 +229,7 @@ namespace shade {
         }
 
         const auto &token = get_tokens(context)[generic_type.token_index_from];
-        context.log_error(token.line, token.column, filled_in_type.error().get_message());
+        context.log_error(token.position, filled_in_type.error().get_message());
 
         return false;
     }
@@ -254,7 +254,7 @@ namespace shade {
             use_instances(type, token, context);
 
             if (type.contains_by_value(instance)) {
-                context.log_error(token.line, token.column, struct_parser::contains_itself_message);
+                context.log_error(token.position, struct_parser::contains_itself_message);
                 type = type_expression::create_unknown(type.token_index_from, type.token_index_to);
             }
 

@@ -36,7 +36,7 @@
 namespace shade {
     namespace {
         void log_too_large(compile_context &context, const source_position &position, const std::string_view name, const size_t size, const size_t maximum_size) {
-            context.log_error(position.line, position.column, cstring(std::format("{} too large. The size is {}, and at most {} is possible.", name, size, maximum_size)));
+            context.log_error(position, cstring(std::format("{} too large. The size is {}, and at most {} is possible.", name, size, maximum_size)));
         }
 
         /// The size of a function that releases a struct, or that writes its zero value, follows from its fields.
@@ -56,7 +56,7 @@ namespace shade {
             }
 
             const auto &position = (*type)->name_position;
-            context.log_error(position.line, position.column, cstring(std::format("The struct `{}` has too many fields {}.", (*type)->full_path.to_std_string_view(), is_zero_value(*type) ? "with a default value" : "that must be released")));
+            context.log_error(position, cstring(std::format("The struct `{}` has too many fields {}.", (*type)->full_path.to_std_string_view(), is_zero_value(*type) ? "with a default value" : "that must be released")));
         }
 
         /// An instance has no place of its own in the source.
@@ -142,7 +142,7 @@ namespace shade {
 
         if (const auto layout = module_variable_layout::create(program); layout.first_too_large) {
             const auto position = get_variable_position(structure, *layout.first_too_large);
-            context.log_error(position.line, position.column, cstring(std::format("There is no room for this variable. The variables of all modules can take at most {} bytes together.", limits::maximum_module_variables_size)));
+            context.log_error(position, cstring(std::format("There is no room for this variable. The variables of all modules can take at most {} bytes together.", limits::maximum_module_variables_size)));
         }
 
         const size_t program_size = bytecode_size::get_size(program);

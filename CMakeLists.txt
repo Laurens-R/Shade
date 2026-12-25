@@ -166,6 +166,12 @@ SET( LIB_SHADE_COMPILER
        compiler/lexer/lexer.cpp
        compiler/compile_context.cpp
        compiler/compile_context.hpp
+       compiler/source/source_finder.cpp
+       compiler/source/source_finder.hpp
+       compiler/source/source_loader.cpp
+       compiler/source/source_loader.hpp
+       compiler/source/source_table.cpp
+       compiler/source/source_table.hpp
        compiler/compiler.cpp
        compiler/compiler.hpp
        compiler/meta/type_definition.cpp
@@ -778,7 +784,14 @@ target_link_libraries(lib_shade_backend PRIVATE asmjit::asmjit)
 add_library(lib_shade_runtime OBJECT ${LIB_SHADE_RUNTIME})
 target_include_directories(lib_shade_runtime PUBLIC ${CMAKE_SOURCE_DIR})
 
-add_library(lib_shade_command OBJECT command/command.cpp command/command.hpp command/command_exit_code.hpp command/print_functions.cpp command/print_functions.hpp)
+add_library(lib_shade_command OBJECT command/command.cpp command/command.hpp command/command_exit_code.hpp command/command_folder.hpp command/print_functions.cpp command/print_functions.hpp)
+
+if (APPLE)
+    target_sources(lib_shade_command PRIVATE command/platform/macos/command_folder.cpp)
+elseif (WIN32)
+    target_sources(lib_shade_command PRIVATE command/platform/windows/command_folder.cpp)
+endif()
+
 target_include_directories(lib_shade_command PUBLIC ${CMAKE_SOURCE_DIR})
 
 add_executable (shade main.cpp)
@@ -799,6 +812,9 @@ if (NOT MSVC)
 endif ()
 
 add_executable(tests tests/lang/namespace_tests.cpp
+        tests/source/source_finder_tests.cpp
+        tests/source/source_loader_tests.cpp
+        tests/source/source_table_tests.cpp
         tests/bytecode/bytecode_size_tests.cpp
         tests/emit/array_copy_emitter_tests.cpp
         tests/emit/array_reference_emitter_tests.cpp
@@ -831,6 +847,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/runtime/text/text_functions_tests.cpp
         tests/runtime/text/text_program_tests.cpp
         tests/runtime/thread_stack_tests.cpp
+        tests/command/command_folder_tests.cpp
         tests/command/command_tests.cpp
         tests/programs/added_numbers.hpp
         tests/programs/algorithm_programs_tests.cpp
@@ -858,6 +875,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/conversion_programs_tests.cpp
         tests/programs/external_function_value_programs_tests.cpp
         tests/programs/float_programs_tests.cpp
+        tests/programs/import_programs_tests.cpp
         tests/programs/function_programs_tests.cpp
         tests/programs/function_value_programs_tests.cpp
         tests/programs/integer_programs_tests.cpp
@@ -985,6 +1003,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/code_map_tests.cpp
         tests/parser/range_capture_test.cpp
         tests/parser/parser_scan_tests.cpp
+        tests/parser/several_files_tests.cpp
         tests/meta/module_definition_tests.cpp
         tests/meta/name_table_tests.cpp
         tests/meta/type_definition_tests.cpp
@@ -1060,6 +1079,7 @@ target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(tests PRIVATE lib_shade_command lib_shade_compiler lib_shade_runtime lib_shade_backend lib_shade_shared asmjit::asmjit)
 target_link_libraries(tests PRIVATE shade_test_library GTest::gtest_main )
 target_compile_definitions(tests PRIVATE SHADE_TEST_LIBRARY_FOLDER="$<TARGET_FILE_DIR:shade_test_library>")
+target_compile_definitions(tests PRIVATE SHADE_TEST_COMMAND_FOLDER="$<TARGET_FILE_DIR:tests>")
 target_compile_definitions(tests PRIVATE SHADE_TEST_PROGRAMS_FOLDER="${CMAKE_SOURCE_DIR}/tests/programs")
 
 include(GoogleTest)

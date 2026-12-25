@@ -39,11 +39,11 @@ namespace shade {
     }
 
     void analysis_context::add_error(const ast_node &node, const cstring &message) {
-        add_error({.line = node.token->line, .column = node.token->column}, message);
+        add_error(node.token->position, message);
     }
 
     bool analysis_context::has_error(const ast_node &node) const {
-        return std::ranges::contains(p_errors, source_position{.line = node.token->line, .column = node.token->column}, &found_error::position);
+        return std::ranges::contains(p_errors, node.token->position, &found_error::position);
     }
 
     bool analysis_context::report(const type_error &error, const ast_node &value) {
@@ -108,7 +108,7 @@ namespace shade {
         p_errors.erase(repeated_errors.begin(), repeated_errors.end());
 
         for (const auto &error : p_errors) {
-            p_context.log_error(error.position.line, error.position.column, error.message);
+            p_context.log_error(error.position, error.message);
         }
 
         p_errors.clear();

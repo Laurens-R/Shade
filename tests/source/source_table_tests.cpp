@@ -1,0 +1,49 @@
+//
+// Created by Laurens Ruijtenberg on 25/12/2026.
+//
+
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <compiler/meta/source_position.hpp>
+#include <compiler/source/source_table.hpp>
+#include <shared/bytecode/bytecode_number.hpp>
+#include <shared/utils/cstring.hpp>
+
+using shade::cstring;
+using shade::file_number;
+using shade::source_position;
+using shade::source_table;
+
+TEST(source_table, starts_with_a_main_file_without_a_name) {
+    source_table table;
+    EXPECT_EQ(table.get_files(), (std::vector<cstring>{""}));
+    EXPECT_EQ(table.get_file({.line = 12, .column = 5}), file_number{0});
+
+    //an error without a place belongs to the main file
+    table.set_main_file("main.shade");
+    EXPECT_EQ(table.get_file_name({}), "main.shade");
+}
+
+TEST(source_table, parts_give_the_file_of_a_position) {
+    source_table table;
+    table.set_main_file("main.shade");
+    const auto file = table.add_file("lib/list.shade");
+    EXPECT_EQ(file, file_number{1});
+    EXPECT_EQ(table.add_part(file), 1);
+    EXPECT_EQ(table.add_part(file_number{0}), 2);
+
+    EXPECT_EQ(table.get_file_name({.part = 0, .line = 1, .column = 1}), "main.shade");
+    EXPECT_EQ(table.get_file_name({.part = 1, .line = 1, .column = 1}), "lib/list.shade");
+    EXPECT_EQ(table.get_file_name({.part = 2, .line = 3, .column = 1}), "main.shade");
+}
+
+TEST(source_table, positions_have_the_order_of_the_parts) {
+    const source_position before_import = {.part = 0, .line = 1, .column = 1};
+    const source_position in_import = {.part = 1, .line = 90, .column = 1};
+    const source_position after_import = {.part = 2, .line = 3, .column = 1};
+    EXPECT_LT(before_import, in_import);
+    EXPECT_LT(in_import, after_import);
+    EXPECT_NE(in_import, (source_position{.part = 2, .line = 90, .column = 1}));
+}

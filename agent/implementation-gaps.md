@@ -31,7 +31,6 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 
 | Gap | Location | Source |
 |---|---|---|
-| `import` has no parse rule. It gives the error "not supported yet" (Q96). | `compiler/parser/parsing/expression_parser.cpp` | read |
 | `length` in a constant expression (array size, default value) gives the error for a name, as in `u64 a = length("abc")` for a field. Constants and `sizeof` are accepted. An array size also does not accept `bool`s and comparisons, such as `i32[5 + true]`. | `compiler/parser/parsing/constant_expression_parser.cpp` | run |
 | A local variable, parameter or field with `ref`, `ptr` or `[]` can refer to an array that only becomes too large when the fields of a later struct are known. This is not reported. | `compiler/parser/parsing/struct_parser.cpp` | read |
 
@@ -58,11 +57,7 @@ Differences between [the parser design](../docs/compiler/parser.md) and the pars
 
 ### Pass 1
 
-Closed on 2026-12-19, with tests in `tests/parser/code_map_tests.cpp`. What remains:
-
-| Gap | Location |
-|---|---|
-| `import` is captured as an ordinary statement. See Q96 in [open-questions.md](open-questions.md). | `compiler/parser/scanning/range_scanner.cpp` |
+Closed on 2026-12-19, with tests in `tests/parser/code_map_tests.cpp`.
 
 ### Pass 2
 

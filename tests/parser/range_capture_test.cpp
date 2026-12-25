@@ -12,10 +12,11 @@
 
 #include <compiler/compile_context.hpp>
 #include <compiler/lang/spelling.hpp>
-#include <compiler/lexer/lexer.hpp>
 #include <compiler/parser/scanning/parsed_ranges.hpp>
 #include <compiler/parser/scanning/range_parser.hpp>
 #include <shared/utils/cstring.hpp>
+
+#include "../lexer/tokenize.hpp"
 
 TEST(range_capture, basic_match) {
     shade::compile_context context;
@@ -23,8 +24,7 @@ TEST(range_capture, basic_match) {
         a b c
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     shade::range_parser capture;
     const auto result = capture.match_and_capture_token("a", "a")
@@ -60,8 +60,7 @@ TEST(range_capture, basic_match_any) {
         b
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     shade::range_parser capture;
     const auto result = capture.match_and_capture_any_token({"a", "b", "c"}, "b")
@@ -85,8 +84,7 @@ TEST(range_capture, capture_tokens_by_count) {
         a b c d
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     shade::range_parser capture;
     const auto result = capture.capture_tokens_by_count(4, "bycount")
@@ -113,8 +111,7 @@ TEST(range_capture, skip_by_count) {
         a b c d
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     shade::range_parser capture;
     const auto result = capture.skip_tokens_by(3)
@@ -137,8 +134,7 @@ TEST(range_capture, skip_until) {
         a b c d
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     shade::range_parser capture;
     const auto result = capture.skip_token_until("d")
@@ -163,8 +159,7 @@ TEST(range_capture, capture_range) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     shade::range_parser capture;
     const auto result = capture.capture_range("{", "}", "r")
@@ -190,8 +185,7 @@ TEST(range_capture, capture_range_nested) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     shade::range_parser capture;
     const auto result = capture.capture_range("{", "}", "r")
@@ -213,8 +207,7 @@ TEST(range_capture, if_next_token_present) {
         a b c
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     shade::range_parser capture;
     const auto result = capture.match_and_capture_token("a", "a")
@@ -236,8 +229,7 @@ TEST(range_capture, if_next_token_not_present) {
         a c
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     shade::range_parser capture;
     const auto result = capture.match_and_capture_token("a", "a")
@@ -259,8 +251,7 @@ TEST(range_capture, module_test) {
         module name { }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     shade::range_parser capture;
     capture.match_and_capture_token(shade::spelling::modules::keyword_module, "mkeyword")
@@ -278,7 +269,7 @@ TEST(range_capture, module_test) {
 TEST(range_capture, joined_tokens) {
     const auto capture_path_length = [](const std::string_view source) -> size_t {
         shade::compile_context context;
-        const auto tokens = shade::lexer(source, context).tokenize();
+        const auto tokens = tokenize(source, context);
 
         shade::range_parser capture;
         capture.capture_joined_tokens(shade::spelling::modules::module_separator, "path");
@@ -302,7 +293,7 @@ TEST(range_capture, joined_tokens) {
 TEST(range_capture, repeated_token) {
     for (const auto &[source, count] : std::vector<std::pair<std::string_view, size_t>>{{"b", 0}, {"a b", 1}, {"a a a b", 3}, {"a a", 2}}) {
         shade::compile_context context;
-        const auto tokens = shade::lexer(source, context).tokenize();
+        const auto tokens = tokenize(source, context);
 
         shade::range_parser capture;
         const auto result = capture.optional_capture_repeated_token("a", "a").match_and_capture_token("b", "b").try_capture(tokens, 0, tokens.size() - 1);
@@ -316,7 +307,7 @@ TEST(range_capture, repeated_token) {
 
 TEST(range_capture, optional_token_is_captured_once) {
     shade::compile_context context;
-    const auto tokens = shade::lexer("a b", context).tokenize();
+    const auto tokens = tokenize("a b", context);
 
     shade::range_parser capture;
     const auto result = capture.optional_match_and_capture_token("a", "a")
@@ -329,7 +320,7 @@ TEST(range_capture, optional_token_is_captured_once) {
 
 TEST(range_capture, end_index_past_the_last_token) {
     shade::compile_context context;
-    const auto tokens = shade::lexer("a b", context).tokenize();
+    const auto tokens = tokenize("a b", context);
 
     shade::range_parser capture;
     const auto result = capture.match_and_capture_token("a", "a").try_capture(tokens, 0, tokens.size());
@@ -339,7 +330,7 @@ TEST(range_capture, end_index_past_the_last_token) {
 
 TEST(range_capture, range_that_is_not_closed) {
     shade::compile_context context;
-    const auto tokens = shade::lexer("{ { a }", context).tokenize();
+    const auto tokens = tokenize("{ { a }", context);
 
     shade::range_parser capture;
     const auto result = capture.capture_range("{", "}", "r").try_capture(tokens, 0, tokens.size() - 1);
@@ -350,7 +341,7 @@ TEST(range_capture, range_that_is_not_closed) {
 
 TEST(range_capture, optional_range_that_is_not_closed) {
     shade::compile_context context;
-    const auto tokens = shade::lexer("a < b", context).tokenize();
+    const auto tokens = tokenize("a < b", context);
 
     shade::range_parser capture;
     const auto result = capture.match_and_capture_token("a", "a")
@@ -364,7 +355,7 @@ TEST(range_capture, optional_range_that_is_not_closed) {
 
 TEST(range_capture, count_past_the_last_token) {
     shade::compile_context context;
-    const auto tokens = shade::lexer("a b", context).tokenize();
+    const auto tokens = tokenize("a b", context);
 
     for (const size_t count : {size_t{3}, std::numeric_limits<size_t>::max()}) {
         shade::range_parser capture;
@@ -377,7 +368,7 @@ TEST(range_capture, count_past_the_last_token) {
 
 TEST(range_capture, result_outlives_the_rule) {
     shade::compile_context context;
-    const auto tokens = shade::lexer("a b", context).tokenize();
+    const auto tokens = tokenize("a b", context);
 
     auto capture = std::make_unique<shade::range_parser>();
     capture->match_and_capture_token("a", "a_key");
@@ -393,7 +384,7 @@ TEST(range_capture, result_outlives_the_rule) {
 
 TEST(range_capture, same_key_twice_gives_the_last_range) {
     shade::compile_context context;
-    const auto tokens = shade::lexer("a b", context).tokenize();
+    const auto tokens = tokenize("a b", context);
 
     shade::range_parser capture;
     const auto result = capture.match_and_capture_token("a", "key")
@@ -408,12 +399,12 @@ TEST(range_capture, optional_capture_range_outside_range) {
     const auto rule = shade::range_parser().optional_capture_range_outside_range("<", ">", "[", "]", "generics");
 
     //the `>` between the square brackets does not end the range
-    const auto tokens = shade::lexer("< a [ 4 > 1 ] > b", context).tokenize();
+    const auto tokens = tokenize("< a [ 4 > 1 ] > b", context);
     const auto range = rule.try_capture(tokens, 0, tokens.size() - 1).get_captured_range("generics");
     ASSERT_TRUE(range.has_value());
     EXPECT_EQ(range->from_token_index, 0);
     EXPECT_EQ(range->to_token_index, 7);
 
-    const auto unclosed_tokens = shade::lexer("< a [ 4 > b", context).tokenize();
+    const auto unclosed_tokens = tokenize("< a [ 4 > b", context);
     EXPECT_FALSE(rule.try_capture(unclosed_tokens, 0, unclosed_tokens.size() - 1).contains_key("generics"));
 }

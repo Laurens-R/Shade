@@ -31,7 +31,7 @@ The design is divided over the files in `parser/`. Only open the file that you n
 
 ## Overview
 
-Parsing happens in two passes over the same list of tokens.
+Parsing happens in two passes over the same list of tokens. For a program of several files, [`source_loader`](source-loading.md) has already joined their tokens, and no `import` is left in the list.
 
 ```text
 tokens ──> pass 1: first_mapping_pass ──> code map

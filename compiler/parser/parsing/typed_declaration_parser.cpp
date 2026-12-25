@@ -39,7 +39,7 @@ namespace shade {
 
     bool typed_declaration_parser::check_name(const std::vector<language_token> &tokens, const type_expression &type, const token_part &part, const declaration_kinds kind, compile_context &context) {
         const auto log_error = [&tokens, &context](const size_t token_index, const std::string_view message) {
-            context.log_error(tokens[token_index].line, tokens[token_index].column, message);
+            context.log_error(tokens[token_index].position, message);
             return false;
         };
 
@@ -83,7 +83,7 @@ namespace shade {
             return true;
         }
 
-        context.log_error(operator_token.line, operator_token.column, result.error().get_message());
+        context.log_error(operator_token.position, result.error().get_message());
 
         return false;
     }
@@ -110,7 +110,7 @@ namespace shade {
 
         if (part.is_empty()) {
             const auto &token = tokens[part.end_token_index];
-            context.log_error(token.line, token.column, "Expected a type and a name.");
+            context.log_error(token.position, "Expected a type and a name.");
             return declaration;
         }
 
@@ -123,7 +123,7 @@ namespace shade {
             declaration.is_valid = check_name(tokens, *type, part, kind, context) && type->is_valid;
         } else {
             const auto &token = tokens[part.from_token_index];
-            context.log_error(token.line, token.column, is_type_inferred
+            context.log_error(token.position, is_type_inferred
                                                             ? "`var` can only be used for a variable. Write the type of a field or parameter."
                                                             : "Expected a type and a name, but this is not a known type.");
         }

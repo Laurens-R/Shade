@@ -17,7 +17,7 @@
 namespace shade {
     bool generic_parameter_parser::parse(const std::vector<language_token> &tokens, const parsed_range &range, compile_context &context, const cstring &module_path, const type_definition *surrounding_type, placeholders &parameters) {
         const auto log_error = [&tokens, &context](const size_t token_index, const std::string_view message) {
-            context.log_error(tokens[token_index].line, tokens[token_index].column, message);
+            context.log_error(tokens[token_index].position, message);
             return false;
         };
 

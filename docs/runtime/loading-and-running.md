@@ -87,13 +87,15 @@ If the host calls Shade again while Shade is running, the limit stays the same. 
 
 ## Names of source files
 
-`compile_from_path` reads the file, and gives its path to the bytecode as the name. If the file cannot be read, that is a compile error without a place in the source. `compile_from_source` only has a text: `compile_options` gets a field `source_name`, which can stay empty.
+`compile_from_path` reads the file, and gives its path to the bytecode as the name. If the file cannot be read, that is a compile error without a place in the source. `compile_from_source` only has a text: `compile_options` gets a field `source_name`, which can stay empty. An imported file has a name of its own, see [Names of files](../compiler/source-loading.md#names-of-files).
 
 ## The command
 
-`shade <file>` compiles, loads and runs one file:
+`shade <file>` compiles, loads and runs a file, with all files that it imports:
 
 - `--debug` before the file makes a debug build.
+- An import that is not found next to its own file is looked for in the folder `lib` next to the command, see [Finding a file](../language/modules.md#finding-a-file). If the command was started through a symbolic link, that is the folder of the real file. It is not an error if there is no `lib`.
+- Each error has the name of the file in which it is, which can be an imported one.
 - All errors are written to the standard error stream, one on each line:
 
 | Error | Form |

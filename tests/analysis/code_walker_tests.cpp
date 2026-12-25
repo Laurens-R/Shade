@@ -123,7 +123,7 @@ namespace {
             }
 
             void on_this_use(const ast_node &node) {
-                add_event("this:" + std::to_string(node.token->column));
+                add_event("this:" + std::to_string(node.token->position.column));
             }
     };
 

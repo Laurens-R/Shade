@@ -93,7 +93,7 @@ namespace {
 
         if (!text) {
             const auto &token = *text.error().node->token;
-            return error(std::to_string(token.line) + ":" + std::to_string(token.column), text.error().get_message().to_c_string());
+            return error(std::to_string(token.position.line) + ":" + std::to_string(token.position.column), text.error().get_message().to_c_string());
         }
 
         return *text ? "\"" + (*text)->to_std_string() + "\"" : "null";

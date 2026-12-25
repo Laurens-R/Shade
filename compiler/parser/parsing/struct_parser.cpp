@@ -114,12 +114,12 @@ namespace shade {
         const auto &name_token = tokens[field.name_token_index];
 
         if (type.find_field(field.name) != nullptr) {
-            context.log_error(name_token.line, name_token.column, "A field with this name already exists in this struct.");
+            context.log_error(name_token.position, "A field with this name already exists in this struct.");
             return;
         }
 
         if (field.type.contains_by_value(type)) {
-            context.log_error(name_token.line, name_token.column, contains_itself_message);
+            context.log_error(name_token.position, contains_itself_message);
             field.type = type_expression::create_unknown(field.type.token_index_from, field.type.token_index_to);
         }
 
@@ -208,7 +208,7 @@ namespace shade {
 
                 //the last default value of a circle completes it, so every circle is found exactly once
                 if (value->node_state == ast_node_state::ok && has_infinite_default_value(field)) {
-                    context.log_error(value->token->line, value->token->column, infinite_default_value_message);
+                    context.log_error(value->token->position, infinite_default_value_message);
                     field.variable_expression = std::make_shared<ast_node>(expression_parser::create_error_node());
                 }
             }
@@ -235,7 +235,7 @@ namespace shade {
             }
 
             const auto &type_token = tokens[field_type.token_index_from];
-            context.log_error(type_token.line, type_token.column, type_expression_parser::array_too_large_message);
+            context.log_error(type_token.position, type_expression_parser::array_too_large_message);
         }
 
         if (is_cause_in_field || type.get_size() < largest_size) {
@@ -244,6 +244,6 @@ namespace shade {
 
         const auto name_range = ranges.get_captured_range(range_keys::struct_name);
         const auto &name_token = tokens[name_range ? name_range->from_token_index : ranges.range_from_index];
-        context.log_error(name_token.line, name_token.column, "This struct is too large.");
+        context.log_error(name_token.position, "This struct is too large.");
     }
 } // shade

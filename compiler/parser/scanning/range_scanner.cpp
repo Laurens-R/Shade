@@ -27,7 +27,7 @@ namespace shade {
             if (!map_construct(tokens, current_token_index, to_token_index, results, context)) {
                 //the statement rule did not match either, so there is no `;` in the rest of this scope to continue after.
                 const auto &token = tokens[current_token_index];
-                context.log_error(token.line, token.column, "Expected a declaration or statement. Check for a missing ';' or bracket.");
+                context.log_error(token.position, "Expected a declaration or statement. Check for a missing ';' or bracket.");
                 return;
             }
 

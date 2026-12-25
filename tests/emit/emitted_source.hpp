@@ -29,7 +29,7 @@ struct emitted_source : analyzed_source {
         EXPECT_EQ(describe_errors(), "");
 
         if (context.get_errors().empty()) {
-            program = shade::bytecode_emitter::emit(context.get_program_structure());
+            program = shade::bytecode_emitter::emit(context);
             EXPECT_EQ(shade::bytecode_verifier::find_error(program).value_or(""), "");
         }
     }

@@ -13,7 +13,6 @@
 
 #include <compiler/compile_context.hpp>
 #include <compiler/lexer/language_token.hpp>
-#include <compiler/lexer/lexer.hpp>
 #include <compiler/meta/function_definition.hpp>
 #include <compiler/meta/generic_scope.hpp>
 #include <compiler/meta/program_structure.hpp>
@@ -23,6 +22,7 @@
 #include <compiler/parser/parsing/type_expression_parser.hpp>
 #include <shared/utils/cstring.hpp>
 
+#include "../lexer/tokenize.hpp"
 #include "parsed_source.hpp"
 
 using parsed_type = std::expected<shade::type_expression, shade::type_expression_errors>;
@@ -37,8 +37,7 @@ TEST(type_expression_parser, basic_expression) {
         i32
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
@@ -57,8 +56,7 @@ TEST(type_expression_parser, const_expression) {
         const i32
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
@@ -77,8 +75,7 @@ TEST(type_expression_parser, ref_expression) {
         ref i32
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
@@ -97,8 +94,7 @@ TEST(type_expression_parser, ptr_expression) {
         ptr i32
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
@@ -116,8 +112,7 @@ TEST(type_expression_parser, const_ptr_expression) {
         const ptr i32
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
@@ -136,8 +131,7 @@ TEST(type_expression_parser, const_ref_expression) {
         const ref i32
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
@@ -155,8 +149,7 @@ TEST(type_expression_parser, owning_ref_expression) {
         owned ref i32
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
@@ -174,8 +167,7 @@ TEST(type_expression_parser, basic_static_array) {
         i32[5]
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
@@ -195,8 +187,7 @@ TEST(type_expression_parser, basic_dynamic_array) {
         i32[]
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     const auto detected_type = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, context, shade::cstring::empty());
 
@@ -214,12 +205,12 @@ TEST(type_expression_parser, basic_dynamic_array) {
 
 TEST(type_expression_parser, type_in_module) {
     shade::compile_context context;
-    const auto tokens = shade::lexer("module m { struct a { } }", context).tokenize();
+    const auto tokens = tokenize("module m { struct a { } }", context);
     auto parser = shade::parser(context, tokens);
     parser.first_mapping_pass();
     parser.second_parsing_pass();
 
-    const auto type_tokens = shade::lexer("const m::a[] x", context).tokenize();
+    const auto type_tokens = tokenize("const m::a[] x", context);
     const auto detected_type = shade::type_expression_parser::parse(type_tokens, 0, type_tokens.size() - 1, context, shade::cstring::empty());
 
     ASSERT_TRUE(detected_type.has_value());
@@ -232,7 +223,7 @@ TEST(type_expression_parser, type_in_module) {
 }
 
 static parsed_type parse_type(const std::string_view type, parsed_source &source, const std::string_view module_path = "") {
-    const auto tokens = shade::lexer(type, source.context).tokenize();
+    const auto tokens = tokenize(type, source.context);
     return shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, source.context, module_path);
 }
 
@@ -320,7 +311,7 @@ static void expect_valid_types(const std::vector<std::pair<std::string_view, std
     for (const auto &[type, expected] : types) {
         SCOPED_TRACE(type);
         parsed_source source(definitions);
-        const auto tokens = shade::lexer(type, source.context).tokenize();
+        const auto tokens = tokenize(type, source.context);
         const auto result = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, source.context, "");
 
         EXPECT_EQ(describe_type(result), expected);
@@ -484,14 +475,14 @@ TEST(type_expression_parser, generic_parameter_as_type) {
 
     const auto *function = source.get_function("box::f");
     ASSERT_NE(function, nullptr);
-    const auto tokens = shade::lexer("const ref box<U[2]>[]", source.context).tokenize();
+    const auto tokens = tokenize("const ref box<U[2]>[]", source.context);
     const auto result = shade::type_expression_parser::parse(tokens, 0, tokens.size() - 1, source.context, "", shade::generic_scope::create(*function));
     EXPECT_EQ(describe_type(result), "const ref box<U[2]>[]");
     EXPECT_EQ(result->generic_arguments[0].type, function->generic_parameters[0].get());
 
     //outside the function, the name does not exist. A path never refers to a generic parameter.
     EXPECT_EQ(describe_type(parse_type("U", source)), "<no type>");
-    const auto path_tokens = shade::lexer("::U", source.context).tokenize();
+    const auto path_tokens = tokenize("::U", source.context);
     EXPECT_FALSE(shade::type_expression_parser::parse(path_tokens, 0, path_tokens.size() - 1, source.context, "", shade::generic_scope::create(*function)).has_value());
 }
 

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -11,11 +12,18 @@
 #include "../../shared/utils/cstring.hpp"
 #include "../compile_context.hpp"
 #include "../lang/spelling.hpp"
+#include "../meta/source_position.hpp"
 
 #include "language_token.hpp"
 
 namespace shade {
-    /// Converts Shade source text into a list of tokens.
+    /// The value of a string literal, and where the literal starts.
+    struct text_in_source {
+        cstring value;
+        source_position position;
+    };
+
+    /// Converts the text of one file into tokens, and adds these to a list that all files share. It pauses at each `import`, see /docs/compiler/source-loading.md#the-lexer.
     ///
     /// The rules are defined in docs/language/lexical-structure.md, and the kinds of tokens in docs/compiler/parser/code-map.md#token-kinds.
     /// What the tokens look like:
@@ -111,10 +119,9 @@ namespace shade {
 
             cstring p_source;
             compile_context &p_context;
-            std::vector<language_token> p_tokens;
+            std::vector<language_token> &p_tokens;
             size_t p_index = 0;
-            size_t p_line = 1;
-            size_t p_column = 1;
+            source_position p_position{.line = 1, .column = 1};
 
             /// The source that has not been read yet.
             [[nodiscard]] auto get_remaining_source() const -> std::string_view;
@@ -137,12 +144,18 @@ namespace shade {
 
             auto skip_block_comment() -> void;
 
-            /// Read an identifier, a keyword, or any other word that starts with a letter or `_`.
-            auto read_word() -> void;
+            /// Skip all whitespace and comments up to the next token.
+            auto skip_separators() -> void;
+
+            /// Read an identifier, a keyword, or any other word that starts with a letter or `_`. Returns false for the keyword `import`, which gives no token.
+            auto read_word() -> bool;
 
             auto read_number() -> void;
 
             auto read_string() -> void;
+
+            /// Read the characters of a string, up to the closing quote or the end of the source.
+            auto read_string_value() -> cstring;
 
             auto read_character() -> void;
 
@@ -160,10 +173,19 @@ namespace shade {
             auto skip_invalid_character() -> void;
 
         public:
-            explicit lexer(const cstring &source, compile_context &context);
+            /// Everything that is read belongs to the given part, until `set_part` is called.
+            lexer(const cstring &source, uint32_t part, std::vector<language_token> &tokens, compile_context &context);
 
-            /// Convert the complete source into tokens.
-            auto tokenize() -> std::vector<language_token>;
+            auto set_part(uint32_t part) -> void;
+
+            /// Add the tokens up to the next keyword `import`, and return the position of that keyword. Empty at the end of the source.
+            auto read_until_import() -> std::optional<source_position>;
+
+            /// Read a string literal without adding tokens. Empty if there is none at the current position, or if it is never closed.
+            auto read_text() -> std::optional<text_in_source>;
+
+            /// Read a `;` without adding a token. Returns false if there is none at the current position.
+            auto read_end_of_statement() -> bool;
     };
 } // shade
 

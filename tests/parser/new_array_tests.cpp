@@ -338,8 +338,8 @@ TEST(new_arrays, size_must_be_an_integer) {
             SCOPED_TRACE(before);
             const parsed_source source(shade::cstring((std::string(code) + "\nfunc f" + std::string(signature) + " {\n" + before + text + after + " }").c_str()));
             EXPECT_EQ(get_only_error_message(source), no_integer);
-            EXPECT_EQ(source.context.get_errors().front().line, 3);
-            EXPECT_GE(source.context.get_errors().front().column, before.length() + 1);
+            EXPECT_EQ(source.context.get_errors().front().position.line, 3);
+            EXPECT_GE(source.context.get_errors().front().position.column, before.length() + 1);
         }
     }
 

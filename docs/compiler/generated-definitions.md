@@ -46,6 +46,7 @@ The name of a lambda contains the kind, the position and the full path of the su
 
 - A name in the source never contains `<`, so it cannot conflict with one, and cannot be found by looking up a name.
 - `path_utils` does not divide a path between `<` and `>`.
+- The position starts with the number of the [part](source-loading.md#files-and-parts) if that is not 0, as in `<lambda 2:12:20>`. Two files can both have a lambda at 12:20.
 - The path of the function is needed, because every instance of a generic function parses the same position again.
 
 The definition belongs to the module of the surrounding function, or of the external function, as its `related_module`. Names in its body are therefore looked up in the same place as in the code around it.

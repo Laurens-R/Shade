@@ -24,8 +24,8 @@ namespace shade {
         return p_debug_messages;
     }
 
-    const std::vector<cstring> &compile_context::get_lookup_paths() const {
-        return p_lookup_paths;
+    source_table &compile_context::get_source_table() {
+        return p_source_table;
     }
 
     program_structure &compile_context::get_program_structure() {
@@ -41,10 +41,10 @@ namespace shade {
     }
 
     source_position compile_context::get_position_of_use(const language_token &token) const {
-        return p_generic_use ? p_generic_use->position : source_position{token.line, token.column};
+        return p_generic_use ? p_generic_use->position : token.position;
     }
 
-    void compile_context::log_error(const size_t line, const size_t column, const cstring &message) {
+    void compile_context::log_error(const source_position &position, const cstring &message) {
         if (p_generic_use) {
             std::string_view reason = message.to_std_string_view();
 
@@ -52,27 +52,26 @@ namespace shade {
                 reason.remove_suffix(1);
             }
 
-            const auto text = std::format("`{}` cannot be used: {} ({}:{}).", p_generic_use->name.to_c_string(), reason, line, column);
-            p_errors.push_back(diagnostic(p_generic_use->position.line, p_generic_use->position.column, cstring(text), position_in_instance{.instance = p_generic_use->definition, .position = {line, column}}));
+            const auto &file = p_source_table.get_file_name(p_generic_use->position);
+            const bool is_in_other_file = p_source_table.get_file(position) != p_source_table.get_file(p_generic_use->position);
+            const auto other_file = is_in_other_file ? std::format("{}:", p_source_table.get_file_name(position).to_std_string_view()) : "";
+            const auto text = std::format("`{}` cannot be used: {} ({}{}:{}).", p_generic_use->name.to_c_string(), reason, other_file, position.line, position.column);
+            p_errors.push_back(diagnostic(file, p_generic_use->position, cstring(text), position_in_instance{.instance = p_generic_use->definition, .position = position}));
             return;
         }
 
-        p_errors.push_back(diagnostic(line, column, message));
+        p_errors.push_back(diagnostic(p_source_table.get_file_name(position), position, message));
     }
 
-    void compile_context::log_warning(const size_t line, const size_t column, const cstring &message) {
-        p_warnings.push_back(diagnostic(line, column, message));
+    void compile_context::log_warning(const source_position &position, const cstring &message) {
+        p_warnings.push_back(diagnostic(p_source_table.get_file_name(position), position, message));
     }
 
-    void compile_context::log_information(const size_t line, const size_t column, const cstring &message) {
-        p_information.push_back(diagnostic(line, column, message));
+    void compile_context::log_information(const source_position &position, const cstring &message) {
+        p_information.push_back(diagnostic(p_source_table.get_file_name(position), position, message));
     }
 
-    void compile_context::log_debug(const size_t line, const size_t column, const cstring &message) {
-        p_debug_messages.push_back(diagnostic(line, column, message));
-    }
-
-    void compile_context::add_lookup_path(const cstring &path) {
-        p_lookup_paths.push_back(path);
+    void compile_context::log_debug(const source_position &position, const cstring &message) {
+        p_debug_messages.push_back(diagnostic(p_source_table.get_file_name(position), position, message));
     }
 } // shade

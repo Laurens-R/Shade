@@ -6,16 +6,16 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
 
 #include <shared/bytecode/bytecode_function.hpp>
 
 #include "../lexer/language_token.hpp"
 #include "../meta/source_position.hpp"
 #include "../meta/type_expression.hpp"
+#include "../source/source_table.hpp"
 
 namespace shade {
-    function_context::function_context(bytecode_program &program, const function_number number, const program_context &program_parts, const function_definition *definition) : builder(program, number, &program_parts.lists), numbers(program_parts.numbers), zeros(program_parts.zeros), variable_states(program_parts.variable_states), step_functions(program_parts.step_functions), release_functions(program_parts.release_functions), texts(program_parts.texts), text_counts(program_parts.text_counts), share_functions(program_parts.share_functions), function(definition), expressions(*this), places(*this), statements(*this), scopes(*this), flags(*this), fields(*this) {
+    function_context::function_context(bytecode_program &program, const function_number number, const program_context &program_parts, const function_definition *definition) : builder(program, number, &program_parts.lists), sources(program_parts.sources), numbers(program_parts.numbers), zeros(program_parts.zeros), variable_states(program_parts.variable_states), step_functions(program_parts.step_functions), release_functions(program_parts.release_functions), texts(program_parts.texts), text_counts(program_parts.text_counts), share_functions(program_parts.share_functions), function(definition), expressions(*this), places(*this), statements(*this), scopes(*this), flags(*this), fields(*this) {
     }
 
     slot_number function_context::add_slot(const type_expression &type) {
@@ -62,7 +62,7 @@ namespace shade {
     }
 
     source_position function_context::get_position(const language_token &token) {
-        return {.line = token.line, .column = token.column};
+        return token.position;
     }
 
     void function_context::set_position(const language_token &token) {
@@ -70,7 +70,6 @@ namespace shade {
     }
 
     void function_context::set_position(const source_position &position) {
-        //all source files are one big source, and there is only one so far
-        builder.set_position({.file = file_number{0}, .line = static_cast<uint32_t>(position.line)});
+        builder.set_position({.file = sources.get_file(position), .line = position.line});
     }
 } // shade

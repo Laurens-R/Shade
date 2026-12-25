@@ -221,7 +221,7 @@ Instructions have their effect in the order in which they are written. An optimi
 
 ## Positions
 
-Each check and each call has a position in the source: the file and the line. No other instruction can cause a runtime error.
+Each check and each call has a position in the source: the number of the [file](../source-loading.md#bytecode) and the line. No other instruction can cause a runtime error.
 
 ## Verification
 

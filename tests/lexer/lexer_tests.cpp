@@ -11,9 +11,10 @@
 
 #include <compiler/compile_context.hpp>
 #include <compiler/lexer/language_token.hpp>
-#include <compiler/lexer/lexer.hpp>
 #include <compiler/lexer/token_kind.hpp>
 #include <shared/utils/cstring.hpp>
+
+#include "tokenize.hpp"
 
 static std::vector<std::string> get_token_texts(const std::vector<shade::language_token> &tokens) {
     std::vector<std::string> texts;
@@ -29,7 +30,7 @@ static std::vector<std::string> get_token_texts(const std::vector<shade::languag
 static void expect_tokens(const std::string &source, const std::vector<std::string> &expected_texts) {
     SCOPED_TRACE(source);
     shade::compile_context context;
-    const auto tokens = shade::lexer(shade::cstring(source), context).tokenize();
+    const auto tokens = tokenize(shade::cstring(source), context);
 
     EXPECT_EQ(get_token_texts(tokens), expected_texts);
     EXPECT_TRUE(context.get_errors().empty());
@@ -39,11 +40,11 @@ static void expect_tokens(const std::string &source, const std::vector<std::stri
 static void expect_error(const std::string_view source, const size_t line, const size_t column) {
     SCOPED_TRACE(source);
     shade::compile_context context;
-    const auto tokens = shade::lexer(shade::cstring(source), context).tokenize();
+    const auto tokens = tokenize(shade::cstring(source), context);
 
     ASSERT_EQ(context.get_errors().size(), 1);
-    EXPECT_EQ(context.get_errors()[0].line, line);
-    EXPECT_EQ(context.get_errors()[0].column, column);
+    EXPECT_EQ(context.get_errors()[0].position.line, line);
+    EXPECT_EQ(context.get_errors()[0].position.column, column);
 }
 
 TEST(lexer, basic_tokenization) {
@@ -52,8 +53,7 @@ TEST(lexer, basic_tokenization) {
         module name { }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     ASSERT_EQ(tokens.size(), 4);
     ASSERT_EQ(tokens[0].text, "module");
@@ -71,8 +71,7 @@ TEST(lexer, basic_tokenization_with_comments) {
            comment */
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     ASSERT_EQ(tokens.size(), 4);
     ASSERT_EQ(tokens[0].text, "module");
@@ -89,8 +88,7 @@ TEST(lexer, function_tokenization) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     ASSERT_EQ(tokens[0].text, "func");
     ASSERT_EQ(tokens[1].text, "a");
@@ -136,8 +134,7 @@ TEST(lexer, delimiters) {
     shade::compile_context context;
     constexpr std::string_view source = "\t \r";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     ASSERT_EQ(tokens.size(), 0);
 }
@@ -149,8 +146,7 @@ TEST(lexer, extended_tokens) {
         /=  *= %= ^= [] ++ += -- -= #label :: ->
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     //although the comment indicators are extended tokens, they are ignored in the output
     ASSERT_EQ(tokens[0].text, "&&");
@@ -184,8 +180,7 @@ TEST(lexer, negative_number) {
         -20
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     //the sign is a separate token, because the parser handles it as an operator
     ASSERT_EQ(tokens[0].text, "-");
@@ -198,8 +193,7 @@ TEST(lexer, string_test) {
         "this is some string value"
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     ASSERT_EQ(tokens[0].text, "\"");
     ASSERT_EQ(tokens[1].text, "this is some string value");
@@ -213,8 +207,7 @@ TEST(lexer, string_test_multiline) {
  string value"
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     ASSERT_EQ(tokens[0].text, "\"");
     ASSERT_EQ(tokens[1].text, "this is some string value");
@@ -227,8 +220,7 @@ TEST(lexer, string_test_multiline_inline) {
         "this is some \n string value"
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     ASSERT_EQ(tokens[0].text, "\"");
     ASSERT_EQ(tokens[1].text, "this is some \n string value");
@@ -241,8 +233,7 @@ TEST(lexer, string_test_tab) {
         "this is some \t string value"
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     ASSERT_EQ(tokens[0].text, "\"");
     ASSERT_EQ(tokens[1].text, "this is some \t string value");
@@ -255,8 +246,7 @@ TEST(lexer, character) {
         'c'
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     ASSERT_EQ(tokens[0].text, shade::cstring::from_u64('c'));
 }
@@ -267,8 +257,7 @@ TEST(lexer, integer) {
         100
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     ASSERT_EQ(tokens[0].text, shade::cstring::from_u64(100));
 }
@@ -279,8 +268,7 @@ TEST(lexer, floating_point) {
         3.5
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     ASSERT_EQ(tokens[0].text, "3.5");
 }
@@ -447,7 +435,7 @@ TEST(lexer, compiler_directives_are_errors) {
 
 TEST(lexer, token_positions) {
     shade::compile_context context;
-    const auto tokens = shade::lexer("ab == 'c' d\n  \"x\\ty\" e /* \n */ f", context).tokenize();
+    const auto tokens = tokenize("ab == 'c' d\n  \"x\\ty\" e /* \n */ f", context);
 
     const std::vector<std::pair<size_t, size_t>> expected_positions = {
         {1, 1}, {1, 4}, {1, 7}, {1, 11}, {2, 3}, {2, 4}, {2, 8}, {2, 10}, {3, 5}
@@ -456,14 +444,14 @@ TEST(lexer, token_positions) {
     ASSERT_EQ(tokens.size(), expected_positions.size());
 
     for (size_t index = 0; index < tokens.size(); ++index) {
-        EXPECT_EQ(tokens[index].line, expected_positions[index].first) << "token " << index;
-        EXPECT_EQ(tokens[index].column, expected_positions[index].second) << "token " << index;
+        EXPECT_EQ(tokens[index].position.line, expected_positions[index].first) << "token " << index;
+        EXPECT_EQ(tokens[index].position.column, expected_positions[index].second) << "token " << index;
     }
 }
 
 TEST(lexer, lexing_continues_after_an_error) {
     shade::compile_context context;
-    const auto tokens = shade::lexer("a $ 'bc' b", context).tokenize();
+    const auto tokens = tokenize("a $ 'bc' b", context);
 
     ASSERT_EQ(get_token_texts(tokens), (std::vector<std::string>{"a", "b"}));
     ASSERT_EQ(context.get_errors().size(), 2);
@@ -477,7 +465,7 @@ TEST(lexer, empty_source) {
 TEST(lexer, token_kinds) {
     using enum shade::token_kind;
     shade::compile_context context;
-    const auto tokens = shade::lexer(R"(func a true 98 1.5 'b' "}" })", context).tokenize();
+    const auto tokens = tokenize(R"(func a true 98 1.5 'b' "}" })", context);
 
     const std::vector<shade::token_kind> expected_kinds = {
         name, name, name, number, number, character, symbol, string, symbol, symbol
@@ -497,7 +485,7 @@ TEST(lexer, token_kinds) {
 
 TEST(lexer, only_names_and_symbols_have_a_spelling) {
     shade::compile_context context;
-    const auto tokens = shade::lexer(R"(func } "func" "}" 1 '1')", context).tokenize();
+    const auto tokens = tokenize(R"(func } "func" "}" 1 '1')", context);
 
     ASSERT_TRUE(tokens[0].has_spelling("func"));
     ASSERT_FALSE(tokens[0].has_spelling("module"));
@@ -511,7 +499,7 @@ TEST(lexer, only_names_and_symbols_have_a_spelling) {
 //see /docs/compiler/parser/code-map.md#recognising-a-token
 TEST(lexer, spelling_of_a_long_name) {
     shade::compile_context context;
-    const auto tokens = shade::lexer(R"(abcdefg abcdefgh abcdefghi abcdefghj)", context).tokenize();
+    const auto tokens = tokenize(R"(abcdefg abcdefgh abcdefghi abcdefghj)", context);
 
     ASSERT_EQ(tokens.size(), 4);
     EXPECT_NE(tokens[1].spelling_key, 0);
@@ -525,12 +513,12 @@ TEST(lexer, spelling_of_a_long_name) {
         EXPECT_FALSE(tokens[token_index].has_spelling(""));
     }
 
-    EXPECT_FALSE(shade::language_token("", shade::token_kind::string, 1, 1).has_spelling(""));
+    EXPECT_FALSE(shade::language_token("", shade::token_kind::string, {.line = 1, .column = 1}).has_spelling(""));
 }
 
 TEST(lexer, only_a_name_that_is_not_reserved_is_an_identifier) {
     shade::compile_context context;
-    const auto tokens = shade::lexer(R"(abc func true null _a1 5 'a' + "abc")", context).tokenize();
+    const auto tokens = tokenize(R"(abc func true null _a1 5 'a' + "abc")", context);
     const std::vector<bool> expected_results = {true, false, false, false, true, false, false, false, false, false, false};
 
     ASSERT_EQ(tokens.size(), expected_results.size());
@@ -562,4 +550,38 @@ TEST(lexer, byte_order_mark_is_ignored_at_the_start) {
     expect_tokens(byte_order_mark, {});
     expect_error(byte_order_mark + "$", 1, 1);
     expect_error("a " + byte_order_mark, 1, 3);
+}
+
+TEST(lexer, pauses_at_an_import) {
+    shade::compile_context context;
+    std::vector<shade::language_token> tokens;
+    shade::lexer lexer("a\n  import \"b\\n.shade\" ; c import", 3, tokens, context);
+
+    EXPECT_EQ(lexer.read_until_import(), (shade::source_position{.part = 3, .line = 2, .column = 3}));
+    const auto text = lexer.read_text();
+    ASSERT_TRUE(text);
+    EXPECT_EQ(text->value, "b\n.shade");
+    EXPECT_EQ(text->position, (shade::source_position{.part = 3, .line = 2, .column = 10}));
+    EXPECT_TRUE(lexer.read_end_of_statement());
+
+    lexer.set_part(5);
+    EXPECT_EQ(lexer.read_until_import(), (shade::source_position{.part = 5, .line = 2, .column = 26}));
+    EXPECT_FALSE(lexer.read_text());
+    EXPECT_FALSE(lexer.read_end_of_statement());
+    EXPECT_EQ(lexer.read_until_import(), std::nullopt);
+
+    //the import itself gives no tokens
+    EXPECT_EQ(get_token_texts(tokens), (std::vector<std::string>{"a", "c"}));
+    EXPECT_EQ(tokens[1].position, (shade::source_position{.part = 5, .line = 2, .column = 24}));
+    EXPECT_TRUE(context.get_errors().empty());
+}
+
+TEST(lexer, several_files_write_to_one_list) {
+    shade::compile_context context;
+    std::vector<shade::language_token> tokens;
+    shade::lexer first("a import b", 0, tokens, context);
+    EXPECT_TRUE(first.read_until_import());
+    EXPECT_EQ(shade::lexer("x y", 1, tokens, context).read_until_import(), std::nullopt);
+    EXPECT_EQ(first.read_until_import(), std::nullopt);
+    EXPECT_EQ(get_token_texts(tokens), (std::vector<std::string>{"a", "x", "y", "b"}));
 }

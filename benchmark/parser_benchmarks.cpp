@@ -9,8 +9,9 @@
 #include <vendor/nanobench/nanobench.hpp>
 
 #include <compiler/compile_context.hpp>
-#include <compiler/lexer/lexer.hpp>
+#include <compiler/compile_options.hpp>
 #include <compiler/parser/parser.hpp>
+#include <compiler/source/source_loader.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "large_definitions.hpp"
@@ -27,7 +28,7 @@ namespace shade::benchmarks {
             for (const size_t line_count : {small_definition_line_count, large_definition_line_count}) {
                 const cstring source(source_generator::generate_large_definition(definition, line_count));
                 compile_context lexer_context;
-                const auto tokens = lexer(source, lexer_context).tokenize();
+                const auto tokens = source_loader(lexer_context, {}).load_text(source).value();
                 std::optional<compile_context> context;
                 std::optional<parser> source_parser;
 
@@ -46,7 +47,7 @@ namespace shade::benchmarks {
     void run_parser_benchmarks() {
         const cstring source(source_generator::generate_program(complete_source_line_count));
         compile_context lexer_context;
-        const auto tokens = lexer(source, lexer_context).tokenize();
+        const auto tokens = source_loader(lexer_context, {}).load_text(source).value();
 
         //the second pass adds its definitions to the context, so each measurement needs a new one
         std::optional<compile_context> context;

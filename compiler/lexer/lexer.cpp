@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <format>
 #include <string>
-#include <utility>
 
 #include "../../shared/utils/unicode.hpp"
 #include "../lang/symbol_utils.hpp"
@@ -93,10 +92,10 @@ namespace shade {
     auto lexer::advance(const size_t count) -> void {
         for (size_t step = 0; step < count && !is_at_end(); ++step) {
             if (peek_character() == '\n') {
-                p_line++;
-                p_column = 1;
+                p_position.line++;
+                p_position.column = 1;
             } else {
-                p_column++;
+                p_position.column++;
             }
 
             p_index++;
@@ -113,8 +112,7 @@ namespace shade {
         constexpr std::string_view begin_comment = spelling::comments::begin_block_comment;
         constexpr std::string_view end_comment = spelling::comments::end_block_comment;
 
-        const size_t start_line = p_line;
-        const size_t start_column = p_column;
+        const auto start = p_position;
         size_t open_comment_count = 0;
 
         do {
@@ -130,13 +128,26 @@ namespace shade {
         } while (open_comment_count > 0 && !is_at_end());
 
         if (open_comment_count > 0) {
-            p_context.log_error(start_line, start_column, "This block comment is never closed.");
+            p_context.log_error(start, "This block comment is never closed.");
         }
     }
 
-    auto lexer::read_word() -> void {
-        const size_t start_line = p_line;
-        const size_t start_column = p_column;
+    auto lexer::skip_separators() -> void {
+        while (!is_at_end()) {
+            if (is_whitespace(peek_character())) {
+                advance();
+            } else if (is_next(spelling::comments::begin_line_comment)) {
+                skip_line_comment();
+            } else if (is_next(spelling::comments::begin_block_comment)) {
+                skip_block_comment();
+            } else {
+                return;
+            }
+        }
+    }
+
+    auto lexer::read_word() -> bool {
+        const auto start = p_position;
         const auto source = get_remaining_source();
 
         //a character outside ASCII does not end the word, so that it gives one error and not several separate words.
@@ -150,17 +161,23 @@ namespace shade {
 
         const auto word = source.substr(0, length);
 
-        if (has_invalid_character) {
-            p_context.log_error(start_line, start_column, cstring(std::format("Invalid name '{}': only the letters a-z and A-Z, digits and _ are allowed.", word)));
+        if (word == spelling::modules::keyword_import) {
+            advance(length);
+            return false;
         }
 
-        p_tokens.emplace_back(to_cstring(word), token_kind::name, start_line, start_column);
+        if (has_invalid_character) {
+            p_context.log_error(start, cstring(std::format("Invalid name '{}': only the letters a-z and A-Z, digits and _ are allowed.", word)));
+        }
+
+        p_tokens.emplace_back(to_cstring(word), token_kind::name, start);
         advance(length);
+
+        return true;
     }
 
     auto lexer::read_number() -> void {
-        const size_t start_line = p_line;
-        const size_t start_column = p_column;
+        const auto start = p_position;
         const auto source = get_remaining_source();
         const bool is_hexadecimal = is_next(spelling::literals::literal_hexadecimal_prefix);
         const char decimal_symbol = spelling::literals::literal_decimal_symbol[0];
@@ -190,24 +207,34 @@ namespace shade {
         auto number = get_normalized_number(literal);
 
         if (!number) {
-            p_context.log_error(start_line, start_column, cstring(std::format("Invalid number '{}'.", literal)));
+            p_context.log_error(start, cstring(std::format("Invalid number '{}'.", literal)));
             number = to_cstring(literal);
         }
 
-        p_tokens.emplace_back(*number, token_kind::number, start_line, start_column);
+        p_tokens.emplace_back(*number, token_kind::number, start);
         advance(length);
     }
 
     auto lexer::read_string() -> void {
         const cstring indicator = spelling::literals::literal_string_indicator;
-        const size_t start_line = p_line;
-        const size_t start_column = p_column;
+        const auto start = p_position;
 
-        p_tokens.emplace_back(indicator, token_kind::symbol, start_line, start_column);
+        p_tokens.emplace_back(indicator, token_kind::symbol, start);
         advance();
 
-        const size_t value_line = p_line;
-        const size_t value_column = p_column;
+        const auto value_start = p_position;
+        p_tokens.emplace_back(read_string_value(), token_kind::string, value_start);
+
+        if (is_at_end()) {
+            p_context.log_error(start, "This string is never closed.");
+            return;
+        }
+
+        p_tokens.emplace_back(indicator, token_kind::symbol, p_position);
+        advance();
+    }
+
+    auto lexer::read_string_value() -> cstring {
         cstring value;
 
         while (!is_at_end() && !is_next(spelling::literals::literal_string_indicator)) {
@@ -223,31 +250,22 @@ namespace shade {
             }
         }
 
-        p_tokens.emplace_back(value, token_kind::string, value_line, value_column);
-
-        if (is_at_end()) {
-            p_context.log_error(start_line, start_column, "This string is never closed.");
-            return;
-        }
-
-        p_tokens.emplace_back(indicator, token_kind::symbol, p_line, p_column);
-        advance();
+        return value;
     }
 
     auto lexer::read_character() -> void {
         const char indicator = spelling::literals::literal_character_indicator[0];
-        const size_t start_line = p_line;
-        const size_t start_column = p_column;
+        const auto start = p_position;
         advance();
 
         if (peek_character() == indicator) {
-            p_context.log_error(start_line, start_column, "A character literal must contain a character.");
+            p_context.log_error(start, "A character literal must contain a character.");
             advance();
             return;
         }
 
         if (is_at_end() || is_at_newline()) {
-            p_context.log_error(start_line, start_column, "This character literal is never closed.");
+            p_context.log_error(start, "This character literal is never closed.");
             return;
         }
 
@@ -257,7 +275,7 @@ namespace shade {
             advance();
 
             if (code_point) {
-                p_tokens.emplace_back(cstring::from_u64(*code_point), token_kind::character, start_line, start_column);
+                p_tokens.emplace_back(cstring::from_u64(*code_point), token_kind::character, start);
             }
 
             return;
@@ -268,17 +286,16 @@ namespace shade {
         const size_t end_position = rest_of_line.find(indicator);
 
         if (end_position == std::string_view::npos) {
-            p_context.log_error(start_line, start_column, "This character literal is never closed.");
+            p_context.log_error(start, "This character literal is never closed.");
             return;
         }
 
-        p_context.log_error(start_line, start_column, "A character literal can only contain one character. Use double quotes for a string.");
+        p_context.log_error(start, "A character literal can only contain one character. Use double quotes for a string.");
         advance(end_position + 1);
     }
 
     auto lexer::read_compiler_directive() -> void {
-        const size_t start_line = p_line;
-        const size_t start_column = p_column;
+        const auto start = p_position;
         const auto source = get_remaining_source();
 
         size_t length = 1;
@@ -288,8 +305,8 @@ namespace shade {
         }
 
         const auto directive = source.substr(0, length);
-        p_context.log_error(start_line, start_column, cstring(std::format("Unknown compiler directive '{}'.", directive)));
-        p_tokens.emplace_back(to_cstring(directive), token_kind::symbol, start_line, start_column);
+        p_context.log_error(start, cstring(std::format("Unknown compiler directive '{}'.", directive)));
+        p_tokens.emplace_back(to_cstring(directive), token_kind::symbol, start);
         advance(length);
     }
 
@@ -307,7 +324,7 @@ namespace shade {
                 continue;
             }
 
-            p_tokens.emplace_back(to_cstring(symbol), token_kind::symbol, p_line, p_column);
+            p_tokens.emplace_back(to_cstring(symbol), token_kind::symbol, p_position);
             advance(symbol.length());
             return true;
         }
@@ -323,7 +340,7 @@ namespace shade {
         const auto character = unicode::decode_first_character(get_remaining_source());
 
         if (!character) {
-            p_context.log_error(p_line, p_column, "The source is not valid UTF-8.");
+            p_context.log_error(p_position, "The source is not valid UTF-8.");
             advance();
             return std::nullopt;
         }
@@ -334,10 +351,9 @@ namespace shade {
     }
 
     auto lexer::read_escape_sequence() -> std::optional<char32_t> {
-        const size_t start_line = p_line;
-        const size_t start_column = p_column;
+        const auto start = p_position;
         const auto fail = [&](const std::string_view message) -> std::optional<char32_t> {
-            p_context.log_error(start_line, start_column, message);
+            p_context.log_error(start, message);
             return std::nullopt;
         };
 
@@ -426,19 +442,13 @@ namespace shade {
         const bool is_printable = character > ' ' && character <= '~';
         const auto description = is_printable ? std::format("'{}'", character) : std::format("with code {}", static_cast<std::uint8_t>(character));
 
-        p_context.log_error(p_line, p_column, cstring("Unexpected character " + description + "."));
+        p_context.log_error(p_position, cstring("Unexpected character " + description + "."));
         advance();
     }
 
-    lexer::lexer(const cstring &source, compile_context &context)
-        : p_source(source), p_context(context) {
-    }
-
-    auto lexer::tokenize() -> std::vector<language_token> {
-        p_tokens.clear();
-        p_index = 0;
-        p_line = 1;
-        p_column = 1;
+    lexer::lexer(const cstring &source, const uint32_t part, std::vector<language_token> &tokens, compile_context &context)
+        : p_source(source), p_context(context), p_tokens(tokens) {
+        set_part(part);
 
         //the byte order mark is not visible in an editor, so it does not count as a column.
         constexpr std::string_view byte_order_mark = "\xEF\xBB\xBF";
@@ -446,11 +456,18 @@ namespace shade {
         if (is_next(byte_order_mark)) {
             p_index = byte_order_mark.length();
         }
+    }
 
+    auto lexer::set_part(const uint32_t part) -> void {
+        p_position.part = part;
+    }
+
+    auto lexer::read_until_import() -> std::optional<source_position> {
         while (!is_at_end()) {
             const char current = peek_character();
             const char next = peek_character(1);
 
+            //the same as `skip_separators`, but calling that for each token makes the lexer 6% slower
             if (is_whitespace(current)) {
                 advance();
             } else if (is_next(spelling::comments::begin_line_comment)) {
@@ -461,7 +478,11 @@ namespace shade {
                 //a number such as `.5` is not valid, but it is read as a number to give a clear error.
                 read_number();
             } else if (symbol_utils::is_identifier_start(current) || is_outside_ascii(current)) {
-                read_word();
+                const auto start = p_position;
+
+                if (!read_word()) {
+                    return start;
+                }
             } else if (current == spelling::literals::literal_string_indicator[0]) {
                 read_string();
             } else if (current == spelling::literals::literal_character_indicator[0]) {
@@ -473,6 +494,38 @@ namespace shade {
             }
         }
 
-        return std::exchange(p_tokens, {});
+        return std::nullopt;
+    }
+
+    auto lexer::read_text() -> std::optional<text_in_source> {
+        skip_separators();
+
+        if (!is_next(spelling::literals::literal_string_indicator)) {
+            return std::nullopt;
+        }
+
+        const auto start = p_position;
+        advance();
+        const auto value = read_string_value();
+
+        if (is_at_end()) {
+            return std::nullopt;
+        }
+
+        advance();
+
+        return text_in_source{.value = value, .position = start};
+    }
+
+    auto lexer::read_end_of_statement() -> bool {
+        skip_separators();
+
+        if (!is_next(spelling::actions::end_of_statement)) {
+            return false;
+        }
+
+        advance();
+
+        return true;
     }
 } // shade

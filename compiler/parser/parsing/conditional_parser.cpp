@@ -24,7 +24,7 @@ namespace shade {
 
             if (!condition_range) {
                 const auto &first_token = tokens[block_ranges.range_from_index];
-                context.log_error(first_token.line, first_token.column, missing_condition_message);
+                context.log_error(first_token.position, missing_condition_message);
                 block_node.node_state = ast_node_state::compiler_error;
                 return block_node;
             }

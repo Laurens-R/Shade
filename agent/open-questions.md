@@ -8,11 +8,7 @@ When a question is answered: update the chapter in `/docs/language`, and move th
 
 The proposals are suggestions from the agent, not decisions.
 
-The user deferred Q96 on 2026-12-19; do not raise it again until the user does.
-
-| # | Question | Proposal |
-|---|---|---|
-| Q96 | Which part of the compiler handles `import`: a step before the parser, that puts the tokens of all files together, or pass 1 of the parser? `/docs/compiler` does not describe it. | A step before the parser. The specification says that the content replaces the import, so the parser then never sees one. |
+There are no open questions at the moment.
 
 ## Closed
 
@@ -23,7 +19,7 @@ The answers are divided by subject. Only open the file that you need, or search 
 | [closed-questions/lexical.md](closed-questions/lexical.md) | Lexical structure | Q39, Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q8, Q9, Q10, Q64b, Q64c, Q64j, Q92, Q93, Q94, Q95 |
 | [closed-questions/types.md](closed-questions/types.md) | Types, strings and conversions | Q11, Q14, Q16, Q17, Q18, Q55, Q56, Q57, Q64h, Q12, Q101, Q105, Q126, Q138, Q146, Q147, Q153, Q154, Q171, Q203, Q314, Q364, Q369, Q370, Q418, Q419, Q420, Q421, Q422, Q423, Q424, Q425, Q426, Q427, Q428, Q429, Q430, Q431 |
 | [closed-questions/references-and-arrays.md](closed-questions/references-and-arrays.md) | Arrays, null, references and moving | Q13, Q15, Q58, Q60, Q87, Q88, Q89, Q100, Q123, Q124, Q128, Q140, Q141, Q142, Q150, Q152, Q155, Q167, Q168, Q169, Q170, Q183, Q189, Q190, Q197, Q204, Q104, Q106, Q255, Q256, Q257, Q258, Q259, Q260, Q261, Q262, Q263, Q265, Q266, Q267, Q268, Q269, Q270, Q271, Q272, Q273, Q274, Q275, Q276, Q277, Q278, Q279, Q280, Q281, Q282, Q283, Q284, Q285, Q286, Q287, Q288, Q289, Q290, Q302, Q305, Q310, Q312, Q317, Q318, Q404, Q414 |
-| [closed-questions/modules.md](closed-questions/modules.md) | Modules, imports and program start | Q23, Q19, Q20, Q21, Q22, Q137, Q148, Q149, Q164, Q166, Q251, Q307, Q367 |
+| [closed-questions/modules.md](closed-questions/modules.md) | Modules, imports and program start | Q23, Q19, Q20, Q21, Q22, Q137, Q148, Q149, Q164, Q166, Q251, Q307, Q367, Q96, Q438, Q439, Q440, Q441, Q442, Q443, Q444, Q445, Q446, Q447, Q448 |
 | [closed-questions/structs.md](closed-questions/structs.md) | Structs and members | Q24, Q25, Q26, Q27, Q66, Q102, Q110, Q113, Q118, Q145, Q158, Q159, Q160, Q174, Q176, Q177, Q182, Q306, Q308, Q315, Q319, Q320, Q321, Q363, Q371, Q372, Q373, Q374, Q375, Q376, Q377, Q378, Q379, Q380, Q381, Q382, Q383, Q384, Q385, Q386, Q387, Q388, Q389, Q390, Q391, Q392, Q393, Q394, Q395, Q396, Q397, Q398, Q399, Q400, Q401, Q402, Q403, Q413, Q416 |
 | [closed-questions/functions.md](closed-questions/functions.md) | Functions, overloading, lambdas, external functions and attributes | Q29, Q28, Q30, Q31, Q32, Q33, Q53, Q62, Q64g, Q65, Q109, Q134, Q136, Q144, Q151, Q165, Q178, Q179, Q181, Q184, Q201, Q214, Q215, Q216, Q217, Q218, Q219, Q220, Q221, Q222, Q223, Q224, Q225, Q226, Q227, Q228, Q233, Q234, Q235, Q236, Q241, Q242, Q245, Q246, Q247, Q252, Q291, Q300, Q322, Q341, Q355, Q356, Q357, Q359, Q360, Q361, Q362, Q366, Q432, Q433, Q434, Q435, Q436 |
 | [closed-questions/variables-and-statements.md](closed-questions/variables-and-statements.md) | Variables and statements | Q36, Q34, Q35, Q45, Q46, Q47, Q48, Q61, Q49, Q50, Q54, Q64d, Q64e, Q64f, Q64i, Q115, Q143, Q163, Q185, Q186, Q187, Q188, Q205, Q206, Q249, Q316, Q408, Q409, Q410, Q412 |

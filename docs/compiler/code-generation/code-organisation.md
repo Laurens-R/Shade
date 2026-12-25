@@ -44,6 +44,12 @@ Each subsystem is divided over small files, so that the code of one instruction 
 struct compile_options {
     /// Skips the optimizer, and adds the checks that the runtime only does in a debug build.
     bool is_debug_build = false;
+    /// The name of the source for errors, see /docs/compiler/source-loading.md#names-of-files.
+    cstring source_name = cstring::empty();
+    /// Where an import is looked for after the folder of its own file. Empty if there is no such folder.
+    std::filesystem::path import_folder;
+    /// The folder of `$project` in an import. If it is empty, that is the folder of the main file.
+    std::filesystem::path project_folder;
 };
 
 std::expected<bytecode_program, std::vector<diagnostic>> compile_from_source(const cstring &source, const compile_options &options);

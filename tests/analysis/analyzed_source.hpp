@@ -70,8 +70,7 @@ inline void expect_no_crash_if_damaged(const std::string_view code) {
             auto replaced = tokens;
             replaced[index] = replacement;
             //the position of an error determines which definition is marked
-            replaced[index].line = tokens[index].line;
-            replaced[index].column = tokens[index].column;
+            replaced[index].position = tokens[index].position;
             EXPECT_NO_THROW(analyze(replaced)) << replacement.text.to_c_string();
         }
     }

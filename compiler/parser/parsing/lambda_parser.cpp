@@ -32,7 +32,7 @@ namespace shade {
 
         /// Always returns false, so that it can be used as the result of the caller.
         bool log_error(const language_token &token, const cstring &message, compile_context &context) {
-            context.log_error(token.line, token.column, message);
+            context.log_error(token.position, message);
             return false;
         }
     }
@@ -299,7 +299,7 @@ namespace shade {
         const auto &module = expression_parser::get_host_module(surroundings.type, surroundings.environment, context);
 
         definition_builder builder(context.get_program_structure());
-        auto &type = builder.create_struct({.kind = generated_kind::lambda, .position = {.line = first_token.line, .column = first_token.column}, .surrounding_function = surrounding_function}, module);
+        auto &type = builder.create_struct({.kind = generated_kind::lambda, .position = first_token.position, .surrounding_function = surrounding_function}, module);
         definition_builder::add_field(type, release_field_name, {.pointer_count = 1});
 
         //a method is registered with its complete signature, so this one only exists until that is known
@@ -328,7 +328,7 @@ namespace shade {
 
         const auto body = range_scanner::scan_body(tokens, body_range->from_token_index, body_range->to_token_index, context);
         const auto &last_token = tokens[body_range->to_token_index];
-        method.end_of_body = {.line = last_token.line, .column = last_token.column};
+        method.end_of_body = last_token.position;
         method.ast = std::make_shared<std::vector<ast_node>>(body_parser::parse_body(body, tokens, context, host_type::function, &method, false));
 
         if (!has_capture_list) {

@@ -12,7 +12,6 @@
 
 #include <compiler/compile_context.hpp>
 #include <compiler/lexer/language_token.hpp>
-#include <compiler/lexer/lexer.hpp>
 #include <compiler/lexer/token_kind.hpp>
 #include <compiler/meta/module_definition.hpp>
 #include <compiler/meta/program_structure.hpp>
@@ -20,6 +19,7 @@
 #include <compiler/parser/scanning/range_keys.hpp>
 #include <shared/utils/cstring.hpp>
 
+#include "../lexer/tokenize.hpp"
 #include "parsed_source.hpp"
 
 TEST(parser_analysis, top_level_first_pass) {
@@ -36,8 +36,7 @@ TEST(parser_analysis, top_level_first_pass) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -70,8 +69,7 @@ TEST(parser_analysis, inside_of_module) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -107,8 +105,7 @@ TEST(parser_analysis, inside_of_module_mixed) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -157,8 +154,7 @@ TEST(parser_analysis, functions) {
         }
     )";
 
-    auto lexer = shade::lexer(source, context);
-    const auto tokens = lexer.tokenize();
+    const auto tokens = tokenize(source, context);
 
     auto parser = shade::parser(context, tokens);
     const auto parse_map = parser.first_mapping_pass();
@@ -257,7 +253,7 @@ TEST(parser_analysis, contents_after_a_name_conflict) {
 
 TEST(parser_analysis, invalid_names) {
     for (const std::string_view declaration : {
-        "struct 5 { }", "struct if { }", "struct i32 { }", "struct import { }", "struct true { }", "struct + { }", "struct 'b' { }",
+        "struct 5 { }", "struct if { }", "struct i32 { }", "struct true { }", "struct + { }", "struct 'b' { }",
         "module 5 { }", "module while { }", "module new { }", "module u8 { }", "module m { struct in { } }"
     }) {
         SCOPED_TRACE(declaration);
@@ -356,7 +352,7 @@ TEST(parser_analysis, damaged_source_does_not_crash) {
 
         for (const std::string_view replacement : {"(", ")", "{", "}", ";", ",", "=", "::", "<", "-", "[]"}) {
             auto replaced = tokens;
-            replaced[index] = shade::language_token(shade::cstring(replacement), shade::token_kind::symbol, tokens[index].line, tokens[index].column);
+            replaced[index] = shade::language_token(shade::cstring(replacement), shade::token_kind::symbol, tokens[index].position);
             EXPECT_NO_THROW(parse(replaced)) << replacement;
         }
     }

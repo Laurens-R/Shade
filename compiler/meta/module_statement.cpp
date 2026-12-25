@@ -29,7 +29,7 @@ namespace shade {
 
         //any token in a statement will do, because statements never overlap
         std::ranges::stable_sort(statements, {}, [](const module_statement &statement) {
-            return source_position{.line = statement.node->token->line, .column = statement.node->token->column};
+            return statement.node->token->position;
         });
 
         return statements;

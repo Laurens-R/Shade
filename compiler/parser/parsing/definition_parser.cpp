@@ -95,7 +95,7 @@ namespace shade {
             return &name_token;
         }
 
-        context.log_error(name_token.line, name_token.column, "Invalid name. Expected an identifier.");
+        context.log_error(name_token.position, "Invalid name. Expected an identifier.");
 
         return nullptr;
     }
@@ -174,12 +174,12 @@ namespace shade {
         auto &program_structure = context.get_program_structure();
 
         if (construct.type_key != range_keys::module_type_key && program_structure.contains_module_definition(full_path)) {
-            context.log_error(name_token.line, name_token.column, "This name is already used for a module.");
+            context.log_error(name_token.position, "This name is already used for a module.");
         } else if (const auto types = program_structure.get_type_definitions(full_path); !types.empty() && construct.type_key != range_keys::struct_type_key && construct.type_key != range_keys::enum_type_key) {
-            context.log_error(name_token.line, name_token.column, types.front()->is_enum ? "This name is already used for an enum." : "This name is already used for a struct.");
+            context.log_error(name_token.position, types.front()->is_enum ? "This name is already used for an enum." : "This name is already used for a struct.");
         } else if (!get_function_kind(construct) && construct.type_key != range_keys::statement_type_key && program_structure.contains_function_definition(full_path)) {
             //a function with the name of a variable is reported together with the rest of its signature
-            context.log_error(name_token.line, name_token.column, "This name is already used for a function.");
+            context.log_error(name_token.position, "This name is already used for a function.");
         }
     }
 
@@ -244,7 +244,7 @@ namespace shade {
 
                 //these two types cannot be told apart, so the later one is not registered
                 if (is_name_of_enum || program_structure.get_type_definition(full_path, generic_parameter_count) != nullptr) {
-                    context.log_error(name_token->line, name_token->column, is_name_of_enum ? "This name is already used for an enum." : "Struct with name already exists.");
+                    context.log_error(name_token->position, is_name_of_enum ? "This name is already used for an enum." : "Struct with name already exists.");
                     continue;
                 }
 
@@ -253,7 +253,7 @@ namespace shade {
                 struct_definition.generic_parameter_count = generic_parameter_count;
                 auto *const added_type = program_structure.add_type_definition(struct_definition);
                 added_type->related_token_capture = &construct;
-                added_type->name_position = {.line = name_token->line, .column = name_token->column};
+                added_type->name_position = name_token->position;
                 added_type->is_private = construct.contains_key(range_keys::private_keyword);
                 definitions.types.push_back({&construct, added_type, &parent_module});
                 definitions.all.push_back({&construct, added_type, from_token_index});
@@ -273,7 +273,7 @@ namespace shade {
                 const auto full_path = get_full_path(parent_module.full_path, name_token->text);
 
                 if (const auto same_path = program_structure.get_type_definitions(full_path); !same_path.empty()) {
-                    context.log_error(name_token->line, name_token->column, same_path.front()->is_enum ? "An enum with this name already exists in this module." : "This name is already used for a struct.");
+                    context.log_error(name_token->position, same_path.front()->is_enum ? "An enum with this name already exists in this module." : "This name is already used for a struct.");
                     continue;
                 }
 
@@ -288,7 +288,7 @@ namespace shade {
 
                 if (const auto generic_range = construct.get_captured_range(range_keys::generic_range)) {
                     const auto &generic_token = tokens[generic_range->from_token_index];
-                    context.log_error(generic_token.line, generic_token.column, "An enum cannot have generic parameters.");
+                    context.log_error(generic_token.position, "An enum cannot have generic parameters.");
                 }
 
                 definitions.enums.push_back(added_type);
@@ -315,7 +315,7 @@ namespace shade {
                     module->related_token_capture = &construct;
                     module->is_private = is_private;
                 } else if (const bool is_first_part_private = module->related_token_capture->contains_key(range_keys::private_keyword); is_private != is_first_part_private) {
-                    context.log_error(name_token->line, name_token->column, is_first_part_private
+                    context.log_error(name_token->position, is_first_part_private
                         ? "Every part of a module must have the same visibility, and the first part of this one is marked with `private`."
                         : "Every part of a module must have the same visibility, and the first part of this one is not marked with `private`.");
                     //it is not certain which visibility is meant, so using the module must not give more errors
@@ -365,7 +365,7 @@ namespace shade {
             } else if (construct.type_key != range_keys::statement_type_key) {
                 //a statement in a struct is a field, which is parsed when all types are known
                 const auto &first_token = tokens[construct.range_from_index];
-                context.log_error(first_token.line, first_token.column, "Statements are not allowed in a struct: use a method instead.");
+                context.log_error(first_token.position, "Statements are not allowed in a struct: use a method instead.");
             }
         }
 
@@ -442,7 +442,7 @@ namespace shade {
         const bool is_name_of_variable = module.has_variable_before(variable.name, name_index);
 
         if (is_name_of_variable) {
-            context.log_error(name_token.line, name_token.column, "A variable with this name already exists in this module.");
+            context.log_error(name_token.position, "A variable with this name already exists in this module.");
         } else {
             report_name_of_other_kind(statement, name_token, full_path, context);
         }
@@ -551,7 +551,7 @@ namespace shade {
 
             if (!is_new) {
                 const auto &name_token = tokens[ranges->get_captured_range(function_parser::get_name_key(definition->kind))->from_token_index];
-                context.log_error(name_token.line, name_token.column, get_message_for_same_function(definition->kind));
+                context.log_error(name_token.position, get_message_for_same_function(definition->kind));
             }
         }
     }

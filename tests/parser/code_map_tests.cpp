@@ -8,11 +8,12 @@
 #include <compiler/compile_context.hpp>
 #include <compiler/lang/symbol_utils.hpp>
 #include <compiler/lexer/language_token.hpp>
-#include <compiler/lexer/lexer.hpp>
 #include <compiler/parser/parser.hpp>
 #include <compiler/parser/scanning/parsed_ranges.hpp>
 #include <compiler/parser/scanning/range_keys.hpp>
 #include <compiler/parser/scanning/range_scanner.hpp>
+
+#include "../lexer/tokenize.hpp"
 
 namespace {
     /// The result of pass 1 for a source, including everything that the result refers to.
@@ -23,7 +24,7 @@ namespace {
         const std::vector<shade::parsed_ranges> &code_map;
 
         explicit mapped_source(const std::string_view source)
-            : tokens(shade::lexer(source, context).tokenize()), parser(context, tokens), code_map(parser.first_mapping_pass()) {}
+            : tokens(tokenize(source, context)), parser(context, tokens), code_map(parser.first_mapping_pass()) {}
 
         /// The text of the tokens of a captured range, separated by spaces. Empty if the range was not captured.
         std::string get_text(const shade::parsed_ranges &construct, const std::string_view key) const {
@@ -80,8 +81,8 @@ namespace {
         const mapped_source mapped(source);
 
         ASSERT_EQ(mapped.context.get_errors().size(), 1);
-        EXPECT_EQ(mapped.context.get_errors()[0].line, 1);
-        EXPECT_EQ(mapped.context.get_errors()[0].column, column);
+        EXPECT_EQ(mapped.context.get_errors()[0].position.line, 1);
+        EXPECT_EQ(mapped.context.get_errors()[0].position.column, column);
     }
 }
 
@@ -230,7 +231,7 @@ TEST(code_map, body_of_a_lambda) {
     const auto scan_body = [](const std::string_view code, const std::string_view expected, const size_t error_count) {
         SCOPED_TRACE(code);
         shade::compile_context context;
-        const auto tokens = shade::lexer(code, context).tokenize();
+        const auto tokens = tokenize(code, context);
         EXPECT_EQ(describe(shade::range_scanner::scan_body(tokens, 0, tokens.size() - 1, context)), expected);
         EXPECT_EQ(context.get_errors().size(), error_count);
     };
