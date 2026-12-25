@@ -11,46 +11,83 @@
 
 #include "../../ast/ast_node.hpp"
 #include "../../lang/spelling.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../function_context.hpp"
+#include "../type_translator.hpp"
 #include "release_rules.hpp"
 
 namespace shade {
     variable_flags::variable_flags(function_context &context) : p_context(context) {
     }
 
-    void variable_flags::add_moved_value(const ast_node &value) {
+    void variable_flags::add_moved_value(const ast_node &value, std::vector<variable_identity> &variables) {
         if (value.type == ast_node_types::conditional_expression) {
-            add_moved_value(value.get_argument_node(1));
-            add_moved_value(value.get_argument_node(2));
-        } else if (value.type == ast_node_types::variable_reference && !std::ranges::contains(p_moved_variables, value.variable)) {
-            p_moved_variables.push_back(value.variable);
+            add_moved_value(value.get_argument_node(1), variables);
+            add_moved_value(value.get_argument_node(2), variables);
+        } else if (value.type == ast_node_types::variable_reference && !std::ranges::contains(variables, value.variable)) {
+            variables.push_back(value.variable);
         }
     }
 
-    void variable_flags::find_moves(const ast_node &node) {
+    bool variable_flags::can_lose_value(const variable_identity &variable) {
+        find_moves();
+
+        return std::ranges::contains(p_moved_variables, variable) && !is_captured_by_reference(variable);
+    }
+
+    bool variable_flags::is_captured_by_reference(const variable_identity &variable) {
+        find_moves();
+
+        return std::ranges::contains(p_captured_variables, variable);
+    }
+
+    void variable_flags::add_moves(const ast_node &node) {
+        //nothing in it runs, so a lambda there never refers to a variable
+        if (node.type == ast_node_types::sizeof_statement) {
+            return;
+        }
+
         const bool is_move_assignment = node.type == ast_node_types::assignment && node.value == spelling::variables::move_assignment;
         const bool has_returned_value = node.type == ast_node_types::return_statement && node.get_child_node_count() > 0;
 
         if (node.type == ast_node_types::move) {
-            add_moved_value(node.get_child_node(0));
+            add_moved_value(node.get_child_node(0), p_moved_variables);
         } else if (is_move_assignment || has_returned_value) {
-            add_moved_value(node.get_child_node(1));
+            add_moved_value(node.get_child_node(1), p_moved_variables);
+        } else if (node.type == ast_node_types::lambda) {
+            for (size_t index = 0; index < node.get_argument_node_count(); ++index) {
+                const auto &capture = node.get_argument_node(index);
+
+                if (capture.value == spelling::variables::reference_assignment && type_checker::is_plain_variable(capture.get_child_node(1))) {
+                    add_moved_value(capture.get_child_node(1), p_captured_variables);
+                }
+            }
         }
 
         for (size_t index = 0; index < node.get_child_node_count(); ++index) {
-            find_moves(node.get_child_node(index));
+            add_moves(node.get_child_node(index));
         }
 
         for (size_t index = 0; index < node.get_argument_node_count(); ++index) {
-            find_moves(node.get_argument_node(index));
+            add_moves(node.get_argument_node(index));
         }
     }
 
-    void variable_flags::find_moves(const std::span<const ast_node *const> statements) {
-        for (const auto *const statement : statements) {
-            find_moves(*statement);
+    void variable_flags::find_moves() {
+        if (p_has_found_moves) {
+            return;
         }
+
+        for (const auto *const statement : p_statements) {
+            add_moves(*statement);
+        }
+
+        p_has_found_moves = true;
+    }
+
+    void variable_flags::set_statements(const std::span<const ast_node *const> statements) {
+        p_statements = statements;
     }
 
     std::optional<storage_place> variable_flags::find_place(const variable_identity &variable) const {
@@ -75,7 +112,8 @@ namespace shade {
     }
 
     void variable_flags::add_variable(const variable_identity &variable, const type_expression &type) {
-        if (type.is_owned || !release_rules::needs_release(type) || !std::ranges::contains(p_moved_variables, variable)) {
+        //these are null after a move, which says the same
+        if (type.is_owned || type_translator::is_text(type) || !release_rules::needs_release(type) || !can_lose_value(variable)) {
             return;
         }
 

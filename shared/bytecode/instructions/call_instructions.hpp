@@ -47,8 +47,9 @@ namespace shade {
 
             explicit call_instructions(instruction_writer &writer);
 
+            /// The object is the last argument, if the function has an object parameter.
             std::vector<register_number> call(function_number function, const std::vector<register_number> &arguments);
-            /// The address is the first operand, before the arguments.
+            /// The address is the first operand, before the arguments. The object is the last argument, if the signature has one. That is always so for a function value. The function itself does not need an object parameter: it then ignores the object.
             std::vector<register_number> call_address(register_number address, signature_number signature, const std::vector<register_number> &arguments);
             /// The types are those of the arguments that come after the parameters.
             std::vector<register_number> call_external(external_function_number function, const std::vector<register_number> &arguments, const std::vector<c_value_type> &variable_types = {});

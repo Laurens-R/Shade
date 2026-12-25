@@ -45,6 +45,19 @@ A token has a text, a position in the source, and a kind:
 
 The text alone is not enough to recognise a token: the string `"}"` has the same text as the symbol `}`, and `'b'` has the same text as the number `98`. Always use `language_token::has_spelling` to look for a keyword or symbol. It never matches a literal.
 
+### Recognising a token
+
+The parser asks the same questions about a token many times. The constructor of `language_token` therefore stores the answers:
+
+| Field | Contents |
+|---|---|
+| `spelling_key` | The text as one number: its characters one after the other in a `uint64_t`. It is 0 if the text is empty or has more than 8 characters. |
+| `is_identifier` | Whether the token can be a name: its kind is `name`, and `symbol_utils::is_valid_identifier` accepts its text |
+
+- `has_spelling` compares the numbers. If the number is 0, it compares the texts. For a constant from `spelling.hpp`, the C++ compiler can calculate the number itself.
+- `token_utils::is_identifier` gives the stored answer.
+- The text and kind of a token never change after it has been created, because the stored answers would then be wrong. Code that needs another token creates a new one.
+
 ## Token positions
 
 All positions are indices in the list of tokens, starting at 0.

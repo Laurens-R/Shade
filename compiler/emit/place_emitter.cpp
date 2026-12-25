@@ -10,6 +10,7 @@
 #include "../ast/ast_node.hpp"
 #include "../compiler_exception.hpp"
 #include "../meta/function_definition.hpp"
+#include "../meta/type_checker.hpp"
 #include "../meta/type_expression.hpp"
 #include "creation/first_value_emitter.hpp"
 #include "function_context.hpp"
@@ -18,6 +19,7 @@
 #include "places/field_emitter.hpp"
 #include "places/variable_emitter.hpp"
 #include "reference_emitter.hpp"
+#include "texts/text_emitter.hpp"
 #include "type_translator.hpp"
 
 namespace shade {
@@ -40,7 +42,7 @@ namespace shade {
     bool place_emitter::is_stored(const ast_node &node) {
         return node.type == ast_node_types::variable_reference
                || node.type == ast_node_types::member_access
-               || node.type == ast_node_types::subscript
+               || (node.type == ast_node_types::subscript && !type_checker::is_character_of_text(node))
                || node.type == ast_node_types::this_reference;
     }
 
@@ -92,7 +94,9 @@ namespace shade {
 
         first_value_emitter values(p_context);
 
-        if (release_rules::needs_release(type)) {
+        const bool is_constant_text = type_translator::is_text(type) && text_emitter::is_constant(node);
+
+        if (release_rules::needs_release(type) && !is_constant_text) {
             return p_context.scopes.emit_temporary(node, type, [&](const register_number address) { values.emit(node, type, address); });
         }
 

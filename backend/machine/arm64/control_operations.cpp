@@ -9,6 +9,13 @@
 #include "../processor_registers.hpp"
 
 namespace shade {
+    namespace {
+        /// Compares an `i8` or `i16` with 0, without the bits that its type does not have.
+        void test_small_integer(machine_state &state, const machine_register value) {
+            state.compiler.tst(processor_registers::get_integer(value), value.type == machine_type::i8 ? 0xFF : 0xFFFF);
+        }
+    }
+
     control_operations::control_operations(machine_state &state) : p_state(state) {
     }
 
@@ -25,16 +32,27 @@ namespace shade {
     }
 
     void control_operations::jump_if_true(const machine_register condition, const machine_label target) const {
-        const auto value = processor_registers::get_integer(condition);
         const asmjit::Label label(target.number);
 
         //one instruction is enough if all bits of the register are defined
         if (get_bit_count(condition.type) >= 32) {
-            p_state.compiler.cbnz(value, label);
+            p_state.compiler.cbnz(processor_registers::get_integer(condition), label);
             return;
         }
 
-        p_state.compiler.tst(value, condition.type == machine_type::i8 ? 0xFF : 0xFFFF);
+        test_small_integer(p_state, condition);
         p_state.compiler.b_ne(label);
+    }
+
+    void control_operations::jump_if_false(const machine_register condition, const machine_label target) const {
+        const asmjit::Label label(target.number);
+
+        if (get_bit_count(condition.type) >= 32) {
+            p_state.compiler.cbz(processor_registers::get_integer(condition), label);
+            return;
+        }
+
+        test_small_integer(p_state, condition);
+        p_state.compiler.b_eq(label);
     }
 } // shade

@@ -9,7 +9,7 @@ The interface is only available in C++. The host and the runtime are built with 
 One object of the class `shade::runtime` runs one Shade program. Several objects can exist next to each other. They share nothing.
 
 ```cpp
-shade::string read_line(shade::runtime &runtime) {
+shade::runtime_string read_line(shade::runtime &runtime) {
     std::string line;
     std::getline(std::cin, line);
 
@@ -55,20 +55,22 @@ Each Shade type has one C++ type:
 |---|---|
 | `i8` to `i64`, `u8` to `u64` | `int8_t` to `int64_t`, `uint8_t` to `uint64_t` |
 | `f32`, `f64`, `bool` | `float`, `double`, `bool` |
+| `char` | `char32_t` |
 | enum | an `enum class` that is [registered](#structs-and-enums) |
 | struct | a C++ struct that is [registered](#structs-and-enums) |
 | struct that must be released | `shade::value<T>` |
 | `T[n]` with elements that must be released | `shade::value<std::array<T, n>>`, also if the element is an owned type |
-| `string` | `shade::string` |
+| `string` | `shade::runtime_string` |
 | `ref T`, `owned ref T` | `shade::reference<T>`, `shade::owned_reference<T>` |
 | `T[]`, `owned T[]` | `shade::array<T>`, `shade::owned_array<T>` |
 | `T[n]` | `std::array<T, n>` |
 | `ptr T`, `ptr ptr T` | `T *`, `T **` |
 | `ref func(A) -> R`, `owned ref func(A) -> R` | `shade::function<R(A)>`, `shade::owned_function<R(A)>` |
 
-- `const` belongs to the same part of the type as in Shade: `const ref T` is a `shade::reference<const T>`, `const T[]` a `shade::array<const T>`, and `const ptr T` a `const T *`.
+- `const` belongs to the same part of the type as in Shade: `const ref T` is a `shade::reference<const T>`, `const T[]` a `shade::array<const T>`, and `const ptr T` a `const T *`. A function value refers to nothing that can be changed, so `const ref func() -> R` is a `const shade::function<R()>`, as a field or an element. For a parameter or result, it is the same as `ref func() -> R`.
 - A `ref` or `ptr` of an array belongs to its elements, as in [Shade](../language/types/arrays.md#arrays). `ptr i32[2]` is therefore a `std::array<int32_t *, 2>`. A pointer or `shade::reference` to a `std::array` has no Shade type, and does not compile. The same holds for every other C++ type that Shade does not have:
-  - a pointer, `shade::reference` or `shade::owned_reference` to a `shade::reference`, `shade::owned_reference`, `shade::array`, `shade::owned_array` or `shade::value`. A `shade::reference<shade::array<T>>` is therefore not possible: a `shade::array<T>` is a reference already.
+  - a pointer, `shade::reference` or `shade::owned_reference` to a `shade::reference`, `shade::owned_reference`, `shade::array`, `shade::owned_array`, `shade::function`, `shade::owned_function` or `shade::value`. A `shade::reference<shade::array<T>>` is therefore not possible: a `shade::array<T>` is a reference already.
+  - a pointer to a `shade::runtime_string`, because Shade has no `ptr string`. A `shade::reference` to one is possible.
   - a `const` element or pointer that leads to something that can be changed, such as `shade::array<const shade::reference<T>>`. In Shade, `const` holds for everything behind it. `shade::array<shade::reference<const T>>` is the type for `const ref T[]`, although C++ then does not prevent that an element is replaced.
 - `owned` holds for everything inside an array, as in [Shade](../language/types/arrays.md#ownership). `owned i32[][]` is therefore a `shade::owned_array<shade::owned_array<int32_t>>`, and `owned (ref node)[]` a `shade::owned_array<shade::reference<node>>`.
 - A struct must be released if it has a destructor, or a field that must be released. A C++ destructor cannot know this, so such a struct is passed by value as a `shade::value<T>`.
@@ -77,8 +79,8 @@ Each Shade type has one C++ type:
 
 The types follow the rules of Shade, so that the same mistake gives the same error:
 
-- `shade::string`, `shade::reference`, `shade::array`, the owned types and the function types take 16 bytes, with the [layout](../language/types/layout.md#layout) of Shade. They can be used as a field of a registered struct and as an element of an array.
-- The owned types, `shade::value` and `shade::string` can be moved, but not copied with `=`. The host copies a string with `runtime.create_string`.
+- `shade::runtime_string`, `shade::reference`, `shade::array`, the owned types and the function types take 16 bytes, with the [layout](../language/types/layout.md#layout) of Shade. They can be used as a field of a registered struct and as an element of an array.
+- The owned types and `shade::value` can be moved, but not copied with `=`. A `shade::runtime_string` can also be copied: both then use the [same text](strings.md#host), which cannot be changed.
 - Their destructor releases the value as Shade would, and also runs a destructor that is written in Shade.
 - All of them can be null, except for `shade::value`. Using a null value, or an index that is out of bounds, throws a `shade::runtime_error`, in debug and release builds.
 - If an argument is a `shade::value` that has been moved already, the call throws a `shade::runtime_error` before anything is passed. The host then still owns all other arguments.
@@ -92,15 +94,15 @@ All memory of a Shade program comes from its runtime. Shade can therefore releas
 
 | Method | Result | No memory left |
 |---|---|---|
-| `create_string(std::string_view)` | `shade::string` with a copy of the text | throws `shade::runtime_error` |
+| `create_string(std::string_view)` | `shade::runtime_string` with a copy of the text | throws `shade::runtime_error` |
 | `create_array<T>(length)` | `shade::owned_array<T>`, each element has its zero value | throws `shade::runtime_error` |
 | `create_object<T>(arguments...)` | `shade::owned_reference<T>` | null, as [`new`](../language/structs.md#objects-with-their-own-memory) |
 | `create_value<T>(arguments...)` | `shade::value<T>`. For a `std::array`, each element has its zero value. | needs no block |
 | `create_function<R(A)>(callable)` | `shade::owned_function<R(A)>` that calls the C++ lambda or function object | throws `shade::runtime_error` |
 
-- If the struct in Shade has constructors, `create_object` and `create_value` call the one of which the parameter types are the same as those of the arguments. Without a constructor, the argument is one value of `T`, or nothing for the zero value.
+- If the struct in Shade has constructors, `create_object` and `create_value` call the one of which the parameter types are the same as those of the arguments. If two [are the same for C++](external-functions.md#functions-that-are-the-same-for-c), this throws a `std::logic_error`. Without a constructor, the argument is one value of `T`, or nothing for the zero value.
 - An array of which the elements have no zero value cannot be created with a length. `create_array` then receives a `std::vector<T>` and moves its elements. Braces always give elements, and a number gives the length: `create_array<int32_t>({5})` has one element, and `create_array<int32_t>(5)` has five. For a fixed array, `create_value<std::array<T, n>>` receives a `std::array<shade::value<T>, n>` in the same way. If one of its elements has been moved already, that throws a `shade::runtime_error`, and the other elements are still released.
-- An object of `create_function` starts with a release address, as the [struct of a lambda](../compiler/function-values.md#the-struct-of-a-lambda). Shade can therefore release it without knowing where it comes from.
+- An object of `create_function` starts with a release address, as the [struct of a lambda](../compiler/function-values.md#the-struct-of-a-lambda). Shade can therefore release it without knowing where it comes from. The function type must be used in the program, in something that the host can exchange, see [Creating a function](external-functions.md#creating-a-function).
 
 ## Structs and enums
 
@@ -122,6 +124,7 @@ runtime.add_enum<color>("color");
 ```
 
 - Every field must be registered, also a `private` one, because the host can access it.
+- A field with a value that is `const` in Shade is `const` in C++ as well, and the other way around.
 - An instance of a generic struct is registered with its arguments: `add_struct<box_of_integers>("box<i32>")`.
 - If a struct has a constructor in Shade, the host should use `create_object`. Whether the host fills such a struct in directly is not checked.
 
@@ -134,6 +137,7 @@ runtime.add_enum<color>("color");
 | Function is missing | A function with `@external_host` has no registered function with its path and parameter types |
 | Function is unknown | A registered function that is not optional belongs to no function with `@external_host` |
 | Wrong return type | The path and parameter types match, but the return type does not |
+| Function is ambiguous | Two functions with `@external_host` only differ in a [`const` that C++ does not have](external-functions.md#functions-that-are-the-same-for-c), such as `f(const i32)` and `f(i32)` |
 | Type is not registered | A registered function uses a C++ struct or enum that is not registered |
 | Type is unknown | The path of a registered struct or enum does not exist in the program |
 | Struct is different | The size, the number of fields, or the name, type or offset of a field is not the same |
@@ -157,7 +161,7 @@ if (update) {
 }
 ```
 
-- The types must be exactly those of the function in Shade. They also choose between overloads. If nothing matches, the result is empty.
+- The types must be exactly those of the function in Shade. They also choose between overloads. If nothing matches, the result is empty. If two functions match, because they [are the same for C++](external-functions.md#functions-that-are-the-same-for-c), `find_function` throws a `std::logic_error`.
 - A `private` function, a function in a private module, a method and a template of a generic function cannot be found.
 - The compiler therefore keeps every other function in the bytecode, also if Shade never calls it.
 - A Shade function can call a host function that calls Shade again. All these calls count for the [largest depth](../language/functions.md#calling-a-function).
@@ -199,7 +203,7 @@ A `runtime` object and all its values belong to the thread that called `load`. A
 
 ## Requirements for other designs
 
-- **[Memory manager](memory.md):** a value of 16 bytes has no room for the runtime that it belongs to. The memory manager must therefore be able to find the runtime from the address of a block, so that the destructor of a `shade::string` or `shade::owned_reference` can release it. All blocks of a runtime can be released at once.
+- **[Memory manager](memory.md):** a value of 16 bytes has no room for the runtime that it belongs to. The memory manager must therefore be able to find the runtime from the address of a block, so that the destructor of a `shade::runtime_string` or `shade::owned_reference` can release it. All blocks of a runtime can be released at once.
 - **Bytecode:** it contains the paths and types of all functions, structs with their fields, and enums that can be compared or found, and the code that releases each registered struct.
 
 ## Tests

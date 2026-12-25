@@ -38,10 +38,10 @@ An argument is passed to an ordinary parameter as with `=`: the function gets it
 
 ```shade
 func f(string text) {
-    text += "!";                    // changes only the copy
+    text += "!";                    // changes only this variable
 }
 
-func g(const ref string text) { }   // no copy
+func g(const ref scene s) { }       // no copy of a large struct
 ```
 
 The compiler can leave out a copy if this makes no visible difference.
@@ -164,7 +164,7 @@ The overload for a call is chosen as follows:
    1. exactly the same type; a number literal counts as its [default type](types/conversions.md#types-of-literals), and [`ptr(...)`](types/references.md#raw-addresses) as every type of `ptr`
    2. a number to a number type in which it always fits; for a literal, a type in which its value fits
    3. any other conversion between numbers and `bool`, and conversions to `bool`
-   4. a conversion to `string`
+   4. a conversion to `string`, also of a `char`
    5. an integer literal as a raw address, for a `ptr` parameter
    6. a [new object](structs.md#objects-with-their-own-memory) for a `ref` parameter, which only borrows it. An `owned ref` parameter is therefore better.
 3. With several arguments, an overload is better if it is at least as good for every argument, and better for at least one.
@@ -173,6 +173,8 @@ The overload for a call is chosen as follows:
 An [initializer list](structs.md#creating-a-struct-value) without a name fits a parameter of which the type is a struct without a constructor, if that struct has all fields in the list, and the list leaves out no field without a default value. It then counts as exactly the same type. The types of the values in the list play no part. If several overloads remain, the name of the struct must be written.
 
 A [list with the elements of an array](types/arrays.md#arrays) fits a parameter of the type `T[]`, or `T[n]` if it has exactly `n` elements, if every element can be converted to `T`. It counts as the worst of the conversions of its elements, and an empty list counts as exactly the same type. If several overloads remain, store the list in a variable with a type first.
+
+A character literal counts as a `char`. Only if no overload can be used in that way, it counts as an integer literal, but never as a raw address. `print('b')` therefore chooses `print(char)` or `print(string)` before `print(i32)`.
 
 For generic functions, see [Overloading](generics/calls.md#overloading) in the chapter on generics.
 
@@ -227,6 +229,7 @@ apply((i32 x) -> i32 { return x + 1; }, 5);     // 6
 
 - A function or lambda is always passed as a `ref`. Its type is therefore always written with `ref`: `ref func(i32) -> i32`.
 - A parameter of a lambda cannot have a default value: a lambda is only called through its type, which does not contain default values.
+- A C function with a parameter that is a `T[n]` cannot be used as a value. C [gets the address](#exchanging-values-with-c) of the array itself in an ordinary call, but a call through a value passes a copy, as every call in Shade. What C writes there would be lost. Declare the parameter as a `T[]`: that is the same for C.
 - A function that shares its name with other functions cannot be used as a value. The required type is not used to choose one, so it is a compile error. Use a lambda that calls the right one instead.
 - Internally, a lambda refers to a struct with a predefined interface: a method with the parameters and return type of the lambda, and a way to release the struct without knowing which lambda it belongs to. That struct also owns the captured variables. See [Layout](types/layout.md#functions).
 
@@ -343,6 +346,10 @@ A lambda can use the private members of the struct around it, just as the method
 
 A lambda exists until the end of the block that creates it. To keep it longer, for example to return it or to store it in a field, an `owned ref func` must own it. The normal rules for [`owned`](types/type-expressions.md#modifiers) then apply. A lambda is a new object, so it can be used in the same places as [`new`](structs.md#objects-with-their-own-memory): after `:=` or `<-`, as a field or argument, and after `return`. As for `new`, `:=` is the normal way to write it.
 
+- An `owned ref func` keeps the lambda on the heap. If there is no memory left for it, that is a runtime error.
+- A lambda that is passed directly in the condition or update of a loop only exists until that condition or update is done, see [`for`](statements.md#for).
+- A function that returns a `ref func` without `owned` cannot return a lambda that it creates, because that no longer exists after the function.
+
 If a function has an overload with a `ref func` parameter and one with an `owned ref func` parameter, both fit a lambda equally well, so the call is ambiguous.
 
 A lambda can also be called immediately: `(i32 x) -> i32 { return x * 2; }(5)` is 10.
@@ -423,7 +430,8 @@ One rule decides how every value is passed: C receives exactly what is stored in
 | `ptr T` | `T *` | yes | yes |
 | `ptr ptr T` | `T **` | yes | yes |
 | `ref T` | `T *` | yes, the address of the value | yes |
-| `string` | `char *` | yes, the address of the text itself | no, use `ptr u8` |
+| `char` | | no: use `u8` for a `char` of C, and `u32` for a code point | no |
+| `string` | `const char *` | yes, the address of the text itself | no, use `ptr u8` |
 | `T[]`, `T[n]` | `T *` | yes, the address of the first element | no, use `ptr T` |
 | `owned ref`, `owned T[]` | | no: C does not know ownership | no |
 | [function types](#functions-as-values) | | no: a function value consists of two addresses | no |
@@ -434,7 +442,7 @@ Passing a function to C may be added later.
 
 **Arrays** can only be passed if their elements have the layout of C. The elements of a `string[]`, `ref node[]`, `i32[][]` and `ref func()[]` consist of two parts, so such a parameter is a compile error. Use an array of `ptr` instead, see [Lists of addresses](#lists-of-addresses). The length is not passed. Use a separate parameter if C needs it.
 
-**Strings** can be passed directly, because a [null character is always stored after the text](types/primitive-types.md#strings). If the text itself contains `\0`, the string ends there for C.
+**Strings** can be passed directly, because a [null character is always stored after the text](types/primitive-types.md#strings). If the text itself contains `\0`, the string ends there for C. Its size in bytes is `byte_length(s)`, because C does not count characters. C may only read the text, because other strings can use the same one. This is not checked. If C must write to memory, pass an array of `u8`.
 
 #### Texts from C
 
@@ -500,7 +508,7 @@ printf("%d and %f\n", count, 1.5);
 ```
 
 - `...` is only allowed with `@external_c`, and after at least one other parameter.
-- The arguments for `...` have no type to convert to. Each one has its own type, and a number literal its [default type](types/conversions.md#types-of-literals). The literal `5` is therefore an `i64`. Write `i32(5)` if C expects an `int`.
+- The arguments for `...` have no type to convert to. Each one has its own type, and a number literal its [default type](types/conversions.md#types-of-literals). A character literal is a number here. The literal `5` is therefore an `i64`. Write `i32(5)` if C expects an `int`.
 - C itself converts such arguments, so Shade does the same: an `f32` becomes an `f64`, and a `bool` and an integer smaller than 32 bits become an `i32`. This is the only exception to the rule that nothing is converted.
 - Every type that can be a parameter for C is allowed. A `string` or array passes its address, and a `ref` the value that it refers to. `null` is an address of 0. For the address of any other value, such as a number or a struct, use a `ptr` variable:
 
@@ -598,12 +606,14 @@ If a host function fails, it can stop the program with a runtime error. How the 
 | Wrong declaration of an external function | A function with `@external_c` is not declared with `ref func`, or one with `@external_host` is not declared with `func` | compile |
 | Array or string from C | A function with `@external_c` has an array or a `string` as its return type, also with `ref` | compile |
 | Array without the layout of C | A parameter of a function with `@external_c` is an array with elements that are a `ref`, a `string`, a dynamic array or a function | compile |
-| Type cannot be exchanged | A parameter or the return type of a function with `@external_c` is an `owned ref`, a function type, or a struct that cannot be [copied](structs.md#copying-and-moving) | compile |
+| Type cannot be exchanged | A parameter or the return type of a function with `@external_c` is a `char`, also behind a `ref` or `ptr` or as an element, an `owned ref`, a function type, or a struct that cannot be [copied](structs.md#copying-and-moving) | compile |
 | External `main` | `main` in the global module has `@external_c` or `@external_host` | compile |
 | Wrong place of `...` | `...` is not the last parameter, is the only one, or belongs to a function without `@external_c` | compile |
 | Argument for `...` without a type | An argument for `...` is something that has no type of its own, such as a list without a name. `null` and `ptr(...)` are allowed. | compile |
 | Argument for `...` cannot be exchanged | The type of an argument for `...` cannot be a parameter for C, or the argument is a temporary value with an owner or a move of one | compile |
 | Function with `...` as a value | A function with variable arguments is used as a value | compile |
+| C function with a `T[n]` as a value | A function with `@external_c` that has a parameter with a fixed array is used as a value | compile |
+| No memory left | There is no memory left for a lambda with an `owned ref func` that owns it | runtime |
 | Too many values for C | A function with `@external_c` has more than 32 parameters, or is called with more than 32 arguments. A struct that is passed by value counts as 4 of them, and so does one that is returned. | compile |
 | C function not found | A function with `@external_c` is called, and the library or the function in it does not exist, or no attribute fits the platform | runtime |
 | Host does not fit the program | The host does not supply a function with `@external_host`, or a function, struct or enum of the host is different from the one in Shade | runtime, before the first statement |

@@ -20,16 +20,16 @@ namespace shade {
             static bool can_own(const type_expression &type, const type_expression &content, std::vector<const type_definition *> &handled_structs);
 
         public:
-            /// Whether a value of this type owns something, or has a destructor, at any depth.
+            /// Whether a value of this type owns something, contains a `string`, or has a destructor, at any depth. A type with a string can be copied too, so this does not follow from `type_checker::can_be_copied`.
             static bool needs_release(const type_expression &type);
 
             /// Whether a value of this type contains a struct with a destructor, directly or in a field or element. What it owns is not a part of it.
             static bool has_destructor(const type_expression &type);
 
-            /// Whether the release of a value of this type runs a destructor, also one of something that it owns at any depth.
+            /// Whether the release of a value of this type runs a destructor, also one of something that it owns at any depth. An `owned ref func` counts as one that does, because its type does not tell what it owns.
             static bool runs_destructor(const type_expression &type);
 
-            /// Whether a value of this type can own an object or array that contains a value of the other type, at any depth. A release then also frees the place of that value.
+            /// Whether a value of this type can own an object or array that contains a value of the other type, at any depth. A release then also frees the place of that value. An `owned ref func` counts as one that can own everything.
             static bool can_own(const type_expression &type, const type_expression &content);
 
             /// In how many steps a value of this type is released. See /docs/runtime/memory.md#steps.

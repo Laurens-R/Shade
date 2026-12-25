@@ -417,3 +417,49 @@ TEST(module_statements, damaged_source_does_not_crash) {
         }
     }
 }
+
+//see /docs/compiler/parser/definitions.md#finding-a-name
+TEST(module_statements, names_in_a_module_with_many_definitions) {
+    std::string definitions;
+
+    for (size_t index = 0; index < 40; ++index) {
+        const auto number = std::to_string(index);
+        definitions += "i32 v" + number + " = 1; func g" + number + "() { } struct s" + number + " { i32 x; } module n" + number + " { i32 a = 1; } ";
+    }
+
+    const std::string module = "module m { " + definitions;
+    expect_errors(module + "func f() -> i32 { g30(); return v31 + n32::a; } }", "");
+    expect_errors(module + "\ni32 v5 = 2; }", "2:5 A variable with this name already exists in this module.\n");
+    //a name in a block that has ended can be used again, but the block cannot use that of an earlier variable of the module
+    expect_errors(module + "{ i32 a = 1; } { i32 a = 1; } i32 a = v5; }", "");
+    expect_errors(module + "{\ni32 v5 = 2; } }", "2:5 A variable or parameter with this name already exists in this scope.\n");
+    expect_errors(module + "{ i32 a = 1;\ni32 a = 2; } }", "2:5 A variable or parameter with this name already exists in this scope.\n");
+    //the nearest definition hides the ones around it
+    expect_errors("i32 v5 = 1; func g5() -> i32 { return 1; }\n" + module + "func f() { g5(); } }\nfunc f() { i32 a = v5 + g5(); }", "");
+}
+
+TEST(module_statements, names_in_a_function_with_many_variables) {
+    std::string variables;
+
+    for (size_t index = 0; index < 40; ++index) {
+        variables += "i32 v" + std::to_string(index) + " = 1; if (v" + std::to_string(index) + " == 1) { i32 a = 1; a = 2; } ";
+    }
+
+    expect_errors("func f() { " + variables + "i32 a = v30; }", "");
+    expect_errors("func f() { " + variables + "\ni32 v5 = 2; }", "2:5 A variable or parameter with this name already exists in this scope.\n");
+    expect_errors("func f() { " + variables + "\na = 5; }", "2:1 Variable not found. Make sure to declare it at a valid scope.\n");
+}
+
+//`exit` and `return` are no types, so the name after them is not that of a new variable. See /docs/language/statements.md#ending-the-program
+TEST(module_statements, exit_and_return_do_not_declare_a_variable) {
+    const std::string unknown = " Could not parse expression. Unknown token found.\n";
+    expect_errors("exit limit;", "1:6" + unknown);
+    expect_errors("exit g();", "1:6" + unknown);
+    expect_errors("module m { exit limit; }", "1:17" + unknown);
+    expect_errors("exit limit;\ni32 a = limit;", "1:6" + unknown + "2:9" + unknown);
+    expect_errors("return limit;\ni32 a = limit;", "1:1 `return` can only be used in a function.\n2:9" + unknown);
+    expect_errors("private exit limit;", "1:1 `private` can only be used for a declaration in a module or struct.\n");
+
+    expect_errors("i32 limit = 3; exit limit;", "");
+    expect_errors("func g() -> i32 { return 3; } exit g();", "");
+}

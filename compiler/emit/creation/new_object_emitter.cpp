@@ -75,11 +75,12 @@ namespace shade {
         }
 
         const size_t size = get_size(bytecode_type::address);
-        const auto slot = builder.add_slot(argument.type.is_array() ? address_with_length_size : size, size);
+        //an array needs its length to be released, and a function value the address of its object
+        const bool needs_all_registers = argument.type.is_array() || argument.type.is_function();
+        const auto slot = builder.add_slot(needs_all_registers ? address_with_length_size : size, size);
         const auto place = builder.constants.slot_address(slot);
 
-        //only an array needs its length to be released
-        if (argument.type.is_array()) {
+        if (needs_all_registers) {
             first_value_emitter(p_context).store(place, argument.registers);
         } else {
             builder.memory.store(place, argument.registers.front());

@@ -21,9 +21,9 @@ namespace shade {
         std::vector<machine_register> arguments;
         std::vector<machine_register> results;
 
-        for (size_t index = 0; index < signature.parameters.size(); index++) {
-            const auto argument = code.values.create_register(get_machine_type(signature.parameters[index]));
-            code.values.load(argument, parameters[0], static_cast<int64_t>(index * sizeof(uint64_t)));
+        for (const auto type : signature.get_argument_types()) {
+            const auto argument = code.values.create_register(get_machine_type(type));
+            code.values.load(argument, parameters[0], static_cast<int64_t>(arguments.size() * sizeof(uint64_t)));
             arguments.push_back(argument);
         }
 
@@ -31,7 +31,7 @@ namespace shade {
             results.push_back(code.values.create_register(get_machine_type(type)));
         }
 
-        code.functions.call_address(parameters[2], parameter_passing::get_machine_signature(signature), parameter_passing::pass_arguments(code, arguments), results);
+        code.functions.call_address(parameters[2], parameter_passing::get_machine_signature(signature), parameter_passing::pass_arguments(code, signature, arguments), results);
 
         //a call from C++ has no place in the source, which is line 0
         const auto label = code.control.create_label();
@@ -49,7 +49,7 @@ namespace shade {
     }
 
     const machine_function &entry_lowering::get_entry(const function_signature &signature) {
-        const std::pair key(signature.parameters, signature.results);
+        const std::tuple key(signature.parameters, signature.results, signature.has_object);
         const auto existing = p_entries.find(key);
 
         if (existing != p_entries.end()) {

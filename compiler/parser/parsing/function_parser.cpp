@@ -146,7 +146,7 @@ namespace shade {
     }
 
     bool function_parser::check_external_type(const std::vector<language_token> &tokens, const type_expression &type, const bool is_return_type, const function_definition &func, compile_context &context) {
-        if (!type.is_valid || !attribute_parser::is_implemented_in_c(func)) {
+        if (!type.is_valid || !func.is_implemented_in_c()) {
             return true;
         }
 
@@ -218,7 +218,7 @@ namespace shade {
         //parsing a function again replaces the earlier result
         func.generic_parameters.clear();
         func.arguments.clear();
-        func.variables.clear();
+        func.clear_variables();
         func.return_type = return_type_range ? type_expression::create_unknown(return_type_range->from_token_index, return_type_range->to_token_index) : type_expression{};
         func.this_type = func.create_this_type();
         func.has_return_type = return_type_range.has_value();

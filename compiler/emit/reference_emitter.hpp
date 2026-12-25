@@ -22,7 +22,7 @@ namespace shade {
 
             register_number emit_conditional(const ast_node &node, size_t level, bool is_pointer, bool has_owner);
 
-            /// Whether the result of a `? :` is a new value, and a branch is something that exists already. A reference to the result must not refer to that branch itself.
+            /// Whether the result of a `? :` is a new value, and a branch is something that exists already, or `null`. A reference to the result must not refer to that branch itself.
             static bool has_copied_branch(const ast_node &node);
             register_number emit_copied_value(const ast_node &node);
 
@@ -32,8 +32,8 @@ namespace shade {
             /// For `new`, or a call that returns an object with an owner. Without a new owner, the statement releases the object.
             register_number emit_new_object(const ast_node &node, bool has_owner);
 
-            /// For the number in `ptr(...)`, or a literal.
-            register_number emit_raw_address(const ast_node &number);
+            /// For the number, string or array in `ptr(...)`, or a literal.
+            register_number emit_raw_address(const ast_node &value);
 
         public:
             explicit reference_emitter(function_context &context);

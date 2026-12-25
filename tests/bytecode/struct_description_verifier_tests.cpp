@@ -27,7 +27,7 @@ namespace {
     constexpr function_number missing{9};
 
     /// The error in a program with this struct, and functions with each kind of signature.
-    std::string find_error(shade::struct_description type, const std::optional<function_number> release_object = release, const std::optional<function_number> release_value = release) {
+    std::string find_error(shade::struct_description type, const std::optional<function_number> release_object = release, const std::optional<function_number> release_value = release, const std::optional<function_number> release_function_value = std::nullopt) {
         shade::bytecode_program program;
         program.functions = {
             {.name = "step", .signature = {.parameters = {bytecode_type::address, bytecode_type::i64}}},
@@ -40,6 +40,7 @@ namespace {
         program.structs.push_back(std::move(type));
         program.release_object_function = release_object;
         program.release_value_function = release_value;
+        program.release_function_value_function = release_function_value;
 
         return shade::struct_description_verifier::find_error(program).value_or("");
     }
@@ -70,9 +71,49 @@ TEST(struct_description_verifier, zero_value) {
     EXPECT_EQ(find_error({.zero_value_function = returning}), "Struct \"s\": The function for the zero value has the wrong parameters or results.");
 }
 
+TEST(struct_description_verifier, function_value_for_the_host) {
+    const std::string text = "The function that releases an object is missing.";
+    EXPECT_EQ(find_error({.fields = {{.name = "f", .type = "ref func()"}}}, std::nullopt), text);
+    EXPECT_EQ(find_error({.fields = {{.name = "f", .type = "owned ref func()[]"}}}, std::nullopt), text);
+    EXPECT_EQ(find_error({.fields = {{.name = "f", .type = "ref func()"}}}), "");
+
+    for (const std::string type : {"owned ref func()", "ref func(i32) -> i32[]"}) {
+        shade::bytecode_program program{.external_functions = {{.declaration = {.path = "a", .parameter_types = {"i32", type}}}}};
+        EXPECT_EQ(shade::struct_description_verifier::find_error(program), text);
+        program = {.external_functions = {{.declaration = {.path = "a", .return_type = type}}}};
+        EXPECT_EQ(shade::struct_description_verifier::find_error(program), text);
+        program = {.callable_functions = {{.declaration = {.path = "a", .parameter_types = {type}}}}};
+        EXPECT_EQ(shade::struct_description_verifier::find_error(program), text);
+    }
+}
+
 TEST(struct_description_verifier, release_functions) {
     EXPECT_EQ(find_error({.step_function = step, .step_count = 1}, std::nullopt), "The function that releases an object is missing.");
     EXPECT_EQ(find_error({.step_function = step, .step_count = 1}, release, std::nullopt), "The function that releases a value is missing.");
     EXPECT_EQ(find_error({}, zero, std::nullopt), "The function that releases an object has the wrong parameters or results.");
     EXPECT_EQ(find_error({}, std::nullopt, missing), "The function that releases a value does not exist.");
+    EXPECT_EQ(find_error({}, release, release, zero), "");
+    EXPECT_EQ(find_error({}, release, release, release), "The function that releases a function value has the wrong parameters or results.");
+    EXPECT_EQ(find_error({}, release, release, missing), "The function that releases a function value does not exist.");
+}
+
+TEST(struct_description_verifier, release_of_a_value_of_the_host) {
+    shade::bytecode_program program = {
+        .functions = {
+            {.name = "step", .signature = {.parameters = {bytecode_type::address, bytecode_type::i64}}},
+            {.name = "release", .signature = {.parameters = {bytecode_type::address, bytecode_type::address, bytecode_type::i64}}}
+        },
+        .function_types = {{.name = "func()", .function = step}}
+    };
+    const auto find_program_error = [&program] { return shade::struct_description_verifier::find_error(program).value_or(""); };
+
+    EXPECT_EQ(find_program_error(), "The function that releases an object is missing.");
+    program.release_object_function = release;
+    EXPECT_EQ(find_program_error(), "The function that releases a value of the host is missing.");
+    program.release_host_value_function = step;
+    EXPECT_EQ(find_program_error(), "");
+    program.release_host_value_function = release;
+    EXPECT_EQ(find_program_error(), "The function that releases a value of the host has the wrong parameters or results.");
+    program.release_host_value_function = missing;
+    EXPECT_EQ(find_program_error(), "The function that releases a value of the host does not exist.");
 }

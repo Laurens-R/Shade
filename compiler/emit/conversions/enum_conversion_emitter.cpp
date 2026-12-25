@@ -63,6 +63,11 @@ namespace shade {
     }
 
     void enum_conversion_emitter::check(const register_number value, const type_definition &type, const language_token &token) {
+        p_context.set_position(token);
+        check(value, type);
+    }
+
+    void enum_conversion_emitter::check(const register_number value, const type_definition &type) {
         auto &builder = p_context.builder;
         const auto ranges = get_ranges(type);
         auto result = is_in_range(value, ranges.front());
@@ -82,7 +87,6 @@ namespace shade {
             result = builder.get_parameter(end, 0);
         }
 
-        p_context.set_position(token);
         builder.checks.check(result, runtime_error_kind::no_enum_name);
     }
 } // shade

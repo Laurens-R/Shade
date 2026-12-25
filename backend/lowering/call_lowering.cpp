@@ -19,7 +19,7 @@
 
 namespace shade {
     namespace {
-        std::vector<machine_register> get_operands(const lowering_context &context, const instruction &instruction, const size_t first_index) {
+        std::vector<machine_register> get_operands(lowering_context &context, const instruction &instruction, const size_t first_index) {
             std::vector<machine_register> operands;
 
             for (size_t index = first_index; index < instruction.operand_count; index++) {
@@ -29,7 +29,7 @@ namespace shade {
             return operands;
         }
 
-        std::vector<machine_register> get_results(const lowering_context &context, const instruction &instruction) {
+        std::vector<machine_register> get_results(lowering_context &context, const instruction &instruction) {
             std::vector<machine_register> results;
 
             for (size_t index = 0; index < instruction.result_count; index++) {
@@ -42,16 +42,17 @@ namespace shade {
 
     void call_lowering::lower(lowering_context &context, const instruction &instruction) {
         const auto &code = context.code;
+        const auto &program = context.program.program;
         const auto results = get_results(context, instruction);
 
         switch (instruction.operation) {
             case opcode::call:
-                code.functions.call(context.program.functions[instruction.reference], parameter_passing::pass_arguments(code, get_operands(context, instruction, 0)), results);
+                code.functions.call(context.program.functions[instruction.reference], parameter_passing::pass_arguments(code, program.functions[instruction.reference].signature, get_operands(context, instruction, 0)), results);
                 break;
             case opcode::call_address: {
-                const auto signature = parameter_passing::get_machine_signature(context.program.program.signatures[instruction.reference]);
+                const auto &signature = program.signatures[instruction.reference];
                 //the first operand is the address
-                code.functions.call_address(context.get_operand(instruction, 0), signature, parameter_passing::pass_arguments(code, get_operands(context, instruction, 1)), results);
+                code.functions.call_address(context.get_operand(instruction, 0), parameter_passing::get_machine_signature(signature), parameter_passing::pass_arguments(code, signature, get_operands(context, instruction, 1)), results);
                 break;
             }
             case opcode::call_external: {

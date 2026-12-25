@@ -127,6 +127,35 @@ TEST(value_operations, load_from_a_slot) {
     }
 }
 
+TEST(value_operations, load_and_store_at_every_offset_of_a_slot) {
+    //an offset does not have to be a multiple of the size, and the slot does not have to be aligned for the value
+    for (const uint32_t alignment : std::vector<uint32_t>{1, 8}) {
+        for (const uint32_t offset : std::vector<uint32_t>{0, 1, 4, 8, 255, 257, 4095, 4096, 32'767, 32'768, 100'001}) {
+            for (const auto type : all_types) {
+                generated_code code([type, alignment, offset](generated_code &code) {
+                    //the first one also moves the place of the other one in the stack frame
+                    const auto other_slot = code.code.functions.create_slot(3, 1);
+                    const auto slot = code.code.functions.create_slot(offset + 8, alignment);
+                    const auto address = code.create(machine_type::i64);
+                    const auto value = code.create(type);
+                    const auto from_slot = code.create(type);
+                    const auto from_address = code.create(type);
+                    code.code.values.store_slot(other_slot, 2, code.argument(1, machine_type::i8));
+                    code.code.values.load(value, code.arguments, 0);
+                    code.code.values.store_slot(slot, offset, value);
+                    code.code.values.load_slot(from_slot, slot, offset);
+                    code.code.values.slot_address(address, slot);
+                    code.code.values.load(from_address, address, offset);
+                    code.store_result(0, from_slot);
+                    code.store_result(1, from_address);
+                });
+
+                EXPECT_EQ(code.run({bits, 5}, 2), (std::vector{get_bits_of(type), get_bits_of(type)})) << alignment << ", " << offset;
+            }
+        }
+    }
+}
+
 TEST(value_operations, element_address) {
     for (const uint64_t size : std::vector<uint64_t>{0, 1, 8, 12, 0x1'0000'0001}) {
         generated_code code([size](generated_code &code) {

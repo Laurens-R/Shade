@@ -16,7 +16,7 @@ The design is divided over the files in `parser/`. Only open the file that you n
 | [parser/code-layout.md](parser/code-layout.md) | Source files, Adding a language construct, Tests |
 | [parser/code-map.md](parser/code-map.md) | Pass 1: the code map, Constructs per scope, Token kinds, Token positions, Example |
 | [parser/range-parser.md](parser/range-parser.md) | The range parser, Instructions, Results, Rules for Shade |
-| [parser/definitions.md](parser/definitions.md) | Pass 2: program structure and AST, Registering definitions, Functions with the same name, Fields, Functions, Generic parameters |
+| [parser/definitions.md](parser/definitions.md) | Pass 2: program structure and AST, Registering definitions, Dividing a path, Finding a name, Functions with the same name, Fields, Functions, Generic parameters |
 | [parser/type-expressions.md](parser/type-expressions.md) | Type expressions, Constant expressions |
 | [parser/enums.md](parser/enums.md) | Enums: code map, registering, integer type, names and values, zero value, errors |
 | [parser/constants.md](parser/constants.md) | Constants: what is stored, local constants, constants of a module, using and calculating them, new arrays, generic code, errors |

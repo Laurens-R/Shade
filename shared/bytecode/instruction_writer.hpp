@@ -14,6 +14,7 @@
 #include "bytecode_number.hpp"
 #include "bytecode_program.hpp"
 #include "bytecode_type.hpp"
+#include "function_signature.hpp"
 #include "instruction.hpp"
 
 namespace shade {
@@ -54,6 +55,9 @@ namespace shade {
 
             /// The position of the next instructions. Only stored for an instruction that needs one.
             void set_position(const bytecode_position &position);
+
+            /// Returns the number of an equal signature if the program has one already.
+            signature_number add_signature(const function_signature &signature);
 
             [[nodiscard]] bytecode_type get_type(register_number value) const;
             register_number add_register(bytecode_type type);

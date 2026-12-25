@@ -322,3 +322,47 @@ TEST(new_arrays, infinite_default_values) {
         expect_errors(code, "");
     }
 }
+
+//see /docs/language/types/arrays.md#errors
+TEST(new_arrays, size_must_be_an_integer) {
+    constexpr std::string_view code = "enum color { red } struct point { i32 x; } func nothing() { }";
+    constexpr std::string_view signature = "(i32 n, f64 x, f32 y, bool b, char c, color e, string s, point p, u8 u, u64 w, ref i32 r, ptr i64 q, ref f64 rx, i32[] a)";
+    constexpr std::string_view no_integer = "Expected an integer.";
+
+    for (const std::string_view size : {"x", "y", "b", "c", "e", "s", "p", "rx", "a", "x + 1", "n * 1.5", "!b", "n < 5", "s[0]", "char(n)", "f64(n)", "true", "char(5)"}) {
+        SCOPED_TRACE(size);
+        const std::string text(size);
+        const std::string start = "3:";
+
+        for (const auto &[before, after] : std::vector<std::pair<std::string, std::string>>{{"i32[", "];"}, {"i32[n][", "];"}, {"i32[", "][n];"}, {"i32[", "][4];"}, {"i32[n][][", "];"}}) {
+            SCOPED_TRACE(before);
+            const parsed_source source(shade::cstring((std::string(code) + "\nfunc f" + std::string(signature) + " {\n" + before + text + after + " }").c_str()));
+            EXPECT_EQ(get_only_error_message(source), no_integer);
+            EXPECT_EQ(source.context.get_errors().front().line, 3);
+            EXPECT_GE(source.context.get_errors().front().column, before.length() + 1);
+        }
+    }
+
+    for (const std::string_view size : {"n", "u", "w", "r", "q", "n + 1", "i32(x)", "i32(c)", "i32(e)", "a[0]", "length(a)", "b ? n : 1", "'a'", "b ? 'a' : 'b'", "1 << n"}) {
+        SCOPED_TRACE(size);
+        const parsed_source source(shade::cstring((std::string(code) + "\nfunc f" + std::string(signature) + " { i32[" + std::string(size) + "]; i32[" + std::string(size) + "][4]; }").c_str()));
+        EXPECT_EQ(source.describe_errors(), "");
+    }
+
+    EXPECT_EQ(describe(code, "i32[nothing()];"), error("3:5", "This function does not return a value, so its result cannot be used."));
+    EXPECT_EQ(describe(code, "i32[n][i32('b')];"), "(new owned i32[][98] n i32(98))");
+}
+
+TEST(new_arrays, type_of_a_size_in_generic_code) {
+    constexpr std::string_view code = "func make<T>(T n) -> owned i32[] {\nreturn i32[n]; }\n";
+    expect_errors(std::string(code) + "func f(i32 a, u8 b) { make(a); make(b); }", "");
+
+    for (const std::string_view type : {"f64", "bool", "char"}) {
+        SCOPED_TRACE(type);
+        const parsed_source source(shade::cstring((std::string(code) + "func f(" + std::string(type) + " a) { make(a); }").c_str()));
+        EXPECT_TRUE(get_only_error_message(source).ends_with("`make<" + std::string(type) + ">` cannot be used: Expected an integer (2:12).")) << source.describe_errors();
+    }
+
+    //this does not depend on the argument
+    expect_errors("func make<T>(f64 n) { T[n]; }", error("1:25", "Expected an integer."));
+}

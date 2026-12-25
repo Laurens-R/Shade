@@ -195,3 +195,42 @@ TEST_F(constant_evaluator_tests, shift_uses_the_lowest_bits_of_the_number_of_pos
     EXPECT_FALSE(constant_evaluator::check_fits(create_operation("<<", create_literal("200"), create_literal("9")), primitive_types::u8).has_value());
     EXPECT_TRUE(constant_evaluator::check_fits(create_operation(">>", create_literal("200"), create_literal("1000")), primitive_types::u8).has_value());
 }
+
+//see /docs/language/types/conversions.md#explicit-conversions
+TEST_F(constant_evaluator_tests, conversions_of_characters) {
+    using shade::primitive_types;
+
+    auto char_type = shade::type_definition::get_for_primitive_type(primitive_types::character);
+    auto i64_type = shade::type_definition::get_for_primitive_type(primitive_types::i64);
+    auto u8_type = shade::type_definition::get_for_primitive_type(primitive_types::u8);
+    const auto convert = [](const ast_node &value, shade::type_definition &type) {
+        ast_node node;
+        node.type = ast_node_types::conversion;
+        node.related_type = &type;
+        node.add_child_node(value);
+
+        return node;
+    };
+
+    for (const auto &[number, code_point] : std::vector<std::pair<std::string_view, uint64_t>>{
+        {"0", 0}, {"233", 233}, {"0xD7FF", 0xD7FF}, {"0xD800", 0xFFFD}, {"0xDFFF", 0xFFFD}, {"0xE000", 0xE000}, {"0x10FFFF", 0x10FFFF}, {"0x110000", 0xFFFD}, {"0x100000041", 0xFFFD}
+    }) {
+        SCOPED_TRACE(number);
+        auto literal = create_literal(number);
+        literal.related_type = &i64_type;
+        const auto character = convert(literal, char_type);
+
+        EXPECT_TRUE(constant_evaluator::is_constant(character));
+        EXPECT_EQ(constant_evaluator::evaluate_conversion(character, primitive_types::i64), code_point);
+        EXPECT_EQ(constant_evaluator::evaluate_integer(convert(character, i64_type)), static_cast<int64_t>(code_point));
+        EXPECT_EQ(constant_evaluator::evaluate_integer(convert(character, u8_type)), static_cast<int64_t>(code_point & 0xFF));
+        //a `char` itself is not an integer
+        EXPECT_EQ(constant_evaluator::evaluate_integer(character).error().reason, type_error_reason::not_an_integer);
+    }
+
+    auto variable = create_literal("n", token_kind::name);
+    variable.type = ast_node_types::variable_reference;
+    variable.related_type = &i64_type;
+    EXPECT_FALSE(constant_evaluator::is_constant(convert(variable, char_type)));
+    EXPECT_FALSE(constant_evaluator::is_constant(convert(convert(variable, char_type), i64_type)));
+}

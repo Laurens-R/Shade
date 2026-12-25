@@ -26,7 +26,7 @@ namespace {
     constexpr std::string_view missing_in = "Expected `in` between the variable and the array of a `foreach`.";
     constexpr std::string_view missing_declaration = "Expected a type and a name before the `in`.";
     constexpr std::string_view unexpected_token = "Only `in` can follow the name of the variable in a `foreach`.";
-    constexpr std::string_view no_array = "A `foreach` can only go through the elements of an array.";
+    constexpr std::string_view no_array = "A `foreach` can only go through the elements of an array or the characters of a string.";
     constexpr std::string_view owned_variable = "The variable of a `foreach` cannot be an `owned ref`, because the array still owns its elements.";
     constexpr std::string_view declarations = "struct point { i32 x; i32 y = 5; } struct file { constructor(i32 h) { } } struct box<T> { T value; } func make() -> i32[] { return { 1 }; }";
     constexpr std::string_view parameters = "(i32[] items, i32[3] fixed, point[] points, i32[][4] grid, i32 n)";
@@ -168,7 +168,6 @@ TEST(foreach_loops, errors) {
         {"foreach (i32 5 in items) { }", error("3:14", "Invalid name. Expected an identifier.")},
         {"foreach (i32 x in items in items) { }", error("3:25", unknown_token)},
         {"foreach (i32 x in n) { }", error("3:19", no_array)},
-        {"foreach (u8 x in \"text\") { }", error("3:18", no_array)},
         {"foreach (i32 x in points[0]) { }", error("3:19", no_array)},
         {"foreach (i32 x in null) { }", error("3:19", no_array)},
         {"foreach (owned ref point x in points) { }", error("3:26", owned_variable)},
@@ -180,6 +179,30 @@ TEST(foreach_loops, errors) {
         SCOPED_TRACE(body);
         EXPECT_EQ(describe(body), expected);
     }
+}
+
+//see /docs/language/statements.md#characters-of-a-string
+TEST(foreach_loops, characters_of_a_string) {
+    constexpr std::string_view no_reference = "The variable of a `foreach` over a string gets a copy of each character, so it cannot be a `ref` or `ptr`.";
+    const std::string_view signature = "(string s, const string t)";
+
+    for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string>>{
+        {"foreach (char c in \"h€\") { }", "(foreach (define c) \"h€\" {})"},
+        {"foreach (var c in s) { c = 'a'; }", "(foreach (define c) s {(= c 97)})"},
+        {"foreach (const char c in t) { }", "(foreach (define c) t {})"},
+        {"foreach (string c in s + t) { }", "(foreach (define c) (+ s t) {})"},
+        {"foreach (char c in s) { s = \"\"; }", "(foreach (define c) s {(= s \"\")})"},
+        {"foreach (ref char c in s) { }", error("3:19", no_reference)},
+        {"foreach (const ref char c in s) { }", error("3:25", no_reference)},
+        {"foreach (ptr char c in s) { }", error("3:19", no_reference)},
+        {"foreach (const ptr char c in s) { }", error("3:25", no_reference)}
+    }) {
+        SCOPED_TRACE(body);
+        EXPECT_EQ(describe(body, signature), expected);
+    }
+
+    EXPECT_EQ(describe_variable_type("foreach (var x in s) { }", signature), "char");
+    EXPECT_EQ(describe_variable_type("foreach (var x in t) { x = 'a'; }", signature), "char");
 }
 
 //the elements of a constant array are constant, but a copy of one is not
@@ -205,7 +228,7 @@ TEST(foreach_loops, generic_code) {
     EXPECT_EQ(describe_type(source.get_function("each<string[2]>")->variables.at(0).type_declaration), "ref string");
     EXPECT_EQ(describe_function(source.get_function("copy<i32>")), "(foreach (define x) items {(define y (= y x))}) (foreach (define z) owned i32[]{(at items 0)} {})");
 
-    expect_errors("func each<T>(T items) { foreach (var x in items) { } }\nfunc f() { each(5); }", "2:12 `each<i64>` cannot be used: A `foreach` can only go through the elements of an array (1:43).\n");
+    expect_errors("func each<T>(T items) { foreach (var x in items) { } }\nfunc f() { each(5); }", "2:12 `each<i64>` cannot be used: A `foreach` can only go through the elements of an array or the characters of a string (1:43).\n");
 }
 
 TEST(foreach_loops, damaged_source_does_not_crash) {

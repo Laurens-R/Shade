@@ -373,7 +373,7 @@ See [Calling a function](functions.md#calling-a-function).
 
 ## Indexing
 
-`items[i]` accesses an element of an array or a byte of a string. It binds as tightly as member access. See [Arrays](types/arrays.md#arrays) and [Strings](types/primitive-types.md#strings).
+`items[i]` accesses an element of an array or a character of a string. It binds as tightly as member access. See [Arrays](types/arrays.md#arrays) and [Strings](types/primitive-types.md#strings).
 
 ## Chains
 

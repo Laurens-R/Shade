@@ -606,3 +606,44 @@ TEST(type_expression_parser, index_on_a_constant_pointer) {
     expect_errors("struct s { ptr i32 a; } func f(const s b) { b.a[1] = 5; }", "");
     expect_errors("func f<T>(ptr T a) { a[1] = a[0]; } func g(ptr i32 b) { f(b); }", "");
 }
+
+//see /docs/compiler/parser/type-expressions.md#comparing-types
+TEST(type_expression, comparing_gives_the_same_as_comparing_names) {
+    parsed_source source(R"(
+        struct point { i32 x; }
+        module m { struct point { i32 x; } struct box<T> { T x; } struct box<T, U> { T x; } enum color { red } }
+        struct outer<T> {
+            func generic<U>(T a, U b, ref T c, m::box<T> d, m::box<U> e, m::box<T, U> g, T[] h, ref func(T) -> U i) { }
+        }
+        func other<T, U>(T a, U b, m::box<T> c, m::box<U> d) { }
+        func f(i32 a, i64 b, ref i32 c, const ref i32 d, ptr i32 e, ptr ptr i32 g, const ptr i32 h, point i, m::point j, ref point k, owned ref point l,
+               m::box<i32> n, m::box<i64> o, m::box<ref i32> p, m::box<i32, i32> q, m::color r, string s, const ref string t, i32[] u, owned i32[] v, i32[3] w, i32[4] x,
+               ref point[] y, owned ref point[] z, i32[][] aa, owned i32[3][] ab, ref func() ac, ref func(i32) ad, ref func(i32) -> i64 ae, owned ref func(i32) af,
+               const ref point ai, m::box<point> aj, m::box<m::point> ak) { }
+    )");
+    ASSERT_EQ(source.describe_errors(), "");
+
+    std::vector<shade::type_expression> types;
+
+    for (const auto *const function : source.context.get_program_structure().get_functions()) {
+        for (const auto &argument : function->arguments) {
+            types.push_back(argument.type);
+        }
+
+        types.push_back(function->return_type);
+    }
+
+    ASSERT_GT(types.size(), 45);
+
+    //what `ptr(...)` gives, and a type with an error
+    types.push_back({.pointer_count = 1});
+    types.push_back({.is_const = true, .pointer_count = 1});
+    types.push_back(shade::type_expression::create_unknown(0, 1));
+
+    for (const auto &first : types) {
+        for (const auto &second : types) {
+            EXPECT_EQ(first.has_same_name(second), first.get_name() == second.get_name()) << first.get_name().to_c_string() << " and " << second.get_name().to_c_string();
+            EXPECT_EQ(first.has_underlying_type(second), first.get_underlying_type().get_name() == second.get_name()) << first.get_name().to_c_string() << " and " << second.get_name().to_c_string();
+        }
+    }
+}

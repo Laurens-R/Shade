@@ -508,3 +508,17 @@ TEST(module_lifetime_programs, array_without_a_zero_value_is_moved) {
     expect_end("bool c = true; file[2] a = { file(1), file(2) }; file[2] b = { file(3), file(4) }; if (!c) { b <- a; } add(9);", "9 | 4 3 2 1 ");
     expect_end("file[2] a = { file(1), file(2) }; file[2] b <- a; a <- b; b = { file(3), file(4) }; a <- a; add(9);", "9 | 4 3 2 1 ");
 }
+
+TEST(module_lifetime_programs, strings_that_a_destructor_uses) {
+    //the variables are released before the destructor runs, which then finds their zero values. The texts are made while the program runs.
+    constexpr std::string_view types = "func make(string s) -> string { const ptr u8 p := ptr(s); return string(p); } struct person { string name = \"abc\"; string city = 12; string other; string[2] list = { \"z\", null }; } struct watcher { destructor() { add(a.name == \"abc\" ? 1 : 2); add(a.city == \"12\" ? 3 : 4); add(a.other == null ? 5 : 6); add(a.list[0] == \"z\" ? 7 : 8); add(b == null ? 9 : 10); a.name = make(\"q\"); a.name = null; } } ";
+
+    expect_end(std::string(types) + "watcher w; person a = { name = make(\"n\"), city = make(\"c\"), other = make(\"o\"), list = { make(\"l\"), make(\"m\") } }; string b = make(\"b\");", "| 1 3 5 7 9 ");
+    expect_end(std::string(types) + "watcher w; person a; string b;", "| 1 3 5 7 9 ");
+}
+
+TEST(module_lifetime_programs, strings_stay_until_the_end) {
+    constexpr std::string_view types = "func make(string s) -> string { const ptr u8 p := ptr(s); return string(p); } struct watcher { string text; destructor() { string other = make(\"##\"); add(text == \"w1\" ? 1 : 2); } } ";
+
+    expect_end(std::string(types) + "watcher a = { text = make(\"w1\") }; owned ref watcher b := new watcher { text = a.text }; watcher[2] c = { { text = b.text }, { text = make(\"w1\") } }; string d = a.text;", "| 1 1 1 1 ");
+}

@@ -39,8 +39,8 @@ namespace shade {
     c_value_type c_type_translator::get_type(const type_expression &type) {
         const auto storage = type_translator::get_storage(type);
 
-        //an array is passed as its address, as in C
-        if (storage == storage_kind::reference || type.is_array()) {
+        //an array and a text are passed as their address, as in C. A function value is only possible as a field.
+        if (storage == storage_kind::reference || storage == storage_kind::text || storage == storage_kind::function || type.is_array()) {
             return c_type::address;
         }
 

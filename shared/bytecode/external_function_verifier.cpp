@@ -11,6 +11,7 @@
 #include "bytecode_type.hpp"
 #include "c_type.hpp"
 #include "c_type_verifier.hpp"
+#include "function_signature.hpp"
 
 namespace shade {
     std::optional<std::string> external_function_verifier::check_signature(const external_function &function) {
@@ -72,7 +73,16 @@ namespace shade {
     }
 
     std::optional<std::string> external_function_verifier::find_error(const external_function &function) {
-        if (function.kind == external_function_kind::host) {
+        if (function.signature.has_object) {
+            return "An external function cannot have an object parameter.";
+        }
+
+        if (function.kind == external_function_kind::host_value_release && function.signature != function_signature{.parameters = {bytecode_type::address}}) {
+            return "The function that releases a value of the host must have one address as its parameter, and no results.";
+        }
+
+        //the types of the other functions of the host are checked with everything that the host exchanges
+        if (function.kind != external_function_kind::c_library) {
             return std::nullopt;
         }
 

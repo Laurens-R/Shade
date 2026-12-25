@@ -18,10 +18,11 @@ namespace shade {
         no_enum_name,
         variable_without_value,
         no_memory_left,
-        target_released
+        target_released,
+        text_part_out_of_bounds
     };
 
-    inline constexpr size_t runtime_error_kind_count = static_cast<size_t>(runtime_error_kind::target_released) + 1;
+    inline constexpr size_t runtime_error_kind_count = static_cast<size_t>(runtime_error_kind::text_part_out_of_bounds) + 1;
 
     constexpr std::string_view get_name(const runtime_error_kind kind) {
         switch (kind) {
@@ -31,6 +32,7 @@ namespace shade {
             case runtime_error_kind::variable_without_value: return "variable_without_value";
             case runtime_error_kind::no_memory_left: return "no_memory_left";
             case runtime_error_kind::target_released: return "target_released";
+            case runtime_error_kind::text_part_out_of_bounds: return "text_part_out_of_bounds";
         }
 
         std::unreachable();

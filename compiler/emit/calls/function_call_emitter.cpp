@@ -4,8 +4,6 @@
 
 #include "function_call_emitter.hpp"
 
-#include <format>
-
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
 #include "../../meta/function_definition.hpp"
@@ -15,8 +13,10 @@
 #include "../function_context.hpp"
 #include "../lifetimes/release_rules.hpp"
 #include "../reference_emitter.hpp"
+#include "../texts/share_function_emitter.hpp"
 #include "../type_translator.hpp"
 #include "argument_emitter.hpp"
+#include "function_value_call_emitter.hpp"
 #include "method_call_emitter.hpp"
 
 namespace shade {
@@ -32,30 +32,35 @@ namespace shade {
     }
 
     emitted_value function_call_emitter::emit(const ast_node &node, std::optional<register_number> result_address) {
-        const auto *const function = node.related_function_definition;
-
-        if (function == nullptr || node.is_function_value) {
-            throw compiler_exception(std::format("function_call_emitter: this use of `{}` is not supported yet.", node.value.to_c_string()));
+        if (node.is_function_value) {
+            throw compiler_exception("function_call_emitter: the name of a function is not a call.");
         }
 
-        const bool is_constructor = function->kind == function_kind::constructor;
-        const bool is_result_in_memory = is_constructor || type_translator::has_result_in_memory(*function);
+        //empty for the call of a value
+        const auto *const function = node.related_function_definition;
+        const bool is_constructor = function != nullptr && function->kind == function_kind::constructor;
+        const bool is_result_in_memory = is_constructor || type_translator::has_result_in_memory(function != nullptr ? function->return_type : *node.related_type_expression);
+
+        if (is_result_in_memory && !result_address) {
+            //this also refuses a struct that is not supported yet
+            type_translator::get_storage(*node.related_type_expression);
+
+            if (release_rules::needs_release(*node.related_type_expression)) {
+                const auto address = p_context.scopes.emit_temporary(node, *node.related_type_expression, [&](const register_number place) { static_cast<void>(emit(node, place)); });
+
+                return {.value = address, .size = std::nullopt};
+            }
+
+            result_address = p_context.scopes.add_temporary(node, *node.related_type_expression);
+        }
+
+        if (function == nullptr) {
+            return function_value_call_emitter(p_context).emit(node, result_address);
+        }
+
         std::vector<register_number> arguments;
 
         if (is_result_in_memory) {
-            if (!result_address) {
-                //this also refuses a struct that is not supported yet
-                type_translator::get_storage(*node.related_type_expression);
-
-                if (release_rules::needs_release(*node.related_type_expression)) {
-                    const auto address = p_context.scopes.emit_temporary(node, *node.related_type_expression, [&](const register_number place) { static_cast<void>(emit(node, place)); });
-
-                    return {.value = address, .size = std::nullopt};
-                }
-
-                result_address = p_context.scopes.add_temporary(node, *node.related_type_expression);
-            }
-
             //for a constructor, this is also the address of `this`
             arguments.push_back(*result_address);
         }
@@ -68,6 +73,11 @@ namespace shade {
         auto results = write_call(node, arguments, variable_types);
 
         if (is_result_in_memory) {
+            //C only passes on a text that it received, without counting it
+            if (function->is_implemented_in_c()) {
+                p_context.share_functions.emit(p_context.builder, function->return_type, *result_address);
+            }
+
             return {.value = result_address, .size = std::nullopt};
         }
 
@@ -78,7 +88,7 @@ namespace shade {
         const auto &return_type = function->return_type;
 
         //only a value of Shade is certain to have a name
-        if (function->is_external && type_translator::get_address_level(return_type) == 0 && return_type.type->is_enum) {
+        if (function->is_external && type_translator::get_address_level(return_type) == 0 && return_type.type != nullptr && return_type.type->is_enum) {
             enum_conversion_emitter(p_context).check(results.front(), *return_type.type, *node.token);
         }
 

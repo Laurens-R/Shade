@@ -42,7 +42,7 @@ namespace shade {
     }
 
     runtime_function_table memory_functions::create_table(memory_manager &memory) {
-        //in the order of `runtime_function`
+        //in the order of `runtime_function`, of which these are the first ones
         return {.context = &memory, .addresses = {
             reinterpret_cast<uint64_t>(&allocate),
             reinterpret_cast<uint64_t>(&allocate_array),

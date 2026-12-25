@@ -11,6 +11,7 @@
 
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>
+#include <shared/bytecode/host_function_verifier.hpp>
 
 #include "../ast/ast_node.hpp"
 #include "../ast/variable_identity.hpp"
@@ -29,6 +30,7 @@
 #include "external_function_emitter.hpp"
 #include "function_context.hpp"
 #include "function_declarations.hpp"
+#include "host_value_emitter.hpp"
 #include "lifetimes/end_function_emitter.hpp"
 #include "places/this_emitter.hpp"
 #include "struct_function_emitter.hpp"
@@ -36,7 +38,7 @@
 #include "type_translator.hpp"
 
 namespace shade {
-    bytecode_emitter::bytecode_emitter(program_structure &structure) : p_structure(structure), p_zeros(structure), p_variable_states(p_program), p_step_functions(p_program, p_numbers), p_release_functions(p_program) {
+    bytecode_emitter::bytecode_emitter(program_structure &structure) : p_structure(structure), p_zeros(structure), p_variable_states(p_program), p_release_functions(p_program), p_texts(p_program), p_text_counts(p_program), p_step_functions(p_program, p_numbers, p_text_counts, p_lists), p_share_functions(p_program, p_text_counts) {
     }
 
     std::vector<module_definition *> bytecode_emitter::get_modules(program_structure &structure) {
@@ -84,7 +86,7 @@ namespace shade {
     }
 
     program_context bytecode_emitter::get_context() {
-        return {.numbers = p_numbers, .zeros = p_zeros, .variable_states = p_variable_states, .step_functions = p_step_functions, .release_functions = p_release_functions};
+        return {.numbers = p_numbers, .zeros = p_zeros, .variable_states = p_variable_states, .step_functions = p_step_functions, .release_functions = p_release_functions, .texts = p_texts, .text_counts = p_text_counts, .share_functions = p_share_functions, .lists = p_lists};
     }
 
     void bytecode_emitter::add_parameters(function_context &context) {
@@ -100,10 +102,14 @@ namespace shade {
             context.result_address = get_next_register();
         }
 
-        if (function.is_method) {
+        const auto store_struct_address = [&] {
             const size_t size = get_size(bytecode_type::address);
             context.this_slot = builder.add_slot(size, size);
             builder.memory.store(builder.constants.slot_address(*context.this_slot), get_next_register());
+        };
+
+        if (function.is_method && !function.is_lambda()) {
+            store_struct_address();
         }
 
         for (size_t index = 0; index < function.arguments.size(); ++index) {
@@ -126,6 +132,11 @@ namespace shade {
                 builder.memory.store(address, get_next_register(), offset);
                 offset += get_size(register_type);
             }
+        }
+
+        //the object comes after all parameters
+        if (function.is_lambda()) {
+            store_struct_address();
         }
     }
 
@@ -159,11 +170,13 @@ namespace shade {
             statements.push_back(&node);
         }
 
-        context.flags.find_moves(statements);
+        context.flags.set_statements(statements);
         context.scopes.open_block();
         add_parameters(context);
 
         if (function.kind == function_kind::constructor) {
+            //this refuses a struct that is not supported yet
+            type_translator::get_storage({.type = function.related_type});
             field_value_emitter(context).emit_all(*function.related_type, this_emitter(context).emit(), function.end_of_body);
             context.fields.add_flags(statements);
         }
@@ -171,15 +184,15 @@ namespace shade {
         context.statements.emit_all(statements);
         context.scopes.close();
 
-        if (builder.is_block_ended()) {
-            return;
+        if (!builder.is_block_ended()) {
+            if (function.has_return_type) {
+                throw compiler_exception("bytecode_emitter: the end of a function with a return type can be reached.");
+            }
+
+            builder.block_ends.return_values();
         }
 
-        if (function.has_return_type) {
-            throw compiler_exception("bytecode_emitter: the end of a function with a return type can be reached.");
-        }
-
-        builder.block_ends.return_values();
+        builder.finish();
     }
 
     std::vector<released_value> bytecode_emitter::emit_start_function(const function_number number) {
@@ -194,13 +207,14 @@ namespace shade {
             statements.push_back(statement.node);
         }
 
-        context.flags.find_moves(statements);
+        context.flags.set_statements(statements);
         context.scopes.open_program();
         context.statements.emit_in_block(statements);
         auto values = context.scopes.take_program_values();
 
         //then the program always ends with `exit` or never, and nothing is released
         if (builder.is_block_ended()) {
+            builder.finish();
             return {};
         }
 
@@ -211,6 +225,7 @@ namespace shade {
         }
 
         builder.block_ends.return_values();
+        builder.finish();
 
         return values;
     }
@@ -226,6 +241,7 @@ namespace shade {
 
         for (const auto *const function : functions) {
             const auto number = function_builder::add_function(emitter.p_program, function->full_path.to_std_string(), type_translator::get_signature(*function));
+            emitter.p_program.functions[get_index(number)].reports_at_caller = function->is_external_function_value();
             emitter.p_numbers.add_function(*function, number);
 
             if (function_declarations::is_callable_by_host(*function)) {
@@ -241,10 +257,18 @@ namespace shade {
         }
 
         end_function_emitter::emit(emitter.p_program, emitter.get_context(), emitter.emit_start_function(start_function));
+        emitter.p_share_functions.emit_all(emitter.get_context());
         emitter.p_step_functions.emit_all();
         //these can need step functions that nothing else uses
         struct_function_emitter::emit(structure, emitter.p_program, emitter.get_context());
         emitter.p_step_functions.emit_all();
+
+        //the host can own a function value, and release it
+        if (host_function_verifier::uses_function_value(emitter.p_program)) {
+            emitter.p_release_functions.get_function_value_function();
+        }
+
+        host_value_emitter::emit(structure, emitter.p_program, emitter.get_context());
 
         return std::move(emitter.p_program);
     }

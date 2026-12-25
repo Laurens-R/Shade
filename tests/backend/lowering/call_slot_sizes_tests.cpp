@@ -55,6 +55,7 @@ namespace {
         program.program.external_functions = {create_c_function(parameters)};
         const auto function = program.add_function({});
         const auto callee = program.add_function({.parameters = std::vector(40, bytecode_type::i64)});
+        program.program.signatures = {{.parameters = std::vector(40, bytecode_type::i64), .has_object = true}};
         function_builder builder(program.program, function);
         //the memory for a struct
         (void) builder.add_slot(32, 8);
@@ -107,6 +108,11 @@ TEST(call_slot_sizes, number_of_calls_does_not_change_the_size) {
     expect_same_stack_size(numbers, [&](function_builder &builder) { add_c_call(builder, numbers); });
     expect_same_stack_size(structs, [&](function_builder &builder) { add_c_call(builder, structs); });
     expect_same_stack_size({}, [](function_builder &builder) { (void) builder.calls.call(shade::function_number{1}, std::vector(40, builder.constants.integer(bytecode_type::i64, 0))); });
+    expect_same_stack_size({}, [](function_builder &builder) {
+        std::vector arguments(40, builder.constants.integer(bytecode_type::i64, 0));
+        arguments.push_back(builder.constants.address(0));
+        (void) builder.calls.call_address(builder.constants.function_address(shade::function_number{1}), shade::signature_number{0}, arguments);
+    });
 }
 
 TEST(call_slot_sizes, slots_count_in_the_check_of_the_stack) {

@@ -99,14 +99,18 @@ namespace shade {
             return type.is_owned;
         }
 
+        if (type.has_strings()) {
+            return true;
+        }
+
         const auto *const description = type.type ? find_struct(*type.type) : nullptr;
 
         return description != nullptr && description->step_function;
     }
 
-    bool host_type_list::is_released_correctly(const host_type_description &type) const {
+    bool host_type_list::has_correct_owner(const host_type_description &type) const {
         //the other types release themselves, or own nothing
-        if (!type.is_released && !type.is_value()) {
+        if (!type.is_released && (!type.is_value() || type.is_string())) {
             return true;
         }
 
@@ -118,13 +122,31 @@ namespace shade {
         return must_be_released(type) == type.is_released;
     }
 
+    std::vector<std::string> host_type_list::describe_release_errors(const host_type_description &type) const {
+        std::vector<std::string> errors;
+
+        if (!has_correct_owner(type)) {
+            const auto text = type.is_released ? "has nothing to release, so the host cannot use a `shade::value` for it" : "must be released, so the host must use a `shade::value` for it";
+            errors.push_back(std::format("passes the type `{}`. It {}.", get_name(type), text));
+        }
+
+        for (const auto &passed_type : type.get_passed_types()) {
+            errors.append_range(describe_release_errors(passed_type));
+        }
+
+        return errors;
+    }
+
+    bool host_type_list::is_released_correctly(const host_type_description &type) const {
+        return describe_release_errors(type).empty();
+    }
+
     std::vector<load_error> host_type_list::find_release_errors(const host_declaration &declaration) const {
         std::vector<load_error> errors;
 
         const auto check = [&](const host_type_description &type) {
-            if (!is_released_correctly(type)) {
-                const auto text = type.is_released ? "has nothing to release, so the host cannot use a `shade::value` for it" : "must be released, so the host must use a `shade::value` for it";
-                errors.push_back({.kind = load_error_kind::struct_is_different, .text = std::format("The function `{}` of the host passes the type `{}`. It {}.", declaration.path, get_name(type), text), .path = declaration.path});
+            for (const auto &error : describe_release_errors(type)) {
+                errors.push_back({.kind = load_error_kind::struct_is_different, .text = std::format("The function `{}` of the host {}", declaration.path, error), .path = declaration.path});
             }
         };
 
@@ -135,6 +157,26 @@ namespace shade {
         }
 
         return errors;
+    }
+
+    std::string host_type_list::get_base_name(const host_type_description &type) const {
+        if (type.is_function) {
+            std::string parameters;
+
+            for (const auto &parameter : type.function_parameters) {
+                parameters += (parameters.empty() ? "" : ", ") + get_name(parameter);
+            }
+
+            return std::format("func({}){}", parameters, type.function_results.empty() ? "" : " -> " + get_name(type.function_results.front()));
+        }
+
+        if (type.type) {
+            const auto path = find_path(*type.type);
+
+            return path.empty() ? get_type_name(*type.type) : std::string(path);
+        }
+
+        return std::string(type.name);
     }
 
     std::string host_type_list::get_name(const host_type_description &type) const {
@@ -149,12 +191,15 @@ namespace shade {
 
         //the array owns its elements, but not what they refer to
         const bool is_owner_separate = has_owned_array && !type.is_owned && (type.is_ref || type.pointer_count > 0);
+        //without it, the brackets would belong to the return type
+        const bool has_group = is_owner_separate || (!type.parts.empty() && !type.function_results.empty());
         std::string name;
 
         if (is_owner_separate) {
             name += type.is_const ? "owned const (" : "owned (";
             name += type.has_constant_elements ? "const " : "";
         } else {
+            name += has_group ? "(" : "";
             name += type.is_owned || has_owned_array ? "owned " : "";
             name += type.is_const || type.has_constant_elements ? "const " : "";
         }
@@ -165,20 +210,18 @@ namespace shade {
             name += "ptr ";
         }
 
-        if (type.type) {
-            const auto path = find_path(*type.type);
-            name += path.empty() ? get_type_name(*type.type) : std::string(path);
-        } else {
-            name += type.name;
-        }
-
-        name += is_owner_separate ? ")" : "";
+        name += get_base_name(type);
+        name += has_group ? ")" : "";
 
         for (const auto &part : type.parts) {
             name += get_part_name(part);
         }
 
         return name;
+    }
+
+    std::string host_type_list::get_function_type_name(const host_type_description &type) const {
+        return get_base_name(type);
     }
 
     function_declaration host_type_list::create_declaration(const host_declaration &declaration) const {
@@ -195,25 +238,32 @@ namespace shade {
         return result;
     }
 
+    void host_type_list::add_missing_types(const host_type_description &type, std::vector<std::type_index> &missing) const {
+        if (type.type && find_path(*type.type).empty() && !std::ranges::contains(missing, *type.type)) {
+            missing.push_back(*type.type);
+        }
+
+        for (const auto &passed_type : type.get_passed_types()) {
+            add_missing_types(passed_type, missing);
+        }
+    }
+
     std::vector<std::type_index> host_type_list::find_missing_types(const host_type_description &type) const {
-        return type.type && find_path(*type.type).empty() ? std::vector{*type.type} : std::vector<std::type_index>();
+        std::vector<std::type_index> missing;
+        add_missing_types(type, missing);
+
+        return missing;
     }
 
     std::vector<std::type_index> host_type_list::find_missing_types(const host_declaration &declaration) const {
         std::vector<std::type_index> missing;
 
-        const auto check = [&](const host_type_description &type) {
-            for (const auto missing_type : find_missing_types(type)) {
-                if (!std::ranges::contains(missing, missing_type)) {
-                    missing.push_back(missing_type);
-                }
-            }
-        };
-
-        std::ranges::for_each(declaration.parameters, check);
+        for (const auto &type : declaration.parameters) {
+            add_missing_types(type, missing);
+        }
 
         if (declaration.result) {
-            check(*declaration.result);
+            add_missing_types(*declaration.result, missing);
         }
 
         return missing;
@@ -240,10 +290,19 @@ namespace shade {
                 continue;
             }
 
-            if (result->type.type && find_path(*result->type.type).empty()) {
-                add_error(load_error_kind::type_is_not_registered, std::format("The field `{}` of the struct `{}` has the C++ type `{}`, which is not registered.", field.name, host.path, get_type_name(*result->type.type)));
+            if (const auto missing = find_missing_types(result->type); !missing.empty()) {
+                for (const auto type : missing) {
+                    add_error(load_error_kind::type_is_not_registered, std::format("The field `{}` of the struct `{}` {} the C++ type `{}`, which is not registered.", field.name, host.path, result->type.is_function ? "uses" : "has", get_type_name(type)));
+                }
             } else if (const auto type = get_name(result->type); type != field.type) {
                 add_error(load_error_kind::struct_is_different, std::format("The field `{}` of the struct `{}` has the type `{}` in the host, and `{}` in the program.", field.name, host.path, type, field.type));
+            }
+
+            //Shade releases a field itself, but the host calls a function value in it
+            for (const auto &passed_type : result->type.get_passed_types()) {
+                for (const auto &error : describe_release_errors(passed_type)) {
+                    add_error(load_error_kind::struct_is_different, std::format("The field `{}` of the struct `{}` {}", field.name, host.path, error));
+                }
             }
 
             if (result->offset != field.offset) {

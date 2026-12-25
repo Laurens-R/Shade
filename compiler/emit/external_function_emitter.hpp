@@ -23,8 +23,6 @@ namespace shade {
             static external_library get_library(const attribute_instance &attribute);
 
         public:
-            [[nodiscard]] static bool is_c_function(const function_definition &function);
-
             /// Throws a `compiler_exception` if the function uses a type that is not supported yet.
             [[nodiscard]] static external_function emit(const function_definition &function);
     };

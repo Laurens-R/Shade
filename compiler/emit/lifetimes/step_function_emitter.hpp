@@ -20,13 +20,15 @@
 namespace shade {
     class definition_numbers;
     class function_builder;
+    class list_storage;
+    class text_count_emitter;
     struct type_definition;
 
     /// Makes the function that does one step of the release of a type. See /docs/compiler/code-generation/objects-and-ownership.md#step-functions.
     class step_function_emitter {
         private:
             struct step_function {
-                /// The struct, or the type of the elements.
+                /// The struct or `string`, or the type of the elements.
                 type_expression type;
                 bool is_for_elements = false;
                 function_number number{};
@@ -34,6 +36,8 @@ namespace shade {
 
             bytecode_program &p_program;
             const definition_numbers &p_numbers;
+            text_count_emitter &p_text_counts;
+            list_storage &p_lists;
             std::unordered_map<std::string, function_number> p_numbers_by_name;
             /// In the order in which they are needed. The code of one can add others.
             std::vector<step_function> p_functions;
@@ -45,13 +49,19 @@ namespace shade {
 
             /// Does one step of a value that is a part of another one, or an element.
             void emit_step(function_builder &builder, const type_expression &type, register_number address, register_number step);
+            /// Stores null in the string at this address, and releases its text.
+            void emit_text(function_builder &builder, register_number address);
+            /// Stores null in the function value at this address, and adds its object to the list of what must be released.
+            static void emit_function_value(function_builder &builder, const type_expression &type, register_number address);
             void emit_struct(function_builder &builder, const type_expression &type);
+            /// Releases all captured variables of a lambda in one step. These can only contain strings, so nothing is added to the list. See /docs/compiler/code-generation/functions-as-values.md#a-lambda-with-an-owner.
+            void emit_lambda(function_builder &builder, const type_expression &type);
             void emit_elements(function_builder &builder, const type_expression &element_type);
 
             function_number add_function(const std::string &released_name, const type_expression &type, bool is_for_elements);
 
         public:
-            step_function_emitter(bytecode_program &program, const definition_numbers &numbers);
+            step_function_emitter(bytecode_program &program, const definition_numbers &numbers, text_count_emitter &text_counts, list_storage &lists);
 
             /// The address of the value, and the number of the step.
             static const function_signature &get_signature();
@@ -59,7 +69,7 @@ namespace shade {
             /// The name in the bytecode of the step function of a struct.
             static std::string get_function_name(const type_definition &type);
 
-            /// The step function of a struct or array that must be released. Arrays with the same elements share one, whatever their length is.
+            /// The step function of a struct, array or `string` that must be released. Arrays with the same elements share one, whatever their length is.
             function_number get_function(const type_expression &type);
 
             /// The step function for the elements of an array with any length, which must need a release.

@@ -6,6 +6,7 @@
 
 #include <shared/bytecode/bytecode_type.hpp>
 
+#include "../../meta/type_expression.hpp"
 #include "../function_context.hpp"
 #include "../type_translator.hpp"
 

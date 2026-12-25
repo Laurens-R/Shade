@@ -11,6 +11,7 @@
 
 #include <backend/machine/integer_operations.hpp>
 #include <backend/machine/machine_code.hpp>
+#include <backend/machine/machine_constant.hpp>
 #include <backend/machine/machine_register.hpp>
 
 #include "generated_code.hpp"
@@ -412,5 +413,43 @@ TEST(integer_operations, shift_right_unsigned) {
         expect_binary<type>(&integer_operations::shift_right_unsigned, get_shift_counts<type>(), [](const type left, const type right) {
             return static_cast<type>(left >> get_position_count(right));
         });
+    });
+}
+
+TEST(integer_operations, add_and_subtract_a_constant) {
+    for_types<uint8_t, uint16_t, uint32_t, uint64_t>([]<typename type>(type) {
+        constexpr auto register_type = get_machine_type<type>();
+        auto constants = get_edge_values<type>();
+
+        //these are around the limits of what fits in an instruction of ARM64 and x64
+        for (const uint64_t constant : std::vector<uint64_t>{127, 128, 4095, 4096, 4097, 0xFF'F000, 0xFF'F001, 0x100'0000, 0x7FFF'FFFF, 0x8000'0000, 0xFFFF'FFFF, 0x1'0000'0000, ~uint64_t{0x7FFF'FFFF}, ~uint64_t{0x8000'0000}}) {
+            constants.push_back(static_cast<type>(constant));
+        }
+
+        for (const auto constant : constants) {
+            //the bits that the type does not have do not count
+            const shade::machine_constant right{to_argument(constant)};
+            generated_code code([right](generated_code &code) {
+                const auto left = code.argument(0, register_type);
+                const auto result = code.create(register_type);
+                code.code.integers.add(result, left, right);
+                code.store_result(0, result);
+                code.code.integers.subtract(result, left, right);
+                code.store_result(1, result);
+                code.store_result(2, left);
+                code.code.integers.add(left, left, right);
+                code.store_result(3, left);
+            });
+
+            for (const auto left : get_edge_values<type>()) {
+                SCOPED_TRACE(testing::Message() << bit_count<type> << " bits, " << +left << " and " << +constant);
+                const auto results = code.run({to_argument(left)}, 4);
+
+                expect_number(results[0], static_cast<type>(left + constant));
+                expect_number(results[1], static_cast<type>(left - constant));
+                expect_number(results[2], left);
+                expect_number(results[3], static_cast<type>(left + constant));
+            }
+        }
     });
 }

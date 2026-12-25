@@ -20,4 +20,5 @@ TEST(error_texts, all_errors) {
     EXPECT_EQ(error_texts::get_text(execution_error_kind::variable_without_value), "A module variable is used before it has a value.");
     EXPECT_EQ(error_texts::get_text(execution_error_kind::no_memory_left), "There is no memory left.");
     EXPECT_EQ(error_texts::get_text(execution_error_kind::target_released), "The object that contains the target was released during the assignment.");
+    EXPECT_EQ(error_texts::get_text(execution_error_kind::text_part_out_of_bounds), "The text does not have this part.");
 }

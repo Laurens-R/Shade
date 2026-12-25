@@ -12,7 +12,6 @@
 
 #include "../../ast/ast_node.hpp"
 #include "../../generic_use_scope.hpp"
-#include "../../meta/constant_evaluator.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_definition.hpp"
@@ -45,12 +44,6 @@ namespace shade {
         }
     }
 
-    static bool creates_elements(const ast_node &new_array) {
-        return std::ranges::none_of(std::views::iota(size_t{0}, new_array.get_argument_node_count()), [&new_array](const size_t index) {
-            return constant_evaluator::evaluate_integer(new_array.get_argument_node(index)) == 0;
-        });
-    }
-
     /// Adds the fields of which a value needs the default value, because a list in it creates their struct and leaves them out, or a new array creates it. Fields that are already in the result are not added again.
     static void add_needed_fields(const ast_node &value, std::vector<const variable_definition *> &needed_fields) {
         if (value.type == ast_node_types::initializer_list && value.related_type != nullptr) {
@@ -65,7 +58,7 @@ namespace shade {
             }
         }
 
-        if (value.type == ast_node_types::array_alloc && creates_elements(value)) {
+        if (value.type == ast_node_types::array_alloc && type_checker::creates_elements(value)) {
             std::vector<const type_definition *> handled_types;
             add_fields_of_zero_value(type_checker::get_created_element_type(value), handled_types, needed_fields);
         }
@@ -130,7 +123,7 @@ namespace shade {
             field.type = type_expression::create_unknown(field.type.token_index_from, field.type.token_index_to);
         }
 
-        type.add_field(field.name, field.type);
+        type.declare_field(field.name, field.type);
         type.fields.back().variable_expression = field.default_value;
         type.fields.back().is_private = is_private;
         type.fields.back().declaration_end_token_index = field_part.end_token_index;
@@ -197,7 +190,7 @@ namespace shade {
 
         const generic_use_scope use_scope(context, generic_use_scope::create_use(type));
         finish_layout(tokens, *type.related_token_capture, context, type);
-        type.layout = layout_state::known;
+        type.set_layout_known();
 
         return true;
     }

@@ -1,0 +1,263 @@
+# Performance of the compiler: measurements
+
+Measured on 2026-12-25 with `cmake-build-release/benchmark`, on the Mac (ARM64). The first three sections are from before any optimization of the emitter or the backend, and after them come the [results](#result-of-the-improvements). See [Benchmarks](../docs/compiler/benchmarks.md) for what each one measures. Compare numbers only on the same computer, and run nothing else at the same time.
+
+## From source to a program that can run
+
+The mixed program of 50,000 lines takes about 0.33 seconds, or 6,500 to 6,700 ns for each line. The parts, measured separately:
+
+| Step | ns for each line | Share |
+|---|---|---|
+| lexer | 440 | 7% |
+| parser, first pass | 200 | 3% |
+| parser, second pass, with the type checker | 2,360 | 37% |
+| code analysis | 400 | 6% |
+| bytecode emitter | about 680 (118 for each instruction) | 11% |
+| checks while loading | about 330 (58 for each instruction) | 5% |
+| machine code | about 1,960 (340 for each instruction) | 31% |
+
+## By kind of program, in ns for each instruction
+
+| Kind | Emitter | Verifier | Machine code |
+|---|---|---|---|
+| mixed | 118 | 32 | 326 |
+| small functions | 165 | 40 | 324 |
+| large functions | 80 | 23 | 499 |
+| calculations | 91 | 29 | 226 |
+| structs and arrays | 114 | 27 | 306 |
+| strings | 86 | 31 | 375 |
+| owned objects | 102 | 31 | 346 |
+| lambdas | 117 | 31 | 376 |
+| generic code | 151 | 33 | 388 |
+
+Functions of 5, 20, 80 and 160 groups of statements take 266, 362, 711 and 1,101 ns for each instruction in the backend. Nested loops make no difference: 199 to 212 ns.
+
+## Causes, from a profile
+
+Backend:
+
+- 78% of the time is in `asmjit`, of which 68% is choosing registers. The own code of `backend` takes about 20%.
+- `BaseRAPass::bin_pack` copies the list of everything that is already divided for each register that it adds. It therefore takes more than proportional time in a large function, and 18% of all time in the measurement.
+- 40% of the instructions only make an address or a constant: `slot_address` 21%, `constant` 13%, `offset_address` 6%. Each of them takes a register and an instruction of its own. `load` and `store` are another 31%.
+
+Emitter:
+
+- About 30% of the time is asking for memory and giving it back. The largest part is `instruction_writer::append` (18% of all time), because the lists of instructions and operands of each function start empty and grow step by step.
+- `variable_flags::find_moves` takes 8%. It goes through the AST of each function once more.
+
+## Result of the improvements
+
+Built on 2026-12-25, see [faster-backend-build.md](faster-backend-build.md). The old and the new behaviour were measured directly after each other, on the Mac. The numbers are "before → after".
+
+| Kind | Emitter, ns for each instruction | Machine code, ns for each instruction | From source to a program that can run, ns for each line |
+|---|---|---|---|
+| mixed | 99 → 83 | 308 → 235 | 5,986 → 5,454 |
+| small functions | 155 → 128 | 298 → 251 | 4,994 → 4,726 |
+| large functions | 71 → 51 | 442 → 164 | 7,441 → 5,620 |
+| calculations | 88 → 71 | 220 → 160 | 5,421 → 5,007 |
+| structs and arrays | 101 → 86 | 278 → 199 | 5,230 → 4,691 |
+| strings | 75 → 60 | 328 → 250 | 6,514 → 5,814 |
+| owned objects | 89 → 75 | 306 → 249 | 5,473 → 4,986 |
+| lambdas | 99 → 85 | 320 → 247 | 9,039 → 8,302 |
+| generic code | 125 → 109 | 333 → 278 | 28,970 → 27,033 |
+
+The mixed program of 50,000 lines goes from 6,300 to 5,757 ns for each line: from 0.31 to 0.29 seconds.
+
+| Size of a function | Machine code, ns for each instruction |
+|---|---|
+| 5 groups of statements | 260 → 151 |
+| 20 groups of statements | 341 → 155 |
+| 80 groups of statements | 645 → 177 |
+| 160 groups of statements | 1,056 → 202 |
+
+The time for a large function now grows nearly in proportion to its size. Functions with many block parameters are the exception, because these never share a register.
+
+## The experiment before the design
+
+Each improvement was first tried in a separate copy of the project, which all 3172 tests passed with everything switched on (release, ARM64).
+
+Backend, in ns for each instruction of the bytecode, each column on top of the one before:
+
+| Program | Before | Known values | Registers used again | Jumps and branches |
+|---|---|---|---|---|
+| mixed | 320 | 243 | 246 | 235 |
+| small functions | 304 | 253 | 271 | 254 |
+| large functions | 456 | 311 | 169 | 161 |
+| calculations | 228 | 180 | 173 | 158 |
+| structs and arrays | 285 | 203 | 210 | 198 |
+| strings | 339 | 267 | 269 | 256 |
+| owned objects | 316 | 259 | 269 | 253 |
+| lambdas | 339 | 254 | 266 | 250 |
+| generic code | 340 | 276 | 289 | 284 |
+| 160 groups of statements | 1,085 | 659 | 198 | 193 |
+
+Emitter, in ns for each instruction:
+
+| Program | Before | Lists used again | And moves only found when needed |
+|---|---|---|---|
+| mixed | 104 | 88 | 87 |
+| small functions | 161 | 135 | 133 |
+| large functions | 69 | 60 | 51 |
+| calculations | 91 | 75 | 72 |
+| structs and arrays | 105 | 92 | 90 |
+| strings | 79 | 65 | 67 |
+| owned objects | 94 | 79 | 79 |
+| lambdas | 107 | 94 | 91 |
+| generic code | 132 | 122 | 115 |
+
+From source to a program that can run, in ns for each line: mixed 6,210 to 5,630 (9%), large functions 7,680 to 5,730 (25%), generic code 29,870 to 27,620 (8%), mixed with 50,000 lines 6,500 to 5,880 (10%).
+
+The compiled programs are faster too, in seconds for a complete run: counting prime numbers 0.72 to 0.39, multiplying matrices 0.62 to 0.47.
+
+## Rejected
+
+Finding the moved variables in the code analysis: with no search at all, the emitter is at most 6% faster than when it only searches when needed, and mostly 1 to 3%. That is not worth a connection between the analysis and the emitter.
+
+## Later
+
+| Change | Where | Expected |
+|---|---|---|
+| Keep local variables in registers | the optimizer | Fewer `load` and `store`, for the backend and for the running program |
+| Make the machine code of functions on several threads | `backend` | Large on a computer with several cores, but a new design with one `asmjit` compiler for each thread |
+
+## The second pass of the parser
+
+Measured on 2026-12-25 on the Mac (ARM64, release). First the result, then the profile and the experiment from before the design.
+
+### Result of the faster parser
+
+Old and new were measured one after the other, twice, and the lowest of the two counts. In ns for each line:
+
+| Benchmark | Before | After | Less |
+|---|---|---|---|
+| lexer | 443 | 226 | 49% |
+| parser, first pass | 194 | 109 | 44% |
+| parser, second pass | 2,311 | 1,162 | 50% |
+| code analysis | 406 | 271 | 33% |
+| lexer, parser and code analysis, 50,000 lines | 3,561 | 1,843 | 48% |
+| from source to bytecode, 50,000 lines | 4,165 | 2,613 | 37% |
+| from source to a program that can run, 50,000 lines | 5,917 | 4,233 | 28% |
+
+The 50,000 lines go from 0.30 to 0.21 seconds. From source to a program that can run, for each kind of program:
+
+| Program | Before | After | Less |
+|---|---|---|---|
+| mixed | 5,654 | 3,994 | 29% |
+| small functions | 4,901 | 3,119 | 36% |
+| large functions | 5,768 | 3,673 | 36% |
+| calculations | 5,183 | 3,306 | 36% |
+| structs and arrays | 4,854 | 3,305 | 32% |
+| strings | 5,985 | 4,414 | 26% |
+| owned objects | 5,153 | 3,926 | 24% |
+| lambdas | 8,630 | 6,189 | 28% |
+| generic code | 27,895 | 21,122 | 24% |
+
+The second pass of a [large definition](../docs/compiler/benchmarks.md#large-definitions). The limit of the design is 50% more for each line:
+
+| Definition | 1,000 lines | 16,000 lines | More |
+|---|---|---|---|
+| functions | 450 | 461 | 3% |
+| variables | 2,207 | 2,305 | 4% |
+| local variables | 1,835 | 1,904 | 4% |
+| fields | 487 | 502 | 3% |
+| methods | 348 | 364 | 5% |
+| enum | 77 | 82 | 6% |
+| overloads | 448 | 499 | 11% |
+| structs | 318 | 372 | 17% |
+
+The small functions of `cstring` must stay in the header, see [Functions in the header](../docs/compiler/texts.md#functions-in-the-header).
+
+### Causes, from a profile
+
+The time is spread over the whole parser. No single function takes more than a few percent itself, but the same few habits come back everywhere. For the mixed program:
+
+| Cause | Share | Why |
+|---|---|---|
+| Making, copying and releasing texts | 16% | Every `cstring` asks for memory of its own, also an empty one. Each AST node has one. |
+| AST nodes | 15% | `build_expression_tree` moves each node through three lists, also if there is only one node. `convert_to_type` copies a node that already has the right type. |
+| Comparing texts | 11% | A keyword or symbol is recognised by its text, again for each question about the token. |
+| Other memory | 10% | Mostly the small lists of the range parser and of the nodes |
+| Dividing paths | 10% | `get_parts_from_path` makes a list of texts, also if only the last name is needed |
+| Finding names in a table | 4% | The key is copied to a `std::string` first |
+| Names of types | 4%, and 9% for large functions | Two types are compared by writing both names |
+
+A line asks for memory 42 times on average, and 222 times in generic code. Generic code is slow because the body of a function is parsed again for each instance. That is the design, and it stays the same.
+
+### Growth
+
+The time for each line is not constant. A name is searched by going through all modules, types and functions of a module one by one. In ns for each line, for the second pass:
+
+| Program | Lines | Now | With an index of the names |
+|---|---|---|---|
+| small functions, in many modules | 10,000 | 2,161 | 936 |
+| the same | 200,000 | 4,623 | 1,072 |
+| one module with only functions | 2,500 | 2,062 | 782 |
+| the same | 40,000 | 8,719 | 942 |
+
+The last column also has the other improvements.
+
+### Improvements that were tried
+
+Each one on top of the one before, in ns for each line of the mixed program:
+
+| # | Improvement | Second pass | Less than at the start |
+|---|---|---|---|
+| | now | 2,189 | |
+| 1 | `cstring` keeps a short text in itself, without other memory, and its small functions are in the header | 1,531 | 30% |
+| 2 | `build_expression_tree` moves nodes less, and a node with the right type is not copied | 1,385 | 37% |
+| 3 | Types are compared without writing their names | 1,325 | 39% |
+| 4 | Paths are divided without making new texts, and a table is searched without copying the key | 1,211 | 45% |
+| 5 | A token stores its spelling as a number, and whether it is an identifier | 1,084 | 50% |
+| 6 | An index of the names in each module | about the same | 48 to 50%, but the time no longer grows with the program |
+
+The complete chain, in ns for each line:
+
+| Part | Now | With all improvements |
+|---|---|---|
+| lexer, 50,000 lines | 456 | 232 |
+| first pass | 204 | 159 |
+| second pass | 2,373 | 1,229 |
+| code analysis included, 50,000 lines | 3,739 | 2,056 |
+| from source to a program that can run, 50,000 lines | 6,182 | 4,572 |
+
+By kind, the second pass takes 45 to 56% less time, and the complete chain 19 to 31% less.
+
+### Growth in other programs
+
+Measured on 2026-12-25 for the design, with programs that have one large definition. In ns for each line of the second pass, **with the six improvements above**:
+
+| Program | 1,000 lines | 4,000 | 16,000 | Cause |
+|---|---|---|---|---|
+| variables of one module | 9,302 | 21,527 | 76,999 | `find_variable` and three others go through all variables |
+| overloads of one function | 4,998 | 19,582 | 72,839 | `has_same_parameters` for every pair, which writes the names of all types |
+| local variables | 4,479 | 12,064 | 39,752 | `find_variable` goes through all variables |
+| fields | 1,533 | 4,693 | 16,211 | `find_field` |
+| names of an enum | 914 | 2,929 | 9,635 | `find_enum_entry` |
+| structs that contain the one before | 320,026 | more than 20 seconds | | the size is calculated again through all levels |
+| ordinary statements | 1,726 | 1,770 | 1,828 | does not grow |
+
+Methods grow in the same way: 94% of the time is in `find_methods`.
+
+A struct with two fields of the struct before it takes twice as long with every level. With 20 levels, the second pass takes 1.5 seconds for 20 lines. The emitter asks for these sizes as well.
+
+Storing the sizes was tried, and the same tests pass as before:
+
+| Program | Before | With stored sizes |
+|---|---|---|
+| 1,000 lines with structs that contain the one before | 320,026 | 289 |
+| 4,000 lines of the same | more than 20 seconds | 288 |
+| 8 levels with two fields each | 14,329 | 1,038 |
+| 30 levels | would never end | 1,211 |
+| 30 levels, with the innermost struct declared last | not measured | 11,770 |
+
+Tables for the names in structs, enums and functions, and for variables of modules, and the key for overloads, were **not** tried. Those for modules, types and functions were, see improvement 6.
+
+`release_rules` of the emitter also goes through all fields inside a struct, for `needs_release`, `has_destructor` and `get_step_count`. It took 1% of the emitter with 17 levels, but would also double with every level. Not designed.
+
+### The design
+
+Written on 2026-12-25, see [faster-parser-build.md](faster-parser-build.md). Approved and built on the same day.
+
+### Found on the way: solved
+
+`external_function_value_programs.release_that_is_too_deep` failed in a release build. The runtime calculated the limit of the stack from the address of a variable of one byte, which the C++ compiler can place anywhere. The stack pointer is always a multiple of 16. How many calls just fit therefore depended on the build of the runtime, and in some builds a release was never the first call without room. The limit is now a multiple of 16, with `limits::stack_alignment`, see [Stack](../docs/compiler/code-generation/limits.md#stack). The test did not change. All 3194 tests pass in debug and in release.

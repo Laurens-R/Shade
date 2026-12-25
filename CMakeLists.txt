@@ -29,6 +29,11 @@ if (APPLE)
     add_compile_definitions(PLATFORM_MACOS)
 endif ()
 
+#the sources and their texts are UTF-8, and MSVC uses the code page of the computer otherwise
+if (MSVC)
+    add_compile_options(/utf-8)
+endif ()
+
 function(shade_configure_warnings target)
     if (MSVC)
         #4100/4101: unreferenced variable, 4804: unsafe bool op, 4189: unused local, 4067: stray tokens.
@@ -62,9 +67,12 @@ endfunction()
 SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/platform.hpp
         shared/utils/cstring.hpp
+        shared/utils/text_hash.hpp
         shared/utils/cstring.cpp
         shared/utils/dense_enum_map.hpp
         shared/utils/flagutils.hpp
+        shared/utils/number_text.hpp
+        shared/utils/text_header.hpp
         shared/utils/unicode.hpp
         shared/utils/unicode.cpp
         shared/bytecode/block_dominance.cpp
@@ -102,6 +110,7 @@ SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/bytecode/function_builder.cpp
         shared/bytecode/function_builder.hpp
         shared/bytecode/function_signature.hpp
+        shared/bytecode/function_type_description.hpp
         shared/bytecode/host_function_verifier.cpp
         shared/bytecode/host_function_verifier.hpp
         shared/bytecode/instruction.hpp
@@ -112,6 +121,9 @@ SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/bytecode/opcode.hpp
         shared/bytecode/opcode_properties.hpp
         shared/bytecode/opcode_table.hpp
+        shared/bytecode/list_storage.hpp
+        shared/bytecode/reachable_blocks.cpp
+        shared/bytecode/reachable_blocks.hpp
         shared/bytecode/register_verifier.cpp
         shared/bytecode/register_verifier.hpp
         shared/bytecode/runtime_error_kind.hpp
@@ -168,6 +180,7 @@ SET( LIB_SHADE_COMPILER
        compiler/meta/generic_scope.cpp
        compiler/meta/generic_scope.hpp
        compiler/meta/program_structure.cpp
+        compiler/meta/name_table.hpp
        compiler/meta/program_structure.hpp
        compiler/compiler_exception.hpp
        compiler/meta/function_definition.cpp
@@ -245,6 +258,7 @@ SET( LIB_SHADE_COMPILER
         compiler/emit/definition_numbers.cpp
         compiler/emit/definition_numbers.hpp
         compiler/emit/emitted_array.hpp
+        compiler/emit/emitted_function.hpp
         compiler/emit/emitted_value.hpp
         compiler/emit/expression_emitter.cpp
         compiler/emit/expression_emitter.hpp
@@ -252,6 +266,8 @@ SET( LIB_SHADE_COMPILER
         compiler/emit/external_function_emitter.hpp
         compiler/emit/function_declarations.cpp
         compiler/emit/function_declarations.hpp
+        compiler/emit/host_value_emitter.cpp
+        compiler/emit/host_value_emitter.hpp
         compiler/emit/function_context.cpp
         compiler/emit/function_context.hpp
         compiler/emit/loop_blocks.hpp
@@ -259,6 +275,27 @@ SET( LIB_SHADE_COMPILER
         compiler/emit/place_emitter.hpp
         compiler/emit/statement_emitter.cpp
         compiler/emit/statement_emitter.hpp
+        compiler/emit/texts/character_emitter.cpp
+        compiler/emit/texts/character_emitter.hpp
+        compiler/emit/texts/character_loop_emitter.cpp
+        compiler/emit/texts/character_loop_emitter.hpp
+        compiler/emit/texts/constant_texts.cpp
+        compiler/emit/texts/constant_texts.hpp
+        compiler/emit/texts/emitted_text.hpp
+        compiler/emit/texts/loose_text_emitter.cpp
+        compiler/emit/texts/loose_text_emitter.hpp
+        compiler/emit/texts/share_function_emitter.cpp
+        compiler/emit/texts/share_function_emitter.hpp
+        compiler/emit/texts/substring_emitter.cpp
+        compiler/emit/texts/substring_emitter.hpp
+        compiler/emit/texts/text_comparison_emitter.cpp
+        compiler/emit/texts/text_comparison_emitter.hpp
+        compiler/emit/texts/text_count_emitter.cpp
+        compiler/emit/texts/text_count_emitter.hpp
+        compiler/emit/texts/text_emitter.cpp
+        compiler/emit/texts/text_emitter.hpp
+        compiler/emit/texts/text_join_emitter.cpp
+        compiler/emit/texts/text_join_emitter.hpp
         compiler/emit/type_translator.cpp
         compiler/emit/type_translator.hpp
         compiler/emit/temporary_places.cpp
@@ -282,8 +319,12 @@ SET( LIB_SHADE_COMPILER
         compiler/emit/calls/argument_handler.hpp
         compiler/emit/calls/function_call_emitter.cpp
         compiler/emit/calls/function_call_emitter.hpp
+        compiler/emit/calls/function_value_call_emitter.cpp
+        compiler/emit/calls/function_value_call_emitter.hpp
         compiler/emit/conversions/boolean_conversion_emitter.cpp
         compiler/emit/conversions/boolean_conversion_emitter.hpp
+        compiler/emit/conversions/character_conversion_emitter.cpp
+        compiler/emit/conversions/character_conversion_emitter.hpp
         compiler/emit/conversions/conversion_emitter.cpp
         compiler/emit/conversions/conversion_emitter.hpp
         compiler/emit/conversions/number_conversion_emitter.cpp
@@ -298,8 +339,12 @@ SET( LIB_SHADE_COMPILER
         compiler/emit/expressions/comparison_emitter.hpp
         compiler/emit/expressions/conditional_expression_emitter.cpp
         compiler/emit/expressions/conditional_expression_emitter.hpp
+        compiler/emit/expressions/function_value_emitter.cpp
+        compiler/emit/expressions/function_value_emitter.hpp
         compiler/emit/expressions/increment_emitter.cpp
         compiler/emit/expressions/increment_emitter.hpp
+        compiler/emit/expressions/lambda_emitter.cpp
+        compiler/emit/expressions/lambda_emitter.hpp
         compiler/emit/expressions/literal_emitter.cpp
         compiler/emit/expressions/literal_emitter.hpp
         compiler/emit/expressions/logical_emitter.cpp
@@ -403,6 +448,8 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/scanning/parse_methods.hpp
         compiler/parser/parsing/function_parser.cpp
         compiler/parser/parsing/function_parser.hpp
+        compiler/parser/parsing/function_value_builder.cpp
+        compiler/parser/parsing/function_value_builder.hpp
         compiler/meta/definition_pointer.hpp
         compiler/ast/loop_condition.cpp
         compiler/ast/loop_condition.hpp
@@ -466,6 +513,8 @@ SET( LIB_SHADE_RUNTIME
         runtime/function_call.hpp
         runtime/host/array_bounds.cpp
         runtime/host/array_bounds.hpp
+        runtime/host/function_creator.cpp
+        runtime/host/function_creator.hpp
         runtime/host/host_array_type.cpp
         runtime/host/host_array_type.hpp
         runtime/host/host_call_guard.cpp
@@ -476,11 +525,17 @@ SET( LIB_SHADE_RUNTIME
         runtime/host/host_function_list.cpp
         runtime/host/host_function_list.hpp
         runtime/host/host_function_maker.hpp
+        runtime/host/host_function_object.hpp
+        runtime/host/host_function_object_list.cpp
+        runtime/host/host_function_object_list.hpp
+        runtime/host/host_invocation.hpp
         runtime/host/host_struct.hpp
         runtime/host/host_type.hpp
         runtime/host/host_type_description.hpp
         runtime/host/host_type_list.cpp
         runtime/host/host_type_list.hpp
+        runtime/host/host_value_calls.cpp
+        runtime/host/host_value_calls.hpp
         runtime/host/null_reference.cpp
         runtime/host/null_reference.hpp
         runtime/host/object_creator.cpp
@@ -508,26 +563,36 @@ SET( LIB_SHADE_RUNTIME
         runtime/memory/release_list.hpp
         runtime/memory/watch_list.cpp
         runtime/memory/watch_list.hpp
-        runtime/number_text.hpp
         runtime/owned_array.hpp
+        runtime/owned_function.hpp
         runtime/owned_reference.hpp
         runtime/program_exit.hpp
         runtime/program_checker.cpp
         runtime/program_checker.hpp
         runtime/program_state.hpp
         runtime/reference.hpp
+        runtime/text/stored_string.hpp
+        runtime/text/text_comparison.cpp
+        runtime/text/text_comparison.hpp
+        runtime/text/text_creator.cpp
+        runtime/text/text_creator.hpp
+        runtime/text/text_functions.cpp
+        runtime/text/text_functions.hpp
         runtime/runtime.cpp
         runtime/runtime.hpp
         runtime/runtime_error.cpp
         runtime/runtime_error.hpp
+        runtime/runtime_string.cpp
+        runtime/runtime_string.hpp
+        runtime/standard_output.hpp
         runtime/thread_stack.hpp
         runtime/value.hpp)
 
 #the runtime has a folder for each operating system, and only the one of this build is used
 if (APPLE)
-    list(APPEND LIB_SHADE_RUNTIME runtime/platform/macos/shared_library.cpp runtime/platform/macos/thread_stack.cpp runtime/platform/macos/type_name.cpp)
+    list(APPEND LIB_SHADE_RUNTIME runtime/platform/macos/shared_library.cpp runtime/platform/macos/standard_output.cpp runtime/platform/macos/thread_stack.cpp runtime/platform/macos/type_name.cpp)
 elseif (WIN32)
-    list(APPEND LIB_SHADE_RUNTIME runtime/platform/windows/shared_library.cpp runtime/platform/windows/thread_stack.cpp runtime/platform/windows/type_name.cpp)
+    list(APPEND LIB_SHADE_RUNTIME runtime/platform/windows/shared_library.cpp runtime/platform/windows/standard_output.cpp runtime/platform/windows/thread_stack.cpp runtime/platform/windows/type_name.cpp)
 else ()
     message(FATAL_ERROR "The runtime does not support this operating system.")
 endif ()
@@ -590,6 +655,8 @@ SET( LIB_SHADE_BACKEND
         backend/lowering/instruction_lowering.hpp
         backend/lowering/integer_lowering.cpp
         backend/lowering/integer_lowering.hpp
+        backend/lowering/known_values.cpp
+        backend/lowering/known_values.hpp
         backend/lowering/lowering_context.cpp
         backend/lowering/lowering_context.hpp
         backend/lowering/memory_lowering.cpp
@@ -597,7 +664,11 @@ SET( LIB_SHADE_BACKEND
         backend/lowering/parameter_passing.cpp
         backend/lowering/parameter_passing.hpp
         backend/lowering/program_lowering_context.hpp
+        backend/lowering/register_pool.cpp
+        backend/lowering/register_pool.hpp
         backend/lowering/register_types.hpp
+        backend/lowering/register_uses.cpp
+        backend/lowering/register_uses.hpp
         backend/lowering/runtime_call_adapter.cpp
         backend/lowering/runtime_call_adapter.hpp
         backend/lowering/runtime_call_lowering.cpp
@@ -624,6 +695,7 @@ SET( LIB_SHADE_BACKEND
         backend/machine/large_frame_operations.hpp
         backend/machine/machine_code.cpp
         backend/machine/machine_code.hpp
+        backend/machine/machine_constant.hpp
         backend/machine/machine_function.hpp
         backend/machine/machine_label.hpp
         backend/machine/machine_register.hpp
@@ -652,6 +724,7 @@ SET( LIB_SHADE_BACKEND
         ${MACHINE_FOLDER}/control_operations.cpp
         ${MACHINE_FOLDER}/conversion_operations.cpp
         ${MACHINE_FOLDER}/float_operations.cpp
+        ${MACHINE_FOLDER}/function_operations.cpp
         ${MACHINE_FOLDER}/integer_operations.cpp
         ${MACHINE_FOLDER}/large_frame_operations.cpp
         ${MACHINE_FOLDER}/processor_registers.cpp
@@ -665,6 +738,8 @@ if (MACHINE_FOLDER STREQUAL backend/machine/x64)
     list(APPEND LIB_SHADE_BACKEND
             backend/machine/x64/c_struct_passing.cpp
             backend/machine/x64/c_struct_passing.hpp
+            backend/machine/x64/constant_operand.cpp
+            backend/machine/x64/constant_operand.hpp
             backend/machine/x64/float_to_integer.cpp
             backend/machine/x64/float_to_integer.hpp
             backend/machine/x64/signed_division.cpp
@@ -677,8 +752,12 @@ else ()
             backend/machine/arm64/c_call_layout.hpp
             backend/machine/arm64/c_struct_passing.cpp
             backend/machine/arm64/c_struct_passing.hpp
+            backend/machine/arm64/constant_operand.cpp
+            backend/machine/arm64/constant_operand.hpp
             backend/machine/arm64/far_memory_pass.cpp
-            backend/machine/arm64/far_memory_pass.hpp)
+            backend/machine/arm64/far_memory_pass.hpp
+            backend/machine/arm64/stack_parameter_pass.cpp
+            backend/machine/arm64/stack_parameter_pass.hpp)
 endif ()
 
 set(ASMJIT_STATIC ON)
@@ -726,19 +805,31 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/emit/bytecode_limit_check_tests.cpp
         tests/emit/new_array_emitter_tests.cpp
         tests/runtime/error_texts_tests.cpp
+        tests/runtime/host_function_object_list_tests.cpp
         tests/runtime/host_functions_tests.cpp
+        tests/runtime/host_value_calls_tests.cpp
         tests/runtime/host_type_combinations_tests.cpp
+        tests/runtime/host_characters_tests.cpp
         tests/runtime/host_types_tests.cpp
         tests/runtime/library_finder_tests.cpp
         tests/runtime/memory/memory_manager_tests.cpp
         tests/runtime/loaded_program.hpp
-        tests/runtime/number_text_tests.cpp
         tests/runtime/object_creator_tests.cpp
+        tests/runtime/counted_token.hpp
+        tests/runtime/function_creator_tests.cpp
+        tests/runtime/function_type_differences_tests.cpp
+        tests/runtime/owned_function_tests.cpp
         tests/runtime/owned_types_tests.cpp
         tests/runtime/program_checker_tests.cpp
         tests/runtime/runtime_end_tests.cpp
         tests/runtime/runtime_error_tests.cpp
+        tests/runtime/runtime_string_tests.cpp
         tests/runtime/runtime_tests.cpp
+        tests/runtime/text/created_text.hpp
+        tests/runtime/text/text_comparison_tests.cpp
+        tests/runtime/text/text_creator_tests.cpp
+        tests/runtime/text/text_functions_tests.cpp
+        tests/runtime/text/text_program_tests.cpp
         tests/runtime/thread_stack_tests.cpp
         tests/command/command_tests.cpp
         tests/programs/added_numbers.hpp
@@ -747,19 +838,32 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/constructor_programs_tests.cpp
         tests/programs/destructor_programs_tests.cpp
         tests/programs/move_programs_tests.cpp
+        tests/programs/character_programs_tests.cpp
         tests/programs/enum_programs_tests.cpp
+        tests/programs/host_function_value_programs_tests.cpp
+        tests/programs/host_made_function_programs_tests.cpp
         tests/programs/host_struct_programs_tests.cpp
         tests/programs/reference_programs_tests.cpp
+        tests/programs/string_container_programs_tests.cpp
+        tests/programs/string_programs_tests.cpp
+        tests/programs/string_c_programs_tests.cpp
+        tests/programs/string_host_programs_tests.cpp
         tests/programs/struct_programs_tests.cpp
         tests/programs/dynamic_array_programs_tests.cpp
         tests/programs/temporary_programs_tests.cpp
+        tests/programs/text_operation_programs_tests.cpp
         tests/programs/c_function_programs_tests.cpp
         tests/programs/compiled_source.hpp
         tests/programs/control_flow_programs_tests.cpp
         tests/programs/conversion_programs_tests.cpp
+        tests/programs/external_function_value_programs_tests.cpp
         tests/programs/float_programs_tests.cpp
         tests/programs/function_programs_tests.cpp
+        tests/programs/function_value_programs_tests.cpp
         tests/programs/integer_programs_tests.cpp
+        tests/programs/lambda_checks.hpp
+        tests/programs/lambda_programs_tests.cpp
+        tests/programs/moved_capture_programs_tests.cpp
         tests/programs/large_value_programs_tests.cpp
         tests/programs/lifetime_programs_tests.cpp
         tests/programs/lost_target_programs_tests.cpp
@@ -767,9 +871,13 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/module_programs_tests.cpp
         tests/programs/object_programs_tests.cpp
         tests/programs/owned_host_programs_tests.cpp
+        tests/programs/owned_lambda_programs_tests.cpp
         tests/programs/runtime_error_programs_tests.cpp
         tests/ast/ast_node_tests.cpp
         tests/shared/cstring_tests.cpp
+        tests/shared/number_text_tests.cpp
+        tests/shared/text_header_tests.cpp
+        tests/shared/unicode_tests.cpp
         tests/backend/executed_program.hpp
         tests/backend/machine_program_tests.cpp
         tests/backend/lowering/argument_copier_tests.cpp
@@ -780,11 +888,15 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/backend/lowering/comparison_lowering_tests.cpp
         tests/backend/lowering/conversion_lowering_tests.cpp
         tests/backend/lowering/external_call_lowering_tests.cpp
+        tests/backend/lowering/failure_exits_tests.cpp
         tests/backend/lowering/float_lowering_tests.cpp
         tests/backend/lowering/function_lowering_tests.cpp
         tests/backend/lowering/integer_lowering_tests.cpp
+        tests/backend/lowering/known_values_tests.cpp
         tests/backend/lowering/largest_function_tests.cpp
         tests/backend/lowering/memory_lowering_tests.cpp
+        tests/backend/lowering/parameter_passing_tests.cpp
+        tests/backend/lowering/register_uses_tests.cpp
         tests/backend/lowering/runtime_call_lowering_tests.cpp
         tests/backend/machine/c_call_operations_tests.cpp
         tests/backend/machine/c_struct_call_tests.cpp
@@ -808,6 +920,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/bytecode/function_builder_tests.cpp
         tests/bytecode/host_function_verifier_tests.cpp
         tests/bytecode/instruction_verifier_tests.cpp
+        tests/bytecode/reachable_blocks_tests.cpp
         tests/bytecode/register_verifier_tests.cpp
         tests/bytecode/struct_description_verifier_tests.cpp
         tests/bytecode/instructions/block_end_instructions_tests.cpp
@@ -823,9 +936,15 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/emit/external_functions_tests.cpp
         tests/emit/assignment_emitter_tests.cpp
         tests/emit/bytecode_emitter_tests.cpp
+        tests/emit/character_conversion_emitter_tests.cpp
+        tests/emit/character_value_tests.cpp
         tests/emit/conversion_emitter_tests.cpp
         tests/emit/expression_emitter_tests.cpp
         tests/emit/function_call_emitter_tests.cpp
+        tests/emit/function_value_call_emitter_tests.cpp
+        tests/emit/function_value_emitter_tests.cpp
+        tests/emit/host_value_emitter_tests.cpp
+        tests/emit/lambda_emitter_tests.cpp
         tests/emit/literal_emitter_tests.cpp
         tests/emit/loop_emitter_tests.cpp
         tests/emit/new_object_emitter_tests.cpp
@@ -847,6 +966,16 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/emit/statement_emitter_tests.cpp
         tests/emit/structs_and_references_tests.cpp
         tests/emit/temporary_places_tests.cpp
+        tests/emit/character_emitter_tests.cpp
+        tests/emit/character_loop_emitter_tests.cpp
+        tests/emit/constant_texts_tests.cpp
+        tests/emit/loose_text_emitter_tests.cpp
+        tests/emit/share_function_emitter_tests.cpp
+        tests/emit/substring_emitter_tests.cpp
+        tests/emit/text_comparison_emitter_tests.cpp
+        tests/emit/text_count_emitter_tests.cpp
+        tests/emit/text_emitter_tests.cpp
+        tests/emit/text_join_emitter_tests.cpp
         tests/emit/type_list_emitter_tests.cpp
         tests/emit/variable_emitter_tests.cpp
         tests/lexer/lexer_tests.cpp
@@ -856,6 +985,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/range_capture_test.cpp
         tests/parser/parser_scan_tests.cpp
         tests/meta/module_definition_tests.cpp
+        tests/meta/name_table_tests.cpp
         tests/meta/type_definition_tests.cpp
         tests/meta/struct_layout_tests.cpp
         tests/meta/function_definition_tests.cpp
@@ -865,6 +995,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/meta/type_checker_tests.cpp
         tests/parser/type_expression_parser_tests.cpp
         tests/parser/function_parser_tests.cpp
+        tests/parser/function_value_builder_tests.cpp
         tests/parser/struct_parser_tests.cpp
         tests/parser/same_name_struct_tests.cpp
         tests/parser/constructor_tests.cpp
@@ -872,6 +1003,8 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/allocation_tests.cpp
         tests/parser/new_array_tests.cpp
         tests/parser/length_tests.cpp
+        tests/parser/character_tests.cpp
+        tests/parser/text_function_tests.cpp
         tests/parser/conditional_expression_tests.cpp
         tests/parser/increment_tests.cpp
         tests/parser/sizeof_tests.cpp
@@ -916,6 +1049,10 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/benchmark/source_generator_tests.cpp
         tests/parser/variable_identity_tests.cpp
         tests/parser/expression_parser_tests.cpp
+        benchmark/large_definitions.cpp
+        benchmark/large_definitions.hpp
+        benchmark/program_kinds.cpp
+        benchmark/program_kinds.hpp
         benchmark/source_generator.cpp
         benchmark/source_generator.hpp)
 target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})
@@ -932,8 +1069,18 @@ add_executable(benchmark benchmark/main.cpp
         benchmark/analysis_benchmarks.hpp
         benchmark/ast_benchmarks.cpp
         benchmark/ast_benchmarks.hpp
+        benchmark/backend_benchmarks.cpp
+        benchmark/backend_benchmarks.hpp
+        benchmark/bytecode_benchmarks.cpp
+        benchmark/bytecode_benchmarks.hpp
         benchmark/compiler_benchmarks.cpp
         benchmark/compiler_benchmarks.hpp
+        benchmark/emit_benchmarks.cpp
+        benchmark/emit_benchmarks.hpp
+        benchmark/emitted_program.cpp
+        benchmark/emitted_program.hpp
+        benchmark/large_definitions.cpp
+        benchmark/large_definitions.hpp
         benchmark/lexer_benchmarks.cpp
         benchmark/lexer_benchmarks.hpp
         benchmark/meta_benchmarks.cpp
@@ -942,6 +1089,10 @@ add_executable(benchmark benchmark/main.cpp
         benchmark/parser_benchmarks.hpp
         benchmark/parsed_program.cpp
         benchmark/parsed_program.hpp
+        benchmark/program_kinds.cpp
+        benchmark/program_kinds.hpp
+        benchmark/runtime_benchmarks.cpp
+        benchmark/runtime_benchmarks.hpp
         benchmark/source_generator.cpp
         benchmark/source_generator.hpp)
 target_include_directories(benchmark PUBLIC ${CMAKE_SOURCE_DIR})

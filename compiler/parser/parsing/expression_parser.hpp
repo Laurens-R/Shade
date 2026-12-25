@@ -56,6 +56,9 @@ namespace shade {
                 size_t next_token_index;
             };
 
+            /// Parses a built-in function, such as `length(…)`, that starts at the given token. Returns the first token after it, or nothing after logging an error.
+            using built_in_function_parser = std::optional<size_t> (*)(ast_node &node, const std::vector<language_token> &tokens, size_t from_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+
             /// The comparison operators are the only ones that cannot be chained.
             static constexpr uint8_t p_comparison_precedence = 5;
 
@@ -137,8 +140,14 @@ namespace shade {
             static bool apply_measured_type(ast_node &node, const std::vector<language_token> &tokens, const token_part &value, const name_scope &scope, compile_context &context);
             /// Parses the `sizeof(…)` that starts at the given token, and returns the first token after it. Returns nothing after logging an error.
             static std::optional<size_t> parse_sizeof(ast_node &node, const std::vector<language_token> &tokens, size_t sizeof_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
-            /// Parses the `length(…)` that starts at the given token. Returns the first token after it, or nothing after logging an error.
+            /// Makes an `i64` of a character literal, for a place that only takes an integer.
+            static void convert_character_to_number(ast_node &value, compile_context &context);
+            /// Parses the `length(…)` or `byte_length(…)` that starts at the given token. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_length(ast_node &node, const std::vector<language_token> &tokens, size_t length_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// Parses the `substring(…)` that starts at the given token. Returns the first token after it, or nothing after logging an error.
+            static std::optional<size_t> parse_substring(ast_node &node, const std::vector<language_token> &tokens, size_t substring_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// The function that parses a built-in function with this keyword, or nullptr if the token is something else.
+            static built_in_function_parser find_built_in_function(const language_token &token);
             /// Parses the explicit conversion or zero value of a primitive type, `ptr` or an enum. The `(` is at the arguments index, and errors are logged at the type token. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_conversion(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, size_t arguments_index, const type_expression &type, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// The enum of which the path can be a value, such as `color` for `color::red`. Returns nullptr if the part before the last `::` is not an enum.
@@ -200,7 +209,7 @@ namespace shade {
             /// Divides the arguments of a call at each `,` that is not part of generic arguments.
             static std::vector<token_part> split_call_arguments(const std::vector<language_token> &tokens, const token_part &arguments);
             /// Lets the node refer to a function without calling it. Returns false after logging an error.
-            static bool apply_function_value(ast_node &value_node, const std::vector<function_definition *> &functions, const written_generic_arguments &generic_arguments, const name_scope &scope, compile_context &context);
+            static bool apply_function_value(ast_node &value_node, const std::vector<language_token> &tokens, const std::vector<function_definition *> &functions, const written_generic_arguments &generic_arguments, const name_scope &scope, compile_context &context);
             /// Chooses the function for a call of which the arguments have been parsed, and gives the node the type of its result. The owner is the type of the value that has the method. Returns false after logging an error.
             static bool apply_function(ast_node &call_node, const std::vector<function_definition *> &functions, const written_generic_arguments &generic_arguments, const type_expression *owner_type, const name_scope &scope, compile_context &context);
             /// Gives a node that refers to a field the type of that field. The owner is the type of the value that has the field. An unknown type stays unknown.

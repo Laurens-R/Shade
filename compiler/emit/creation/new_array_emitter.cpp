@@ -16,6 +16,7 @@
 #include "../../compiler_exception.hpp"
 #include "../../lexer/language_token.hpp"
 #include "../../meta/source_position.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../conversions/number_conversion_emitter.hpp"
 #include "../function_context.hpp"
@@ -75,12 +76,13 @@ namespace shade {
         const auto length = lengths.front();
         const auto address = allocate(node, element_type, length);
 
-        if (lengths.size() == 1) {
-            zero_value_emitter(p_context).emit_elements(element_type, address, length, function_context::get_position(*node.token));
-        } else {
+        if (lengths.size() > 1) {
             element_loop(p_context).emit([length] { return length; }, [&](const register_number index) {
                 emit_element(node, element_type, p_context.builder.constants.element_address(address, index, element_type.get_size()), lengths.subspan(1));
             });
+        } else if (type_checker::creates_elements(node)) {
+            //without this check it would never end if the zero value of an element makes the same array again, see /docs/language/structs.md#fields
+            zero_value_emitter(p_context).emit_elements(element_type, address, length, function_context::get_position(*node.token));
         }
 
         return {.address = address, .length = length};

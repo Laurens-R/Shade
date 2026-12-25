@@ -31,6 +31,7 @@ namespace shade {
 
     void if_emitter::emit(const std::span<const ast_node *const> parts) {
         auto &builder = p_context.builder;
+        const auto start = builder.get_place();
         std::optional<block_number> end;
 
         for (size_t index = 0; index < parts.size(); ++index) {
@@ -42,7 +43,8 @@ namespace shade {
             }
 
             const bool is_last = index + 1 == parts.size();
-            const auto condition = p_context.statements.emit_condition(part.get_argument_node(0));
+            const auto &condition_node = part.get_argument_node(0);
+            const auto condition = index == 0 ? p_context.statements.emit_condition(condition_node) : p_context.statements.emit_optional_condition(condition_node, start);
             const auto body = builder.add_block();
             const auto if_false = is_last ? get_end(end) : builder.add_block();
             builder.block_ends.branch(condition, {.block = body, .arguments = {}}, {.block = if_false, .arguments = {}});

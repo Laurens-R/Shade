@@ -28,11 +28,28 @@ namespace shade {
             return asmjit::a64::ptr(sum);
         }
 
+        /// The memory at a place on the stack.
         asmjit::a64::Mem get_slot_memory(const machine_slot slot, const uint32_t offset) {
             auto memory = asmjit::a64::ptr(asmjit::a64::x(slot.number), static_cast<int32_t>(offset));
             memory.set_reg_home();
 
             return memory;
+        }
+
+        /// The same for a value of this type.
+        asmjit::a64::Mem get_slot_memory(machine_state &state, const machine_slot slot, const uint32_t offset, const machine_type type) {
+            auto &compiler = state.compiler;
+            const uint32_t size = get_bit_count(type) / 8;
+
+            //an instruction only reaches the complete stack frame if the distance is a multiple of the size. Without memory for the slot, `asmjit` has stored the error.
+            if (!compiler.is_virt_id_valid(slot.number) || (offset % size == 0 && compiler.virt_reg_by_id(slot.number)->alignment() >= size)) {
+                return get_slot_memory(slot, offset);
+            }
+
+            const auto address = compiler.new_gp64();
+            compiler.load_address_of(address, get_slot_memory(slot, offset));
+
+            return asmjit::a64::ptr(address);
         }
 
         void load_memory(machine_state &state, const machine_register result, const asmjit::a64::Mem &memory) {
@@ -52,6 +69,27 @@ namespace shade {
                 case machine_type::f32:
                 case machine_type::f64:
                     compiler.ldr(processor_registers::get_float(result), memory);
+                    break;
+            }
+        }
+
+        void store_memory(machine_state &state, const asmjit::a64::Mem &memory, const machine_register value) {
+            auto &compiler = state.compiler;
+
+            switch (value.type) {
+                case machine_type::i8:
+                    compiler.strb(processor_registers::get_integer(value), memory);
+                    break;
+                case machine_type::i16:
+                    compiler.strh(processor_registers::get_integer(value), memory);
+                    break;
+                case machine_type::i32:
+                case machine_type::i64:
+                    compiler.str(processor_registers::get_integer(value), memory);
+                    break;
+                case machine_type::f32:
+                case machine_type::f64:
+                    compiler.str(processor_registers::get_float(value), memory);
                     break;
             }
         }
@@ -88,29 +126,15 @@ namespace shade {
     }
 
     void value_operations::load_slot(const machine_register result, const machine_slot slot, const uint32_t offset) const {
-        load_memory(p_state, result, get_slot_memory(slot, offset));
+        load_memory(p_state, result, get_slot_memory(p_state, slot, offset, result.type));
     }
 
     void value_operations::store(const machine_register address, const int64_t offset, const machine_register value) const {
-        auto &compiler = p_state.compiler;
-        const auto memory = get_memory(p_state, address, offset, value.type);
+        store_memory(p_state, get_memory(p_state, address, offset, value.type), value);
+    }
 
-        switch (value.type) {
-            case machine_type::i8:
-                compiler.strb(processor_registers::get_integer(value), memory);
-                break;
-            case machine_type::i16:
-                compiler.strh(processor_registers::get_integer(value), memory);
-                break;
-            case machine_type::i32:
-            case machine_type::i64:
-                compiler.str(processor_registers::get_integer(value), memory);
-                break;
-            case machine_type::f32:
-            case machine_type::f64:
-                compiler.str(processor_registers::get_float(value), memory);
-                break;
-        }
+    void value_operations::store_slot(const machine_slot slot, const uint32_t offset, const machine_register value) const {
+        store_memory(p_state, get_slot_memory(p_state, slot, offset, value.type), value);
     }
 
     void value_operations::slot_address(const machine_register result, const machine_slot slot, const uint32_t offset) const {

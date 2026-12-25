@@ -14,10 +14,13 @@
 #include <typeinfo>
 #include <utility>
 
+#include <shared/utils/unicode.hpp>
+
 #include "../array.hpp"
 #include "../owned_array.hpp"
 #include "../owned_reference.hpp"
 #include "../reference.hpp"
+#include "../runtime_string.hpp"
 #include "../value.hpp"
 #include "host_array_type.hpp"
 #include "host_type_description.hpp"
@@ -25,6 +28,8 @@
 namespace shade {
     template <typename type>
     class function;
+    template <typename type>
+    class owned_function;
     class runtime;
 
     /// The type in Shade for a type of C++. Only the types with a specialization can be exchanged. See /docs/runtime/host-interface.md#types.
@@ -43,7 +48,7 @@ namespace shade {
     template <typename type, size_t length>
     constexpr bool is_array<std::array<type, length>> = true;
 
-    /// Whether a `ref` can refer to it: a number, `bool`, enum or struct. Shade has no reference to a type that is an address itself, or to an array as a whole.
+    /// Whether a `ref` can refer to it: a number, `bool`, enum, `string` or struct. Shade has no reference to a type that is an address itself, or to an array as a whole.
     template <typename type>
     constexpr bool can_have_reference = !is_array<type> && !std::is_pointer_v<type>;
 
@@ -58,6 +63,48 @@ namespace shade {
 
     template <typename type>
     constexpr bool can_have_reference<owned_array<type>> = false;
+
+    template <typename type>
+    constexpr bool can_have_reference<function<type>> = false;
+
+    template <typename type>
+    constexpr bool can_have_reference<owned_function<type>> = false;
+
+    template <typename type>
+    constexpr bool is_function = false;
+
+    template <typename type>
+    constexpr bool is_function<function<type>> = true;
+
+    template <typename type>
+    constexpr bool is_function<owned_function<type>> = true;
+
+    /// Whether it is a pointer or reference to a function value. That does not exist in Shade, because a function value is a reference already.
+    template <typename type>
+    constexpr bool refers_to_function = false;
+
+    template <typename type>
+    constexpr bool refers_to_function<type *> = is_function<std::remove_const_t<type>>;
+
+    template <typename type>
+    constexpr bool refers_to_function<reference<type>> = is_function<std::remove_const_t<type>>;
+
+    template <typename type>
+    constexpr bool refers_to_function<owned_reference<type>> = is_function<std::remove_const_t<type>>;
+
+    /// Whether the result of a callable would be a `shade::reference` to a new value, which only exists during the call. C++ allows that for a constant reference.
+    template <typename result, typename returned>
+    constexpr bool refers_to_new_value = false;
+
+    template <typename type, typename returned>
+    constexpr bool refers_to_new_value<reference<type>, returned> = [] {
+        if constexpr (std::is_same_v<std::remove_cvref_t<returned>, std::nullptr_t> || !std::is_convertible_v<returned, type &>) {
+            return false;
+        } else {
+            //a reference to another type, such as `int` for a `const double`, is converted to a new value as well
+            return !std::is_reference_v<returned> || !std::is_convertible_v<std::remove_reference_t<returned> *, type *>;
+        }
+    }();
 
     /// Whether the type can be behind an address or in an array. `const` holds for everything behind it in Shade, so the host cannot have a constant address of something that it can change.
     template <typename type>
@@ -119,9 +166,45 @@ namespace shade {
     template <> struct host_type<double> : register_host_type<double> { static host_type_description describe() { return {.name = "f64"}; } };
     template <> struct host_type<bool> : register_host_type<bool> { static host_type_description describe() { return {.name = "bool"}; } };
 
+    /// A `char`. Every one that the host passes by itself is checked, but not one inside something else. See /docs/runtime/strings.md#host.
+    template <>
+    struct host_type<char32_t> : register_host_type<char32_t> {
+        static void store(uint64_t *memory, const char32_t value) {
+            register_host_type::store(memory, unicode::replace_invalid_code_point(value));
+        }
+
+        static host_type_description describe() {
+            return {.name = "char"};
+        }
+    };
+
+    /// A `string`. Loading and storing moves it. A copy in C++ is counted, so a string is no owner that nothing else can lend.
+    template <>
+    struct host_type<runtime_string> {
+        static constexpr bool exists = true;
+        static constexpr bool can_be_passed = true;
+        static constexpr bool can_be_constant = true;
+        static constexpr bool has_owner = false;
+        static constexpr bool is_in_memory = false;
+        static constexpr size_t place_count = 2;
+        using argument = runtime_string &;
+
+        static runtime_string load(const uint64_t *memory, runtime &) {
+            return runtime_string(stored_string{.address = memory[0], .length = memory[1]});
+        }
+
+        static void store(uint64_t *memory, runtime_string &value) {
+            value.move_to(memory);
+        }
+
+        static host_type_description describe() {
+            return {.name = host_type_description::string_name};
+        }
+    };
+
     static_assert(sizeof(bool) == 1, "A bool must be stored as in Shade.");
 
-    /// An `owned ref` or `owned T[]`: an address and a size or length. Loading and storing moves it.
+    /// An `owned ref`, `owned T[]` or `owned ref func`: an address, and a size, length or second address. Loading and storing moves it.
     template <typename type>
     struct owner_host_type {
         static constexpr bool can_be_constant = false;
@@ -134,9 +217,11 @@ namespace shade {
     /// A struct or array. Its place has the address of the memory that contains it.
     template <typename type>
     struct memory_host_type {
-        //a struct with an owner in it can only be moved. Anything else that C++ does itself with a copy is unknown to Shade.
-        static constexpr bool exists = std::is_standard_layout_v<type> && (std::is_trivially_copyable_v<type> || (!std::is_copy_constructible_v<type> && std::is_move_constructible_v<type>));
-        static constexpr bool can_be_passed = std::is_trivially_copyable_v<type> && std::is_standard_layout_v<type>;
+        //a struct with an owner in it can only be moved, and one with a string can also be copied
+        static constexpr bool exists = std::is_standard_layout_v<type> && std::is_move_constructible_v<type>;
+        //one that must be released is passed as a `shade::value`, because its destructor in C++ does not know a destructor in Shade
+        //it is only constructed and never assigned to, so a constant field that is a struct or function value is possible, which `is_trivially_copyable` of Clang refuses
+        static constexpr bool can_be_passed = std::is_trivially_copy_constructible_v<type> && std::is_trivially_move_constructible_v<type> && std::is_trivially_destructible_v<type> && std::is_standard_layout_v<type>;
         static constexpr bool can_be_constant = true;
         static constexpr bool has_owner = false;
         static constexpr bool is_in_memory = true;
@@ -184,13 +269,43 @@ namespace shade {
         }
     };
 
-    /// A function value cannot be exchanged yet.
+    /// A `ref func`: the call address and the object address. It does not lead to anything that the host can change, so it can always be constant.
+    template <typename result, typename... parameters>
+    struct host_type<function<result(parameters...)>> : register_host_type<function<result(parameters...)>> {
+        static constexpr bool exists = (host_type<parameters>::can_be_passed && ...) && (std::is_void_v<result> || host_type<std::remove_const_t<result>>::can_be_passed);
+        static constexpr bool can_be_passed = exists;
+
+        static host_type_description describe() {
+            host_type_description description{.is_function = true, .function_parameters = {host_type<parameters>::describe().get_as_passed()...}, .is_ref = true};
+
+            if constexpr (!std::is_void_v<result>) {
+                description.function_results.push_back(host_type<std::remove_const_t<result>>::describe().get_as_passed());
+            }
+
+            return description;
+        }
+    };
+
+    /// An `owned ref func`.
     template <typename type>
-    struct host_type<function<type>> {
-        static constexpr bool exists = false;
-        static constexpr bool can_be_passed = false;
-        static constexpr bool can_be_constant = false;
-        static constexpr bool has_owner = false;
+    struct host_type<owned_function<type>> : owner_host_type<owned_function<type>> {
+        static constexpr bool exists = host_type<function<type>>::exists;
+        static constexpr bool can_be_passed = exists;
+
+        static owned_function<type> load(const uint64_t *memory, runtime &) {
+            return owned_function<type>(memory[0], memory[1]);
+        }
+
+        static void store(uint64_t *memory, owned_function<type> &value) {
+            value.move_to(memory);
+        }
+
+        static host_type_description describe() {
+            auto description = host_type<function<type>>::describe();
+            description.is_owned = true;
+
+            return description;
+        }
     };
 
     /// A struct or fixed array that must be released. It cannot be a field or an element, because it also has the address of the `runtime`.
@@ -217,8 +332,8 @@ namespace shade {
             host_type<type>::store(memory, value.give_up());
         }
 
-        static void store_at(void *const address, value<type> &value) {
-            host_type<type>::store_at(address, value.give_up());
+        static void store_at(void *const address, value<type> &argument) {
+            value<type>::move_bytes(*static_cast<type *>(address), argument.give_up());
         }
 
         static host_type_description describe() {
@@ -253,8 +368,8 @@ namespace shade {
             using pointee = host_type<std::remove_const_t<type>>;
 
         public:
-            /// `ptr T[n]` is an array of pointers, so there is no pointer to an array.
-            static constexpr bool exists = is_part<type> && (can_have_reference<std::remove_const_t<type>> || std::is_pointer_v<type>);
+            /// `ptr T[n]` is an array of pointers, so there is no pointer to an array. A pointer cannot keep the length of a string.
+            static constexpr bool exists = is_part<type> && !std::is_same_v<std::remove_const_t<type>, runtime_string> && (can_have_reference<std::remove_const_t<type>> || std::is_pointer_v<type>);
             static constexpr bool can_be_passed = exists;
             static constexpr bool can_be_constant = std::is_const_v<type>;
 

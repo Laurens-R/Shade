@@ -13,6 +13,7 @@
 #include "../ast/ast_node.hpp"
 #include "../compiler_exception.hpp"
 #include "../meta/type_definition.hpp"
+#include "../meta/type_checker.hpp"
 #include "../meta/type_expression.hpp"
 #include "array_reference_emitter.hpp"
 #include "calls/function_call_emitter.hpp"
@@ -22,7 +23,10 @@
 #include "expressions/conditional_expression_emitter.hpp"
 #include "expressions/moved_value_emitter.hpp"
 #include "function_context.hpp"
+#include "lifetimes/release_rules.hpp"
 #include "places/this_emitter.hpp"
+#include "texts/emitted_text.hpp"
+#include "texts/text_emitter.hpp"
 #include "type_translator.hpp"
 
 namespace shade {
@@ -43,6 +47,11 @@ namespace shade {
         }
 
         const auto is_copied = [](const ast_node &branch) {
+            //only a string can be null here, and then there still is a string
+            if (type_checker::is_null(branch)) {
+                return true;
+            }
+
             const bool is_reference = branch.related_type_expression != nullptr && type_translator::get_address_level(*branch.related_type_expression) > 0;
 
             return is_reference || place_emitter::is_stored(branch) || (branch.type == ast_node_types::conditional_expression && has_copied_branch(branch));
@@ -53,8 +62,16 @@ namespace shade {
 
     register_number reference_emitter::emit_copied_value(const ast_node &node) {
         const auto &type = *node.related_type_expression;
+
+        const auto write = [&](const register_number address) { first_value_emitter(p_context).emit(node, type, address); };
+
+        //the copy shares its texts, so it must be released
+        if (release_rules::needs_release(type)) {
+            return p_context.scopes.emit_temporary(node, type, write);
+        }
+
         const auto address = p_context.scopes.add_temporary(node, type);
-        first_value_emitter(p_context).emit(node, type, address);
+        write(address);
 
         return address;
     }
@@ -93,16 +110,24 @@ namespace shade {
         return object;
     }
 
-    register_number reference_emitter::emit_raw_address(const ast_node &number) {
-        const auto &type = *number.related_type_expression;
+    register_number reference_emitter::emit_raw_address(const ast_node &value) {
+        const auto &type = *value.related_type_expression;
 
-        if (type.type == nullptr || type.is_array() || !type.type->is_integer()) {
-            throw compiler_exception("reference_emitter: `ptr(...)` with something else than an integer is not supported yet.");
+        if (type_translator::is_text(type.get_underlying_type())) {
+            return text_emitter(p_context).emit_read(value).address;
         }
 
-        const auto value = p_context.expressions.emit_register(number);
+        if (type.is_array()) {
+            return array_reference_emitter(p_context).emit(value).address;
+        }
 
-        return p_context.builder.conversions.integer_to_address(number_conversion_emitter(p_context).convert_to_i64(value, type));
+        if (type.type == nullptr || !type.type->is_integer()) {
+            throw compiler_exception("reference_emitter: `ptr(...)` can only have an integer, a string or an array.");
+        }
+
+        const auto number = p_context.expressions.emit_register(value);
+
+        return p_context.builder.conversions.integer_to_address(number_conversion_emitter(p_context).convert_to_i64(number, type));
     }
 
     register_number reference_emitter::emit_address(const ast_node &node, const size_t level, const bool is_pointer, const bool has_owner) {
@@ -131,10 +156,6 @@ namespace shade {
         //an object has one owner, so it is always moved, also without `<-` after a `return`
         if (has_owner && place_emitter::is_stored(node)) {
             return moved_value_emitter(p_context).emit_owned_address(node);
-        }
-
-        if (node.is_function_value) {
-            throw compiler_exception("reference_emitter: a function as a value is not supported yet.");
         }
 
         if (node.type == ast_node_types::alloc || (node.type == ast_node_types::function_call && type.is_owned)) {

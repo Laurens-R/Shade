@@ -78,6 +78,7 @@ If the host calls Shade again while Shade is running, the limit stays the same. 
 | `calls_too_deep` | There is no room left for another call. |
 | `no_memory_left` (part 4) | There is no memory left. |
 | `target_released` (part 4) | The object that contains the target was released during the assignment. |
+| `text_part_out_of_bounds` (part 5) | The text does not have this part. |
 | `negative_size` | The size of an array is negative. |
 | `different_number_of_elements` | The arrays do not have the same number of elements. |
 | `no_enum_name` | No name of the enum has this value. |
@@ -126,6 +127,7 @@ Each class has its own files in `runtime`:
 | `runtime_error` | The exception with the text, the file and the line |
 | `error_texts` | The text for each error of the backend |
 | `thread_stack` | The end of the stack, and making it ready for use. It has one `.cpp` file for each operating system, in `runtime/platform/macos` and `runtime/platform/windows`. CMake only adds the one that is needed. |
+| `standard_output` | Makes sure that the standard output [does not change the bytes](strings.md#the-command). Only the command uses it. It has the same folders as `thread_stack`. |
 
 The size of a function is counted by a class `bytecode_size` in `shared/bytecode`, because both the compiler and the runtime need it. In the compiler, `bytecode_limit_check` uses it and logs the compile error. `shade::command` in the folder `command` does the work of the command, so that it can be tested without starting a process. `main.cpp` only calls it.
 

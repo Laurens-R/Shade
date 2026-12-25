@@ -20,6 +20,7 @@
 #include "generated_origin.hpp"
 #include "instance_origin.hpp"
 #include "layout_state.hpp"
+#include "name_table.hpp"
 #include "source_position.hpp"
 #include "type_error.hpp"
 #include "type_expression.hpp"
@@ -38,6 +39,7 @@ namespace shade {
         u64,
         f32,
         f64,
+        character,
         string,
         nothing,
         unknown
@@ -63,9 +65,33 @@ namespace shade {
     struct module_definition;
     struct parsed_ranges;
 
+    /// What follows from all fields inside a struct, at any depth. See /docs/compiler/parser/definitions.md#stored-sizes.
+    struct known_layout {
+        size_t size = 0;
+        size_t alignment = 1;
+        bool contains_string = false;
+        bool contains_fixed_array = false;
+        bool are_fields_valid = false;
+    };
+
     /// A type_definition represents any type in the language. Even primitive types.
     struct type_definition final {
         private:
+            name_table p_field_names;
+            name_table p_method_names;
+            /// Mutable, because a lookup adds the new names to the table.
+            mutable name_table p_enum_entry_names;
+
+            /// Only set if `layout` is `known`, and only for a struct.
+            std::optional<known_layout> p_known_layout;
+            /// Whether the fields of this struct are known, and those of every struct in it. Once that is so, it stays so.
+            mutable bool p_are_contents_known = false;
+
+            [[nodiscard]] bool are_contents_known() const;
+
+            /// The same as `contains_by_value`. Skips the structs that have already been visited.
+            [[nodiscard]] bool contains_by_value(const type_definition &other, std::vector<const type_definition *> &visited_structs) const;
+
             /// Makes this type the owner of a method in `methods`.
             void attach_method(function_definition &method);
 
@@ -159,6 +185,9 @@ namespace shade {
             /// Whether a later step must skip the type, because it is generic or was generated for generic code.
             [[nodiscard]] bool is_template() const;
 
+            /// Whether this is the struct with the captured variables of a lambda.
+            [[nodiscard]] bool is_lambda() const;
+
             [[nodiscard]] bool is_signed_integer() const {
                 return is_primitive && primitive_type >= primitive_types::i8 && primitive_type <= primitive_types::i64;
             }
@@ -176,15 +205,27 @@ namespace shade {
                 return is_generic_type && !is_struct && !is_enum;
             }
 
-            /// Calculates the size of the type, taking alignment into account.
+            /// The size of the type, taking alignment into account. It is calculated again each time until the layout of a struct is known.
             [[nodiscard]] size_t get_size() const;
 
-            /// Calculates the alignment of the type, which is at least 1. That of a struct is the largest alignment of its fields, as in C.
+            /// The alignment of the type, which is at least 1. That of a struct is the largest alignment of its fields, as in C.
             [[nodiscard]] size_t get_alignment() const;
 
             /// Whether a value of this type has a value of the other type in it, directly or in one of its fields. Also true if both are the same type.
             /// A reference, pointer or dynamic array does not count, because its value is stored separately.
             [[nodiscard]] bool contains_by_value(const type_definition &other) const;
+
+            /// Whether this is a string, or a struct with one in it, directly or in a fixed array.
+            [[nodiscard]] bool contains_string() const;
+
+            /// Whether this is a struct with a fixed array in it.
+            [[nodiscard]] bool contains_fixed_array() const;
+
+            /// Whether every field of a struct has a type of which the size is known and possible, see `type_expression::has_valid_size`.
+            [[nodiscard]] bool have_fields_valid_sizes() const;
+
+            /// Stores the size and everything else that follows from the fields. The fields and their types must not change any more.
+            void set_layout_known();
 
             /// Calculates the hash of the type from its full path. Throws if it has no full path.
             [[nodiscard]] uint64_t get_hash() const;
@@ -196,7 +237,10 @@ namespace shade {
             /// Whether every field has a type, so that the type in its current configuration is a valid type definition.
             [[nodiscard]] bool are_fields_valid() const;
 
-            /// Adds a field behind the existing ones. Throws if there is no type, or if the struct would contain itself.
+            /// Adds a field behind the existing ones, without an offset: `calculate_offsets` must follow when all fields are known. Throws if there is no type, or if the struct would contain itself.
+            void declare_field(const cstring &field_name, const type_expression &type);
+
+            /// The same, but also calculates the offset of the new field.
             void add_field(const cstring &field_name, const type_expression &type);
 
             variable_definition *find_field(const cstring &name);

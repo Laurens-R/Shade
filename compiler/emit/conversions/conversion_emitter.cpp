@@ -7,11 +7,13 @@
 #include <shared/bytecode/bytecode_type.hpp>
 
 #include "../../ast/ast_node.hpp"
+#include "../../compiler_exception.hpp"
 #include "../../meta/type_definition.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../function_context.hpp"
 #include "../type_translator.hpp"
 #include "boolean_conversion_emitter.hpp"
+#include "character_conversion_emitter.hpp"
 #include "enum_conversion_emitter.hpp"
 #include "number_conversion_emitter.hpp"
 #include "reference_conversion_emitter.hpp"
@@ -29,6 +31,10 @@ namespace shade {
             return reference_conversion_emitter(p_context).emit(operand);
         }
 
+        if (const auto constant = character_conversion_emitter::find_constant(node)) {
+            return p_context.builder.constants.integer(type_translator::get_value_type(to), *constant);
+        }
+
         const auto value = p_context.expressions.emit_register(operand);
 
         if (enum_conversion_emitter::needs_check(from, to)) {
@@ -42,6 +48,18 @@ namespace shade {
     }
 
     register_number conversion_emitter::convert(const register_number value, const type_expression &from, const type_expression &to) {
+        if (character_conversion_emitter::makes_character(from, to)) {
+            return character_conversion_emitter(p_context).convert(value, from, to);
+        }
+
+        if (type_translator::is_text(from.get_underlying_type())) {
+            if (type_translator::get_value_type(to) != bytecode_type::boolean) {
+                throw compiler_exception("conversion_emitter: a `string` can only be converted to a `bool`.");
+            }
+
+            return p_context.builder.comparisons.not_equal(value, p_context.builder.constants.address(0));
+        }
+
         const auto from_type = type_translator::get_value_type(from);
         const auto to_type = type_translator::get_value_type(to);
 

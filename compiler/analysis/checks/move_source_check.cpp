@@ -35,7 +35,7 @@ namespace shade {
     }
 
     bool move_source_check::check_zero_value(const ast_node &value) {
-        const bool is_part = value.type == ast_node_types::member_access || value.type == ast_node_types::subscript;
+        const bool is_part = value.type == ast_node_types::member_access || (value.type == ast_node_types::subscript && !type_checker::is_character_of_text(value));
 
         if (!is_part && value.type != ast_node_types::variable_reference) {
             return false;
@@ -78,11 +78,19 @@ namespace shade {
         return check_zero_values(value.get_argument_node(2)) || has_first_error;
     }
 
-    void move_source_check::add_captured_variable(const ast_node &variable) {
-        const auto *const type = variable.related_type_expression;
-        const bool is_reference = type != nullptr && (type->is_ref || type->is_ptr());
+    void move_source_check::check_returned_value(const ast_node &value) {
+        const auto kind = value.variable.kind;
 
-        if (is_reference || variable.type != ast_node_types::variable_reference) {
+        if (value.type == ast_node_types::conditional_expression) {
+            check_returned_value(value.get_argument_node(1));
+            check_returned_value(value.get_argument_node(2));
+        } else if (value.type == ast_node_types::variable_reference && (kind == variable_kind::local || kind == variable_kind::parameter)) {
+            check_zero_value(value);
+        }
+    }
+
+    void move_source_check::add_captured_variable(const ast_node &variable) {
+        if (!type_checker::is_plain_variable(variable)) {
             return;
         }
 
@@ -100,6 +108,10 @@ namespace shade {
         }
 
         if (use.operation != ops_and_actions::move_assignment) {
+            if (use.place == value_place::return_value) {
+                check_returned_value(*use.value);
+            }
+
             return false;
         }
 

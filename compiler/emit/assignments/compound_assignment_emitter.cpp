@@ -9,12 +9,16 @@
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
 #include "../../lang/ops_and_actions.hpp"
+#include "../../meta/source_position.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../conversions/conversion_emitter.hpp"
 #include "../expressions/arithmetic_emitter.hpp"
 #include "../expressions/bitwise_emitter.hpp"
 #include "../function_context.hpp"
+#include "../texts/emitted_text.hpp"
+#include "../texts/text_join_emitter.hpp"
 #include "../type_translator.hpp"
+#include "value_replacer.hpp"
 
 namespace shade {
     compound_assignment_emitter::compound_assignment_emitter(function_context &context) : p_context(context) {
@@ -50,6 +54,13 @@ namespace shade {
         conversion_emitter conversions(p_context);
 
         const auto address = p_context.places.emit(target);
+
+        if (type_translator::is_text(target_type)) {
+            const auto text = text_join_emitter(p_context).emit_assigned(node, address);
+            value_replacer(p_context).store_text(text, address, function_context::get_position(*node.token));
+            return;
+        }
+
         const auto left = conversions.convert(memory.load(type_translator::get_type(target_type), address), target_type, calculation_type);
         const auto right = p_context.expressions.emit_register(node.get_child_node(1));
         const auto result = calculate(node, left, right);

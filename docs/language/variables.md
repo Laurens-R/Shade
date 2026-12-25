@@ -51,9 +51,9 @@ The elements of an array get their value in order, the first one first, and the 
 
 A `const` variable is a *constant* if its value is known during compilation:
 
-- its type is a number type, `bool`, `string` or an [enum](types/enums.md#enums), without `ref`, `ptr` or `owned`,
+- its type is a number type, `bool`, `char`, `string` or an [enum](types/enums.md#enums), without `ref`, `ptr` or `owned`,
 - it has an initial value with `=`, and
-- that value is a constant expression: literals, [`sizeof`](expressions.md#size-of-a-type), enum values, explicit [conversions](types/conversions.md#explicit-conversions) of integers to an integer type or an enum, other constants, and calculations with these.
+- that value is a constant expression: literals, [`sizeof`](expressions.md#size-of-a-type), enum values, explicit [conversions](types/conversions.md#explicit-conversions) of integers to an integer type, `char` or an enum, and of a `char` to an integer type, other constants, and calculations with these.
 
 A constant can be used wherever a constant expression is needed: in the size of a fixed array, in the value of an enum name, and in a default value. Only an integer constant can be a size or an enum value. A constant of a module can be used there wherever it is declared, as a type can. A statement still cannot use a variable of a module before its declaration, see [Program start](modules.md#program-start). A local constant can only be used after its declaration.
 
@@ -84,7 +84,7 @@ total = total + 1;
 - The target must be a variable or field that already exists. Assigning to an unknown name is an error; it does not declare a variable.
 - Assignment is a statement, not a value. An assignment cannot be used inside another expression, so `if (a = 5)` is an error.
 - A statement contains at most one assignment, so `a = b = 1;` is an error.
-- The target can be a member or an element of an array or string: `value.x = 1;`, `this.x = 1;` and `items[0] = 1;`.
+- The target can be a member or an element of an array: `value.x = 1;`, `this.x = 1;` and `items[0] = 1;`.
 - The target can contain a call that returns a `ref` or `ptr`, because the value it refers to still exists after the statement: `list.get(0).x = 1;` and `list.get(0) = 1;`. It is an error if the call returns the value itself or an `owned ref`, because that value is released right after the statement.
 - `:=` and `<-` cannot have the result of a call or `this` as their target, see [Assigning to references](types/references.md#assigning-to-references).
 
@@ -146,7 +146,7 @@ The place of a variable depends on where it is declared, and not on its size or 
 | variable in a block of a module-level statement | on the stack | until the end of its block |
 | variable of a module | in static memory: one fixed block for all modules together | until the program ends |
 
-A plain value, a struct and an array with a fixed size are stored completely in the variable itself. `box[100] a;` therefore contains 100 elements, and no memory is requested for it. Only `new` and a new dynamic array, such as `box[n]`, request memory on the heap. The `owned ref` or `owned T[]` that owns it is a normal variable, and only contains the address and the size.
+A plain value, a struct and an array with a fixed size are stored completely in the variable itself. `box[100] a;` therefore contains 100 elements, and no memory is requested for it. Only `new`, a new dynamic array, such as `box[n]`, a new text, and a [lambda](functions.md#lifetime-of-a-lambda) with an owner request memory on the heap. The `owned ref` or `owned T[]` that owns it is a normal variable, and only contains the address and the size.
 
 The stack is small, so a large fixed array belongs in a module, or must be a dynamic array.
 

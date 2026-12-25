@@ -107,10 +107,11 @@ TEST_F(type_checker_tests, element_type) {
     }
 
     type_expression constant_text = {.type = string_type, .is_const = true};
-    const auto byte_type = checker.get_element_type(create_node(constant_text));
-    ASSERT_TRUE(byte_type.has_value());
-    EXPECT_EQ(byte_type->type, program.get_type_definition("u8"));
-    EXPECT_TRUE(byte_type->is_const);
+    const auto character_type = checker.get_element_type(create_node(constant_text));
+    ASSERT_TRUE(character_type.has_value());
+    EXPECT_EQ(character_type->type, program.get_type_definition("char"));
+    //the result is a copy, so the string plays no part
+    EXPECT_FALSE(character_type->is_const);
 
     //see /docs/language/types/references.md#index-on-a-pointer
     for (const bool is_const : {false, true}) {
@@ -152,6 +153,18 @@ TEST_F(type_checker_tests, index) {
     type_expression pointer = {.type = i32_type, .pointer_count = 1};
     EXPECT_TRUE(type_checker::check_index(create_node(pointer), three).has_value());
     EXPECT_TRUE(type_checker::check_index(create_node(pointer), negative).has_value());
+
+    type_expression f64_value = {.type = program.get_type_definition("f64")};
+    type_expression character = {.type = program.get_type_definition("char")};
+    type_expression integer_reference = {.type = i32_type, .is_ref = true};
+
+    for (auto *const type : {&array_value, &dynamic_array, &pointer}) {
+        EXPECT_EQ(type_checker::check_index(create_node(*type), create_node(f64_value)).error().reason, type_error_reason::not_an_integer);
+        EXPECT_EQ(type_checker::check_index(create_node(*type), create_node(character)).error().reason, type_error_reason::not_an_integer);
+        EXPECT_EQ(type_checker::check_index(create_node(*type), create_node(generic_value)).error().reason, type_error_reason::depends_on_generic);
+        EXPECT_TRUE(type_checker::check_index(create_node(*type), create_node(integer_reference)).has_value());
+        EXPECT_TRUE(type_checker::check_index(create_node(*type), create_node(pointer)).has_value());
+    }
 }
 
 TEST_F(type_checker_tests, call_type) {
@@ -393,7 +406,7 @@ TEST_F(type_checker_tests, combine_modifiers_with_dynamic_array) {
 
 //see /docs/language/types/conversions.md#automatic-conversions
 TEST_F(type_checker_tests, automatic_conversions) {
-    const std::vector<std::string_view> type_names = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "bool", "string"};
+    const std::vector<std::string_view> type_names = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "bool", "char", "string"};
     const std::vector<std::pair<std::string_view, std::vector<std::string_view>>> integer_targets = {
         {"u8", {"u16", "u32", "u64", "i16", "i32", "i64"}}, {"u16", {"u32", "u64", "i32", "i64"}}, {"u32", {"u64", "i64"}}, {"u64", {}},
         {"i8", {"i16", "i32", "i64"}}, {"i16", {"i32", "i64"}}, {"i32", {"i64"}}, {"i64", {}}
@@ -412,6 +425,11 @@ TEST_F(type_checker_tests, automatic_conversions) {
                 expected = std::ranges::contains(targets, target);
             }
 
+            //a `char` only becomes a string automatically, and nothing else becomes a `char`
+            if (from != target && (from == "char" || target == "char")) {
+                expected = target == "string";
+            }
+
             EXPECT_EQ(type_checker::can_convert(create_node(from_type), {.type = program.get_type_definition(target)}), expected);
         }
     }
@@ -419,13 +437,19 @@ TEST_F(type_checker_tests, automatic_conversions) {
 
 //see /docs/language/types/conversions.md#explicit-conversions
 TEST_F(type_checker_tests, explicit_conversions) {
-    const std::vector<std::string_view> type_names = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "bool", "string"};
+    const std::vector<std::string_view> type_names = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "bool", "char", "string"};
+    const auto is_integer = [](const std::string_view name) { return name[0] == 'u' || name[0] == 'i'; };
 
     for (const std::string_view from : type_names) {
         for (const std::string_view target : type_names) {
             SCOPED_TRACE(std::string(from) + " to " + target);
             type_expression from_type = {.type = program.get_type_definition(from)};
-            const bool expected = from != "string" || target == "string" || target == "bool";
+            bool expected = from != "string" || target == "string" || target == "bool";
+
+            if (from != target && (from == "char" || target == "char")) {
+                expected = from == "char" ? target == "string" || is_integer(target) : is_integer(from);
+            }
+
             EXPECT_EQ(type_checker::check_explicit_conversion(create_node(from_type), {.type = program.get_type_definition(target)}).has_value(), expected);
         }
 
@@ -838,8 +862,10 @@ TEST_F(type_checker_tests, foreach_elements) {
     }
 
     EXPECT_EQ(checker.get_foreach_type(create_node(i32_value)).error().reason, type_error_reason::no_array);
-    //an index can be used for a string, but not a `foreach`
-    EXPECT_EQ(checker.get_foreach_type(create_node(text)).error().reason, type_error_reason::no_array);
+    //a `foreach` over a string goes through its characters
+    const auto character = checker.get_foreach_type(create_node(text));
+    ASSERT_TRUE(character.has_value());
+    EXPECT_EQ(character->type, program.get_type_definition("char"));
     EXPECT_EQ(checker.get_foreach_type(create_node(point_value)).error().reason, type_error_reason::no_array);
     EXPECT_EQ(checker.get_foreach_type(create_node(generic_value)).error().reason, type_error_reason::depends_on_generic);
 }
@@ -882,6 +908,15 @@ TEST_F(type_checker_tests, new_arrays) {
     EXPECT_EQ(get_reason(one, array_size_place::after_null), std::nullopt);
     EXPECT_EQ(get_reason(zero, array_size_place::after_null), type_error_reason::invalid_element_size);
     EXPECT_EQ(get_reason(variable, array_size_place::after_null), type_error_reason::unused_size);
+
+    type_expression f64_value = {.type = program.get_type_definition("f64")};
+
+    for (const auto place : {array_size_place::first, array_size_place::element, array_size_place::after_null}) {
+        EXPECT_EQ(get_reason(create_node(f64_value), place), type_error_reason::not_an_integer);
+    }
+
+    EXPECT_EQ(get_reason(create_node(generic_value), array_size_place::first), type_error_reason::depends_on_generic);
+    EXPECT_EQ(get_reason(create_node(generic_value), array_size_place::after_null), type_error_reason::unused_size);
 
     //a temporary value that is not a struct
     const std::vector<shade::array_part> dynamic_part = {{.is_dynamic = true}};

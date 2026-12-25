@@ -10,7 +10,7 @@
 | Q45 | Is any number of `else if` branches allowed? | Yes. | 2026-12-19 |
 | Q46 | Can parts of the `for` header be empty? | No, all three parts are required. Any other loop is written with `while`. | 2026-12-19 |
 | Q47 (part) | What is the syntax of `foreach`? | `foreach (i32 x in items) { }`. The type decides: a plain type gets a copy, a `ref` refers to the element. `in` becomes a keyword. | 2026-12-19 |
-| Q47 (part) | Over which types does `foreach` work? | Only arrays, `T[]` and `T[n]`. Not strings or structs. | 2026-12-19 |
+| Q47 (part) | Over which types does `foreach` work? | **Partly replaced by Q422.** Was: Only arrays, `T[]` and `T[n]`. Not strings or structs. | 2026-12-19 |
 | Q47 (part) | What does `var` mean in a `foreach`? | A `ref` to the element. | 2026-12-19 |
 | Q47 (part) | How do you get the index in a `foreach`? | Not possible, use a `for`. Can be added later. | 2026-12-19 |
 | Q48 (part) | Do `break` and `continue` exist? | Yes, both, as keywords. They apply to the innermost loop; no labels. An error outside a loop. | 2026-12-19 |

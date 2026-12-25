@@ -15,13 +15,14 @@
 #include "processor_registers.hpp"
 #include "stack_check_operations.hpp"
 #include "type_ids.hpp"
+#include "value_operations.hpp"
 
 namespace shade {
-    static_assert(limits::maximum_direct_parameter_count <= asmjit::Globals::kMaxFuncArgs, "`asmjit` does not support this many parameters.");
+    static_assert(limits::maximum_machine_parameter_count <= asmjit::Globals::kMaxFuncArgs, "`asmjit` does not support this many parameters.");
 
     namespace {
         asmjit::FuncSignature get_signature(const machine_signature &signature) {
-            if (signature.parameters.size() > limits::maximum_direct_parameter_count) {
+            if (signature.parameters.size() > limits::maximum_machine_parameter_count) {
                 throw backend_exception("A function has too many parameters.");
             }
 
@@ -157,7 +158,15 @@ namespace shade {
         }
 
         if (values.size() == 2) {
-            second = processor_registers::get(values[1]);
+            auto second_value = values[1];
+
+            //`asmjit` cannot move one register to two places
+            if (second_value == values[0]) {
+                second_value = processor_registers::create(p_state, second_value.type);
+                value_operations(p_state).copy(second_value, values[0]);
+            }
+
+            second = processor_registers::get(second_value);
         }
 
         p_state.compiler.add_ret(first, second);

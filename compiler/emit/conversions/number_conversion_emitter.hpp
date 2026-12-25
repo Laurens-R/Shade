@@ -19,7 +19,7 @@ namespace shade {
         public:
             explicit number_conversion_emitter(function_context &context);
 
-            /// For an index or a raw address: the integer as an `i64`, with the sign of its own type.
+            /// For an index, a size or a raw address: the integer as an `i64`, with the sign of its own type.
             register_number convert_to_i64(register_number value, const type_expression &from);
 
             register_number convert(register_number value, const type_expression &from, const type_expression &to);

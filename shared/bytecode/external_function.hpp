@@ -16,7 +16,11 @@
 namespace shade {
     enum class external_function_kind : uint8_t {
         host,
-        c_library
+        c_library,
+        /// Calls a function value of the host. Its first argument is the address of the object. The runtime supplies this function and the next one itself, see /docs/compiler/code-generation/functions-as-values.md#values-that-the-host-makes.
+        host_value_call,
+        /// Destroys what a function value of the host contains. Its only argument is the address of the object.
+        host_value_release
     };
 
     /// A function that is implemented outside Shade. See /docs/compiler/code-generation/external-functions.md#in-the-bytecode.

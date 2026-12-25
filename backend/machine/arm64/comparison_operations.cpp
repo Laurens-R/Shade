@@ -10,6 +10,7 @@
 
 #include "../machine_state.hpp"
 #include "../processor_registers.hpp"
+#include "constant_operand.hpp"
 
 namespace shade {
     namespace {
@@ -59,12 +60,21 @@ namespace shade {
             return extended;
         }
 
+        bool is_signed(const integer_comparison kind) {
+            return kind == integer_comparison::less_signed || kind == integer_comparison::less_equal_signed;
+        }
+
         void set_flags(machine_state &state, const integer_comparison kind, const machine_register left, const machine_register right) {
-            const bool is_signed = kind == integer_comparison::less_signed || kind == integer_comparison::less_equal_signed;
-            const auto extended_left = extend(state, left, is_signed);
-            const auto extended_right = extend(state, right, is_signed);
+            const auto extended_left = extend(state, left, is_signed(kind));
+            const auto extended_right = extend(state, right, is_signed(kind));
 
             state.compiler.cmp(extended_left, extended_right);
+        }
+
+        void set_flags(machine_state &state, const integer_comparison kind, const machine_register left, const machine_constant right) {
+            const auto extended_left = extend(state, left, is_signed(kind));
+
+            state.compiler.emit(asmjit::a64::Inst::kIdCmp, extended_left, constant_operand::create(state, left.type, right, is_signed(kind)));
         }
     }
 
@@ -76,12 +86,22 @@ namespace shade {
         p_state.compiler.cset(processor_registers::get_integer(result), get_condition(kind));
     }
 
+    void comparison_operations::compare(const integer_comparison kind, const machine_register result, const machine_register left, const machine_constant right) const {
+        set_flags(p_state, kind, left, right);
+        p_state.compiler.cset(processor_registers::get_integer(result), get_condition(kind));
+    }
+
     void comparison_operations::compare(const float_comparison kind, const machine_register result, const machine_register left, const machine_register right) const {
         p_state.compiler.fcmp(processor_registers::get_float(left), processor_registers::get_float(right));
         p_state.compiler.cset(processor_registers::get_integer(result), get_condition(kind));
     }
 
     void comparison_operations::jump_if(const integer_comparison kind, const machine_register left, const machine_register right, const machine_label target) const {
+        set_flags(p_state, kind, left, right);
+        p_state.compiler.b(get_condition(kind), asmjit::Label(target.number));
+    }
+
+    void comparison_operations::jump_if(const integer_comparison kind, const machine_register left, const machine_constant right, const machine_label target) const {
         set_flags(p_state, kind, left, right);
         p_state.compiler.b(get_condition(kind), asmjit::Label(target.number));
     }

@@ -43,7 +43,7 @@ A construct without a parser gives the error that it is not supported yet.
 2. The variable is declared in the block of the `foreach`, in the same way as in every other [declaration](expressions.md#1-declaration-or-assignment). Nothing can follow its name.
 3. A list gets its type from the variable, see [Initializer lists](expressions.md#initializer-lists).
 4. The type checker gives the type of the elements with [`get_foreach_type`](../type-checker.md#elements-in-a-foreach).
-5. The operator follows from the type of the variable: `=` for a plain type, and `:=` for a reference or `var`. With that operator, `get_inferred_type` gives the type of a `var`, and `check_assignment` checks every other type. The value is a `subscript` node with the array and without an index, which is not stored.
+5. The operator follows from the type of the variable: `=` for a plain type, and `:=` for a reference or `var`. With that operator, `get_inferred_type` gives the type of a `var`, and `check_assignment` checks every other type. The value is a `subscript` node with the array and without an index, which is not stored. For a string, a `var` gets its type with `=`, and a declared `ref` or `ptr` is an error, also a `const` one.
 6. The body is parsed, also if the header has an error.
 
 ```text
@@ -55,7 +55,7 @@ loop_foreach
 └─ child:    assignment "="
 ```
 
-- A later step executes argument 1 once, keeps a temporary array until the loop ends, and reads the length again before each pass.
+- A later step executes argument 1 once, keeps a temporary array until the loop ends, and reads the length again before each pass. The text of a string is only read at the start.
 - The type of the variable tells a later step whether it gets a copy of the element or refers to it.
 - The `variable_definition` has no child, but the variable does not get its zero value. A type without a zero value is therefore allowed.
 - If the type of the elements is unknown, because it depends on a generic parameter or the array has an error, only the declaration itself is checked. The type of a `var` then remains unknown, without a second error.

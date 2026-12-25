@@ -7,11 +7,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
-#include <shared/bytecode/block_dominance.hpp>
 #include <shared/limits.hpp>
 
 #include "../leave_reason.hpp"
+#include "block_end_lowering.hpp"
 #include "host_call_lowering.hpp"
 #include "instruction_lowering.hpp"
 #include "parameter_passing.hpp"
@@ -26,23 +27,18 @@ namespace shade {
             size += std::min<uint64_t>(slot.size, limits::maximum_slots_size) + slot.alignment;
 
             if (size > limits::maximum_slots_size) {
-                return {.reason = leave_reason::get_reason(execution_error_kind::calls_too_deep), .size = 0, .always_fails = true};
+                return {.reason = leave_reason::get_reason_at_caller(execution_error_kind::calls_too_deep), .size = 0, .always_fails = true};
             }
         }
 
-        return {.reason = leave_reason::get_reason(execution_error_kind::calls_too_deep), .size = static_cast<uint32_t>(size) + call_slots.get_total(), .always_fails = false};
+        return {.reason = leave_reason::get_reason_at_caller(execution_error_kind::calls_too_deep), .size = static_cast<uint32_t>(size) + call_slots.get_total(), .always_fails = false};
     }
 
-    void function_lowering::create_registers(lowering_context &context, const std::vector<machine_register> &parameters) {
-        const auto &function = context.function;
-        const auto &block_parameters = function.blocks.front().parameters;
-
-        for (const auto type : function.register_types) {
-            context.registers.push_back(context.code.values.create_register(get_machine_type(type)));
-        }
+    void function_lowering::set_parameters(lowering_context &context, const std::vector<machine_register> &parameters) {
+        const auto &block_parameters = context.function.blocks.front().parameters;
 
         for (size_t index = 0; index < parameters.size(); index++) {
-            context.registers[get_index(block_parameters[index])] = parameters[index];
+            context.set_register(block_parameters[index], parameters[index]);
         }
     }
 
@@ -54,24 +50,38 @@ namespace shade {
         }
     }
 
+    void function_lowering::lower_block(lowering_context &context, const bytecode_block &block) {
+        context.joined_comparison = block_end_lowering::find_joined_comparison(context, block);
+
+        for (const auto &instruction : block.instructions) {
+            if (&instruction != context.joined_comparison) {
+                instruction_lowering::lower(context, instruction);
+                context.finish_instruction(instruction);
+            }
+        }
+
+        if (context.joined_comparison != nullptr) {
+            context.finish_instruction(*context.joined_comparison);
+        }
+    }
+
     void function_lowering::lower_blocks(lowering_context &context) {
         const auto &blocks = context.function.blocks;
-        const block_dominance dominance(context.function);
+        std::vector<block_number> reachable_blocks;
 
         for (size_t index = 0; index < blocks.size(); index++) {
             context.blocks.push_back(context.code.control.create_label());
+
+            if (const auto block = create_number<block_number>(index); context.reachable.contains(block)) {
+                reachable_blocks.push_back(block);
+            }
         }
 
-        for (size_t index = 0; index < blocks.size(); index++) {
-            if (!dominance.is_reachable(create_number<block_number>(index))) {
-                continue;
-            }
-
-            context.code.control.place_label(context.blocks[index]);
-
-            for (const auto &instruction : blocks[index].instructions) {
-                instruction_lowering::lower(context, instruction);
-            }
+        for (size_t index = 0; index < reachable_blocks.size(); index++) {
+            const size_t block_index = get_index(reachable_blocks[index]);
+            context.next_block = index + 1 < reachable_blocks.size() ? std::optional(reachable_blocks[index + 1]) : std::nullopt;
+            context.code.control.place_label(context.blocks[block_index]);
+            lower_block(context, blocks[block_index]);
         }
     }
 
@@ -86,11 +96,16 @@ namespace shade {
             code.functions.return_values({});
         } else {
             lowering_context context(program, function);
-            create_registers(context, parameter_passing::receive_parameters(code, function.signature, parameters));
+            set_parameters(context, parameter_passing::receive_parameters(code, function.signature, parameters));
             create_slots(context);
             host_call_lowering::create_place(context, call_slots.host_calls);
             lower_blocks(context);
-            context.failures.lower(code, program.failure_positions);
+
+            if (function.reports_at_caller) {
+                context.failures.lower_at_caller(code);
+            } else {
+                context.failures.lower(code, program.failure_positions);
+            }
         }
 
         code.functions.end_function();

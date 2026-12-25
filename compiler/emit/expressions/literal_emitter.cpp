@@ -5,7 +5,7 @@
 #include "literal_emitter.hpp"
 
 #include <format>
-#include <stdexcept>
+#include <optional>
 
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
@@ -37,22 +37,13 @@ namespace shade {
     }
 
     double literal_emitter::get_floating_point_value(const ast_node &node, const bytecode_type type) {
-        const bool is_f32 = type == bytecode_type::f32;
+        const auto value = type == bytecode_type::f32 ? std::optional<double>(symbol_utils::get_floating_point_value<float>(node.value)) : symbol_utils::get_floating_point_value<double>(node.value);
 
-        //rounding to an `f64` first could give another `f32` than the nearest one
-        if (const auto integer = symbol_utils::get_integer_value(node.value)) {
-            return is_f32 ? static_cast<float>(*integer) : static_cast<double>(*integer);
+        if (!value) {
+            throw compiler_exception(std::format("literal_emitter: `{}` is not a number that fits in its floating-point type.", node.value.to_c_string()));
         }
 
-        if (!symbol_utils::is_floating_point_number(node.value)) {
-            throw compiler_exception(std::format("literal_emitter: `{}` is not a number that fits in 64 bits.", node.value.to_c_string()));
-        }
-
-        try {
-            return is_f32 ? node.value.to_f32() : node.value.to_f64();
-        } catch (const std::out_of_range &) {
-            throw compiler_exception(std::format("literal_emitter: `{}` does not fit in its floating-point type.", node.value.to_c_string()));
-        }
+        return *value;
     }
 
     register_number literal_emitter::emit(const ast_node &node) {

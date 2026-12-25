@@ -35,6 +35,7 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `loopparser` | `for`, `foreach` and `while` |
 | `expressionparser` | Expressions, assignments and variable declarations |
 | `lambda_parser` | Lambdas and their captured variables, see [Lambdas](lambdas.md) |
+| `function_value_builder` | The function around an [external function](../code-generation/functions-as-values.md#external-functions) that is used as a value |
 | `found_variable` | The result of looking up the name of a variable, shared by `expression_parser` and `lambda_parser` |
 | `token_utils` | Finds or divides at a symbol in a range of tokens, without looking between nested brackets |
 | `host_type.hpp` | The kind of definition that contains an expression |
@@ -45,7 +46,9 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `compiler/lang/symbol_utils` | Classifies a single token: identifier, literal or operator |
 | `compiler/ast/ast_node` | The AST node |
 | `compiler/ast/variable_identity.hpp` | Which variable a node refers to |
+| `compiler/lang/path_utils` | Divides and combines paths, see [Dividing a path](definitions.md#dividing-a-path) |
 | `compiler/meta` | The program structure and its definitions, and the [type checker](../type-checker.md) |
+| `compiler/meta/name_table` | Finds the definitions with a name in a list, see [Finding a name](definitions.md#finding-a-name) |
 
 ## Adding a language construct
 
@@ -94,6 +97,7 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `generic_arguments_tests.cpp` | Written generic arguments, and the difference with a comparison |
 | `function_instance_tests.cpp` | Instances of generic functions and methods |
 | `generated_definition_tests.cpp` | Bodies and errors of [generated definitions](../generated-definitions.md) |
+| `function_value_builder_tests.cpp` | The function around an external one, and which external functions cannot be a value |
 
 The parser depends on these subsystems, which have their own tests:
 

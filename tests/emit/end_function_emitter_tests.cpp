@@ -138,3 +138,34 @@ TEST(end_function_emitter, struct_with_a_destructor_that_a_function_uses) {
     return
 )");
 }
+
+TEST(end_function_emitter, strings) {
+    //a function that a destructor calls later can still use the variables, so these have their zero value again
+    expect_code("struct person { i32 id = 5; string name = \"x\"; string city; }\nperson a;\nstring b; func test() { a.id = 1; b = null; }", "release variables of modules", R"(  block 0:
+    %0 = variable_address 1
+    %1 = load address %0, 0
+    %2 = constant address 0
+    store address %0, 0, %2
+    call 2, %1 at 0:3
+    %3 = variable_address 0
+    %4 = offset_address %3, 24
+    %5 = load address %4, 0
+    %6 = constant address 0
+    store address %4, 0, %6
+    call 2, %5 at 0:2
+    %7 = offset_address %3, 8
+    %8 = load address %7, 0
+    %9 = constant address 0
+    store address %7, 0, %9
+    call 2, %8 at 0:2
+    %10 = offset_address %3, 0
+    %11 = constant i32 5
+    store i32 %10, 0, %11
+    %12 = offset_address %3, 8
+    %13 = data_address 0
+    %14 = constant i64 1
+    store address %12, 0, %13
+    store i64 %12, 8, %14
+    return
+)");
+}

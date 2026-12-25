@@ -10,6 +10,7 @@
 #include "../../compiler_exception.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../function_context.hpp"
+#include "../texts/text_comparison_emitter.hpp"
 #include "../type_translator.hpp"
 
 namespace shade {
@@ -46,6 +47,11 @@ namespace shade {
 
     register_number comparison_emitter::emit(const ast_node &node) {
         const auto operation = get_operation_from_spelling(node.value);
+
+        if (text_comparison_emitter::compares_texts(node)) {
+            return text_comparison_emitter(p_context).emit(node);
+        }
+
         //the node itself is a `bool`, and both operands have the same type
         const auto operand_type = node.get_child_node(0).related_type_expression->get_underlying_type();
         const auto left = p_context.expressions.emit_register(node.get_child_node(0));

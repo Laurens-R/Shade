@@ -68,6 +68,7 @@ For something that is not a reference, both give the same.
 | a `ptr T`, for a `ptr ptr T` | its own address |
 | `null` | `constant address 0` |
 | an integer literal, or `ptr(...)` with an integer | the integer, extended to an `i64` with its own sign, and `integer_to_address` |
+| `ptr(...)` with an array or a `string` | the address of the first element or of the text, without the length. It can be null. |
 | a new struct value, or a temporary value for a `const ref` | the address of a [temporary place](#new-values) that contains the value |
 | `c ? a : b` | a block for each value, which both jump to the end with their address |
 

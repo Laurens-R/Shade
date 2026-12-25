@@ -125,6 +125,12 @@ namespace shade {
         /// The type as it is written in the source, with the full path of every type in it. Two types are the same if their names are.
         [[nodiscard]] cstring get_name() const;
 
+        /// Whether both are the same type: the answer is always that of comparing the names, but most names are not written for it.
+        [[nodiscard]] bool has_same_name(const type_expression &other) const;
+
+        /// The same for `get_underlying_type` of this type.
+        [[nodiscard]] bool has_underlying_type(const type_expression &other) const;
+
         /// The names of several types, separated by `, `.
         static std::string get_names(const std::vector<type_expression> &types);
 
@@ -156,6 +162,9 @@ namespace shade {
 
         /// Whether a value of this type is a fixed array, or has one in it, at any depth.
         [[nodiscard]] bool contains_fixed_array() const;
+
+        /// Whether a value of this type is a `string`, or has one in it, at any depth.
+        [[nodiscard]] bool contains_string() const;
 
         /// Whether a value of this type is a value of the other type, or has one in it, at any depth. Ignores whether they are constant.
         [[nodiscard]] bool contains_by_value(const type_expression &other) const;

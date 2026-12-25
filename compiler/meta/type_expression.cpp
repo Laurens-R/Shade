@@ -52,6 +52,35 @@ namespace shade {
         return names;
     }
 
+    /// Whether the name of the type is only its modifiers and the path of its definition.
+    static bool has_simple_name(const type_expression &expression) {
+        return expression.type != nullptr && expression.function == nullptr && !expression.is_array() && expression.generic_arguments.empty();
+    }
+
+    static bool has_same_definition(const type_expression &first, const type_expression &second) {
+        return first.type == second.type || first.type->full_path == second.type->full_path;
+    }
+
+    bool type_expression::has_same_name(const type_expression &other) const {
+        if (!has_simple_name(*this) || !has_simple_name(other)) {
+            return get_name() == other.get_name();
+        }
+
+        const bool has_same_modifiers = is_owned == other.is_owned && is_const == other.is_const && is_ref == other.is_ref && pointer_count == other.pointer_count;
+
+        return has_same_modifiers && has_same_definition(*this, other);
+    }
+
+    bool type_expression::has_underlying_type(const type_expression &other) const {
+        if (!has_simple_name(*this) || !has_simple_name(other)) {
+            return get_underlying_type().get_name() == other.get_name();
+        }
+
+        const bool has_modifiers = other.is_owned || other.is_const || other.is_ref || other.is_ptr();
+
+        return !has_modifiers && has_same_definition(*this, other);
+    }
+
     cstring type_expression::get_name() const {
         if (is_void()) {
             return cstring::empty();
@@ -314,7 +343,19 @@ namespace shade {
             return !is_ref && !is_ptr();
         }
 
-        return !is_void() && !is_stored_by_address() && std::ranges::any_of(type->fields, &type_expression::contains_fixed_array, &variable_definition::type_declaration);
+        return !is_void() && !is_stored_by_address() && type->contains_fixed_array();
+    }
+
+    bool type_expression::contains_string() const {
+        if (is_void() || is_ref || is_ptr() || is_function()) {
+            return false;
+        }
+
+        if (is_array()) {
+            return get_element_type().contains_string();
+        }
+
+        return type->contains_string();
     }
 
     bool type_expression::contains_by_value(const type_expression &other) const {
@@ -394,9 +435,7 @@ namespace shade {
             return true;
         }
 
-        const bool are_fields_valid = is_valid && std::ranges::all_of(type->fields, [](const variable_definition &field) { return field.type_declaration.has_valid_size(); });
-
-        return are_fields_valid && get_size() < largest_size;
+        return is_valid && type->have_fields_valid_sizes() && get_size() < largest_size;
     }
 
     size_t type_expression::get_alignment() const {

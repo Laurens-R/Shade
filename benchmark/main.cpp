@@ -12,10 +12,14 @@
 
 #include "analysis_benchmarks.hpp"
 #include "ast_benchmarks.hpp"
+#include "backend_benchmarks.hpp"
+#include "bytecode_benchmarks.hpp"
 #include "compiler_benchmarks.hpp"
+#include "emit_benchmarks.hpp"
 #include "lexer_benchmarks.hpp"
 #include "meta_benchmarks.hpp"
 #include "parser_benchmarks.hpp"
+#include "runtime_benchmarks.hpp"
 
 namespace {
     struct benchmark_domain {
@@ -29,6 +33,10 @@ namespace {
         benchmark_domain{"ast", shade::benchmarks::run_ast_benchmarks},
         benchmark_domain{"meta", shade::benchmarks::run_meta_benchmarks},
         benchmark_domain{"analysis", shade::benchmarks::run_analysis_benchmarks},
+        benchmark_domain{"emit", shade::benchmarks::run_emit_benchmarks},
+        benchmark_domain{"bytecode", shade::benchmarks::run_bytecode_benchmarks},
+        benchmark_domain{"backend", shade::benchmarks::run_backend_benchmarks},
+        benchmark_domain{"runtime", shade::benchmarks::run_runtime_benchmarks},
         benchmark_domain{"compiler", shade::benchmarks::run_compiler_benchmarks}
     };
 }

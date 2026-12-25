@@ -98,7 +98,7 @@ These are not captured, and can also be used with a capture list that does not c
 
 | Use | Node |
 |---|---|
-| A local [constant](constants.md) | A `variable_reference` to the constant itself, with its `constant_value`. It remains a constant, so it can be the size of an array. |
+| A local [constant](constants.md) | A `variable_reference` to the constant itself, with its `constant_value`. It remains a constant, so it can be the size of an array. Its `variable` is empty, because the lambda can have a variable of its own with the same index. |
 | A variable, a field or `this`, of which only the type is used in a [`sizeof`](expressions.md#size-of-a-type) | A node in the `sizeof`, which is never executed |
 
 ### Types of the fields

@@ -335,7 +335,7 @@ TEST(expression_types, explicit_conversions) {
         //the value of a reference is converted, and a conversion to the same type remains visible
         {"u8(q)", "u8(q) : u8"}, {"u8(k)", "u8(k) : u8"}, {"i32(a)", "i32(a) : i32"}, {"string(s)", "string(s) : string"},
         {"f32(a + b) / 2", "(/ f32((+ i64(a) b)) 2) : f32"}, {"a + i32(b) * 2", "(+ a (* i32(b) 2)) : i32"}, {"-i64(c)", "(- i64(c)) : i64"}, {"i64(a) + c", "(+ i64(a) i64(c)) : i64"},
-        {"i64(u8(a))", "i64(u8(a)) : i64"}, {"i32((b))", "i32(b) : i32"}, {"string(a)[0]", "(at string(a) 0) : u8"}, {"text(i32(b))", "text[i32(b)] : string"}, {"n[i32(b)]", "(at n i32(b)) : i32"}, {"max(i64(a), b)", "max[i64(a) b] : i64"}
+        {"i64(u8(a))", "i64(u8(a)) : i64"}, {"i32((b))", "i32(b) : i32"}, {"string(a)[0]", "(at string(a) 0) : char"}, {"text(i32(b))", "text[i32(b)] : string"}, {"n[i32(b)]", "(at n i32(b)) : i32"}, {"max(i64(a), b)", "max[i64(a) b] : i64"}
     });
 
     for (const std::string_view type : {"i32", "u8", "f64"}) {

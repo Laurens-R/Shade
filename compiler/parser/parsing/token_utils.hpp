@@ -60,6 +60,9 @@ namespace shade {
             /// Whether the token is a name that can be given to a definition. Never true for a keyword, or for a literal with the same text.
             static bool is_identifier(const language_token &token);
 
+            /// Whether the token has the text of a number, character or boolean. The kind tells which one it is.
+            static bool is_primitive_literal(const language_token &token);
+
             /// Reads the path that starts at the given token. This is a single token if it is not followed by a `::`.
             static path_in_source read_path(const std::vector<language_token> &tokens, size_t from_token_index, size_t last_token_index);
 

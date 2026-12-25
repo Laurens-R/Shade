@@ -11,7 +11,7 @@ A constant is an ordinary `variable_definition`, of a function or of a module. T
 
 A `variable_reference` to a constant has its value in `constant_value`, a `std::shared_ptr<const ast_node>` to the same node as `variable_expression`. The variables of a function are in a vector, so the node cannot point to the variable itself.
 
-`type_checker::can_be_constant_type` tells whether the type of a declaration allows a constant: `const`, without `ref`, `ptr` and `owned`, and a number type, `bool`, `string` or an enum. A type that is or contains a generic parameter does not.
+`type_checker::can_be_constant_type` tells whether the type of a declaration allows a constant: `const`, without `ref`, `ptr` and `owned`, and a number type, `bool`, `char`, `string` or an enum. A type that is or contains a generic parameter does not.
 
 ## Local constants
 
@@ -54,6 +54,8 @@ A `variable_reference` without `constant_value` in a constant expression gives `
 `constant_evaluator::is_constant` and `is_generic_constant` are `true` for a `variable_reference` with `constant_value`. The node is not a literal: like a variable, it does not take the type of the other operand.
 
 The value of the node is that of `constant_value`, calculated with `evaluate_bits` in the integer type of the variable, and it must fit in the type of the calculation. A value that does not fit in the type of the constant, as in `const u8 c = 300;`, gives `number_overflow` at that literal, when the value is needed.
+
+A conversion between an integer and a `char` is calculated as well, see [`evaluate_conversion`](../type-checker.md#literals-and-constants), so `const char c = char(233);` is a constant, and so is `i32(c)`. A `char` itself is not an integer: `u8[c]` gives `not_an_integer`. If the initial value of a constant `char` has another type, as in `const char c = 5;`, a constant expression that uses `c` gives `value_not_constant` at that use, next to the error at the declaration.
 
 `for_each_size` also goes through `constant_value`, so that the layouts that a `sizeof` in the value of a constant needs are determined before the calculation.
 

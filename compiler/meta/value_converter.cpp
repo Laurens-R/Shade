@@ -54,8 +54,12 @@ namespace shade {
         }
     }
 
+    bool value_converter::has_type(const ast_node &value, const type_expression &target) {
+        return target.is_void() || value.related_type_expression->has_underlying_type(target);
+    }
+
     ast_node value_converter::convert_to_type(const ast_node &value, const type_expression &target) {
-        if (target.is_void() || value.related_type_expression->get_underlying_type().get_name() == target.get_name()) {
+        if (has_type(value, target)) {
             return value;
         }
 

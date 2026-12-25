@@ -32,6 +32,35 @@ The first three steps only change the program structure. Only step 4 creates AST
 
 `program_structure` is the only place that stores definitions and looks them up. Methods that start with `get_` expect a full path. Methods that start with `find_` expect a path as it is written in the source, and the path of the module in which it is used. The order of the search is defined in [Name lookup](../../language/modules.md#name-lookup).
 
+### Dividing a path
+
+`path_utils` is the only place that divides a path:
+
+- `split` gives the parts as views of the path, without making new texts. The path must therefore exist for as long as the parts are used, see [Texts that are referred to](../texts.md#texts-that-are-referred-to).
+- `get_object_from_path` and `get_parent_namespace_from_path` only look for the last `::`, from the end of the path. A path with `:::` or with a `>` without a `<` comes from wrong source text. It is divided by `split`, so that the error has the right name and position.
+- A `::` between `<` and `>` does not divide a path. The `>` of a `->` does not end such a part.
+- An empty part, as at the start of `::d`, is left out.
+
+The tables of paths in `program_structure` can be searched with a view, so that a path is not copied to look it up.
+
+### Finding a name
+
+Every list of definitions in which a name is looked up has a `name_table`. Without it, the parser would go through the complete list for every name, so that each line of a large program would take longer than the same line of a small one.
+
+| Owner | Lists with a table |
+|---|---|
+| `module_definition` | child modules, types, functions, variables |
+| `type_definition` | fields, methods, names of an enum |
+| `function_definition` | local variables |
+
+- A `name_table` gives the positions of all definitions with a name, in the order of the list. The owner then chooses, for example the type with the right number of generic parameters. The result of a lookup is always the same as that of going through the list.
+- It contains positions and no pointers, so it is still right in a copy of the owner.
+- A list of at most `limits::names_without_table` definitions is searched one by one, because that is faster for a short list. Its table is empty.
+- The table is filled in when a name is looked up: it then adds everything that was added to the list since the last time. A definition never gets another name after it has been added. If a list is emptied, its owner empties the table as well.
+- `hide_variables_from` removes the variables from the table. Many blocks in one function can declare the same name, so the hidden ones must not be visited.
+- `find_variable_at` looks up the name of the token, and then compares the position.
+- Parameters, constructors and generic parameters have no table. Their lists are short, or all of them are needed.
+
 ### Functions with the same name
 
 Functions can have the same path if their parameter types differ. All of them are ordinary definitions: `module_definition` keeps all its functions, and `type_definition` all its methods. The table of paths in `program_structure` therefore refers to a list of functions for each path.
@@ -39,6 +68,7 @@ Functions can have the same path if their parameter types differ. All of them ar
 - A lookup by name gives all functions with that name from the first struct or module that has one. Functions from different places are never combined, because the first match is used.
 - The expression parser passes this list to `choose_function` of the [type checker](../type-checker.md#choosing-a-function), after the arguments of the call have been parsed. Whether a private method can be used is checked for the method that is chosen.
 - Whether the parameter types differ is checked with `has_same_parameters`, when the signatures of all functions are known. If they do not, the later function gives the error, and calls use the first one.
+- `has_same_parameters` compares the results of `get_parameter_key`: one text with the types of all parameters, in which the generic parameters of the function have a number instead of a name. `definition_parser` makes this text once for each function with a path that is used more than once, and looks it up between those of the earlier functions. It does not compare every pair of functions.
 
 ### Structs with the same name
 
@@ -95,6 +125,15 @@ The type of a field can contain the size of another struct, as in `u8[sizeof(hea
 - Pass 2 calls `complete_fields` for every struct in the normal order, and then `complete_layout`. Both skip what has already been done, so every error is still reported once.
 - If a field of the struct, at any depth, has a type with an error, or if the struct is too large, the size is not known: `type_expression::has_valid_size` is `false`. The array then has an unknown type, without a second error.
 
+
+### Stored sizes
+
+A struct contains the fields of the structs in it. Without stored answers, a struct with two fields of a type that has two fields itself, and so on, would take twice as long with every level.
+
+- When `layout` becomes `known`, `type_definition` stores the size and alignment of the struct, whether it contains a string or a fixed array, and whether every field in it has a valid size. `get_size`, `get_alignment`, `contains_string`, `contains_fixed_array` and `has_valid_size` use these answers from then on. Before that, they calculate them.
+- The fields and their types never change after `layout` is `known`.
+- `declare_field` adds a field without an offset. The parser uses it, because `finish_layout` calculates all offsets. `add_field` also calculates the offset of the new field, for a struct that is made without the parser.
+- The contents of a struct are known if its own fields are known, and those of every struct in it as well. This is stored once it is the case. Such a struct cannot contain a struct of which the fields are still being parsed, so `contains_by_value` then answers at once. Otherwise it visits every struct once.
 
 ### Default values with a list
 

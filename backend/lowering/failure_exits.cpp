@@ -50,4 +50,25 @@ namespace shade {
             code.functions.leave(reason, detail);
         }
     }
+
+    void failure_exits::lower_at_caller(const machine_code &code) const {
+        std::map<execution_error_kind, std::vector<machine_label>> labels;
+
+        for (const auto &[label, error] : p_failures) {
+            labels[error.kind].push_back(label);
+        }
+
+        for (const auto &[kind, kind_labels] : labels) {
+            const auto reason = code.values.create_register(machine_type::i64);
+            const auto detail = code.values.create_register(machine_type::i64);
+
+            for (const auto label : kind_labels) {
+                code.control.place_label(label);
+            }
+
+            code.values.constant(reason, leave_reason::get_reason_at_caller(kind));
+            code.functions.return_address(detail);
+            code.functions.leave(reason, detail);
+        }
+    }
 } // shade

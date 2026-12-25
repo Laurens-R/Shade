@@ -9,6 +9,7 @@
 
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_program.hpp>
+#include <shared/bytecode/list_storage.hpp>
 
 #include "../compile_options.hpp"
 #include "definition_numbers.hpp"
@@ -17,6 +18,9 @@
 #include "lifetimes/step_function_emitter.hpp"
 #include "module_variable_states.hpp"
 #include "program_context.hpp"
+#include "texts/constant_texts.hpp"
+#include "texts/share_function_emitter.hpp"
+#include "texts/text_count_emitter.hpp"
 #include "zero_values.hpp"
 
 namespace shade {
@@ -32,9 +36,13 @@ namespace shade {
             bytecode_program p_program;
             definition_numbers p_numbers;
             zero_values p_zeros;
+            list_storage p_lists;
             module_variable_states p_variable_states;
-            step_function_emitter p_step_functions;
             release_function_emitter p_release_functions;
+            constant_texts p_texts;
+            text_count_emitter p_text_counts;
+            step_function_emitter p_step_functions;
+            share_function_emitter p_share_functions;
 
             explicit bytecode_emitter(program_structure &structure);
 

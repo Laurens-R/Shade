@@ -65,7 +65,7 @@ A function with a body and one of these attributes is an ordinary function with 
 | Wrong place of `...` | step 3, with the signature | the `...` |
 | Too many values for C | step 3 for the parameters, and at the call for the arguments | the first one that is too many |
 | Argument for `...` without a type, Argument for `...` cannot be exchanged | the call | the argument |
-| Function with `...` as a value | the use | the name of the function |
+| Function with `...` as a value, C function with a `T[n]` as a value | the use | the name of the function |
 | Attribute in the wrong place | step 1, if no declaration follows in the same scope | the `@` |
 | Argument without a name, Argument is given twice, Argument is not constant, Wrong arguments, Empty argument | step 3 | the argument, or the name of the attribute if an argument is missing |
 | Missing body | step 1, for a function without a body and without one of the two attributes | the name of the function |

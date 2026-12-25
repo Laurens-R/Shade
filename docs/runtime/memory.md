@@ -4,7 +4,7 @@ This document describes how the runtime hands out memory for objects and dynamic
 
 ## Principles
 
-- There is no garbage collector, and references are not counted. Each object has one [owner](../language/structs.md#objects-with-their-own-memory), so the compiler knows where it must be released.
+- There is no garbage collector, and references are not counted. The only exception is the text of a [string](strings.md). Each object has one [owner](../language/structs.md#objects-with-their-own-memory), so the compiler knows where it must be released.
 - The memory manager only knows blocks of bytes. The compiler generates the code that releases what is inside them.
 - Debug and release builds use the same `malloc` and `free`. The use of a [released object](../language/structs.md#using-a-released-object) is not checked.
 - Each `runtime` object has its own memory manager. It is only used by the thread of that object.
@@ -70,7 +70,7 @@ The loop is a function in the bytecode, and not in C++. Generated code is theref
 
 ## Functions for the generated code
 
-`call_runtime` can call these:
+`call_runtime` can call these, and the [functions for text](strings.md#functions-for-the-generated-code):
 
 | Function | Parameters | Result |
 |---|---|---|
@@ -115,7 +115,7 @@ A declaration writes its value directly to this memory. Only if a function uses 
 | `closed` | nothing |
 | `running` | a `std::logic_error`. The destructor of `runtime` cannot be reached in this state without a mistake in the host. |
 
-- Blocks that are left keep their memory until the destructor of `runtime`, which gives all of them back without running a destructor in Shade. A C++ object that still owns one can therefore be destroyed after `end`: it does nothing then. After the `runtime` object is gone, that is a mistake in the host that is not checked.
+- Blocks that are left keep their memory until the destructor of `runtime`, which gives all of them back without running a destructor in Shade. The [C++ functions that the host made](external-functions.md#at-the-end-of-the-program) are destroyed first. A C++ object that still owns a block can therefore be destroyed after `end`: it does nothing then. After the `runtime` object is gone, that is a mistake in the host that is not checked.
 - "All blocks" are those in use, and those on the list, because `exit` or a runtime error can end the program in the middle of a release. Until then, `get_memory_usage` still counts the ones in use.
 - If the end function gives a runtime error or uses `exit`, the rest of the variables is not released.
 - `end` returns how the program ended: the runtime error, the code of `exit`, or otherwise 0. It does not matter when that happened: in `run`, in a call of the host, while the host released a value, or in `end` itself. If `run` returned an error, `end` returns the same one again.
@@ -157,7 +157,7 @@ These are in `runtime/memory`, each with its own files:
 | `watch_list` | The targets of assignments that are busy, see [Lost targets](../compiler/code-generation/objects-and-ownership.md#lost-targets) |
 | `memory_usage`, `memory_origin` | Only data, for the host |
 | `memory_manager` | Hands out blocks and gives them back, counts, keeps the limit, and uses the classes above |
-| `memory_functions` | The [functions for the generated code](#functions-for-the-generated-code). They only call `memory_manager`. |
+| `memory_functions` | The [functions for the generated code](#functions-for-the-generated-code). They only call `memory_manager`. `text_functions` adds those for text to the same table. |
 
 The backend may not depend on the runtime. `machine_code_generator` therefore receives a table with the address of each runtime function, as it receives the targets of the external functions.
 

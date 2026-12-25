@@ -21,7 +21,7 @@
 #include <compiler/meta/variable_definition.hpp>
 #include <shared/utils/cstring.hpp>
 
-#include "parsed_source.hpp"
+#include "../analysis/analyzed_source.hpp"
 
 namespace {
     constexpr std::string_view not_constant = "Expected a constant expression. Only literals, constants, `sizeof`, enum values, integer conversions and calculations with them can be used.";
@@ -340,9 +340,9 @@ TEST(constants, strings_that_are_not_constant) {
     EXPECT_EQ(evaluate_string("\"a\" + n"), not_known("3:7", "n"));
     EXPECT_EQ(evaluate_string("s", "string s = \"x\";"), not_known("3:1", "s"));
 
-    //the text must be the same as in the running program
-    EXPECT_EQ(evaluate_string("\"a\" + 0.5"), not_known("3:7", "0.5"));
-    EXPECT_EQ(evaluate_string("\"a\" + d", "const f64 d = 4;"), not_known("3:7", "d"));
+    //only a conversion of an integer or `char` is a constant expression
+    EXPECT_EQ(evaluate_string("\"a\" + f64(4)"), not_known("3:7", ""));
+    EXPECT_EQ(evaluate_string("\"a\" + d", "const f64 d = f64(4);"), not_known("3:7", "d"));
 
     //`null` is a constant without a text, so it cannot be joined
     EXPECT_EQ(evaluate_string("s + \"a\"", "const string s = null;"), not_known("3:1", "s"));
@@ -370,15 +370,51 @@ TEST(constants, joined_values_in_a_constant_string) {
         EXPECT_EQ(evaluate_string(expression, code), expected);
     }
 
-    for (const std::string_view value : {"\"a\" + 0.5", "\"a\" + d", "\"a\" + string(5)", "string(5)", "\"a\" + n", "\"a\" + (1 < 2)"}) {
+    for (const std::string_view value : {"\"a\" + f64(4)", "\"a\" + d", "\"a\" + string(5)", "string(5)", "\"a\" + n", "\"a\" + (1 < 2)"}) {
         SCOPED_TRACE(value);
-        EXPECT_EQ(evaluate_string("s", "i32 n = 1; const f64 d = 4; const string s = " + std::string(value) + ";"), not_known("3:1", "s"));
+        EXPECT_EQ(evaluate_string("s", "i32 n = 1; const f64 d = f64(4); const string s = " + std::string(value) + ";"), not_known("3:1", "s"));
     }
 
-    parsed_source source("func f() { const string s = \"a\" + 5; const string t = \"a\" + 0.5; }");
+    parsed_source source("func f() { const string s = \"a\" + 5; const string t = \"a\" + f64(0.5); }");
     ASSERT_EQ(source.describe_errors(), "");
     EXPECT_TRUE(source.get_function("f")->variables.at(0).is_constant());
     EXPECT_FALSE(source.get_function("f")->variables.at(1).is_constant());
+}
+
+//see /docs/compiler/type-checker.md#constant-strings: the text is the same as that of the running program
+TEST(constants, floating_point_values_in_a_constant_string) {
+    for (const auto &[expression, code, expected] : std::vector<std::tuple<std::string_view, std::string_view, std::string_view>>{
+        {"\"a\" + 0.5", "", "\"a0.5\""},
+        {"\"\" + 2.0", "", "\"2.0\""},
+        {"\"\" + 1.0 / 3", "", "\"0.3333333333333333\""},
+        {"\"\" + (0.1 + 0.2)", "", "\"0.30000000000000004\""},
+        {"\"\" + -0.0", "", "\"-0.0\""},
+        {"\"\" + -7.5 % 2", "", "\"-1.5\""},
+        {"\"\" + 1.0 / 0", "", "\"inf\""},
+        {"\"\" + -1.0 / 0", "", "\"-inf\""},
+        {"\"\" + 0.0 / 0", "", "\"nan\""},
+        {"\"\" + 1e300", "", "\"1e+300\""},
+        {"\"a\" + d", "const f64 d = 4;", "\"a4.0\""},
+        {"\"a\" + d", "const f64 d = 1 / 2;", "\"a0.5\""},
+        {"\"a\" + d", "const f64 d = true;", "\"a1.0\""},
+        {"\"a\" + d", "const i32 n = 3; const f64 d = n;", "\"a3.0\""},
+        {"\"a\" + c * 0.5", "const i32 c = 3;", "\"a1.5\""},
+        {"\"a\" + d", "const i8 n = -3; const f64 d = n * 0.5;", "\"a-1.5\""},
+        //the nearest `f32`, and not that of the `f64`
+        {"\"\" + x", "const f32 x = 0.1;", "\"0.1\""},
+        {"\"\" + x * 3", "const f32 x = 0.1;", "\"0.3\""},
+        {"\"\" + x * d", "const f32 x = 0.1; const f64 d = 1;", "\"0.10000000149011612\""},
+        {"\"\" + x", "const f64 d = 0.1; const f32 x = d;", "\"0.1\""},
+        {"\"\" + x", "const f32 x = 16777217;", "\"16777216.0\""}
+    }) {
+        SCOPED_TRACE(std::string(code) + " " + std::string(expression));
+        EXPECT_EQ(evaluate_string(expression, code), expected);
+    }
+
+    parsed_source source("func f() { const i32 n = 3; const f64 d = n * 0.5; const string s = \"a\" + d; }");
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_TRUE(source.get_function("f")->variables.at(1).is_constant());
+    EXPECT_TRUE(source.get_function("f")->variables.at(2).is_constant());
 }
 
 //see /docs/compiler/type-checker.md#literals-and-constants: a constant string is never an integer
@@ -388,4 +424,155 @@ TEST(constants, joined_strings_are_not_integers) {
     expect_errors("enum e { x = \"a\" + 5 }", error("1:14", "Expected a constant expression with an integer value."));
     expect_errors("func f(i32[] a) { a[\"a\" + 5]; }", error("1:27", "Expected an integer."));
     expect_errors("func f(i32 n) { i32[n][\"a\" + 5]; }", error("1:30", "Expected an integer."));
+}
+
+//see /docs/language/variables.md#constants
+TEST(constants, characters) {
+    for (const auto &[expression, code, expected] : std::vector<std::tuple<std::string_view, std::string_view, std::string_view>>{
+        {"\"a\" + c", "const char c = 'b';", "\"ab\""},
+        {"\"a\" + c", "const char b = '€'; const char c = b;", "\"a€\""},
+        {"c + \"a\" + 'é'", "const char c = '😀';", "\"😀aé\""},
+        {"s", "const char c = 'b'; const string s = c;", "\"b\""},
+        {"s", "const char c = 'b'; const string s = \"a\" + c + 1;", "\"ab1\""},
+        //a literal that has become a number is joined as that number
+        {"\"a\" + c", "const i32 c = 'b';", "\"a98\""},
+        {"\"a\" + u8('b')", "", "\"a98\""}
+    }) {
+        SCOPED_TRACE(std::string(code) + " " + std::string(expression));
+        EXPECT_EQ(evaluate_string(expression, code), expected);
+    }
+
+    expect_errors("const char c = 'b'; func g(char a = c, char b = 'x') { } struct s { char a = c; }", "");
+    //a `char` is not a number, so it is no size either
+    EXPECT_EQ(describe_locals("const char c = 'b';", "u8[c] a;"), error("3:4", "Expected an integer."));
+    EXPECT_EQ(describe_locals("", "u8[sizeof(char)] a;"), "u8[4] a;");
+}
+
+namespace {
+    /// Constants that each contain the text of the one before them twice, such as `const string s1 = s0 + s0;`.
+    std::string get_doubled_constants(const std::string_view first_text, const size_t count) {
+        auto code = "const string s0 = \"" + std::string(first_text) + "\";\n";
+
+        for (size_t index = 1; index <= count; ++index) {
+            const auto previous = "s" + std::to_string(index - 1);
+            code += "const string s" + std::to_string(index) + " = " + previous + " + " + previous + ";\n";
+        }
+
+        return code;
+    }
+}
+
+//see /docs/language/types/primitive-types.md#errors
+TEST(constants, longest_text) {
+    constexpr std::string_view too_long = "This text is known during compilation, and is longer than the maximum of 16777216 bytes.";
+
+    //2^24 bytes is exactly the maximum
+    expect_errors(get_doubled_constants("a", 24), "");
+    expect_errors(get_doubled_constants("a", 24) + "const string e = s24 + \"\";", "");
+    expect_errors(get_doubled_constants("a", 24) + "const string e = s24 + 'b';", error("26:22", too_long));
+    expect_errors(get_doubled_constants("a", 24) + "func f() { s24 + 1; \"a\" + s24 + 5; }", error("26:16", too_long) + error("26:25", too_long));
+
+    //the texts would be far too long for the memory, and empty ones would take far too much time
+    const parsed_source source(shade::cstring(get_doubled_constants("a", 200).c_str()));
+    EXPECT_TRUE(source.describe_errors().starts_with(error("26:24", too_long))) << source.describe_errors();
+    expect_errors(get_doubled_constants("", 200), "");
+    EXPECT_EQ(evaluate_string("s200", get_doubled_constants("", 200)), "\"\"");
+
+    //a text that is not known has no limit
+    expect_errors(get_doubled_constants("a", 24) + "func f(string s) { s + s24 + s24; }", "");
+}
+
+//see /docs/language/variables.md#constants: conversions between integers and characters
+TEST(constants, conversions_of_characters) {
+    for (const auto &[code, body, expected] : std::vector<std::tuple<std::string_view, std::string_view, std::string_view>>{
+        {"", "u8[i32('a')] a;", "u8[97] a;"},
+        {"const char c = 'b';", "u8[i32(c)] a;", "u8[98] a;"},
+        {"const char c = char(233);", "u8[i32(c)] a;", "u8[233] a;"},
+        {"", "const char c = char(98); const char d = c; const i32 k = i32(d) + 1; u8[k] a;", "const char c; const char d; const i32 k; u8[99] a;"},
+        //the lowest bits of 0x20AC
+        {"", "u8[u8('€')] a;", "u8[172] a;"},
+        {"const char c = '€';", "u8[u8(c)] a;", "u8[172] a;"},
+        {"const char c = 'é';", "u8[i32(i8(c)) + 24] a;", "u8[1] a;"},
+        //no characters
+        {"", "u8[i32(char(0xD800))] a;", "u8[65533] a;"},
+        {"", "u8[i32(char(0x110000))] a;", "u8[65533] a;"},
+        {"", "u8[i32(char(-1))] a;", "u8[65533] a;"},
+        {"", "u8[i32(char(0x100000041))] a;", "u8[65533] a;"},
+        {"const u64 k = 0xFFFFFFFFFFFFFFFF;", "u8[i32(char(k))] a;", "u8[65533] a;"},
+        {"const i8 k = -1;", "u8[i32(char(k))] a;", "u8[65533] a;"},
+        {"const u8 k = 255;", "u8[i32(char(k))] a;", "u8[255] a;"},
+        {"", "u8[i32(char('b'))] a;", "u8[98] a;"},
+        {"", "u8[i32(char(sizeof(i64)))] a;", "u8[8] a;"},
+        {"module m { const char c = char(3); }", "u8[i32(m::c)] a;", "u8[3] a;"}
+    }) {
+        SCOPED_TRACE(std::string(code) + " " + std::string(body));
+        const auto result = describe_locals(code, body);
+        EXPECT_TRUE(result.ends_with(expected)) << result;
+    }
+
+    //the number of a constant must be known, and a `char` itself is no size
+    EXPECT_EQ(describe_locals("", "u8[i32(char(n))] a;"), error("3:13", not_constant));
+    EXPECT_EQ(describe_locals("", "const char c = char(n); u8[i32(c)] a;"), not_known("3:32", "c"));
+    EXPECT_EQ(describe_locals("", "u8[char(5)] a;"), error("3:4", "Expected an integer."));
+    EXPECT_EQ(describe_locals("", "const char c = char(5); u8[c] a;"), error("3:28", "Expected an integer."));
+    EXPECT_EQ(describe_locals("", "i32[n][char(5)];"), error("3:8", "Expected an integer."));
+}
+
+//see /docs/language/variables.md#constants
+TEST(constants, characters_in_enums_and_default_values) {
+    parsed_source source("const char c = char(5); enum e { a = i32('a'), b, c = i32(::c), d = i32(char(0xD800)) } enum u8 small { x = u8('€') }");
+    ASSERT_EQ(source.describe_errors(), "");
+    const auto &entries = source.context.get_program_structure().get_type_definition("e")->enum_entries;
+    ASSERT_EQ(entries.size(), 4);
+    EXPECT_EQ(entries[0].value, 97);
+    EXPECT_EQ(entries[1].value, 98);
+    EXPECT_EQ(entries[2].value, 5);
+    EXPECT_EQ(entries[3].value, 0xFFFD);
+    EXPECT_EQ(source.context.get_program_structure().get_type_definition("small")->enum_entries[0].value, 172);
+
+    expect_errors("enum e { a = char(5) }", error("1:14", "Expected a constant expression with an integer value."));
+    expect_errors("const char k = 'b'; enum e { a = k }", error("1:34", "Expected a constant expression with an integer value."));
+    expect_errors("enum e { a = 97 } func f() { e(i32('a')); e(i32('b')); }", error("1:43", "No name of the enum `e` has the value 98."));
+
+    expect_errors("const char k = 'b'; func g(char a = char(233), i32 b = i32('a'), i32 c = i32(k), u8 d = u8('€'), string s = \"x\" + char(233)) { } struct s { char a = char(98); i32 b = i32(k); }", "");
+    expect_errors("i32 n = 1; func g(char a = char(n)) { }", error("1:33", not_constant));
+}
+
+//see /docs/compiler/type-checker.md#constant-strings
+TEST(constants, converted_characters_in_a_text) {
+    for (const auto &[expression, code, expected] : std::vector<std::tuple<std::string_view, std::string_view, std::string_view>>{
+        {"\"x\" + char(233)", "", "\"xé\""},
+        {"char(233) + \"x\" + char(0xD800)", "", "\"éx\uFFFD\""},
+        {"\"x\" + c", "const char c = char(0x1F600);", "\"x😀\""},
+        {"\"x\" + i32(c)", "const char c = 'b';", "\"x98\""},
+        {"s", "const string s = \"x\" + char(233);", "\"xé\""},
+        {"s", "const string s = char(233);", "\"é\""},
+        {"s", "const i32 n = 98; const string s = \"x\" + char(n) + char(n + 1);", "\"xbc\""}
+    }) {
+        SCOPED_TRACE(std::string(code) + " " + std::string(expression));
+        EXPECT_EQ(evaluate_string(expression, code), expected);
+    }
+
+    EXPECT_EQ(evaluate_string("\"x\" + char(n)"), not_known("3:12", "n"));
+}
+
+//see /docs/language/generics/using-parameters.md#sizes-that-depend-on-a-generic-parameter
+TEST(constants, characters_in_generic_code) {
+    parsed_source source("struct box<T> { u8[i32(char(sizeof(T))) + i32('a')] x; } func f(box<i16> a) { }");
+    ASSERT_EQ(source.describe_errors(), "");
+    EXPECT_EQ(describe_type(source.context.get_program_structure().get_type_definition("box<i16>")->fields.at(0).type_declaration), "u8[99]");
+
+    expect_errors("func g<T>() { const char c = char(98); u8[i32(c)] a; }", "");
+    expect_errors("func g<T>() { u8[char(sizeof(T))] a; }", error("1:18", "Expected an integer."));
+}
+
+//the initial value is an error of its own, but the constant can still be used
+TEST(constants, character_with_an_invalid_value) {
+    for (const std::string_view value : {"\"abc\"", "5", "1.5", "true", "1 + 2", "null", "0xFFFFFFFFFF", "u8(5)", "\"a\" + 5", "char(1.5)", "char(true)"}) {
+        for (const std::string_view use : {"u8[i32(c)] a;", "const string s = \"x\" + c;", "char d = c;", "enum e { a = i32(c) }", "func f(i32[3] a) { a[i32(c)]; }", "func f(string s = \"x\" + c) { }"}) {
+            SCOPED_TRACE(std::string(value) + " " + std::string(use));
+            const analyzed_source source(shade::cstring(("const char c = " + std::string(value) + "; " + std::string(use)).c_str()));
+            EXPECT_TRUE(source.has_only_errors_with_position()) << source.describe_errors();
+        }
+    }
 }

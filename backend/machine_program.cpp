@@ -18,8 +18,11 @@ namespace shade {
     execution_result machine_program::call(const function_number function, const std::span<const uint64_t> arguments, const std::span<uint64_t> results) {
         const auto &addresses = p_parts.functions[get_index(function)];
 
+        //who calls a function value does not know whether the function has an object
+        const bool has_valid_arguments = arguments.size() == addresses.parameter_count + 1 || (arguments.size() == addresses.parameter_count && !addresses.has_object);
+
         //the code cannot check this, and would use memory outside the lists
-        if (arguments.size() != addresses.parameter_count || results.size() != addresses.result_count) {
+        if (!has_valid_arguments || results.size() != addresses.result_count) {
             throw std::invalid_argument("The number of arguments or results does not fit the function.");
         }
 
@@ -38,7 +41,7 @@ namespace shade {
         }
 
         const auto error = leave_reason::get_error(reason);
-        const auto position = error == execution_error_kind::calls_too_deep ? p_parts.positions.find(detail) : p_parts.failure_positions[detail];
+        const auto position = leave_reason::is_at_caller(reason) ? p_parts.positions.find(detail) : p_parts.failure_positions[detail];
 
         return {.kind = execution_result_kind::runtime_error, .exit_code = 0, .error = {.kind = error, .position = position}};
     }

@@ -1,6 +1,14 @@
 # Next steps
 
-Handover for a new session, last changed on 2026-12-22. Start here, and only open the other files when a step needs them.
+Handover for a new session, last changed on 2026-12-25. Start here, and only open the other files when a step needs them.
+
+## Questions for the user
+
+The user said on 2026-12-25 that too many questions doubt a specification that already gives the answer. `/docs` is leading: follow it without asking. Only ask what it does not say, or contradicts itself on, after searching for it. Do not raise something again after it has been settled.
+
+## No sanitizers
+
+The user decided on 2026-12-25: do not build or run anything with a sanitizer (address, undefined behaviour or any other), unless the user says so. This also holds for subagents, so put it in their brief. It was used once, for the short texts of `cstring` in the [faster parser](faster-parser-build.md), and only that one time was allowed.
 
 ## Where things stand
 
@@ -59,10 +67,13 @@ First, five designs are made, in this order. Nothing is built before the user ha
 | 6 | Part 2: functions of the host and of C, with numbers. See [the compiler side](../docs/compiler/code-generation/external-functions.md) and [the runtime side](../docs/runtime/external-functions.md). | built on 2026-12-23, see [progress.md](progress.md). Not run on Windows. |
 | 7 | Part 3: enums, structs, fixed arrays, `ref` and `ptr`. See [the emitter](../docs/compiler/code-generation/structs-and-references.md), [C](../docs/compiler/code-generation/external-functions.md#structs-and-addresses) and [the host](../docs/runtime/external-functions.md#types-of-part-3). | built on 2026-12-23, see [progress.md](progress.md). Not run on Windows. |
 | 5b, 8 | Part 4: `new`, destructors, moving and dynamic arrays. See [the memory manager](../docs/runtime/memory.md), [the emitter](../docs/compiler/code-generation/objects-and-ownership.md) and [the host](../docs/runtime/external-functions.md#types-of-part-4). | draft written on 2026-12-23, approved by the user on 2026-12-23, with Q375 to Q379. Built on 2026-12-24, see [progress.md](progress.md). Not run on Windows. |
-| 9 | Part 5: strings | next. The language is specified, the design is not written yet. It must be approved before anything is built. |
-| 10 | Part 6: function values and lambdas | after part 5 |
+| 9 | Part 5: strings. See [the emitter](../docs/compiler/code-generation/strings.md) and [the runtime](../docs/runtime/strings.md). | rewritten on 2026-12-24 with immutable strings that share a counted text (Q418), the type `char` (Q422), only valid UTF-8 (Q423), and positions in characters (Q424), as the user decided. Approved by the user on 2026-12-24. Built on 2026-12-25, see [progress.md](progress.md) and [part-5-build.md](part-5-build.md). Not run on Windows. A separate type for building a text comes later. |
+| 10 | Part 6: function values and lambdas | [the emitter](../docs/compiler/code-generation/functions-as-values.md) and [the host](../docs/runtime/external-functions.md#types-of-part-6): approved by the user on 2026-12-25, with Q432 to Q435. Built and reviewed on the same day, see [progress.md](progress.md). Not run on Windows. |
+| 11 | Faster emitter and backend | measured on 2026-12-25, see [performance.md](performance.md). Designed on 2026-12-25, see [faster-backend-build.md](faster-backend-build.md). Built and reviewed on the Mac on 2026-12-25, not committed yet, never run on Windows. |
+| 12 | Faster parser | Designed, approved, built and reviewed on the Mac on 2026-12-25, see [faster-parser-build.md](faster-parser-build.md) and the [results](performance.md#result-of-the-faster-parser). Not committed yet, never run on Windows. The review found that `exit limit;` with an unknown name crashed the compiler, also before these changes. That one and two others were solved on 2026-12-25, see [progress.md](progress.md) |
+| 13 | The optimizer for the bytecode | no design yet. It needs one, approved by the user, before anything is built. |
 
-Parts 1 to 4 are built in all subsystems: `shared/bytecode`, `compiler/emit`, `backend`, `runtime` and `command`. Strings, function values and lambdas throw a `compiler_exception` in the emitter. What is missing is in [implementation-gaps.md](implementation-gaps.md).
+Parts 1 to 6 are built in all subsystems: `shared/bytecode`, `compiler/emit`, `backend`, `runtime` and `command`. None of them has run on Windows yet, see [platform-testing.md](platform-testing.md). What is missing is in [implementation-gaps.md](implementation-gaps.md).
 
 The user wants independent work done by subagents where possible.
 

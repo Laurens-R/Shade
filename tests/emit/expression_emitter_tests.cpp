@@ -434,3 +434,17 @@ TEST(expression_emitter, increment_of_a_module_variable) {
     return
 )");
 }
+
+//a later step builds these, see /docs/compiler/code-generation/strings.md
+//see /docs/language/types/conversions.md#types-of-literals
+TEST(expression_emitter, character_as_a_number) {
+    expect_code("func test(u8 a) -> u8 { return a - 'a'; }", "test", R"(  block 0 (%0: i8):
+    %1 = slot_address 0
+    store i8 %1, 0, %0
+    %2 = slot_address 0
+    %3 = load i8 %2, 0
+    %4 = constant i8 97
+    %5 = subtract i8 %3, %4
+    return %5
+)");
+}

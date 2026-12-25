@@ -4,6 +4,8 @@
 
 #include "argument_emitter.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <optional>
 
@@ -11,14 +13,18 @@
 
 #include "../../ast/ast_node.hpp"
 #include "../../meta/function_definition.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../array_reference_emitter.hpp"
 #include "../c_type_translator.hpp"
 #include "../creation/first_value_emitter.hpp"
+#include "../emitted_function.hpp"
+#include "../expressions/function_value_emitter.hpp"
 #include "../expressions/moved_value_emitter.hpp"
-#include "../external_function_emitter.hpp"
 #include "../function_context.hpp"
 #include "../reference_emitter.hpp"
+#include "../texts/emitted_text.hpp"
+#include "../texts/text_emitter.hpp"
 #include "../type_translator.hpp"
 
 namespace shade {
@@ -34,8 +40,14 @@ namespace shade {
             const auto address = p_context.builder.constants.slot_address(*slot);
             first_value_emitter(p_context).emit(node, type, address);
             registers.push_back(address);
+        } else if (type_translator::is_text(type)) {
+            const auto text = text_emitter(p_context).emit_kept(node);
+            registers.append_range(std::array{text.address, text.length});
         } else if (node.type == ast_node_types::move) {
             registers.append_range(moved_value_emitter(p_context).emit_registers(node.get_child_node(0), type));
+        } else if (type.is_function()) {
+            const auto function = function_value_emitter(p_context).emit(node, type.is_owned);
+            registers.append_range(std::array{function.address, function.object});
         } else if (type_translator::get_address_level(type) > 0) {
             registers.append_range(reference_emitter(p_context).emit(node, type));
         } else {
@@ -53,7 +65,15 @@ namespace shade {
         }
     }
 
-    void argument_emitter::emit_for_c(const ast_node &node, const type_expression &type, std::vector<register_number> &registers) {
+    void argument_emitter::emit_struct_with_texts_for_c(const ast_node &node, const type_expression &type, std::vector<register_number> &registers, const bool can_be_replaced) {
+        first_value_emitter values(p_context);
+        const auto source = can_be_replaced ? p_context.scopes.emit_temporary(node, type, [&](const register_number address) { values.emit(node, type, address); }) : p_context.places.emit(node);
+        const auto copy = p_context.add_temporary(type);
+        values.copy(type, copy, source);
+        registers.push_back(copy);
+    }
+
+    void argument_emitter::emit_for_c(const ast_node &node, const type_expression &type, std::vector<register_number> &registers, const bool can_be_replaced) {
         if (type.is_dynamic_array()) {
             //C does not get the length
             registers.push_back(array_reference_emitter(p_context).emit(node).address);
@@ -65,13 +85,17 @@ namespace shade {
             std::vector<register_number> address_and_size;
             emit_value(node, type, address_and_size);
             registers.push_back(address_and_size.front());
+        } else if (type_translator::is_text(type)) {
+            registers.push_back(text_emitter(p_context).emit_read(node, can_be_replaced).address);
+        } else if (type_translator::get_storage(type) == storage_kind::in_memory && type.contains_string()) {
+            emit_struct_with_texts_for_c(node, type, registers, can_be_replaced);
         } else {
             emit_value(node, type, registers);
         }
     }
 
     type_expression argument_emitter::get_variable_type(const ast_node &node) {
-        if (node.type == ast_node_types::null_value) {
+        if (type_checker::is_null(node)) {
             return {.pointer_count = 1};
         }
 
@@ -81,15 +105,25 @@ namespace shade {
     }
 
     std::vector<c_value_type> argument_emitter::emit(const ast_node &call, const function_definition &function, std::vector<register_number> &registers, const argument_handler &after_argument) {
-        const bool is_for_c = external_function_emitter::is_c_function(function);
+        const bool is_for_c = function.is_implemented_in_c();
         const size_t written_count = call.get_argument_node_count();
+        const size_t argument_count = std::max(function.arguments.size(), written_count);
+        const auto get_value = [&](const size_t index) -> const ast_node & { return index < written_count ? call.get_argument_node(index) : *function.arguments[index].default_value; };
+        //the arguments in front of this one must keep their texts themselves
+        size_t last_replacing_index = 0;
+
+        for (size_t index = 1; is_for_c && index < argument_count; ++index) {
+            if (text_emitter::can_replace_text(get_value(index))) {
+                last_replacing_index = index;
+            }
+        }
 
         for (size_t index = 0; index < function.arguments.size(); ++index) {
             const auto &parameter = function.arguments[index];
-            const auto &value = index < written_count ? call.get_argument_node(index) : *parameter.default_value;
+            const auto &value = get_value(index);
 
             if (is_for_c) {
-                emit_for_c(value, parameter.type, registers);
+                emit_for_c(value, parameter.type, registers, index < last_replacing_index);
             } else {
                 emit_value(value, parameter.type, registers, after_argument);
             }
@@ -100,10 +134,16 @@ namespace shade {
         for (size_t index = function.arguments.size(); index < written_count; ++index) {
             const auto &value = call.get_argument_node(index);
             const auto type = get_variable_type(value);
-            emit_for_c(value, type, registers);
-            variable_types.push_back(value.type == ast_node_types::null_value ? c_type::address : c_type_translator::get_type(type));
+            emit_for_c(value, type, registers, index < last_replacing_index);
+            variable_types.push_back(type_checker::is_null(value) ? c_type::address : c_type_translator::get_type(type));
         }
 
         return variable_types;
+    }
+
+    void argument_emitter::emit(const ast_node &call, const std::vector<type_expression> &parameter_types, std::vector<register_number> &registers) {
+        for (size_t index = 0; index < parameter_types.size(); ++index) {
+            emit_value(call.get_argument_node(index), parameter_types[index], registers);
+        }
     }
 } // shade

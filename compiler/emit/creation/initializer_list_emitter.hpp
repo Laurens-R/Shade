@@ -24,6 +24,9 @@ namespace shade {
         public:
             explicit initializer_list_emitter(function_context &context);
 
+            /// Only writes the fields that are in the list. The other ones have no value yet. Also for the captured variables of a lambda.
+            void emit_written_fields(const ast_node &node, const type_expression &type, register_number address, const std::function<void(const variable_definition &, const source_position &)> &after_field = {});
+
             /// The fields in the list come first, in the order of the source. The other ones then get their default value.
             /// `after_field` runs directly after each field got its value. It can be empty.
             void emit(const ast_node &node, const type_expression &type, register_number address, const std::function<void(const variable_definition &, const source_position &)> &after_field = {});

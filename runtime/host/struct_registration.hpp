@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 #include "host_type.hpp"
 #include "host_type_list.hpp"
@@ -34,9 +35,14 @@ namespace shade {
             template <typename field_type>
             static host_field create_field(field_type type::*const member, const std::string_view name) {
                 using value_type = std::remove_const_t<field_type>;
-                static_assert(host_type<value_type>::exists, "The type of a field does not exist in Shade. Use a type such as int32_t, double, std::array or shade::reference.");
+                static_assert(!refers_to_function<value_type>, "The type of a field refers to a function value, which does not exist in Shade. Use the shade::function or shade::owned_function itself.");
+                static_assert(host_type<value_type>::exists, "The type of a field does not exist in Shade. Use a type such as int32_t, double, std::array, shade::reference or shade::function.");
 
-                return {.name = std::string(name), .type = host_type<value_type>::describe(), .offset = get_offset(member)};
+                auto description = host_type<value_type>::describe();
+                //what an address refers to has its own `const`
+                description.is_const = description.is_const || (std::is_const_v<field_type> && (description.is_value() || description.is_function_value()));
+
+                return {.name = std::string(name), .type = std::move(description), .offset = get_offset(member)};
             }
 
         public:

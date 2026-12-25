@@ -7,7 +7,7 @@ The machine layer generates machine code for the processor that the program runs
 - Only the machine layer uses `asmjit`. No header that other code includes contains a type of `asmjit`.
 - It knows nothing about the bytecode or about Shade: no checks, runtime errors or strings.
 - Each operation has one result, which is the same on every processor. What is undefined is written in this document.
-- It does not optimize. Each operation becomes the instructions that it needs on its own.
+- It does not optimize. Each operation becomes the instructions that it needs on its own. Which operation is used, such as an `add` with a constant, is a choice of the [backend](backend.md#known-values).
 
 ## Processors
 
@@ -61,7 +61,7 @@ One object gives access to all groups, as the `function_builder` does for the by
 | `copy` | copies a register to another one of the same type |
 | `load` `store` | reads or writes a value at an address plus a fixed offset. The address does not have to be aligned. |
 | `slot_address` | the address of a place on the stack |
-| `load_slot` | reads a value from a place on the stack, without a register for the address |
+| `load_slot` `store_slot` | reads or writes a value at a place on the stack plus a fixed offset, without a register for the address |
 | `code_address` | the address of a function in the same program. It is read from memory, because ARM64 can only refer directly to code within 1 MB. |
 | `element_address` | an address plus an index multiplied by a fixed size |
 
@@ -77,6 +77,17 @@ One object gives access to all groups, as the `function_builder` does for the by
 
 - For an `i8` and `i16`, the operands of a right shift and a division are extended first. The number of positions of a shift is limited to 3 or 4 bits by the layer, because the processors use 5.
 - Division by 0 is undefined. The smallest number divided by -1 gives that same number, with a remainder of 0.
+
+#### Constants
+
+`add`, `subtract`, `compare` and `jump_if` for integers also accept a `machine_constant` as the right operand. Every value is allowed. How much fits in an instruction differs for each processor, so the layer itself uses a register if it does not fit:
+
+| Processor | Fits in the instruction |
+|---|---|
+| ARM64 | 0 to 4095, and a multiple of 4096 up to 4095 times |
+| x64 | a number of 32 bits with a sign |
+
+For an `i8` and `i16`, the constant is extended in the same way as the register that it is compared with. The distance of `load_slot` and `store_slot` has no limit for the backend either. ARM64 can only reach the complete stack frame if the place is aligned for the value. If the distance is not a multiple of its size, or the slot has a smaller alignment, the layer puts the address in a register.
 
 ### Floating point
 
@@ -107,7 +118,7 @@ The calculations use the rounding of the thread. A host that changes the roundin
 |---|---|
 | `create_label` `place_label` | a place in the code of a function that can be jumped to |
 | `jump` | jumps to a label |
-| `jump_if_true` | jumps if an integer is not 0. For an `i32` or `i64`, this is one instruction on ARM64. |
+| `jump_if_true` `jump_if_false` | jumps if an integer is not 0, or if it is 0. For an `i32` or `i64`, this is one instruction on ARM64. |
 | `return_values` | ends the function |
 
 ### Functions and calls
@@ -118,11 +129,13 @@ The calculations use the rounding of the thread. A host that changes the roundin
 | `call` | calls a function of the same program |
 | `call_address` | calls the function at an address, with the same rules as `call` |
 | `call_c` | calls an existing C function at an address |
+| `return_address` | the address to which the current function returns. The function then keeps the frame pointer, directly behind which this address is stored. |
 
 - All functions of a program are in one `CodeHolder`, so that they can call each other directly.
 - Functions of Shade use the rules of C for their parameters too, so there is only one kind of call. `asmjit` knows these rules for each operating system, such as the 32 bytes that Windows wants to be free above the return address.
 - Two results are returned in the first two registers for a result. A C function never has that, so it only holds between functions of Shade. A signature of `asmjit` has one result, so the second one is added to its details. This works on ARM64, and still has to be tested on x64.
-- `asmjit` allows 32 parameters. If a function has more, the caller puts all from the 32nd on in memory on its own stack, and passes the address of that memory as the last parameter. All calls in a function share one slot for this.
+- `asmjit` allows 32 parameters. One is kept free for the [object](functions-as-values.md#the-object-parameter) of a function value. If a function has more than 31, the caller puts all from the 31st on in memory on its own stack, and passes the address of that memory as the 31st parameter. All calls in a function share one slot for this.
+- A function can be called with one more integer than it has parameters, which it ignores. The rules of C allow this on every platform: the caller cleans up the stack, and the last argument does not change the place of the others.
 - An existing C function also needs the sign of small integers, and has other rules for the stack and for variable arguments. `call_c` does this, see [External functions](external-functions.md#in-the-machine-layer).
 
 ### Check of the stack
@@ -142,6 +155,10 @@ A load or store of ARM64 only reaches 4095 times the size of its value from the 
 - Other functions do not change.
 
 An instruction of x64 reaches 2 GB from the stack pointer, so nothing is needed there.
+
+### Parameters on the stack with a frame pointer
+
+If a function of ARM64 keeps the frame pointer, `asmjit` 1.25.0 reads a parameter that stays on the stack from the wrong place: it does not count the other registers that the function has saved. `stack_parameter_pass` corrects that distance after the registers have been chosen. It is only added if `return_address` is used. For x64, the distance is right.
 
 ## Entering and leaving
 

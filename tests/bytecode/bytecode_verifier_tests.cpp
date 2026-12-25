@@ -128,6 +128,11 @@ TEST(bytecode_verifier, start_function_cannot_have_parameters_or_results) {
     test.program.start_function = function_number{0};
 
     EXPECT_EQ(bytecode_verifier::find_error(test.program), "The start function cannot have parameters or results.");
+
+    built_function with_object({.has_object = true});
+    with_object.builder.block_ends.return_values();
+    with_object.program.start_function = function_number{0};
+    EXPECT_EQ(bytecode_verifier::find_error(with_object.program), "The start function cannot have parameters or results.");
 }
 
 TEST(bytecode_verifier, program_without_functions) {

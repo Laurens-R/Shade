@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "../../shared/utils/cstring.hpp"
@@ -28,6 +29,7 @@ namespace shade {
         binary_logic,
         block,
         break_statement,
+        byte_length,
         conditional,
         conditional_else_if,
         conditional_else,
@@ -60,6 +62,7 @@ namespace shade {
         return_statement,
         sizeof_statement,
         subscript,
+        substring,
         structure_definition,
         this_reference,
         unknown,
@@ -97,6 +100,8 @@ namespace shade {
             std::shared_ptr<type_expression> measured_type;
             /// Only for a `variable_reference` to a constant: the node of its initial value, shared with `variable_expression` of the variable.
             std::shared_ptr<const ast_node> constant_value;
+            /// Only for a `+` that joins constants: the number of bytes of the text. It is stored, because constants that each use the one before them twice would take too long to calculate again.
+            std::optional<size_t> text_length;
             function_definition *related_function_definition = nullptr;
             cstring value;
             /// Only for a `variable_reference`, `variable_definition` or `member_access`.

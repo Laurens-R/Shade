@@ -11,9 +11,10 @@ This document describes the contents of the bytecode: the parts of a program, th
 | end function | the function that releases the variables of all modules, see [Objects and ownership](objects-and-ownership.md#variables-of-modules). It does not exist if nothing must be released. |
 | release functions | the numbers of the functions "release an object" and "release a value", if the program has them. The host needs them to release its own values. |
 | module variables | the size, alignment and [path](../../language/modules.md#paths) of each one. Their memory is filled with zeros when the program is loaded. |
-| constant data | the texts of string literals, each followed by a null character. It cannot be changed. |
+| constant data | the texts of string literals, each followed by a null character, and with two [numbers](strings.md#how-a-string-is-stored) in front of it. The texts cannot be changed. The bytecode only contains the texts, which must be valid UTF-8: the [backend](backend.md#constant-data) adds the rest. |
 | external functions | the declaration, signature and libraries of each function with `@external_c` or `@external_host`, see [External functions](external-functions.md#in-the-bytecode) |
 | functions for the host | the declaration of each function that the host can call |
+| function types | for each function type that the host can use: its text, and the function that calls [a value of the host](functions-as-values.md#values-that-the-host-makes) with it. Also the number of the function that releases such a value. |
 | types | what the [host interface](../../runtime/host-interface.md#requirements-for-other-designs) needs to compare, create and release structs and enums: for each struct its fields, step function, number of steps, constructors with their parameter types, and the function that writes its zero value. For each enum its names and zero value. |
 
 The program also contains whether it is a debug build, for the checks that the runtime does itself.
@@ -41,9 +42,11 @@ A register has one of these types:
 A function has:
 
 - parameters: a list of types. The parameters are those of its first block.
+- an *object parameter*, only for the method of a lambda: an `address` after all others, see [The object parameter](functions-as-values.md#the-object-parameter). The text shows it as `object`.
 - results: a list of zero, one or two types. Two are used for a value of 16 bytes.
 - stack slots: a list of places on the stack, each with a size and an alignment. A slot exists until the function ends, and its contents are undefined at the start.
 - blocks: a list, of which the first one is where the function starts. No instruction can jump to the first block.
+- whether it *reports at the caller*: its errors then have the position of the call of this function, see [Position of an error](functions-as-values.md#position-of-an-error).
 
 A struct or fixed array is passed as an address:
 
@@ -181,7 +184,7 @@ A check does nothing if the condition holds. Otherwise it causes a [runtime erro
 | Instruction | Condition | Used for |
 |---|---|---|
 | `check_null` address | the address is not 0 | use of a `ref`, `string`, dynamic array or function value |
-| `check_bounds` index, length | the index is less than the length, both read as unsigned | an element or a byte of a string |
+| `check_bounds` index, length | the index is less than the length, both read as unsigned | an element, or a character of a string |
 | `check_divisor` integer | the number is not 0 | `/` and `%` with integers |
 | `check` bool, fixed error | the value is true | every other runtime error, such as a negative size, a different number of elements, or a number that is no value of an enum |
 
@@ -193,12 +196,12 @@ A check does nothing if the condition holds. Otherwise it causes a [runtime erro
 | Instruction | Calls |
 |---|---|
 | `call` function, arguments | a function in the bytecode |
-| `call_address` address, signature, arguments | the function at an address, for a function value |
+| `call_address` address, signature, arguments, object | the function at an address. The object is an `address`, and is passed exactly if the signature has it. That of a function value always has it, and a function without an object parameter then ignores it. That of a [step function](objects-and-ownership.md#step-functions) never has it, because these are not called through a function value. |
 | `call_external` external function, arguments | a function with `@external_c` or `@external_host` |
 | `call_runtime` runtime function, arguments | a function of the runtime |
 
 - A call has as many results as the function.
-- `call_runtime` is used for everything that needs more than a few instructions, or memory: creating and releasing memory, working with strings, and converting numbers to text. The list of these functions is in [Memory manager](../../runtime/memory.md).
+- `call_runtime` is used for everything that needs more than a few instructions, or memory: creating and releasing memory, working with strings, and converting numbers to text. The list of these functions is in [Memory manager](../../runtime/memory.md#functions-for-the-generated-code) and [Strings in the runtime](../../runtime/strings.md#functions-for-the-generated-code).
 - A call can cause a runtime error. The program does not continue after the call then.
 
 ### End of a block
@@ -230,5 +233,5 @@ A verifier checks whether the bytecode of a function is correct. It runs in the 
 - Every number refers to something that exists.
 - Each check and each call has a position.
 - The start function and the end function have no parameters and no results.
-- The functions for releasing and creating values, which the host uses, have the parameters that belong to them.
-- The signature of a host function, of a function that the host can call and of a constructor in a struct description fits the types in its declaration. `host_function_verifier` checks this.
+- The functions for releasing and creating values, which the host uses, have the parameters that belong to them. *Release an object* exists if a struct in the list needs a release, or if the host can use a function type. *Release a value of the host* exists if there is a function for such a type.
+- The signature of a host function, of a function that the host can call, of the functions for a value of the host and of a constructor in a struct description fits the types in its declaration. `host_function_verifier` checks this.

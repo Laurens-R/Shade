@@ -12,7 +12,7 @@ namespace shade {
     struct ast_node;
     struct type_expression;
 
-    /// Emits the conversion of a `ref` or `ptr` to `bool`: whether it refers to something.
+    /// Emits the conversion of a `ref`, `ptr` or function value to `bool`: whether it refers to something.
     class reference_conversion_emitter {
         private:
             function_context &p_context;

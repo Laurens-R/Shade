@@ -6,15 +6,35 @@
 
 #include <algorithm>
 
-#include "../../meta/type_checker.hpp"
 #include "../../meta/type_definition.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../../meta/variable_definition.hpp"
+#include "../type_translator.hpp"
 
 namespace shade {
     bool release_rules::needs_release(const type_expression &type) {
-        //a copy would be released twice, so these are the same types
-        return !type_checker::can_be_copied(type);
+        if (type.is_owned) {
+            return true;
+        }
+
+        if (type.is_ref || type.is_ptr()) {
+            return false;
+        }
+
+        //an array of functions has no struct either, so this comes first
+        if (type.is_array()) {
+            return !type.is_dynamic_array() && needs_release(type.get_element_type());
+        }
+
+        if (type.is_function() || type.type == nullptr) {
+            return false;
+        }
+
+        if (type_translator::is_text(type)) {
+            return true;
+        }
+
+        return type.type->find_destructor() != nullptr || std::ranges::any_of(type.type->fields, &needs_release, &variable_definition::type_declaration);
     }
 
     bool release_rules::has_destructor(const type_expression &type) {
@@ -39,7 +59,8 @@ namespace shade {
         }
 
         if (type.is_owned) {
-            return runs_destructor(type.get_underlying_type(), handled_structs);
+            //the type does not tell what is released, and an object of the host can run any code
+            return type.is_function() || runs_destructor(type.get_underlying_type(), handled_structs);
         }
 
         if (std::ranges::contains(handled_structs, type.type)) {
@@ -60,6 +81,11 @@ namespace shade {
     bool release_rules::can_own(const type_expression &type, const type_expression &content, std::vector<const type_definition *> &handled_structs) {
         if (!needs_release(type)) {
             return false;
+        }
+
+        //the type does not tell what is released
+        if (type.is_function()) {
+            return true;
         }
 
         if (type.is_owned) {
@@ -92,12 +118,17 @@ namespace shade {
             return 0;
         }
 
-        if (type.is_owned) {
+        if (type.is_owned || type_translator::is_text(type)) {
             return 1;
         }
 
         if (type.is_array()) {
             return multiply_size(get_step_count(type.get_element_type()), type.array_parts.front().size);
+        }
+
+        //it only contains strings, which can be released at once because nothing is added to the list
+        if (type.type->is_lambda()) {
+            return 1;
         }
 
         size_t count = type.type->find_destructor() == nullptr ? 0 : 1;

@@ -127,15 +127,17 @@ TEST(cstring, null_characters_are_part_of_the_content) {
 }
 
 TEST(cstring, copy_reserves_only_the_length_of_the_text) {
-    shade::cstring original(size_t{100});
-    original = "abc";
+    const std::string characters(60, 'a');
+    shade::cstring original(size_t{1000});
+    original.append(characters);
     const shade::cstring copy = original;
     const shade::cstring copy_of_copy = copy;
 
-    EXPECT_STREQ(copy_of_copy.to_c_string(), "abc");
-    //one more for the null character
-    EXPECT_EQ(copy.capacity(), 4);
-    EXPECT_EQ(copy_of_copy.capacity(), 4);
+    EXPECT_EQ(copy_of_copy, characters);
+    EXPECT_GE(original.capacity(), 1000);
+    //how much more than the text itself depends on the standard library
+    EXPECT_LT(copy.capacity(), 200);
+    EXPECT_LT(copy_of_copy.capacity(), 200);
 }
 
 TEST(cstring, assignment_of_a_shorter_and_a_longer_text) {
@@ -266,6 +268,16 @@ TEST(cstring, assigned_string_view_stops_at_its_end) {
     EXPECT_STREQ(text.to_c_string(), "abc");
 }
 
+TEST(cstring, null_character_inside_the_text) {
+    using namespace std::string_view_literals;
+    shade::cstring text("a\0b"sv);
+    text.append('\0');
+
+    EXPECT_EQ(text.length(), 4);
+    EXPECT_EQ(text.to_std_string_view(), "a\0b\0"sv);
+    EXPECT_EQ(text.to_std_string(), "a\0b\0"sv);
+}
+
 TEST(cstring, to_floating_point) {
     EXPECT_EQ(shade::cstring("1.5").to_f64(), 1.5);
     EXPECT_EQ(shade::cstring("1.5").to_f32(), 1.5F);
@@ -273,4 +285,66 @@ TEST(cstring, to_floating_point) {
     EXPECT_EQ(shade::cstring("1e-40").to_f32(), 1e-40F);
     EXPECT_THROW(static_cast<void>(shade::cstring("1e400").to_f64()), std::out_of_range);
     EXPECT_THROW(static_cast<void>(shade::cstring("1e40").to_f32()), std::out_of_range);
+}
+
+TEST(cstring, bytes_that_are_no_digit) {
+    for (int value = 0; value < 256; ++value) {
+        const char character = static_cast<char>(value);
+        const std::string byte(1, character);
+        const bool is_digit = std::string_view("0123456789").contains(character);
+        SCOPED_TRACE(value);
+
+        EXPECT_EQ(shade::cstring::is_digit(character), is_digit);
+        EXPECT_EQ(shade::cstring(byte).is_unsigned_int(), is_digit);
+        EXPECT_EQ(shade::cstring(byte).is_signed_int(), is_digit);
+        EXPECT_EQ(shade::cstring("1" + byte).is_signed_int(), is_digit);
+        EXPECT_EQ(shade::cstring("1." + byte).is_float(), is_digit);
+        EXPECT_EQ(shade::cstring("0x" + byte).is_hex_integer(), is_digit || std::string_view("abcdefABCDEF_").contains(character));
+    }
+}
+
+//a short text is stored in the object itself, and the longest one differs for each standard library. See /docs/compiler/texts.md#storage
+TEST(cstring, every_operation_around_the_length_of_a_short_text) {
+    for (const size_t length : {0, 1, 14, 15, 16, 21, 22, 23, 24, 100}) {
+        SCOPED_TRACE(length);
+        const std::string characters(length, 'x');
+        const shade::cstring original(characters);
+
+        shade::cstring copy = original;
+        EXPECT_EQ(copy, characters);
+        EXPECT_EQ(copy.length(), length);
+        EXPECT_EQ(copy.to_c_string()[length], '\0');
+
+        const shade::cstring moved = std::move(copy);
+        EXPECT_EQ(moved, characters);
+        EXPECT_EQ(moved, original);
+
+        shade::cstring assigned = "something that is longer than every short text";
+        assigned = original;
+        EXPECT_EQ(assigned, characters);
+
+        assigned.append('y');
+        assigned += original;
+        EXPECT_EQ(assigned, characters + "y" + characters);
+        EXPECT_EQ(original + original, characters + characters);
+        EXPECT_FALSE(assigned == original);
+    }
+}
+
+TEST(cstring, text_that_is_added_or_assigned_to_itself) {
+    for (const size_t length : {3, 15, 22, 40}) {
+        SCOPED_TRACE(length);
+        const std::string characters(length, 'x');
+        shade::cstring text(characters);
+
+        text += text;
+        EXPECT_EQ(text, characters + characters);
+
+        text = text.to_std_string_view().substr(length);
+        EXPECT_EQ(text, characters);
+
+        const auto &same_text = text;
+        text = same_text;
+        EXPECT_EQ(text, characters);
+    }
 }

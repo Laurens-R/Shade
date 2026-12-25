@@ -100,8 +100,9 @@ TEST(command, file_that_cannot_be_read) {
     expect_output({directory}, 1, directory + ": error: The file cannot be read.\n");
 }
 
+//the parser does not find this error yet, see /agent/implementation-gaps.md
 TEST(command, part_of_the_language_that_is_not_supported_yet) {
-    const source_file file("string a = \"text\";\n");
+    const source_file file("f64 a = 1e400;\n");
     std::ostringstream errors;
 
     EXPECT_EQ(command::run(std::vector<std::string_view>{file.get_path()}, errors), 3);
@@ -145,6 +146,118 @@ print(true);
     testing::internal::CaptureStdout();
     expect_output({file.get_path()}, 0, "");
     EXPECT_EQ(testing::internal::GetCapturedStdout(), "-5\n1000\n18446744073709551615\n0.1\n2.0\ntrue\n");
+}
+
+TEST(command, print_characters) {
+    //the boundaries of 1 to 4 bytes, and numbers that are no character
+    const source_file file(R"(
+@external_host
+func print(char value);
+@external_host
+func print(i32 value);
+i32[14] numbers = { 0, 0x41, 0x7F, 0x80, 0x7FF, 0x800, 0xD7FF, 0xD800, 0xDFFF, 0xE000, 0xFFFF, 0x10000, 0x10FFFF, 0x110000 };
+foreach (i32 number in numbers) { print(char(number)); }
+print('b');
+print('\n');
+char c = '\u{1F600}';
+print(c);
+print(i32('b'));
+)");
+    using namespace std::string_view_literals;
+    constexpr auto characters = "\0\n" "A\n" "\x7F\n" "\xC2\x80\n" "\xDF\xBF\n" "\xE0\xA0\x80\n" "\xED\x9F\xBF\n" "\xEF\xBF\xBD\n" "\xEF\xBF\xBD\n" "\xEE\x80\x80\n" "\xEF\xBF\xBF\n" "\xF0\x90\x80\x80\n" "\xF4\x8F\xBF\xBF\n" "\xEF\xBF\xBD\n"sv;
+    constexpr auto others = "b\n" "\n\n" "\xF0\x9F\x98\x80\n" "98\n"sv;
+
+    testing::internal::CaptureStdout();
+    expect_output({file.get_path()}, 0, "");
+    EXPECT_EQ(testing::internal::GetCapturedStdout(), std::string(characters) + std::string(others));
+}
+
+TEST(command, print_strings) {
+    //the bytes are written as they are, also a null character in the text
+    const source_file file(R"(
+@external_host
+func print(string value);
+print("hello");
+print("a" + 5);
+print("");
+print("h\u{E9}\0\u{1F600}\n");
+string s = "a" + 0.5 + true;
+print(s);
+print(s + s);
+)");
+    using namespace std::string_view_literals;
+
+    for (const auto &arguments : {std::vector<std::string_view>{}, std::vector{"--debug"sv}}) {
+        auto all_arguments = arguments;
+        const auto path = file.get_path();
+        all_arguments.push_back(path);
+        testing::internal::CaptureStdout();
+        expect_output(all_arguments, 0, "");
+        EXPECT_EQ(testing::internal::GetCapturedStdout(), "hello\na5\n\nh\xC3\xA9\0\xF0\x9F\x98\x80\n\na0.5true\na0.5truea0.5true\n"sv);
+    }
+}
+
+TEST(command, print_as_a_value) {
+    const source_file file(R"(
+@external_host
+func print(string value);
+func call(ref func(string) f, string text) { f(text); f(text + "!"); }
+call(print, "hello");
+)");
+    std::ostringstream errors;
+    testing::internal::CaptureStdout();
+    const auto exit_code = command::run(std::vector<std::string_view>{file.get_path()}, errors);
+
+    EXPECT_EQ(testing::internal::GetCapturedStdout(), "hello\nhello!\n");
+    EXPECT_EQ(errors.str(), "");
+    EXPECT_EQ(exit_code, 0);
+}
+
+TEST(command, print_chooses_the_overload) {
+    const source_file file(R"(
+@external_host
+func print(i32 value);
+@external_host
+func print(i64 value);
+@external_host
+func print(f64 value);
+@external_host
+func print(bool value);
+@external_host
+func print(char value);
+@external_host
+func print(string value);
+i64 number = 7;
+print(5);
+print(number);
+print(1.5);
+print(true);
+print('b');
+print("a" + 5);
+print("a" + 'b' + number);
+print("text"[1]);
+)");
+
+    testing::internal::CaptureStdout();
+    expect_output({file.get_path()}, 0, "");
+    EXPECT_EQ(testing::internal::GetCapturedStdout(), "5\n7\n1.5\ntrue\nb\na5\nab7\ne\n");
+}
+
+TEST(command, print_of_null) {
+    const source_file file("@external_host\nfunc print(string value);\nstring s;\nprint(\"a\");\n\nprint(s);\n");
+    const auto path = file.get_path();
+    testing::internal::CaptureStdout();
+    expect_output({path}, 1, path + ":6: A value that is null is used.\n");
+    EXPECT_EQ(testing::internal::GetCapturedStdout(), "a\n");
+}
+
+TEST(command, print_of_a_character_that_is_not_valid) {
+    //nothing checks a character behind an address. `llabs` only gives the address back as a number.
+    const source_file file("@external_host\nfunc print(char value);\n@external_c(library = \"libc\", name = \"llabs\", platform = \"macos\")\n@external_c(library = \"ucrtbase\", name = \"llabs\", platform = \"windows\")\nref func get_number(ptr u32 address) -> u64;\nu32 number = 0x110000;\nptr char c := ptr(get_number(number));\nprint(c);");
+
+    testing::internal::CaptureStdout();
+    expect_output({file.get_path()}, 0, "");
+    EXPECT_EQ(testing::internal::GetCapturedStdout(), "\xEF\xBF\xBD\n");
 }
 
 TEST(command, library_next_to_the_source_file) {

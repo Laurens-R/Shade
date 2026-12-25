@@ -270,6 +270,14 @@ TEST(moved_variable_check, array_of_a_foreach) {
     expect_moved("foreach (i32 x in s) { i32[] y <- s; s := y; }");
 }
 
+//see /docs/language/statements.md#characters-of-a-string
+TEST(moved_variable_check, string_of_a_foreach) {
+    //the loop goes through the text from the start, so the variable is only read once
+    expect_moved("string t = \"a\"; foreach (char x in t) { t = \"b\"; string y <- t; }");
+    expect_moved("string t = \"a\"; foreach (char x in t) { string y <- $t; }");
+    expect_moved("string t = \"a\"; string y <- t; foreach (char x in $t) { }");
+}
+
 TEST(moved_variable_check, size_of_a_moved_variable) {
     expect_moved("i32 x <- a; u64 y = sizeof(a);");
 }
@@ -307,6 +315,12 @@ TEST(moved_variable_check, generic_code) {
     expect_analysis_errors("func f<T>(T a) {\n    T x <- a;\n    x <- a;\n}\nfunc g() { f<i32>(1); f<bool>(true); }", "3:10 " + get_message("a"));
     //`=` only gives a new value if `T` is not a reference
     expect_analysis_errors("func f<T>(T a, T b) {\n    T x <- a;\n    a = b;\n}\nfunc g(ref i32 r) {\n    f<i32>(1, 2);\n    f<ref i32>(r, r);\n}", "7:5 `f<ref i32>` cannot be used: `a` may have been moved, so it cannot be used until it gets a new value (3:5).\n");
+}
+
+TEST(moved_variable_check, constant_around_a_lambda) {
+    //the constant and the variable of the lambda are both the first one of their function
+    expect_analysis_errors("func f() { const i32 a = 1; []() { i32 b = 2; i32 c <- b; i32 d = a; }(); }", "");
+    expect_analysis_errors("if (true) { const i32 a = 1; []() { i32 b = 2; i32 c <- b; i32 d = a; }(); }", "");
 }
 
 TEST(moved_variable_check, damaged_source_does_not_crash) {

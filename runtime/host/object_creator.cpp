@@ -4,7 +4,9 @@
 
 #include "object_creator.hpp"
 
+#include <algorithm>
 #include <format>
+#include <optional>
 #include <stdexcept>
 
 #include <backend/execution_error.hpp>
@@ -13,6 +15,7 @@
 #include "../error_texts.hpp"
 #include "../runtime.hpp"
 #include "../runtime_error.hpp"
+#include "../text/text_creator.hpp"
 #include "type_name.hpp"
 
 namespace shade {
@@ -29,10 +32,24 @@ namespace shade {
         const auto address = p_owner.p_memory.allocate_array(length, element_size, host_origin);
 
         if (address == 0) {
-            throw runtime_error(std::string(error_texts::get_text(execution_error_kind::no_memory_left)), "", 0);
+            fail_without_memory();
         }
 
         return reinterpret_cast<void *>(address);
+    }
+
+    runtime_string object_creator::create_string(const std::string_view text) const {
+        const auto result = text_creator(p_owner.p_memory).create_checked(text, host_origin);
+
+        if (result.address == 0) {
+            fail_without_memory();
+        }
+
+        return runtime_string(result);
+    }
+
+    void object_creator::fail_without_memory() {
+        throw runtime_error(std::string(error_texts::get_text(execution_error_kind::no_memory_left)), "", 0);
     }
 
     void object_creator::fail(const std::string_view text, const struct_description &description) {
@@ -80,13 +97,25 @@ namespace shade {
             return types.find_missing_types(parameter).empty() && types.is_released_correctly(parameter) && types.get_name(parameter) == name;
         };
 
+        std::optional<function_number> result;
+
         for (const auto &constructor : description.constructors) {
-            if (std::ranges::equal(constructor.parameter_types, parameters, is_same)) {
-                return constructor.function;
+            if (!std::ranges::equal(constructor.parameter_types, parameters, is_same)) {
+                continue;
             }
+
+            if (result) {
+                fail("has more than one constructor with these parameters. They only differ in a `const` that C++ does not have", description);
+            }
+
+            result = constructor.function;
         }
 
-        fail("has no constructor with these parameters", description);
+        if (!result) {
+            fail("has no constructor with these parameters", description);
+        }
+
+        return *result;
     }
 
     void object_creator::call(const function_number function, const std::span<const uint64_t> arguments) const {

@@ -12,6 +12,7 @@
 
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_size.hpp>
+#include <shared/bytecode/function_type_description.hpp>
 #include <shared/bytecode/module_variable_layout.hpp>
 #include <shared/limits.hpp>
 #include <shared/utils/cstring.hpp>
@@ -30,6 +31,7 @@
 #include "function_context.hpp"
 #include "lifetimes/step_function_emitter.hpp"
 #include "struct_function_emitter.hpp"
+#include "texts/share_function_emitter.hpp"
 
 namespace shade {
     namespace {
@@ -40,6 +42,12 @@ namespace shade {
         /// The size of a function that releases a struct, or that writes its zero value, follows from its fields.
         void log_too_many_fields(compile_context &context, const std::string_view function_name) {
             const auto types = context.get_program_structure().get_types();
+
+            //the function that releases the same struct is always larger, so there already is an error
+            if (std::ranges::any_of(types, [function_name](const type_definition *definition) { return share_function_emitter::get_function_name(*definition) == function_name; })) {
+                return;
+            }
+
             const auto is_zero_value = [function_name](const type_definition *definition) { return struct_function_emitter::get_zero_value_name(*definition) == function_name; };
             const auto type = std::ranges::find_if(types, [&](const type_definition *definition) { return !definition->is_template() && (step_function_emitter::get_function_name(*definition) == function_name || is_zero_value(definition)); });
 
@@ -58,6 +66,13 @@ namespace shade {
     }
 
     namespace {
+        /// The function around an external one has a name that is not in the source.
+        std::string_view get_name(const function_definition &function) {
+            const auto &named_function = function.is_external_function_value() ? *function.generated_from->external_function : function;
+
+            return named_function.full_path.to_std_string_view();
+        }
+
         /// The declaration of a variable of a module. Its number in the bytecode is its index in the list of all of them.
         source_position get_variable_position(program_structure &structure, const size_t number) {
             const auto modules = bytecode_emitter::get_modules(structure);
@@ -90,7 +105,7 @@ namespace shade {
             const size_t size = bytecode_size::get_size(program.functions[index]);
 
             if (size > limits::maximum_function_size) {
-                log_too_large(context, get_position(*functions[index]), std::format("The function `{}` is", functions[index]->full_path.to_std_string_view()), size, limits::maximum_function_size);
+                log_too_large(context, get_position(*functions[index]), std::format("The function `{}` is", get_name(*functions[index])), size, limits::maximum_function_size);
             }
         }
 
@@ -106,7 +121,7 @@ namespace shade {
                 log_too_large_for_modules("All module-level statements together are", size);
             }
 
-            //the functions after it release a type or write its zero value. Only the size of one for a struct, and of the end function, depends on the source.
+            //the functions after it release a type, write its zero value, or call a value of the host. Only the size of one for a struct or function type, and of the end function, depends on the source.
             for (size_t index = get_index(*program.start_function) + 1; index < program.functions.size(); ++index) {
                 const size_t function_size = bytecode_size::get_size(program.functions[index]);
 
@@ -116,6 +131,9 @@ namespace shade {
 
                 if (program.end_function && index == get_index(*program.end_function)) {
                     log_too_large_for_modules("The code that releases the variables of all modules is", function_size);
+                } else if (std::ranges::contains(program.function_types, create_number<function_number>(index), &function_type_description::function)) {
+                    //the type has no place of its own, and its name is as long as the list of parameters
+                    log_too_large(context, {}, "The call of a function type that the host can use is", function_size, limits::maximum_function_size);
                 } else {
                     log_too_many_fields(context, program.functions[index].name);
                 }

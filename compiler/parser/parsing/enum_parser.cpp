@@ -56,7 +56,7 @@ namespace shade {
         }
 
         //an enum value is not an integer, but is reported as a missing conversion below
-        const bool has_integer_type = value.related_type != nullptr && (value.related_type->is_integer() || value.related_type->is_enum);
+        const bool has_integer_type = value.related_type != nullptr && (value.related_type->is_integer() || value.related_type->is_enum || type_checker::is_character_literal(value));
 
         if (!constant_evaluator::is_constant(value) || !has_integer_type) {
             return log_error(tokens[value_part.from_token_index], "Expected a constant expression with an integer value.");

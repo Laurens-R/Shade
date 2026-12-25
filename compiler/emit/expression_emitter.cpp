@@ -11,14 +11,18 @@
 #include "../ast/ast_node.hpp"
 #include "../compiler_exception.hpp"
 #include "../lang/ops_and_actions.hpp"
+#include "../meta/type_checker.hpp"
+#include "../meta/type_expression.hpp"
 #include "calls/function_call_emitter.hpp"
 #include "conversions/conversion_emitter.hpp"
 #include "creation/zero_value_emitter.hpp"
+#include "emitted_function.hpp"
 #include "expressions/arithmetic_emitter.hpp"
 #include "expressions/bitwise_emitter.hpp"
 #include "expressions/comparison_emitter.hpp"
 #include "expressions/conditional_expression_emitter.hpp"
 #include "expressions/enum_value_emitter.hpp"
+#include "expressions/function_value_emitter.hpp"
 #include "expressions/increment_emitter.hpp"
 #include "expressions/length_emitter.hpp"
 #include "expressions/literal_emitter.hpp"
@@ -27,6 +31,9 @@
 #include "expressions/reference_comparison_emitter.hpp"
 #include "expressions/stored_value_emitter.hpp"
 #include "function_context.hpp"
+#include "texts/character_emitter.hpp"
+#include "texts/emitted_text.hpp"
+#include "texts/text_emitter.hpp"
 #include "type_translator.hpp"
 
 namespace shade {
@@ -82,6 +89,18 @@ namespace shade {
     }
 
     emitted_value expression_emitter::emit(const ast_node &node) {
+        if (node.related_type_expression != nullptr && type_translator::is_text(node.related_type_expression->get_underlying_type())) {
+            const auto text = text_emitter(p_context).emit_read(node);
+
+            return {.value = text.address, .size = text.length};
+        }
+
+        if (node.related_type_expression != nullptr && node.related_type_expression->is_function()) {
+            const auto function = function_value_emitter(p_context).emit(node);
+
+            return {.value = function.address, .size = function.object};
+        }
+
         switch (node.type) {
             case ast_node_types::array_list:
             case ast_node_types::initializer_list: return {.value = p_context.places.emit(node), .size = std::nullopt};
@@ -92,11 +111,22 @@ namespace shade {
             case ast_node_types::function_call: return emit_result(node);
             case ast_node_types::enum_value: return {.value = enum_value_emitter(p_context).emit(node), .size = std::nullopt};
             case ast_node_types::increment: return {.value = increment_emitter(p_context).emit(node), .size = std::nullopt};
-            case ast_node_types::move: return {.value = is_in_memory(node) ? p_context.places.emit(node) : moved_value_emitter(p_context).emit_registers(node.get_child_node(0), *node.related_type_expression).front(), .size = std::nullopt};
+            case ast_node_types::move: {
+                moved_value_emitter moved_values(p_context);
+                const auto &value = node.get_child_node(0);
+
+                return {.value = is_in_memory(node) ? p_context.places.emit(node) : moved_values.emit_registers(value, moved_values.get_moved_type(value)).front(), .size = std::nullopt};
+            }
             case ast_node_types::operation: return emit_operation(node);
             case ast_node_types::length_of_statement: return {.value = length_emitter(p_context).emit(node), .size = std::nullopt};
-            case ast_node_types::member_access:
+            case ast_node_types::byte_length: return {.value = character_emitter(p_context).emit_byte_length(node), .size = std::nullopt};
             case ast_node_types::subscript:
+                if (type_checker::is_character_of_text(node)) {
+                    return {.value = character_emitter(p_context).emit(node), .size = std::nullopt};
+                }
+
+                return {.value = stored_value_emitter(p_context).emit(node), .size = std::nullopt};
+            case ast_node_types::member_access:
             case ast_node_types::this_reference:
             case ast_node_types::variable_reference: return {.value = stored_value_emitter(p_context).emit(node), .size = std::nullopt};
             case ast_node_types::zero_value: return {.value = is_in_memory(node) ? p_context.places.emit(node) : zero_value_emitter(p_context).emit(*node.related_type_expression), .size = std::nullopt};

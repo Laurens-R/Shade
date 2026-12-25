@@ -29,13 +29,13 @@ An `external_function` has:
 
 | Field | For | Contents |
 |---|---|---|
-| `kind` | both | host or C |
+| `kind` | both | host or C. Two other kinds call and release a [function value of the host](functions-as-values.md#values-that-the-host-makes). |
 | `declaration` | both | the path, the types of the parameters and the return type, as in Shade |
 | `signature` | both | the types of the registers |
 | `c_signature` | C | the type of each parameter and of the result, with its sign, and whether there are variable arguments |
 | `libraries` | C | for each attribute: the platform or nothing, the library and the name |
 
-A `function_declaration` contains types as text, such as `i32` or `const ref string`. That is the [name of a type](../type-checker.md) in the compiler, with the full path of everything in it. The runtime makes the same text for a C++ type, and compares the two. `const` before a parameter that is a copy is left out, because the caller does not notice it.
+A `function_declaration` contains types as text, such as `i32` or `const ref string`. That is the [name of a type](../type-checker.md) in the compiler, with the full path of everything in it. The runtime makes the same text for a C++ type, and compares the two. `const` before a parameter or result that is a copy is left out, because the caller does not notice it: it has a copy of its own. That also holds for one with a function type, and for the parameters and results in a function type at any depth: `const ref func(const i32) -> const i32` becomes `ref func(i32) -> i32`. A result such as `const ref point`, `const ptr i32` or `const i32[]` keeps its `const`, because that is about what it refers to.
 
 The program also gets a list of **functions for the host**: the declaration and the number of each function that [`find_function`](../../runtime/host-interface.md#calling-shade) can find. A `private` function, a function in a private module, a method, a lambda and a template are not in the list.
 
@@ -127,7 +127,7 @@ The host can keep a [function value](../function-values.md) and call it later. S
 
 The word is in front of the [check of the stack](machine-layer.md#check-of-the-stack), which is where the address of a function points to. It is never executed.
 
-A function value never contains the address of a C function itself. Part 6 makes a small function around it, which gets the same word.
+A function value never contains the address of an external function itself. The compiler makes [a function around it](functions-as-values.md#external-functions), which has the same word.
 
 ## Structs and addresses
 
@@ -135,7 +135,7 @@ This is added in part 3. In the bytecode, `call_external` passes values as every
 
 | Type in the `c_signature` | Used for | What C receives |
 |---|---|---|
-| `address` | `ptr`, `ref`, `T[n]` | the address |
+| `address` | `ptr`, `ref`, `T[]`, `T[n]`, `string` | the address |
 | `struct` | a struct as parameter or result | the struct itself |
 
 - A `ref` parameter only passes its address, and null is allowed. For a `ref` as result, the emitter adds the size.
@@ -172,7 +172,7 @@ The functions for the tests are added to `tests/c_library`: structs of 1, 2, 3, 
 | `shared` | `platform` | The platforms and `current_platform` |
 | `shared/bytecode` | `external_function`, `external_library`, `function_declaration`, `callable_function`, `c_type`, `c_struct`, `c_value_type`, `c_signature` | Only data. A `callable_function` is a function that the host can call. |
 | | `external_function_verifier`, `c_type_verifier` | The rules of [Verification](#verification) |
-| `compiler/emit/calls` | `argument_emitter` | Also the arguments for C, which only gets the address of a `ref` or fixed array |
+| `compiler/emit/calls` | `argument_emitter` | Also the arguments for C, which only gets the address of a `ref`, array or [text](strings.md#c) |
 | `compiler/emit` | `external_function_emitter` | The list of external functions, from the attributes |
 | | `c_type_translator` | What C receives for a type |
 | | `function_declarations` | The declaration of a function |

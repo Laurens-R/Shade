@@ -231,7 +231,7 @@ TEST(conditional_expressions, null_branches) {
         {"(c ? null : null) == null;", error("3:4", unknown_null)},
         {"(c ? null : null) + 1;", error("3:4", unknown_null)},
         {"length(c ? null : null);", error("3:8", "`length` can only be used for an array or a string.")},
-        {"foreach (i32 x in c ? null : null) { }", error("3:19", "A `foreach` can only go through the elements of an array.")}
+        {"foreach (i32 x in c ? null : null) { }", error("3:19", "A `foreach` can only go through the elements of an array or the characters of a string.")}
     }) {
         SCOPED_TRACE(body);
         EXPECT_EQ(describe(body), expected);

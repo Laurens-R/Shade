@@ -96,7 +96,7 @@ The type and the operator depend on the place:
 | argument | the type of the parameter | `<-` for a `move` node, and otherwise that of [Passing arguments](../language/functions.md#passing-arguments) |
 | element of an array list | the type of the elements | as for an argument |
 | default value of a parameter or field | the type of the parameter or field | as for an argument. The parser has checked the operator that is written. |
-| `return` | the return type | as for an argument. `value_copy_check` and `reference_target_check` know that a local variable is moved. |
+| `return` | the return type | as for an argument. `move_source_check`, `value_copy_check` and `reference_target_check` know that a local variable is moved. |
 | exit code | `i32` | `=` |
 | variable of a `foreach` | the type of the variable | `=` or `:=`, see [foreach](parser/bodies.md#foreach) |
 | captured variable of a lambda | the type of the field | as in the AST |
@@ -195,7 +195,7 @@ The walker follows the order in which the program runs, and not the order of the
 | `if` with its `else if` and `else` | each condition, with a branch for its body |
 | `while` | condition, body, back to the condition |
 | `for` | initializer, condition, body, update, back to the condition |
-| `foreach` | the array, the variable, body, back to the variable. If the array is a variable, it is read again before each pass, because its [length](../language/statements.md#foreach) is. |
+| `foreach` | the array, the variable, body, back to the variable. If the array is a variable, it is read again before each pass, because its [length](../language/statements.md#foreach) is. A string is only read once. |
 
 - The nodes of an `else if` and `else` follow the `if` in the same list, see [AST nodes](parser/ast.md#ast-nodes). The walker handles them together.
 - A `sizeof` is never executed, so nothing in it counts as a use.
@@ -236,7 +236,7 @@ A variable of a module that is moved in a function, and a captured variable that
 
 A `const` field or variable has no such move at all: `move_source_check` reports it. A field that misses its value in a constructor is only reported by `constructor_field_check`, also if it is moved and its type has no zero value.
 
-A variable that has a fact also gets its zero value if [other code can still reach it](../language/types/references.md#moving). If its type has none, `move_source_check` remembers the move. It reports it at `on_function_end` if a lambda in that function captures the variable by reference and it is not a reference itself, and at `on_program_end` if a function uses the variable of the module. Only then is all code that could reach it known.
+A variable that has a fact also gets its zero value if [other code can still reach it](../language/types/references.md#moving). If its type has none, `move_source_check` remembers the move. It reports it at `on_function_end` if a lambda in that function captures the variable by reference and it is not a reference itself, and at `on_program_end` if a function uses the variable of the module. Only then is all code that could reach it known. A local variable or parameter after [`return`](../language/statements.md#return), or in a branch of a `? :` there, is such a move too.
 
 A check asks for its facts at the start of a function. The facts of all checks are next to each other in one array of bits, so combining two paths is a single `or` over that array, whatever the number of checks is.
 

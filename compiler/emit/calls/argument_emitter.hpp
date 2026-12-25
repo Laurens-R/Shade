@@ -23,8 +23,10 @@ namespace shade {
         private:
             function_context &p_context;
 
-            /// The same as `emit_value` for a parameter of C, which only gets the address of a `ref` or fixed array.
-            void emit_for_c(const ast_node &node, const type_expression &type, std::vector<register_number> &registers);
+            /// The same as `emit_value` for a parameter of C, which only gets the address of a `ref`, fixed array or text. C does not release anything, so the statement keeps every text that the value uses. The last argument tells whether a later argument can replace such a text.
+            void emit_for_c(const ast_node &node, const type_expression &type, std::vector<register_number> &registers, bool can_be_replaced);
+            /// A struct with strings, as a copy that C can change without an effect on what is released.
+            void emit_struct_with_texts_for_c(const ast_node &node, const type_expression &type, std::vector<register_number> &registers, bool can_be_replaced);
             /// The type of an argument for `...`, which has no parameter.
             static type_expression get_variable_type(const ast_node &node);
 
@@ -36,6 +38,9 @@ namespace shade {
 
             /// Adds the arguments in the order of the parameters. One that is left out gets its default value. Returns what C receives for the arguments of `...`.
             std::vector<c_value_type> emit(const ast_node &call, const function_definition &function, std::vector<register_number> &registers, const argument_handler &after_argument = {});
+
+            /// The same for the call of a value, of which the type only has the types of the parameters.
+            void emit(const ast_node &call, const std::vector<type_expression> &parameter_types, std::vector<register_number> &registers);
 
             /// Adds the default value of every parameter.
             void emit_defaults(const function_definition &function, std::vector<register_number> &registers);

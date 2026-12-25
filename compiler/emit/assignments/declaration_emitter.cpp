@@ -19,6 +19,7 @@
 #include "../places/variable_emitter.hpp"
 #include "../storage_place.hpp"
 #include "../temporary_places.hpp"
+#include "../texts/text_emitter.hpp"
 #include "../type_translator.hpp"
 #include "moved_array_replacer.hpp"
 #include "value_assignment_emitter.hpp"
@@ -59,7 +60,9 @@ namespace shade {
     void declaration_emitter::emit(const ast_node &node) {
         const auto &type = *node.related_type_expression;
         const auto *const module_variable = module_variable_states::find_definition(node.variable);
-        const bool needs_release = release_rules::needs_release(type);
+        //nothing has to count a constant text, because it is never released
+        const bool has_constant_text = type.is_const && type_translator::is_text(type) && node.get_child_node_count() > 0 && text_emitter::is_constant(node.get_child_node(0).get_child_node(1));
+        const bool needs_release = release_rules::needs_release(type) && !has_constant_text;
         const bool has_old_value = is_visible(module_variable) && p_context.variable_states.is_used(*module_variable);
 
         type_translator::get_storage(type);
@@ -85,6 +88,8 @@ namespace shade {
             }
         }
 
-        p_context.scopes.add_variable(node.variable, type, function_context::get_position(*node.token));
+        if (needs_release) {
+            p_context.scopes.add_variable(node.variable, type, function_context::get_position(*node.token));
+        }
     }
 } // shade

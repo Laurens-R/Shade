@@ -67,10 +67,48 @@ TEST(specification_examples, valid_references) {
 TEST(specification_examples, valid_conversions) {
     expect_valid("i64 a = i; f64 b = i; f64 d = u; u8 e = 5; f32 g = 1.5; f64 h = 3; i64 j = u; wide(i); wide(u, i); wide(5, 2);");
     expect_valid("i32 a = c ? 1 : n; i64 b = c ? i : l; string t = null; string v = c ? \"a\" : null; u8 w = c ? 1 : 200;");
-    expect_valid("u64 a = 0xFFFFFFFFFFFFFFFF; u64 b = sizeof(point); i32 d = i32(sizeof(point)); u8 e = 'a'; u8 g = s[0];");
+    expect_valid("u64 a = 0xFFFFFFFFFFFFFFFF; u64 b = sizeof(point); i32 d = i32(sizeof(point)); u8 e = 'a'; char g = s[0];");
     expect_valid("bool a = i; bool b = r; bool d = s; if (i) { } while (r) { break; } a = !i;");
     expect_valid("i += 1; i <<= 2; l = i; l += i; p.x = 5; p = { x = 1, y = 2 }; p = point(); p = q;");
     expect_valid("i64[] a := null; owned i64[] b := { 1, i, 3 }; f64[2] d = { 1, 2.5 }; b[0] = i; d = { i, 2 }; exit i;");
+}
+
+//see /docs/language/types/primitive-types.md
+TEST(specification_examples, valid_texts) {
+    expect_valid("char a = 'é'; char b = '😀'; bool d = a == 'é'; u32 e = u32(a); a = char(233);");
+    expect_valid("string a = \"hello\"; string b = a; a += \"!\"; string t = \"héllo\"; u64 d = length(t); char e = t[1]; u64 g = byte_length(t); const ref char h := t[0];");
+    expect_valid("string result = \"\"; foreach (char x in \"héllo\") { if (x != 'l') { result += x; } }");
+    expect_valid("string a = substring(s, 0, 2); a = substring(s, 5, 0); a = substring(s, 4, 9); a = substring(s, i, l);");
+    expect_valid("string a = \"total: \" + 5; a = 1 + 2 + \"a\"; a = \"a\" + 'b'; u8 e = 'b'; a = \"a\" + e; a = \"a\" + char(e); a = string('b'); a = string(e); a = 'b';");
+    expect_valid("var a = 'b'; char b = 'b'; u8 d = 'b'; u8 e = d - 'a'; var g = 'a' + 1; i64 h = g;");
+    expect_valid("foreach (char x in \"h€\") { } foreach (var x in s) { s = \"\"; }");
+    expect_valid("const ptr u8 a := ptr(s);");
+}
+
+TEST(specification_examples, invalid_texts) {
+    expect_one_error("s[0] = 'j';");
+    expect_one_error("s[0]++;");
+    expect_one_error("s[0] += 1;");
+    expect_one_error("ref char a := s[0];");
+    expect_one_error("ptr char a := s[0];");
+    expect_one_error("u8 a = s[0];");
+    expect_one_error("u8 d = '€';");
+    expect_one_error("char g = 98;");
+    expect_one_error("char g = 'a'; g++;");
+    expect_one_error("char g = 'a'; i32 h = g;");
+    expect_one_error("char g = 'a'; g = i;");
+    expect_one_error("char g = 'a'; if (g) { }");
+    expect_one_error("char g = 'a'; g + 1;");
+    expect_one_error("foreach (ref char x in s) { }");
+    expect_one_error("foreach (u8 x in s) { }");
+    expect_one_error("ptr u8 a := ptr(s);");
+    expect_one_error("byte_length(i);");
+    expect_one_error("substring(s, 0);");
+    expect_one_error("substring(s, 0, 1.5);");
+}
+
+TEST(specification_examples, damaged_texts) {
+    expect_no_crash_if_damaged("func f(string s, char c) { foreach (var x in s) { s += x; } char a = s[0]; c = char(u8('b')); a = c == 'b' ? 'x' : c; u64 n = byte_length(substring(s, 1, 'a')); }");
 }
 
 TEST(specification_examples, valid_copies) {

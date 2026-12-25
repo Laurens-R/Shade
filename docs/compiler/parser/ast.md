@@ -30,6 +30,8 @@ An `ast_node` has two lists of nodes: *children* and *arguments*. Their meaning 
 | `conditional_else` | | the body |
 | `conditional_expression` | 0: condition, 1: value if true, 2: value if false | |
 | `lambda` | an `assignment` for each captured variable, see [Lambdas](lambdas.md#ast) | |
+| `substring` | | 0: the string, 1: the start, 2: the number of characters |
+| `byte_length` | | 0: the string |
 | `length_of_statement` | | 0: the array or string |
 | `loop_for` | 0: initializer, 1: condition, 2: update | the body |
 | `loop_foreach` | 0: the `variable_definition` of the variable, 1: the array | the body |
@@ -57,7 +59,8 @@ The other fields:
 | `related_type`, `related_type_expression` | The type of a constant, a variable, a field, an element, or the result of a call. `owned_type_expression` keeps the type alive if it is not stored in a definition, such as that of an element. Also that of an operator, conversion, `move`, `initializer_list`, `array_list`, `array_alloc` or `alloc`, which is an `owned ref`. For a [compound assignment](expressions.md#compound-operators), the type of the calculation; every other assignment has none. For `ptr(...)`, it has no `type`, see [Explicit conversions](expressions.md#explicit-conversions). Empty for `null_value`, because its type follows from the context. |
 | `variable` | Only for a `variable_reference`, `variable_definition` or `member_access`: a `variable_identity`, which tells whether it is a parameter, a local variable, a field or a variable of a module, and its index in the list of its owner. The name is not enough, because two blocks after each other can both have an `x`. Something that a lambda has captured is a field. The kind is `none` if the variable is not known, such as a member of a generic parameter. |
 | `constant_value` | Only for a `variable_reference` to a [constant](constants.md#what-is-stored): the node of its initial value, shared with `variable_expression` of the variable |
-| `related_function_definition` | The function or constructor that is called, or the function that is used as a value. For a `lambda`, its method. For a generic function, this is the [instance](function-instances.md#instances-of-generic-functions). Empty for a call to a value with a function type. |
+| `text_length` | Only for a `+` that joins [constants](../type-checker.md#constant-strings): the number of bytes of the text |
+| `related_function_definition` | The function or constructor that is called, or the function that is used as a value. If that is an external function, it is the [function around it](../code-generation/functions-as-values.md#external-functions). For a `lambda`, its method. For a generic function, this is the [instance](function-instances.md#instances-of-generic-functions). Empty for a call to a value with a function type. |
 | `is_unary_operation`, `is_binary_node` | Whether the operator has one operand, and whether children 0 and 1 are a left and a right operand |
 | `is_postfix` | For an `increment`: whether the operator comes after the operand, so that the value of the node is the old one |
 | `measured_type` | For a `sizeof_statement`: the type of which the size is asked, see [Size of a type](expressions.md#size-of-a-type) |

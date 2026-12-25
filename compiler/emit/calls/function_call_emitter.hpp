@@ -18,7 +18,7 @@ namespace shade {
     class function_context;
     struct ast_node;
 
-    /// Emits a call to a function, method or constructor. See /docs/compiler/code-generation/structs-and-references.md#calls.
+    /// Emits a call to a function, method, constructor or function value. See /docs/compiler/code-generation/structs-and-references.md#calls.
     class function_call_emitter {
         private:
             function_context &p_context;

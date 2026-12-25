@@ -14,6 +14,7 @@
 #include <runtime/memory/memory_origin.hpp>
 #include <runtime/runtime.hpp>
 #include <runtime/runtime_error.hpp>
+#include <runtime/standard_output.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "print_functions.hpp"
@@ -111,6 +112,7 @@ namespace shade {
     }
 
     int32_t command::run(const std::span<const std::string_view> arguments, std::ostream &errors) {
+        standard_output::write_bytes_unchanged();
         const auto file = read_arguments(arguments);
 
         if (!file) {

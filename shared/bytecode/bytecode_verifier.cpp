@@ -11,6 +11,7 @@
 #include "block_verifier.hpp"
 #include "bytecode_number.hpp"
 #include "external_function_verifier.hpp"
+#include "function_signature.hpp"
 #include "host_function_verifier.hpp"
 #include "instruction_verifier.hpp"
 #include "opcode_table.hpp"
@@ -81,7 +82,7 @@ namespace shade {
 
             const auto &signature = program.functions[get_index(*function)].signature;
 
-            if (!signature.parameters.empty() || !signature.results.empty()) {
+            if (signature != function_signature{}) {
                 return std::format("The {} function cannot have parameters or results.", name);
             }
         }
@@ -99,6 +100,12 @@ namespace shade {
         for (const auto &callable : program.callable_functions) {
             if (get_index(callable.function) >= program.functions.size()) {
                 return std::format("The function \"{}\" for the host does not exist.", callable.declaration.path);
+            }
+        }
+
+        for (const auto &type : program.function_types) {
+            if (get_index(type.function) >= program.functions.size()) {
+                return std::format("The function for the type `{}` of the host does not exist.", type.name);
             }
         }
 

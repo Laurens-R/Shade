@@ -64,7 +64,7 @@ namespace shade {
         const auto &name_token = tokens[name_range->to_token_index];
 
         //a literal such as `5` or `true` is never the name of a type
-        if (name_token.kind != token_kind::name || symbol_utils::is_primitive_literal(name_token.text) || name_token.has_spelling(spelling::variables::literal_null)) {
+        if (name_token.kind != token_kind::name || token_utils::is_primitive_literal(name_token) || name_token.has_spelling(spelling::variables::literal_null)) {
             return std::nullopt;
         }
 

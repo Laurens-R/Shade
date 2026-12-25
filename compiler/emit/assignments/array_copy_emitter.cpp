@@ -14,6 +14,7 @@
 #include "../../ast/variable_identity.hpp"
 #include "../../lexer/language_token.hpp"
 #include "../../meta/source_position.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../array_reference_emitter.hpp"
 #include "../creation/array_list_emitter.hpp"
@@ -23,7 +24,9 @@
 #include "../lifetimes/release_emitter.hpp"
 #include "../lifetimes/release_rules.hpp"
 #include "../temporary_places.hpp"
+#include "../texts/share_function_emitter.hpp"
 #include "value_assignment_emitter.hpp"
+#include "value_replacer.hpp"
 
 namespace shade {
     array_copy_emitter::array_copy_emitter(function_context &context) : p_context(context) {
@@ -33,12 +36,31 @@ namespace shade {
         return value.type != ast_node_types::array_list && value.related_type_expression->is_dynamic_array();
     }
 
+    bool array_copy_emitter::has_new_elements(const ast_node &value) {
+        //without an array, nothing else uses its elements. It is a runtime error before anything is copied.
+        if (type_checker::is_null(value)) {
+            return true;
+        }
+
+        if (!is_in_block(value)) {
+            return value.type == ast_node_types::array_list || value_assignment_emitter::has_new_value(value);
+        }
+
+        switch (value.type) {
+            case ast_node_types::array_alloc:
+            case ast_node_types::move: return true;
+            case ast_node_types::conditional_expression: return has_new_elements(value.get_argument_node(1)) && has_new_elements(value.get_argument_node(2));
+            case ast_node_types::function_call: return value.related_type_expression->is_owned;
+            default: return false;
+        }
+    }
+
     emitted_array array_copy_emitter::emit_source(const ast_node &value, const type_expression &element_type, temporary_places &temporaries) {
         const bool is_list = value.type == ast_node_types::array_list;
 
         if (!is_list && (is_in_block(value) || !value_assignment_emitter::has_new_value(value))) {
             //the elements can only be moved out of a new array, so nothing else may release them
-            return array_reference_emitter(p_context).emit_checked(value, release_rules::needs_release(element_type));
+            return array_reference_emitter(p_context).emit_checked(value, release_rules::needs_release(element_type) && has_new_elements(value));
         }
 
         auto &builder = p_context.builder;
@@ -56,7 +78,7 @@ namespace shade {
     }
 
     void array_copy_emitter::release_source(const ast_node &value, const type_expression &element_type, const emitted_array &source) {
-        if (is_in_block(value) && release_rules::needs_release(element_type)) {
+        if (is_in_block(value) && release_rules::needs_release(element_type) && has_new_elements(value)) {
             p_context.set_position(*value.token);
             p_context.builder.calls.call_runtime(runtime_function::free_block, {source.address});
         }
@@ -99,6 +121,18 @@ namespace shade {
 
     void array_copy_emitter::replace_elements(const ast_node &value, const type_expression &element_type, const emitted_array &target, const emitted_array &source, temporary_places &temporaries, const variable_identity &variable, const source_position &position) {
         release_emitter releases(p_context);
+
+        if (release_rules::needs_release(element_type) && !has_new_elements(value)) {
+            //the release stores null in the old elements, which would also change the new ones if they are the same
+            value_replacer(p_context).emit_if_other_place(target.address, source.address, [&] {
+                p_context.set_position(position);
+                p_context.share_functions.emit_elements(p_context.builder, element_type, source.address, source.length);
+                p_context.flags.emit_if_set(variable, [&] { releases.emit_elements(element_type, target, position); });
+                copy_elements(element_type, target, source);
+            });
+
+            return;
+        }
 
         if (!release_rules::runs_destructor(element_type)) {
             p_context.flags.emit_if_set(variable, [&] { releases.emit_elements(element_type, target, position); });
@@ -147,14 +181,26 @@ namespace shade {
         const source_position position = function_context::get_position(*value.token);
         temporary_places temporaries(p_context, position);
         const auto source = emit_source(value, element_type, temporaries);
-        copy_first_value(type, address, source, position);
+
+        if (has_new_elements(value)) {
+            write_elements(type, address, source, position);
+        } else {
+            copy_first_value(type, address, source, position);
+        }
+
         release_source(value, element_type, source);
         temporaries.give_back();
     }
 
-    void array_copy_emitter::copy_first_value(const type_expression &type, const register_number address, const emitted_array &source, const source_position &position) {
+    void array_copy_emitter::write_elements(const type_expression &type, const register_number address, const emitted_array &source, const source_position &position) {
         const emitted_array target = {.address = address, .length = p_context.builder.constants.integer(bytecode_type::i64, type.array_parts.front().size)};
         check_lengths(target, source, position);
         copy_elements(type.get_element_type(), target, source);
+    }
+
+    void array_copy_emitter::copy_first_value(const type_expression &type, const register_number address, const emitted_array &source, const source_position &position) {
+        write_elements(type, address, source, position);
+        p_context.set_position(position);
+        p_context.share_functions.emit(p_context.builder, type, address);
     }
 } // shade

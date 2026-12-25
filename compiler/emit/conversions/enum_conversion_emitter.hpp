@@ -37,6 +37,8 @@ namespace shade {
             static bool needs_check(const type_expression &from, const type_expression &to);
 
             void check(register_number value, const type_definition &type, const language_token &token);
+            /// The same for a function that is not in the source. The error has the position that the builder has now.
+            void check(register_number value, const type_definition &type);
     };
 } // shade
 

@@ -9,6 +9,8 @@ This document describes how a program that has been checked by the [code analysi
 | [Translation](code-generation/translation.md) | how each part of the language becomes bytecode, and the order in which it is built |
 | [Structs, arrays and references](code-generation/structs-and-references.md) | the same for part 3: enums, structs, fixed arrays, `ref` and `ptr` |
 | [Objects and ownership](code-generation/objects-and-ownership.md) | the same for part 4: `new`, destructors, moving and dynamic arrays |
+| [Strings](code-generation/strings.md) | the same for part 5 |
+| [Functions as values](code-generation/functions-as-values.md) | the same for part 6: function values and lambdas |
 | [Backend](code-generation/backend.md) | how bytecode becomes machine code that can be run |
 | [Machine layer](code-generation/machine-layer.md) | the basic operations, and how each processor does them |
 | [Limits](code-generation/limits.md) | the largest sizes, which are the same on every platform |

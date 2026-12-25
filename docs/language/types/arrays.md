@@ -73,7 +73,7 @@ change(nodes);              // error
 
 ## Using an array
 
-An element is accessed with `items[i]`. The first element has index 0.
+An element is accessed with `items[i]`. The first element has index 0. The index must have an integer type. No other type is converted to one automatically, so write `items[i32(x)]` for a floating-point number.
 
 Access is always bounds-checked, in debug and release builds:
 
@@ -105,7 +105,7 @@ owned i32[] e <- c;         // move; c cannot be used afterwards
 owned i32[] f := c;         // error: use <-
 ```
 
-`length(items)` gives the number of elements of a fixed or dynamic array, as a `u64`. It also works for [strings](primitive-types.md#strings).
+`length(items)` gives the number of elements of a fixed or dynamic array, as a `u64`. For a [string](primitive-types.md#strings), it gives the number of characters.
 
 The elements of an array can be arrays themselves, with any number and combination of `[]` and `[n]`. Indexes follow the order in which the brackets are written.
 
@@ -162,6 +162,7 @@ i32[] row := d[1];                  // refers to the row
 | Invalid size of the elements | A size after the first one in an array value is known during compilation, and is less than 1 | compile |
 | Size is not used | A size that is not known during compilation follows a `[]`, as in `i32[n][][m]` | compile |
 | No memory left | There is no memory left for a new dynamic array or a copy of one | runtime |
+| Index is not an integer | The index of an array, [string](primitive-types.md#strings) or [`ptr`](references.md#index-on-a-pointer) has another type, such as an `f64`, `bool` or `char` | compile |
 | Index out of bounds | An index is negative, or not less than the number of elements | compile, runtime |
 | Array cannot be copied | `=` is used with an existing array whose elements cannot be [copied](../structs.md#copying-and-moving) | compile |
 | Different number of elements | `=` is used with an array or list that has another number of elements than the target | compile, runtime |

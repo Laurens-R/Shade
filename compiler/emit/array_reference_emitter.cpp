@@ -12,6 +12,7 @@
 
 #include "../ast/ast_node.hpp"
 #include "../compiler_exception.hpp"
+#include "../meta/type_checker.hpp"
 #include "../meta/type_expression.hpp"
 #include "calls/function_call_emitter.hpp"
 #include "creation/new_array_emitter.hpp"
@@ -61,6 +62,10 @@ namespace shade {
             return {.address = constants.address(0), .length = constants.integer(bytecode_type::i64, 0)};
         }
 
+        if (type_checker::is_null(node)) {
+            return emit_conditional(node, has_owner);
+        }
+
         const auto &type = *node.related_type_expression;
         //this also refuses the elements that are not supported yet
         type_translator::get_storage(type);
@@ -102,7 +107,7 @@ namespace shade {
     emitted_array array_reference_emitter::emit_checked(const ast_node &node, const bool has_owner) {
         const auto array = emit(node, has_owner);
 
-        if (node.type == ast_node_types::null_value || node.related_type_expression->is_dynamic_array()) {
+        if (type_checker::is_null(node) || node.related_type_expression->is_dynamic_array()) {
             p_context.set_position(*node.token);
             p_context.builder.checks.check_null(array.address);
         }

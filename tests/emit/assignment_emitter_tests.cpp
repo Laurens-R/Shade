@@ -338,7 +338,21 @@ TEST(assignment_emitter, check_of_a_compound_division_has_the_line_of_the_operat
 )");
 }
 
-TEST(assignment_emitter, other_types_are_not_supported_yet) {
-    expect_not_supported("func test() { string a; }");
-    expect_not_supported("struct person { string name; } func test() { person a; }");
+TEST(assignment_emitter, function_value_with_an_owner) {
+    //the old lambda is released before the owner gets a new value
+    expect_code("struct person { owned ref func() name; } func test(ref person a) { a.name := null; }", "test", R"(  block 0 (%0: address, %1: i64):
+    %2 = slot_address 0
+    store address %2, 0, %0
+    store i64 %2, 8, %1
+    %3 = slot_address 0
+    %4 = load address %3, 0
+    check_null %4 at 0:1
+    %5 = offset_address %4, 0
+    %6 = load address %5, 8
+    %7 = constant address 0
+    store address %5, 0, %7
+    store address %5, 8, %7
+    call 3, %6 at 0:1
+    return
+)");
 }

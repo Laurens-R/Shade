@@ -31,6 +31,8 @@ namespace shade::limits {
     inline constexpr size_t reserved_stack_size = 128 * kibibyte;
     /// What stays free at the end of the stack of a thread, because the operating system uses it to notice that the stack is full.
     inline constexpr size_t guard_stack_size = 64 * kibibyte;
+    /// The stack pointer is always a multiple of this when a function is called, on every platform.
+    inline constexpr size_t stack_alignment = 16;
     /// The smallest part of the stack that an operating system makes usable at once.
     inline constexpr size_t smallest_page_size = 4 * kibibyte;
     /// What all calls in Shade can use together.
@@ -47,12 +49,17 @@ namespace shade::limits {
     /// The largest alignment of a type: that of an address and of the largest numbers.
     inline constexpr size_t maximum_alignment = 8;
 
+    /// The place on the stack for the text of a number or character. `number_text` checks that every number fits.
+    inline constexpr size_t loose_text_size = 32;
+
     //calls
 
-    /// The number of parameters that the machine layer passes directly. If there are more, the last ones are passed in memory.
-    inline constexpr size_t maximum_direct_parameter_count = 32;
-    /// The number of parameters or arguments of a C function. It cannot get the last ones in memory, because it does not know that rule of Shade.
-    inline constexpr size_t maximum_c_value_count = maximum_direct_parameter_count;
+    /// The number of parameters that a function in the machine layer can have.
+    inline constexpr size_t maximum_machine_parameter_count = 32;
+    /// The number of parameters of a function of Shade that are passed directly. If there are more, the last ones are passed in memory. One place stays free for the object of a function value.
+    inline constexpr size_t maximum_direct_parameter_count = maximum_machine_parameter_count - 1;
+    /// The number of parameters or arguments of a C function. It cannot get the last ones in memory, because it does not know that rule of Shade. It never gets an object.
+    inline constexpr size_t maximum_c_value_count = maximum_machine_parameter_count;
     /// A struct can take this many registers in a call of a C function, also as a result.
     inline constexpr size_t c_struct_value_count = 4;
 
@@ -64,6 +71,10 @@ namespace shade::limits {
     inline constexpr size_t maximum_instance_level = 64;
     /// The number of characters in the full name of an instance. A name that doubles at each level, as in `pair<T, T>`, would use all memory long before the maximum level.
     inline constexpr size_t maximum_instance_name_length = 65'536;
+    /// A list of at most this many definitions is searched one by one for a name. That is faster than a table for a short list. See /docs/compiler/parser/definitions.md#finding-a-name.
+    inline constexpr size_t names_without_table = 16;
+    /// The number of bytes of a text that the compiler calculates from constants. Constants that each join the one before them twice would use all memory after a few lines.
+    inline constexpr size_t maximum_constant_text_length = 16 * mebibyte;
 
     //what the platforms can do, which the limits above must respect
 
@@ -81,6 +92,8 @@ namespace shade::limits {
     static_assert(maximum_temporary_slot_size < maximum_slots_size, "A temporary place would not fit on the stack.");
     static_assert(maximum_function_size * maximum_code_size_per_instruction <= shortest_conditional_jump, "A jump in the largest function would not reach its target on every platform.");
     static_assert(maximum_program_size * maximum_code_size_per_instruction <= shortest_call, "A call in the largest program would not reach its function on every platform.");
+    static_assert(maximum_direct_parameter_count < maximum_machine_parameter_count, "There is no room for the object of a function value.");
+    static_assert(maximum_c_value_count <= maximum_machine_parameter_count, "A call of a C function would have more values than the machine layer can pass.");
     static_assert(maximum_function_size <= maximum_program_size, "The largest function must fit in a program.");
     static_assert(maximum_slots_size + reserved_stack_size <= smallest_maximum_frame_size, "The stack of the largest function would not be possible on every platform.");
 } // shade::limits

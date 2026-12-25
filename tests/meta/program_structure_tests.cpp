@@ -23,14 +23,14 @@ using shade::type_definition;
 TEST(program_structure, primitive_types_are_registered) {
     shade::program_structure program;
 
-    for (const std::string_view name : {"bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "string"}) {
+    for (const std::string_view name : {"bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "char", "string"}) {
         const auto *type = program.get_type_definition(name);
         ASSERT_NE(type, nullptr) << name;
         EXPECT_TRUE(type->is_primitive) << name;
         EXPECT_EQ(type->related_module, program.get_global_module()) << name;
     }
 
-    EXPECT_EQ(program.get_types().size(), 12);
+    EXPECT_EQ(program.get_types().size(), 13);
 }
 
 TEST(program_structure, unknown_paths) {
@@ -96,7 +96,7 @@ TEST(program_structure, parent_must_exist) {
     EXPECT_FALSE(program.contains_type_definition("missing::a"));
     EXPECT_TRUE(program.get_modules().empty());
     EXPECT_TRUE(program.get_functions().empty());
-    EXPECT_EQ(program.get_types().size(), 12);
+    EXPECT_EQ(program.get_types().size(), 13);
 }
 
 TEST(program_structure, type_needs_a_path) {

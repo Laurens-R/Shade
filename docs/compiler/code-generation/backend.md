@@ -49,15 +49,56 @@ The backend does not know the texts of errors, and never throws one as an except
 | `bool` | `i8`, always 0 or 1 |
 | `address` | `i64` |
 
-Each register of the bytecode gets one `machine_register`.
+A register of the bytecode gets a `machine_register` when its value is made, except if it is a [known value](#known-values). Another value can [use that register again](#using-a-register-again) later.
+
+### Known values
+
+Many instructions only make an address or a constant. The backend does not make machine code for these. It uses the value directly in the instruction that needs it:
+
+| Instruction | What is known |
+|---|---|
+| `constant` of an integer, `bool` or `address` | the value |
+| `variable_address` `data_address` | the value, because the memory has a fixed address |
+| `slot_address` | the slot, with distance 0 |
+| `offset_address` | the same as its operand, with the offset added. If the operand is not known itself: its register and the offset. An address outside its slot is not known, because the machine layer only reaches the stack frame. |
+
+A `constant` of floating point is not a known value, because no instruction can use it directly.
+
+| Use | Becomes |
+|---|---|
+| address of a `load` or `store` | the slot or register with the distance, in the same instruction |
+| second operand of `add`, `subtract` and a comparison of integers | the constant in the same instruction |
+| any other use | the value is first put in a register |
+
+- What is known follows from the instruction that makes the value, and not from the order in which the code is generated. A block can come before the block that makes a value that it uses.
+- One instruction makes a value only once, also if it uses it as several operands. A call can use the same constant thousands of times.
+- The two sides of a `branch` are an exception: each one makes the values for its own arguments, because only one of them runs.
+- The values for the arguments of a jump are made before the first parameter of the block gets its new value.
+
+This does not change what the program does: only instructions without an effect are left out.
+
+### Using a register again
+
+`asmjit` compares each register with all others, so its time grows much faster than the size of the function. The backend therefore uses few registers: when the last use of a value has been lowered, its register is free for the next value of the same type.
+
+- This only happens if the value is made and used in one block. A parameter of a block, or a value that another block uses, always gets a new register, which is never used again. Otherwise, a block that comes earlier in the code but runs later, as in a loop, could overwrite it.
+- The register to which a known value adds an offset is not used again either, because it is needed at each use of that value.
+- A register that is only made for one instruction is free after that instruction.
+- A register becomes free after the whole instruction, so a result never has the register of an operand.
+
+`register_uses` counts the uses of each value in one pass before the function is lowered.
 
 ## Blocks
 
-Each block gets a label, and the blocks are placed in the order of the bytecode. A block without a path to it is skipped.
+Each block gets a label, and the blocks are placed in the order of the bytecode. A block without a path to it is skipped. `reachable_blocks` finds these, without the rest of `block_dominance`.
+
+A jump to the block that is placed directly after it is left out. The copies of its arguments stay.
 
 A jump with arguments first copies them to the registers of the parameters. All copies count as done at the same time: `block 1(%2, %1)` can swap two values. `argument_copier` therefore chooses the order, and uses an extra register if the copies form a circle.
 
 If a `branch` has arguments, it jumps to a small piece of code that copies them and then jumps to the block. The copies must not be done if the other side is chosen.
+
+If the instruction directly before a `branch` is a comparison, and nothing else in the function uses its result, they become one `jump_if`. The condition is never turned around, because that is not the same for a comparison with NaN.
 
 ## Checks
 
@@ -73,10 +114,10 @@ Most instructions are one operation of the machine layer. These are not:
 
 ### Failed checks
 
-A check becomes a `jump_if` to a piece of code at the end of the function, so that the normal path has no jump. That code gives the error and the number of the position to `leave`:
+A check becomes a `jump_if` or `jump_if_false` to a piece of code at the end of the function, so that the normal path has no jump. That code gives the error and the number of the position to `leave`:
 
 ```text
-    jump_if equal %divisor, 0 -> failed
+    jump_if_false %divisor -> failed
     ...
 failed:
     number = 2
@@ -93,13 +134,23 @@ division_failed:
 
 `execution_state` is the memory that the generated code and C++ share: the limit of the stack, the place to return to, and how the program ended. Each `machine_program` has one. `leave_reason` knows what the values of `leave` mean.
 
+## Constant data
+
+The bytecode only contains the texts. `program_memory` puts all of them in one piece of memory, each with its [two numbers](strings.md#how-a-string-is-stored) in front of it and a null character after it.
+
+- It is ordinary memory, apart from the machine code: the generated code changes the counts, and never runs it.
+- Each text starts at a multiple of 8, so that its numbers are aligned.
+- The number of characters is counted once, when the program is loaded. A text that is not valid UTF-8 is a mistake in the compiler, and gives a `backend_exception`.
+- It has one text for each number in the bytecode. The compiler takes care that equal texts have the same number.
+- It is not counted in the [memory of the program](../../runtime/memory.md#showing-and-limiting-memory), as the machine code.
+
 ## Position of a call
 
 An error inside a called function has to report the line of the call. For each call, a table contains a place in the code after it and its position, in the order of the code. The address to which a function returns is then enough to find the position. This costs no time while the program runs.
 
 - `asmjit` can place instructions between a call and the label that follows it. The position is therefore that of the first entry at or after the address, and not only one with exactly that address.
 - The small function for a [call from C++](#calls-from-c) also has an entry, with line 0.
-- In part 1, only the check of the stack uses this table.
+- The check of the stack uses this table, and so does a function that [reports at the caller](functions-as-values.md#position-of-an-error).
 
 ## Stack
 
@@ -127,24 +178,26 @@ The runtime determines the limit, because that depends on the operating system. 
 | | `call_positions` | The table with the position of each call |
 | `backend/lowering` | `function_lowering` | One function: its registers, slots and blocks |
 | | `lowering_context`, `program_lowering_context` | What all parts share for one function, and for the program |
-| | `parameter_passing` | Puts parameters in memory if there are more than 32 |
+| | `parameter_passing` | Puts parameters in memory if there are more than 31, and passes the object of a function value |
 | | `call_slot_sizes` | How much of the stack the calls of a function need, which counts in the check of the stack |
 | | `runtime_call_adapter` | The adapter of each function of the runtime |
 | | `register_types` | The type in the machine layer for each type of the bytecode |
 | | `instruction_lowering` | Chooses the class for an instruction, and does nothing else |
 | | `constant_lowering`, `memory_lowering`, `integer_lowering`, `float_lowering`, `comparison_lowering`, `conversion_lowering`, `check_lowering`, `call_lowering`, `block_end_lowering` | One for each [domain](code-organisation.md#domains) |
+| | `known_values` | What is [known](#known-values) about each register of the bytecode |
+| | `register_uses`, `register_pool` | How often each value is used and whether that is in one block, and the registers that can be [used again](#using-a-register-again) |
 | | `argument_copier` | The copies for the parameters of a block |
 | | `failure_exits` | The pieces of code at the end of a function that call `leave` |
 | | `entry_lowering` | The small function for each signature that C++ calls |
 | `backend/machine` | `machine_code` | The access to all operations, and the `CodeHolder` |
-| | `machine_type`, `machine_register`, `machine_label`, `machine_slot`, `machine_signature`, `machine_function`, `comparison_kind`, `stack_check`, `execution_state` | Only data |
+| | `machine_type`, `machine_register`, `machine_constant`, `machine_label`, `machine_slot`, `machine_signature`, `machine_function`, `comparison_kind`, `stack_check`, `execution_state` | Only data |
 | | `executable_code` | Owns the finished code, and starts it through `enter` |
 | | `machine_state`, `code_memory`, `processor_registers` | The connection with `asmjit`. Only the machine layer includes these. |
 | | `value_operations`, `integer_operations`, `float_operations`, `comparison_operations`, `conversion_operations`, `control_operations`, `function_operations` | One for each group of [operations](machine-layer.md#operations) |
 | | `program_entry` | `enter` and `leave` |
 | | `stack_check_operations` | The check in front of a function |
 
-In the folders of the processors, an operation of several steps gets a file of its own. For x64, these are `signed_division`, `unsigned_to_float` and `float_to_integer`.
+In the folders of the processors, an operation of several steps gets a file of its own. For x64, these are `signed_division`, `unsigned_to_float` and `float_to_integer`. `constant_operand` decides for each processor whether a constant fits in an instruction.
 
 ## Building
 

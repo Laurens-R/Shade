@@ -18,7 +18,10 @@ namespace shade {
         public:
             static cstring remove_global_prefix(const cstring &path);
 
-            /// A `::` inside the generic arguments of a type does not divide the path.
+            /// The parts of a path, as views of that path. A `::` inside the generic arguments of a type does not divide the path. An empty part is left out.
+            static std::vector<std::string_view> split(std::string_view path);
+
+            /// The same as `split`, but with texts of their own.
             static std::vector<cstring> get_parts_from_path(const cstring &path);
 
             static cstring get_path_from_parts(const std::vector<cstring> &parts);

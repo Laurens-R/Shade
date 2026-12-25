@@ -241,6 +241,7 @@ The compiler sees it for certain if one of these comes directly after `return`:
 
 - a local variable or an ordinary parameter, or a part of one, in a function that returns a `ref`, a `ptr` or a `T[]`
 - an object or array that a local variable or a parameter owns, or a part of one, in a function that returns a `ref`, `ptr` or `T[]` without `owned`. A part that is reached through a reference that owns nothing does not count.
+- a lambda itself, in a function that returns a `ref func` without `owned`
 - a lambda that has captured a local variable or an ordinary parameter by reference
 - a lambda that refers to an object or array that a local variable or a parameter owns, because it has [captured](functions.md#capturing-a-reference) that variable
 

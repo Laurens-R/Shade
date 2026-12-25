@@ -6,7 +6,7 @@
 #define SHADE_ENTRY_LOWERING_HPP
 
 #include <map>
-#include <utility>
+#include <tuple>
 #include <vector>
 
 #include <shared/bytecode/bytecode_type.hpp>
@@ -16,11 +16,11 @@
 #include "program_lowering_context.hpp"
 
 namespace shade {
-    /// Makes the functions that C++ calls: one for each signature. It gets the address of the arguments, that of the results, and that of the function to call. See /docs/compiler/code-generation/backend.md#calls-from-c.
+    /// Makes the functions that C++ calls: one for each signature. It gets the address of the arguments, of which the object is the last one, that of the results, and that of the function to call. See /docs/compiler/code-generation/backend.md#calls-from-c.
     class entry_lowering {
         private:
             const program_lowering_context &p_context;
-            std::map<std::pair<std::vector<bytecode_type>, std::vector<bytecode_type>>, machine_function> p_entries;
+            std::map<std::tuple<std::vector<bytecode_type>, std::vector<bytecode_type>, bool>, machine_function> p_entries;
 
             [[nodiscard]] machine_function lower(const function_signature &signature) const;
 

@@ -249,7 +249,7 @@ namespace shade {
 
             /// Whether the node is a field or element of something else than `this`.
             static bool is_part(const ast_node &node) {
-                return node.type == ast_node_types::subscript || (node.type == ast_node_types::member_access && !written_place::is_variable(node));
+                return (node.type == ast_node_types::subscript && !type_checker::is_character_of_text(node)) || (node.type == ast_node_types::member_access && !written_place::is_variable(node));
             }
 
             /// Visits the nodes of a variable. What happens to the variable depends on the code around it.
@@ -594,8 +594,11 @@ namespace shade {
                 walk_operand(array);
                 flow.begin_loop();
 
-                //the length is read again before each pass, see /docs/language/statements.md#foreach
-                if (written_place::is_variable(array)) {
+                const auto *const type = array.related_type_expression;
+                const bool is_array = type != nullptr && type->is_array();
+
+                //the length is read again before each pass, and the text of a string only once, see /docs/language/statements.md#foreach
+                if (is_array && written_place::is_variable(array)) {
                     notify_variable_use(variable_action::read, array);
                 }
 
@@ -656,6 +659,7 @@ namespace shade {
                     case ast_node_types::array_alloc: return walk_value<ast_node_types::array_alloc>(node);
                     case ast_node_types::array_list: return walk_array_list(node);
                     case ast_node_types::assignment: return walk_assignment(node);
+                    case ast_node_types::byte_length: return walk_value<ast_node_types::byte_length>(node);
                     case ast_node_types::constant_value: return walk_value<ast_node_types::constant_value>(node);
                     case ast_node_types::conversion: return walk_value<ast_node_types::conversion>(node);
                     case ast_node_types::enum_value: return walk_value<ast_node_types::enum_value>(node);
@@ -669,6 +673,7 @@ namespace shade {
                     case ast_node_types::null_value: return walk_value<ast_node_types::null_value>(node);
                     case ast_node_types::this_reference: return walk_this(node);
                     case ast_node_types::subscript: return walk_value<ast_node_types::subscript>(node);
+                    case ast_node_types::substring: return walk_value<ast_node_types::substring>(node);
                     case ast_node_types::variable_definition: return walk_definition(node);
                     case ast_node_types::variable_reference: return walk_variable(node, variable_action::read);
                     case ast_node_types::zero_value: return walk_value<ast_node_types::zero_value>(node);

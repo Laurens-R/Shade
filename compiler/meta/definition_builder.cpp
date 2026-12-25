@@ -5,7 +5,7 @@
 #include "definition_builder.hpp"
 
 #include <format>
-#include <string_view>
+#include <string>
 
 #include "../compiler_exception.hpp"
 #include "../lang/path_utils.hpp"
@@ -15,20 +15,29 @@
 
 namespace shade {
     namespace {
-        std::string_view get_kind_name(const generated_kind kind) {
-            switch (kind) {
-                case generated_kind::lambda:
-                    return "lambda";
+        /// Every instance parses the same position again, so the surrounding function of a lambda is part of its description.
+        std::string describe(const generated_origin &origin) {
+            switch (origin.kind) {
+                case generated_kind::lambda: {
+                    const auto *const function = origin.surrounding_function;
+                    const auto surroundings = function == nullptr ? "" : std::format(" of {}", function->full_path.to_c_string());
+
+                    return std::format("lambda {}:{}{}", origin.position.line, origin.position.column, surroundings);
+                }
+                case generated_kind::external_function_value:
+                    if (origin.external_function == nullptr) {
+                        throw compiler_exception("definition_builder: the external function is not known.");
+                    }
+
+                    return std::format("value of {}", origin.external_function->full_path.to_c_string());
             }
 
-            throw compiler_exception("get_kind_name: unknown kind of generated definition.");
+            throw compiler_exception("definition_builder: unknown kind of generated definition.");
         }
 
-        /// A name that cannot be written in the source. Every instance parses the same position again, so the surrounding function is part of it.
+        /// A name that cannot be written in the source.
         cstring create_path(const generated_origin &origin, const module_definition &module) {
-            const auto *const function = origin.surrounding_function;
-            const auto surroundings = function == nullptr ? "" : std::format(" of {}", function->full_path.to_c_string());
-            const cstring name(std::format("<{} {}:{}{}>", get_kind_name(origin.kind), origin.position.line, origin.position.column, surroundings));
+            const cstring name(std::format("<{}>", describe(origin)));
 
             return path_utils::remove_global_prefix(module.full_path + spelling::modules::module_separator + name);
         }
@@ -128,6 +137,6 @@ namespace shade {
         }
 
         type.calculate_offsets();
-        type.layout = layout_state::known;
+        type.set_layout_known();
     }
 } // shade

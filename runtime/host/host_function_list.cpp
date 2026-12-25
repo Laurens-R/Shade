@@ -70,6 +70,7 @@ namespace shade {
 
     std::vector<load_error> host_function_list::find_errors(const bytecode_program &program, const host_type_list &types) const {
         std::vector<load_error> errors;
+        std::vector<const function_declaration *> checked;
 
         for (const auto &external : program.external_functions) {
             if (external.kind != external_function_kind::host) {
@@ -77,6 +78,18 @@ namespace shade {
             }
 
             const auto &declaration = external.declaration;
+            const auto same_count = std::ranges::count_if(checked, [&](const function_declaration *other) { return other->is_same_function(declaration); });
+            checked.push_back(&declaration);
+
+            if (same_count > 0) {
+                //the other differences have been reported for the first one
+                if (same_count == 1) {
+                    errors.push_back({.kind = load_error_kind::function_is_ambiguous, .text = std::format("The program has more than one function `{}` with `@external_host`. They only differ in a `const` that C++ does not have.", declaration.get_text()), .path = declaration.path});
+                }
+
+                continue;
+            }
+
             const auto *const function = find(declaration);
 
             if (function == nullptr) {

@@ -12,6 +12,9 @@ namespace shade {
     /// Adds automatic conversions to the AST. See /docs/compiler/type-checker.md#conversions.
     class value_converter {
         public:
+            /// Whether `convert_to_type` does nothing, because the type is the same or void. The caller then does not have to copy the value.
+            static bool has_type(const ast_node &value, const type_expression &target);
+
             /// Gives a literal the type itself, and puts a conversion around every other value. Does nothing if the type is the same or void.
             static ast_node convert_to_type(const ast_node &value, const type_expression &target);
 

@@ -60,7 +60,12 @@ namespace shade {
     }
 
     std::vector<size_t> token_utils::find_assignments(const std::vector<language_token> &tokens, const token_part part, const bracket_kinds kinds) {
-        return find_tokens(tokens, part, kinds, [](const language_token &token) { return token.kind == token_kind::symbol && is_assignment_operation(get_operation_from_token(token)); });
+        return find_tokens(tokens, part, kinds, [](const language_token &token) {
+            //this is asked for every token, and nearly all of them can be excluded without looking up the operation
+            const bool can_be_assignment = token.kind == token_kind::symbol && (token.text.to_std_string_view().ends_with(spelling::variables::assignment) || token.has_spelling(spelling::variables::move_assignment));
+
+            return can_be_assignment && is_assignment_operation(get_operation_from_token(token));
+        });
     }
 
     std::vector<token_part> token_utils::split_outside_brackets(const std::vector<language_token> &tokens, const token_part part, const std::string_view separator, const bracket_kinds kinds) {
@@ -90,7 +95,12 @@ namespace shade {
     }
 
     bool token_utils::is_identifier(const language_token &token) {
-        return token.kind == token_kind::name && symbol_utils::is_valid_identifier(token.text);
+        return token.is_identifier;
+    }
+
+    bool token_utils::is_primitive_literal(const language_token &token) {
+        //most tokens are an identifier or symbol, and those are never a literal
+        return token.kind != token_kind::symbol && !token.is_identifier && symbol_utils::is_primitive_literal(token.text);
     }
 
     bool token_utils::are_adjacent_symbols(const language_token &first, const language_token &second) {

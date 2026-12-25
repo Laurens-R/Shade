@@ -30,7 +30,7 @@ namespace shade {
     }
 
     register_number field_emitter::emit_of_this(const size_t index) {
-        const auto address = this_emitter(p_context).emit();
+        const auto address = this_emitter(p_context).emit_struct();
 
         return p_context.builder.constants.offset_address(address, p_context.function->related_type->fields[index].offset);
     }

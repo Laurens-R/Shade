@@ -12,7 +12,6 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compiler_exception.hpp>
 #include <compiler/emit/bytecode_emitter.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_printer.hpp>
@@ -59,15 +58,6 @@ struct emitted_source : analyzed_source {
 inline void expect_code(const std::string_view source, const std::string_view path, const std::string_view code) {
     SCOPED_TRACE(source);
     EXPECT_EQ(emitted_source(source).describe_code(path), code);
-}
-
-/// Expects a `compiler_exception` for a source without errors, because it uses something that a later step builds.
-inline void expect_not_supported(const std::string_view code) {
-    SCOPED_TRACE(code);
-    analyzed_source source{shade::cstring(code)};
-
-    ASSERT_EQ(source.describe_errors(), "");
-    EXPECT_THROW(shade::bytecode_emitter::emit(source.context.get_program_structure()), shade::compiler_exception);
 }
 
 /// Puts the statements on the second line, in a function `test` that can call `c`, `first`, `second` and `third`. These have the numbers 0 to 3.

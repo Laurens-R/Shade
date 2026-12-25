@@ -12,6 +12,7 @@
 namespace shade {
     /// What the generated code calls. No exception can leave these functions.
     namespace memory_functions {
+        /// Without the functions for text, which `text_functions` adds.
         runtime_function_table create_table(memory_manager &memory);
     } // memory_functions
 } // shade

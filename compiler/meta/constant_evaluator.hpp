@@ -26,7 +26,7 @@ namespace shade {
             /// Whether the expression consists of literals only, so that it can take another type.
             static bool is_literal(const ast_node &node);
 
-            /// Whether the value is known: that of a literal, of a `sizeof` that does not depend on a generic parameter, of an enum value, of a constant, of a conversion of such an integer or enum value to an integer type or an enum, of the automatic conversion of such an integer or a `bool` to a `string`, or of a calculation with these.
+            /// Whether the value is known: that of a literal, of a `sizeof` that does not depend on a generic parameter, of an enum value, of a constant, of a conversion of such an integer, enum value or `char` to one of these, of the automatic conversion of such a number, a `bool` or a `char` to a `string`, or of a number or `bool` to a floating-point type, or of a calculation with these.
             static bool is_constant(const ast_node &node);
 
             /// Whether the value is known as soon as the generic arguments are: the same as `is_constant`, but a `sizeof` can depend on a generic parameter, or have a type that is only known then.
@@ -61,13 +61,16 @@ namespace shade {
             /// The value in an integer type, as the bits of that type: a signed value is extended to 64 bits. An error refers to the part that cannot be calculated, or that does not fit in that type.
             static std::expected<uint64_t, type_error> evaluate_bits(const ast_node &node, primitive_types integer_type);
 
-            /// The value after converting it to an integer type, as the bits of that type. The value is calculated in its own type, or the default type of a literal, and keeps its lowest bits.
+            /// The value after converting it to an integer type, as the bits of that type. The value is calculated in its own type, or the default type of a literal, and keeps its lowest bits. That of a `char` is its code point.
             static std::expected<uint64_t, type_error> evaluate_conversion(const ast_node &value, primitive_types integer_type);
 
             /// The text of a node with the type `string`. An optional without a text is `null`, which is not the same as an empty text. An error refers to the part that cannot be calculated.
             static std::expected<std::optional<cstring>, type_error> evaluate_string(const ast_node &node);
 
-            /// The value of a constant as text: that of a `string`, the number of an integer or an enum value, or `true` or `false`. An optional without a text is `null`. An error refers to the part that cannot be calculated.
+            /// The number of bytes of the text that a `+` with the type `string` joins, without making that text. Empty if it is not known during compilation. An error means that it is too long.
+            static std::expected<std::optional<size_t>, type_error> calculate_text_length(const ast_node &operation);
+
+            /// The value of a constant as text: that of a `string`, a `char` as the character itself, the number of an integer, a floating-point value or an enum value, or `true` or `false`. An optional without a text is `null`. An error refers to the part that cannot be calculated.
             static std::expected<std::optional<cstring>, type_error> evaluate_text(const ast_node &node);
 
             /// The value after the given one in an integer type, as the bits of that type. Empty if it does not fit.

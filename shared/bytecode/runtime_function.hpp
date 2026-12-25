@@ -12,7 +12,7 @@
 #include "function_signature.hpp"
 
 namespace shade {
-    /// The functions of the runtime that `call_runtime` can call. See /docs/runtime/memory.md#functions-for-the-generated-code.
+    /// The functions of the runtime that `call_runtime` can call. See /docs/runtime/memory.md#functions-for-the-generated-code and /docs/runtime/strings.md#functions-for-the-generated-code.
     enum class runtime_function : uint32_t {
         allocate,
         allocate_array,
@@ -21,10 +21,23 @@ namespace shade {
         add_released,
         take_step,
         start_watch,
-        end_watch
+        end_watch,
+        create_text,
+        join_texts,
+        equal_texts,
+        compare_texts,
+        create_text_of_c,
+        get_character,
+        get_character_bytes,
+        read_character,
+        write_character,
+        write_integer,
+        write_unsigned,
+        write_f32,
+        write_f64
     };
 
-    inline constexpr size_t runtime_function_count = static_cast<size_t>(runtime_function::end_watch) + 1;
+    inline constexpr size_t runtime_function_count = static_cast<size_t>(runtime_function::write_f64) + 1;
 
     /// What `take_step` gives: one call that the generated code must do. Each field takes 8 bytes.
     struct release_step {
@@ -47,7 +60,16 @@ namespace shade {
 
     /// Whether the function gets the position of the call as an extra argument, to store it with the block.
     constexpr bool stores_position(const runtime_function function) {
-        return function == runtime_function::allocate || function == runtime_function::allocate_array;
+        switch (function) {
+            case runtime_function::allocate:
+            case runtime_function::allocate_array:
+            case runtime_function::create_text:
+            case runtime_function::join_texts:
+            case runtime_function::create_text_of_c:
+                return true;
+            default:
+                return false;
+        }
     }
 } // shade
 

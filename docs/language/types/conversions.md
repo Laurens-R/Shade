@@ -50,7 +50,20 @@ If the context does not require a type, as with `var`, the literal gets a defaul
 | Integer, in any notation | `i64` |
 | Floating point | `f64` |
 | `true`, `false` | `bool` |
+| Character | `char` |
 | String | `string` |
+
+A character literal takes a number type if the context requires that. In a calculation, it is always a number, as an integer literal with the code point of the character:
+
+```shade
+var a = 'b';            // a char
+char b = 'b';           // a char
+u8 c = 'b';             // 98
+u8 d = '€';             // error: 8364 does not fit in a u8
+u8 e = c - 'a';         // 1: 'a' is a u8
+var f = 'a' + 1;        // 98, an i64
+char g = 98;            // error: write char(98)
+```
 
 A literal that does not fit in its default type is a compile error. Write the type instead:
 
@@ -76,6 +89,7 @@ These rules are a property of the type system. They are the same everywhere in t
 | floating point | integer | always, except for a [literal](#types-of-literals); the value is rounded to the nearest integer |
 | `f32` | `f64` | always |
 | `f64` | `f32` | always; the value becomes the nearest `f32`, or infinity if it is too large for one |
+| `char` | `string` | always; the character itself |
 | number, `bool` | `string` | always, except for a `ptr u8`; the value becomes text, see [Strings](primitive-types.md#strings) |
 | `string` | number | never, because the text may not contain a valid number |
 | number | `bool` | always; `true` if the number is not 0 |
@@ -145,6 +159,7 @@ Besides every [automatic conversion](#automatic-conversions), these can be writt
 
 - between all number types
 - between numbers and [enums](enums.md#enums)
+- between integers and `char`. `char(n)` gives � if `n` is no valid [character](primitive-types.md#characters). A floating-point number must be converted to an integer first.
 - from an integer to a `ptr`, as a [raw address](references.md#raw-addresses). A floating-point number or a `bool` must be converted to an integer first: `ptr(u64(f))`.
 - from a `string` or an array to a `ptr`, as its [bare address](references.md#the-bare-address-of-a-string-or-array)
 - from a `ptr u8` to a `string`, see [Texts of C](#texts-of-c)
@@ -190,7 +205,7 @@ string s = raw;                 // error: write string(raw) or raw[0]
 ```
 
 - The text ends before the first null character. Without one, the result is not defined.
-- The bytes are copied as they are, also if they are not valid UTF-8.
+- A `string` is always valid UTF-8. Each sequence of bytes that is not valid becomes one replacement character �. To keep such bytes as they are, copy them to an array of `u8`.
 - If the address is null, the string is null too.
 - The original is not changed or released.
 - A `ptr u8` is never converted to a `string` automatically, because it is not clear whether the text or the first byte is meant. This only holds for a `ptr u8`, including a `const` one. Every other `ptr` to a number behaves as that number.
@@ -205,7 +220,8 @@ string s = raw;                 // error: write string(raw) or raw[0]
 | Floating-point literal for an integer | The context requires an integer, also if the literal has no fraction, as in `i32 e = 2.0;` | compile |
 | Integer may not fit | An integer is used where another integer type is required that does not contain every value of its type, as in `i16 c = a;` if `a` is an `i32`. Also for the result of a [compound operator](../expressions.md#assignment-operators), as in `c += a;` | compile |
 | Text for a number | A `string` is used where a number is required | compile |
-| No conversion to `bool` | A struct, enum or `T[n]` is used where a `bool` is required | compile |
+| Missing explicit conversion of a character | A `char` is used where a number is required, or a number that is not a character literal where a `char` is required | compile |
+| No conversion to `bool` | A struct, enum, `char` or `T[n]` is used where a `bool` is required | compile |
 | No automatic conversion | A value has another type than is required, and the [table](#automatic-conversions) has no row for the two types | compile |
 | No explicit conversion | A value is converted explicitly, and no conversion exists between the two types, as in `i32("12")` | compile |
 | Wrong number of values | There is more than one value between the parentheses, as in `i32(1, 2)` | compile |

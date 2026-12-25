@@ -59,6 +59,7 @@ namespace shade {
         context.scopes.close();
         context.scopes.close();
         context.builder.block_ends.return_values();
+        context.builder.finish();
 
         return number;
     }

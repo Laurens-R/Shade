@@ -11,12 +11,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compiler_exception.hpp>
-#include <compiler/emit/bytecode_emitter.hpp>
-
 #include "emitted_source.hpp"
-
-using shade::compiler_exception;
 
 namespace {
     using types_with_targets = std::vector<std::pair<std::string_view, std::vector<std::string_view>>>;
@@ -210,11 +205,4 @@ TEST(conversion_emitter, operand_is_converted_before_the_next_one) {
     %9 = add i64 %6, %8
     return %9
 )");
-}
-
-TEST(conversion_emitter, text_is_not_supported_yet) {
-    analyzed_source source("func test(i32 a) { string(a); }");
-
-    ASSERT_EQ(source.describe_errors(), "");
-    EXPECT_THROW(shade::bytecode_emitter::emit(source.context.get_program_structure()), compiler_exception);
 }

@@ -19,7 +19,10 @@ namespace shade {
         public:
             explicit this_emitter(function_context &context);
 
-            /// This is never null, because the caller has checked it.
+            /// The address of the struct that the function itself belongs to. In a lambda, that is the struct with the captured variables.
+            register_number emit_struct();
+
+            /// The address in `this`, as the source means it. It is never null, because the caller has checked it.
             register_number emit();
     };
 } // shade

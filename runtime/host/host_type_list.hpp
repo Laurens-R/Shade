@@ -41,6 +41,17 @@ namespace shade {
             /// Whether the value itself, or something that it owns, must be released.
             [[nodiscard]] bool must_be_released(const host_type_description &type) const;
 
+            /// Whether this type is a `shade::value` if it must be, without the types in a function type.
+            [[nodiscard]] bool has_correct_owner(const host_type_description &type) const;
+            /// What is wrong with each type that is passed as a value, also in a function type. Empty if all are correct.
+            [[nodiscard]] std::vector<std::string> describe_release_errors(const host_type_description &type) const;
+
+            /// Adds the struct or enum that is not registered, or all of them in a function type, each one once.
+            void add_missing_types(const host_type_description &type, std::vector<std::type_index> &missing) const;
+
+            /// The name without the modifiers and the array parts, such as `func(i32) -> bool`.
+            [[nodiscard]] std::string get_base_name(const host_type_description &type) const;
+
             void compare_struct(const host_struct &host, const struct_description &program, std::vector<load_error> &errors) const;
 
         public:
@@ -57,17 +68,20 @@ namespace shade {
             [[nodiscard]] const struct_description *find_struct(std::type_index type) const;
             [[nodiscard]] std::optional<int64_t> find_enum_zero_value(std::type_index type) const;
 
-            /// Whether a struct or fixed array that is passed as a value is a `shade::value` if it must be released, and only then.
+            /// Whether a struct or fixed array that is passed as a value is a `shade::value` if it must be released, and only then. Also for what is passed to or by a function value.
             [[nodiscard]] bool is_released_correctly(const host_type_description &type) const;
             /// The same for all types of the declaration. Returns an error for each type that is not correct.
             [[nodiscard]] std::vector<load_error> find_release_errors(const host_declaration &declaration) const;
 
             /// The type as Shade writes it. A type that is not registered has its name in C++.
             [[nodiscard]] std::string get_name(const host_type_description &type) const;
+            /// The name of a function type without the modifiers of a value, such as `func(i32) -> i32`.
+            [[nodiscard]] std::string get_function_type_name(const host_type_description &type) const;
             [[nodiscard]] function_declaration create_declaration(const host_declaration &declaration) const;
 
+            /// The structs and enums in the type that are not registered. A function type can have several.
             [[nodiscard]] std::vector<std::type_index> find_missing_types(const host_type_description &type) const;
-            /// The types of the declaration that are not registered.
+            /// The same for all types of the declaration.
             [[nodiscard]] std::vector<std::type_index> find_missing_types(const host_declaration &declaration) const;
 
             /// Returns all differences with the program.

@@ -10,9 +10,6 @@
 
 namespace shade {
     namespace {
-        /// The highest code point of Unicode.
-        constexpr char32_t maximum_code_point = 0x10FFFF;
-
         constexpr auto is_hexadecimal_digit(const char character) -> bool {
             return symbol_utils::is_digit(character) || (character >= 'a' && character <= 'f') || (character >= 'A' && character <= 'F');
         }
@@ -382,7 +379,7 @@ namespace shade {
         const auto read_hexadecimal_digits = [&](const size_t maximum_digit_count) {
             while (digit_count < maximum_digit_count && is_hexadecimal_digit(peek_character())) {
                 //a value that is already too high stays too high: stop there, before it overflows.
-                if (code_point <= maximum_code_point) {
+                if (code_point <= unicode::largest_code_point) {
                     code_point = code_point * 16 + get_hexadecimal_value(peek_character());
                 }
 

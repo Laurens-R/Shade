@@ -9,6 +9,7 @@
 #include "../machine_state.hpp"
 #include "../machine_type.hpp"
 #include "../processor_registers.hpp"
+#include "constant_operand.hpp"
 #include "signed_division.hpp"
 
 namespace shade {
@@ -94,10 +95,24 @@ namespace shade {
         p_state.compiler.mov(processor_registers::get_integer(result), sum);
     }
 
+    void integer_operations::add(const machine_register result, const machine_register left, const machine_constant right) const {
+        const auto sum = create_copy(p_state, left);
+
+        p_state.compiler.emit(asmjit::x86::Inst::kIdAdd, sum, constant_operand::create(p_state, left.type, right));
+        p_state.compiler.mov(processor_registers::get_integer(result), sum);
+    }
+
     void integer_operations::subtract(const machine_register result, const machine_register left, const machine_register right) const {
         const auto difference = create_copy(p_state, left);
 
         p_state.compiler.sub(difference, processor_registers::get_integer(right));
+        p_state.compiler.mov(processor_registers::get_integer(result), difference);
+    }
+
+    void integer_operations::subtract(const machine_register result, const machine_register left, const machine_constant right) const {
+        const auto difference = create_copy(p_state, left);
+
+        p_state.compiler.emit(asmjit::x86::Inst::kIdSub, difference, constant_operand::create(p_state, left.type, right));
         p_state.compiler.mov(processor_registers::get_integer(result), difference);
     }
 

@@ -19,6 +19,7 @@ namespace shade {
             case execution_error_kind::no_enum_name: return "No name of the enum has this value.";
             case execution_error_kind::no_memory_left: return "There is no memory left.";
             case execution_error_kind::target_released: return "The object that contains the target was released during the assignment.";
+            case execution_error_kind::text_part_out_of_bounds: return "The text does not have this part.";
             case execution_error_kind::variable_without_value: return "A module variable is used before it has a value.";
         }
 

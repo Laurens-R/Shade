@@ -152,8 +152,9 @@ TEST(bytecode_emitter, functions_with_the_same_name) {
 )");
 }
 
-TEST(bytecode_emitter, unsupported_type_is_reported) {
-    analyzed_source source("func test(string a) { }");
+//the parser does not find this error yet, see /agent/implementation-gaps.md
+TEST(bytecode_emitter, unsupported_value_is_reported) {
+    analyzed_source source("f64 a = 1e400;");
 
     ASSERT_EQ(source.describe_errors(), "");
     EXPECT_THROW(shade::bytecode_emitter::emit(source.context.get_program_structure()), compiler_exception);

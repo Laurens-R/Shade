@@ -181,6 +181,29 @@ r = 6;
 exit x * 10 + y;)", 16);
 }
 
+TEST(reference_programs, conditional_expression_with_null) {
+    expect_exit_code_of_statements(R"(
+i32 x = 1;
+bool c = true;
+i64 a = 4096;
+ref i32 r := c ? null : null;
+ptr i32 p := c ? ptr(a) : null;
+ptr i32 q := c ? null : ptr(a);
+ptr i32 t := !c ? null : c ? null : null;
+exit i32(r :== null) + i32(p !== null) * 2 + i32(q :== null) * 4 + i32(t :== (c ? null : null)) * 16;)", 23);
+}
+
+//see /docs/language/types/references.md#null: it only has a type if something around it determines one
+TEST(reference_programs, conditional_expression_with_only_null_and_no_type) {
+    for (const std::string_view statement : {
+        "c ? null : null;", "var a = c ? null : null;", "if (c ? null : null) { }", "length(c ? null : null);", "foreach (char x in c ? null : null) { }", "bool b = bool(c ? null : null);", "string s = string(c ? null : null);",
+        "string s = \"a\" + (c ? null : null);", "string s = \"a\"; s += c ? null : null;", "ptr i32 p := ptr(c ? null : null);", "substring(c ? null : null, 0, 1);", "i32 n = c ? null : null;", "i32[2] a = c ? null : null;", "(c ? null : null) == (c ? null : null);", "bool b = !(c ? null : null);"
+    }) {
+        SCOPED_TRACE(statement);
+        EXPECT_TRUE(describe_run("func main() { bool c = true; " + std::string(statement) + " }", true).starts_with("compile errors:"));
+    }
+}
+
 TEST(reference_programs, constant_reference_to_a_temporary_value) {
     expect_exit_code_of_statements(R"(
 i32 x = 4;

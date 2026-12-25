@@ -4,6 +4,7 @@
 
 #include "instruction_writer.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
@@ -70,6 +71,18 @@ namespace shade {
 
     void instruction_writer::set_position(const bytecode_position &position) {
         p_position = position;
+    }
+
+    signature_number instruction_writer::add_signature(const function_signature &signature) {
+        auto &signatures = p_program.signatures;
+        const auto existing = std::ranges::find(signatures, signature);
+        const auto number = create_number<signature_number>(static_cast<size_t>(existing - signatures.begin()));
+
+        if (existing == signatures.end()) {
+            signatures.push_back(signature);
+        }
+
+        return number;
     }
 
     bytecode_type instruction_writer::get_type(const register_number value) const {

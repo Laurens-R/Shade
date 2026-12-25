@@ -232,3 +232,42 @@ TEST(largest_function, host_calls_with_a_result_that_are_far_away) {
     const auto code_size = program.machine->get_address(next) - program.machine->get_address(function);
     EXPECT_LE(code_size, shade::bytecode_size::get_size(program.program.functions[0]) * shade::limits::maximum_code_size_per_instruction);
 }
+
+TEST(largest_function, constants_that_many_jumps_pass) {
+    //each jump makes all constants again, so this is the most code for an instruction of a block
+    constexpr size_t constant_count = 500;
+    executed_program program;
+    const auto function = program.add_function({.parameters = {bytecode_type::boolean}, .results = {bytecode_type::i64}});
+    const auto next = program.add_function({});
+    function_builder builder(program.program, function);
+    std::vector<shade::register_number> constants;
+
+    for (size_t index = 0; index < constant_count; ++index) {
+        constants.push_back(builder.constants.integer(bytecode_type::i64, 0x1234'5678'9ABC'DEF0 + index * 0x0001'0001'0001'0001));
+    }
+
+    const auto first = builder.add_block();
+    const auto end = builder.add_block({bytecode_type::i64});
+    //this jump goes over all the others
+    builder.block_ends.branch(builder.get_parameter(block_number{0}, 0), {first, {}}, {end, {constants.front()}});
+    builder.set_block(first);
+    auto last = constants.front();
+
+    while (shade::bytecode_size::get_size(program.program.functions[0]) + 2 * constant_count < shade::limits::maximum_function_size) {
+        const auto block = builder.add_block(std::vector(constant_count, bytecode_type::i64));
+        builder.block_ends.jump(block, constants);
+        builder.set_block(block);
+        last = builder.get_parameter(block, constant_count - 1);
+    }
+
+    builder.block_ends.jump(end, {last});
+    builder.set_block(end);
+    builder.block_ends.return_values({builder.get_parameter(end, 0)});
+    function_builder(program.program, next).block_ends.return_values();
+    program.generate();
+
+    EXPECT_EQ(program.run({0}), std::vector<uint64_t>{0x1234'5678'9ABC'DEF0});
+    EXPECT_EQ(program.run({1}), std::vector<uint64_t>{0x1234'5678'9ABC'DEF0 + (constant_count - 1) * 0x0001'0001'0001'0001});
+    const auto code_size = program.machine->get_address(next) - program.machine->get_address(function);
+    EXPECT_LE(code_size, shade::bytecode_size::get_size(program.program.functions[0]) * shade::limits::maximum_code_size_per_instruction);
+}

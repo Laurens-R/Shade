@@ -16,7 +16,7 @@
 #include "../machine/machine_signature.hpp"
 
 namespace shade {
-    /// How functions of Shade pass their parameters. If there are more than a function in the machine layer can have, the last ones are in memory. See /docs/compiler/code-generation/machine-layer.md#functions-and-calls.
+    /// How functions of Shade pass their parameters. If there are more than can be passed directly, the last ones are in memory. The object comes after them, and is never in memory. A function without an object parameter can therefore be called with one. See /docs/compiler/code-generation/machine-layer.md#functions-and-calls.
     class parameter_passing {
         private:
             /// The number of parameters that are passed directly.
@@ -25,10 +25,10 @@ namespace shade {
         public:
             [[nodiscard]] static machine_signature get_machine_signature(const function_signature &signature);
             /// How many bytes the arguments that are in memory take.
-            [[nodiscard]] static uint32_t get_slot_size(size_t argument_count);
-            /// The arguments of the machine layer for the arguments of a function of Shade.
-            [[nodiscard]] static std::vector<machine_register> pass_arguments(const machine_code &code, const std::vector<machine_register> &arguments);
-            /// The parameters of a function of Shade, from those in the machine layer.
+            [[nodiscard]] static uint32_t get_slot_size(const function_signature &signature);
+            /// The arguments of the machine layer for the arguments of a function of Shade. The object is the last one, if the signature has it.
+            [[nodiscard]] static std::vector<machine_register> pass_arguments(const machine_code &code, const function_signature &signature, const std::vector<machine_register> &arguments);
+            /// The parameters of a function of Shade, from those in the machine layer. The object is the last one.
             [[nodiscard]] static std::vector<machine_register> receive_parameters(const machine_code &code, const function_signature &signature, const std::vector<machine_register> &parameters);
     };
 } // shade

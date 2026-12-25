@@ -109,7 +109,7 @@ TEST(member_access, assignment) {
     expect_statements({
         {"p.x = 1;", "(= p.x 1)"}, {"r.x = p.y + 1;", "(= r.x (+ p.y 1))"}, {"t.x = 1;", "(= t.x 1)"}, {"l.from.x = l.to.x;", "(= l.from.x l.to.x)"},
         {"i32 c = p.x;", "(define c (= c p.x))"}, {"for (p.x = 0; p.x < 5; p.x = p.x + 1) { p.y = 1; }", "(for (= p.x 0) (< p.x 5) (= p.x (+ p.x 1)) {(= p.y 1)})"},
-        {"v[n + 1] = 5;", "(= (at v (+ n 1)) 5)"}, {"l.points[0].x = 1;", "(= (at l.points 0).x 1)"}, {"s[0] = 'j';", "(= (at s 0) 106)"}, {"a.grid[1][2].children[n].x = 2;", "(= (at (at (at a.grid 1) 2).children n).x 2)"},
+        {"v[n + 1] = 5;", "(= (at v (+ n 1)) 5)"}, {"l.points[0].x = 1;", "(= (at l.points 0).x 1)"}, {"a.grid[1][2].children[n].x = 2;", "(= (at (at (at a.grid 1) 2).children n).x 2)"},
         //a variable can have the same name as a type
         {"line[2] line; line[0].name = \"b\"; line[1] = l;", "(define line) (= (at line 0).name \"b\") (= (at line 1) l)"},
         {"i32 c; line line; line.name = \"b\";", "(define c) (define line) (= line.name \"b\")"}
@@ -294,7 +294,7 @@ TEST(member_access, calls_to_stored_functions) {
 TEST(member_access, every_part_of_a_chain_has_a_type) {
     const std::vector<std::pair<std::string_view, std::string_view>> types = {
         {"l.points", "point[2]"}, {"l.points[0]", "point"}, {"l.points[0].add(1, 2)", "ref point"}, {"l.points[0].add(1, 2).x", "i32"},
-        {"a.grid", "ref node[3][4]"}, {"a.grid[0]", "ref node[4]"}, {"a.grid[0][1]", "ref node"}, {"w[0]", "i32[3]"}, {"q[0]", "ptr i32"}, {"q[0][5]", "i32"}, {"t[1]", "point"}, {"t[1].x", "i32"}, {"s[0]", "u8"}, {"(s + s)[0]", "u8"},
+        {"a.grid", "ref node[3][4]"}, {"a.grid[0]", "ref node[4]"}, {"a.grid[0][1]", "ref node"}, {"w[0]", "i32[3]"}, {"q[0]", "ptr i32"}, {"q[0][5]", "i32"}, {"t[1]", "point"}, {"t[1].x", "i32"}, {"s[0]", "char"}, {"(s + s)[0]", "char"},
         {"a.children[0].next().all()[1].grid[2][3].maker", "ref func(i32) -> ref func() -> node"}, {"a.children[0].next().all()[1].grid[2][3].maker(1)", "ref func() -> node"},
         {"a.children[0].next().all()[1].grid[2][3].maker(1)()", "node"}, {"a.children[0].next().all()[1].grid[2][3].maker(1)().x", "i32"},
         {"twice", "ref func(i32) -> i32"}, {"adder(1)", "ref func(i32) -> i32"}, {"adder(1)(2)", "i32"}, {"p.nothing()", "<void>"},

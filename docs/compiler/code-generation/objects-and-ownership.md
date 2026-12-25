@@ -43,6 +43,9 @@ This adds to the [kinds of part 3](structs-and-references.md#how-a-value-is-stor
 |---|---|
 | numbers, `bool`, enums, `ptr`, `ref`, `T[]` | 0 |
 | `owned ref T`, `owned T[]` | 1: it adds the object or array to the list |
+| `string` | 1: it [releases the text](strings.md#strings-inside-other-types) |
+| `ref func` | 0 |
+| `owned ref func` | 1: it adds the [object](functions-as-values.md#releasing) to the list |
 | `T[n]` | `n` times the steps of `T` |
 | struct | the steps of all its fields, and 1 more if it has a destructor |
 
@@ -102,13 +105,14 @@ If there is no memory left, the constructor does not run. The arguments have bee
 
 - A size with an unsigned type cannot be negative, so `negative_size` is not checked for it. If it is too large, there is no memory left.
 - If all bytes of the zero value are 0, one `clear_memory` writes all elements.
+- If a size is a constant 0, as in `node[0]`, there is no code for the zero value of the elements. Such an element can have a default value that makes the same array again, see [Fields](../../language/structs.md#fields), so that code would never end.
 - `no_memory_left` is a new error for the instruction `check`, with the text "There is no memory left."
 
 ## Copying arrays
 
 `=` with a `T[]` on either side does `check_null` for each `T[]`, then `check different_number_of_elements`, and then `copy_memory`. If both are a `T[n]`, nothing changes. A list is written to a temporary place first, and then copied.
 
-Elements that need a release can only come from a new array or a list. If their release runs no destructor, the old elements of the target are released first, and the new ones are then moved to it. Of the source, only the block of memory is released.
+Elements that need a release can only come from a new array or a list, unless they only contain [strings](strings.md#strings-inside-other-types). If their release runs no destructor, the old elements of the target are released first, and the new ones are then moved to it. Of the source, only the block of memory is released.
 
 If their release runs a destructor, the old and new elements are first swapped one by one, through a temporary place for one element. The old elements are then released where the new ones were: with the block of the new array, or in the temporary place of the list. The order is therefore the same as when a [struct is replaced](#replacing-a-value). This also holds for a `T[n]` that gets its value from a `T[]`, in an assignment and in the declaration of a variable of a module.
 
@@ -135,8 +139,11 @@ Whether a variable has been moved can depend on the path. A variable that needs 
 - The variable is only released if it is `true`.
 - An assignment only releases the old value if it is `true`.
 - For an `owned ref` and `owned T[]`, no flag is needed: null is stored instead.
+- If a lambda has captured the variable by reference, no flag is needed: a move leaves its zero value behind, also with `return`. See [Moving a captured variable](functions-as-values.md#moving-a-captured-variable).
 
-`return` with a local variable or a parameter is a move as well. The flag is then set in the same way, and the optimizer can remove it.
+`return` with a local variable or a parameter is a move as well, with the same rules. The optimizer can remove its flag.
+
+Which variables are moved or captured is found by going through the AST of the function. `variable_flags` only does that when it is asked for the first time, because many functions have no variable for which it matters.
 
 ## Replacing a value
 
@@ -149,14 +156,15 @@ Whether a variable has been moved can depend on the path. A variable that needs 
 | `a := { x, y };` for an `owned T[]` | write the elements to a temporary place, release the old array, make the new array, copy the elements to it |
 | `a <- make();` `a <- b;` | calculate the value, release the old object, store the new address. The object exists already. |
 | `a := null;` | release the old object |
-| `s = t;` `s <- t;` for a type that contains a `T[n]`, if `t` is a variable, field or element | for each element, the last one first: copy or move the new value to a temporary place for one element, and replace the old one as in the next row |
+| `s = t;` for a type that contains strings, if `t` is a variable, field or element | [share the texts](strings.md#strings-inside-other-types) of `t`, release the old value, copy the bytes |
+| `s <- t;` for a type that contains a `T[n]`, if `t` is a variable, field or element | for each element, the last one first: move the new value to a temporary place for one element, and replace the old one as in the next row |
 | `s = file(x);` `s <- t;` for every other struct or `T[n]` | make the new value in a temporary place, copy the old value to another one, copy the new value to `s`, release the old value |
 
 - Before an old object is released, null is stored in `a`. A destructor or constructor that uses `a` through another path, for example because it is a variable of a module, therefore sees null, and can never release the same object twice.
-- That other code can also store a new object in `a` before the new address is stored. What `a` has by then is released after the new address has been stored. Only a field, an element and a variable of a module can be reached in another way, so a local variable needs no code for this.
+- That other code can also store a new object in `a` before the new address is stored. What `a` has by then is released after the new address has been stored. Only a field, an element and a variable of a module can be reached in another way, so a local variable needs no code for this. A lambda that has captured an `owned ref` or `owned T[]` [refers to what it owns](../../language/functions.md#capturing-a-reference), and cannot store anything in the variable.
 - The release of the old value has the line of the assignment operator.
 - The old object can also own, directly or indirectly, the object that contains the target, or its destructor can release that object: `h.k := new k();` with a destructor that does `h := null;`. The target is then gone, which is the runtime error `target_released`, at the assignment operator. See [Lost targets](#lost-targets).
-- A `T[n]` that is copied or moved from another place never needs room for the complete array on the stack, whatever its size. If it is moved, an element of `t` is no longer in `t` when the old element of `s` is released, so no destructor can release it a second time.
+- A `T[n]` that is moved from another place never needs room for the complete array on the stack, whatever its size. If it is moved, an element of `t` is no longer in `t` when the old element of `s` is released, so no destructor can release it a second time.
 - If `t` is reached through a reference or a `T[]`, and the release of the old value runs a destructor, that destructor could release the object that contains `t`. The complete value of `t` is then moved to a temporary place first, as for the result of a call. The same holds without a destructor if the old value of `s` can own that object, as in `a <- a[1].next.list;`. It also holds if `s` itself is reached through a reference or a `T[]`: a destructor could release the object that contains `s`, so all new elements must be stored before the first old one is released.
 
 ### Lost targets
@@ -181,7 +189,7 @@ This holds for each temporary place in the table above, and for the values of a 
 | Example | What is in the block |
 |---|---|
 | `a = make();` `a <- make();` | the result: the function gets the address of the block and writes directly to it |
-| `a = { ... };` `a := { ... };` `new { ... }` | the values of the list |
+| `a = { ... };` `a := { ... };` `new { ... }` | the values of the list. The same holds for the captured variables of a [lambda](functions-as-values.md#creating-a-lambda) with an owner. |
 | `a <- r.list;` if a destructor runs | the complete value of `r.list` |
 | `s <- t;` for a large struct with its own destructor, which cannot be divided into elements | the new value, and the old value in a second block |
 
@@ -220,6 +228,8 @@ This holds for each temporary place in the table above, and for the values of a 
 | in the condition of `if`, `while` and `for` | directly after the condition has been calculated |
 
 A part of an expression may not run, such as the right side of `&&` or a branch of `? :`. A temporary value in such a part has a flag, or null for an owned one, which is set at the start of the statement.
+
+The condition of an `else if` may not run either. Its temporary values are released directly after it, so they need no flag. A new value to which something that is stored refers, and a lambda, belong to the block around the `if`. These do need one, which is set before the first condition.
 
 The release of a temporary value has the line of the expression that made it. For a call, that is the line of its name.
 

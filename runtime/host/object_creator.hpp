@@ -25,8 +25,8 @@
 
 #include "../owned_array.hpp"
 #include "../owned_reference.hpp"
+#include "../runtime_string.hpp"
 #include "../value.hpp"
-#include "host_declaration.hpp"
 #include "host_type.hpp"
 #include "host_type_description.hpp"
 
@@ -38,6 +38,8 @@ namespace shade {
     class object_creator {
         private:
             runtime &p_owner;
+
+            friend class function_creator;
 
             /// The number of bytes that a value takes in Shade, where an empty struct has none.
             template <typename type>
@@ -52,6 +54,8 @@ namespace shade {
             /// Throws a `runtime_error` if there is no memory left.
             [[nodiscard]] void *allocate_array(uint64_t length, uint64_t element_size) const;
 
+            [[noreturn]] static void fail_without_memory();
+
             /// Throws a `std::logic_error` if the type is not registered.
             [[nodiscard]] const struct_description &get_struct(std::type_index type) const;
             [[nodiscard]] int64_t get_enum_zero_value(std::type_index type) const;
@@ -60,7 +64,7 @@ namespace shade {
             void check_zero_value(std::type_index type) const;
             void write_zero_value(std::type_index type, void *address) const;
 
-            /// The function of the constructor with these parameters. Throws a `std::logic_error` if there is none.
+            /// The function of the constructor with these parameters. Throws a `std::logic_error` if there is none, or more than one.
             [[nodiscard]] function_number find_constructor(const struct_description &description, const std::vector<host_type_description> &parameters) const;
             void call(function_number function, std::span<const uint64_t> arguments) const;
 
@@ -131,7 +135,7 @@ namespace shade {
                 }
 
                 if constexpr ((host_type<argument_types>::can_be_passed && ...)) {
-                    const auto constructor = find_constructor(description, {host_declaration::describe_parameter<argument_types>()...});
+                    const auto constructor = find_constructor(description, {host_type<argument_types>::describe().get_as_passed()...});
                     //nobody would release the arguments that Shade already owns if a later one fails
                     (argument_check<argument_types>::check(arguments), ...);
                     type *const address = get_memory();
@@ -165,6 +169,9 @@ namespace shade {
         public:
             explicit object_creator(runtime &owner) : p_owner(owner) {
             }
+
+            /// Bytes that are not valid UTF-8 are replaced. Throws a `runtime_error` if there is no memory left.
+            [[nodiscard]] runtime_string create_string(std::string_view text) const;
 
             template <typename type, typename... argument_types>
             owned_reference<type> create_object(argument_types... arguments) const {

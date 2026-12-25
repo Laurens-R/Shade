@@ -6,10 +6,14 @@
 #define SHADE_PROGRAM_CONTEXT_HPP
 
 namespace shade {
+    class constant_texts;
     class definition_numbers;
+    class list_storage;
     class module_variable_states;
     class release_function_emitter;
+    class share_function_emitter;
     class step_function_emitter;
+    class text_count_emitter;
     class zero_values;
 
     /// What the code of all functions shares.
@@ -19,6 +23,10 @@ namespace shade {
         module_variable_states &variable_states;
         step_function_emitter &step_functions;
         release_function_emitter &release_functions;
+        constant_texts &texts;
+        text_count_emitter &text_counts;
+        share_function_emitter &share_functions;
+        list_storage &lists;
     };
 } // shade
 

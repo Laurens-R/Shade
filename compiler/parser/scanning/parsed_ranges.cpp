@@ -15,6 +15,12 @@ namespace shade {
     }
 
     void parsed_ranges::add_captured_range(const size_t from, const size_t to, const std::string_view key) {
+        if (p_captured_ranges.empty()) {
+            //enough for most rules, so that the list does not have to grow a few times for each construct
+            constexpr size_t usual_range_count = 4;
+            p_captured_ranges.reserve(usual_range_count);
+        }
+
         p_captured_ranges.emplace_back(key, from, to);
     }
 

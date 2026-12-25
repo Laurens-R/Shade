@@ -498,3 +498,37 @@ TEST(dynamic_array_programs, elements_that_cannot_be_copied) {
 TEST(dynamic_array_programs, index_with_side_effects) {
     expect_order_of_statements("i32 i = 0; owned i32[] a := { 1, 2, 3 }; a[i++] += 4; add(i); add(a[0]); make_files(1, 2)[i].id; a[++i]--; add(a[2]);", 15212);
 }
+
+//see /docs/language/types/references.md#null: the array that is chosen must exist
+TEST(dynamic_array_programs, copy_of_an_array_that_can_be_null) {
+    expect_order_of_statements("bool c = order == 0; i32[2] a = c ? make(2) : null; add(a[1]); a[1] = 7; a = !c ? null : make(2); add(a[1]); i32[2] b = !c ? null : make(2); add(b[0]); owned i32[] d <- make(2); d[1] = 5; a = c ? d : null; add(a[1]); d = c ? make(2) : null; add(d[1]); i32[] r := a; a[1] = 6; d = !c ? null : r; add(d[1]); a = !c ? c ? null : null : make(2); add(a[1]);", 2215262);
+    expect_order("func get(bool c) -> i32[2] { return c ? make(2) : null; } func take(i32[2] a) -> i32 { return a[1]; } struct pair { i32[2] items; } func test() { add(get(true)[1]); add(take(get(true)[0] == 1 ? make(2) : null)); pair p = { items = order == 22 ? make(2) : null }; add(p.items[0]); }", 221);
+    //the elements have a destructor
+    expect_order_of_statements("bool c = order == 0; owned file[] d <- make_values(1, 2); d = c ? make_values(3, 4) : null; add(5); d = !c ? null : make_values(6, 7); add(5);", 21543576);
+}
+
+TEST(dynamic_array_programs, copy_of_an_array_that_is_null) {
+    for (const std::string_view value : {"c ? null : make()", "!c ? make() : null", "c ? !c ? make() : null : make()", "!c ? make() : c ? null : null", "c ? null : d"}) {
+        const std::string start = "func make() -> owned i32[] { return { 1, 2 }; } func main() { bool c = true; i32[2] a; owned i32[] d <- make();\n";
+        expect_runtime_error(start + "i32[2] b = " + std::string(value) + "; }", "main.shade:2: " + std::string(is_null));
+        expect_runtime_error(start + "a = " + std::string(value) + "; }", "main.shade:2: " + std::string(is_null));
+        expect_runtime_error(start + "d = " + std::string(value) + "; }", "main.shade:2: " + std::string(is_null));
+    }
+}
+
+//see /docs/language/structs.md#fields. An element would need the same default value again, but no element is created
+TEST(dynamic_array_programs, default_value_without_elements) {
+    constexpr std::string_view node = R"(
+const i32 none = 0;
+struct node {
+    i32 id = 3;
+    owned node[] next := node[0];
+    owned node[] others := node[none];
+    owned node[][2] pairs := node[0][2];
+}
+)";
+
+    expect_order(std::string(node) + "func test() { node a; add(a.id); add(i32(length(a.next)) + 1); add(i32(length(a.others)) + 1); add(i32(length(a.pairs)) + 1); }", 3111);
+    expect_order(std::string(node) + "func test() { owned node[] a := node[2]; a[1].next := node[1]; add(a[1].next[0].id); add(i32(length(a[1].next[0].next)) + 1); add(i32(length(a[0].next)) + 1); }", 311);
+    expect_order_of_statements("owned i32[] a := i32[0]; add(i32(length(a)) + 1); add(a :== null ? 1 : 2);", 12);
+}

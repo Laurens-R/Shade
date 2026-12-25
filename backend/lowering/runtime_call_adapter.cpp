@@ -19,10 +19,10 @@ namespace shade {
     }
 
     machine_signature runtime_call_adapter::get_signature(const runtime_function function) {
-        const auto &[parameters, results] = shade::get_signature(function);
+        const auto &bytecode_signature = shade::get_signature(function);
         machine_signature signature;
 
-        for (const auto type : parameters) {
+        for (const auto type : bytecode_signature.parameters) {
             signature.parameters.push_back(get_machine_type(type));
         }
 
@@ -30,7 +30,7 @@ namespace shade {
             signature.parameters.push_back(machine_type::i64);
         }
 
-        for (const auto type : results) {
+        for (const auto type : bytecode_signature.results) {
             signature.results.push_back(get_machine_type(type));
         }
 

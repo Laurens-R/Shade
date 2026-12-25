@@ -27,26 +27,28 @@ It follows the same path as an [instance](parser/struct-instances.md): register 
 
 | Field | Contents |
 |---|---|
-| `kind` | The construct that needed it, as an `enum class`. For now only `lambda`. |
-| `position` | The position of that construct in the source |
-| `surrounding_function` | The function with the construct in its body. Empty in a module-level statement. |
+| `kind` | The construct that needed it, as an `enum class`: `lambda`, or `external_function_value` for the function around an [external function](code-generation/functions-as-values.md#external-functions) that is used as a value. |
+| `position` | The position of that construct in the source. For an `external_function_value`, that of the declaration, because all uses share one function. |
+| `surrounding_function` | The function with the construct in its body. Empty in a module-level statement, and for an `external_function_value`. |
+| `external_function` | The function that an `external_function_value` is around. Empty for every other kind. The name and the messages for the user need it, and so does the mark for an error in its declaration. |
 
 A method of a generated struct has no origin of its own: it uses that of its struct. A generated definition in the body of another one refers to that one, so the function from the source is found by following `surrounding_function`. `function_definition::get_generated_origin` and `get_surrounding_function` give the right one for functions and methods.
 
 ## Name
 
-The name contains the kind, the position and the full path of the surrounding function:
+The name of a lambda contains the kind, the position and the full path of the surrounding function. That of a function around an external one contains the full path of that function. No other function has the same path, because a function that shares its name cannot be used as a value:
 
 ```text
 <lambda 12:20 of m::max<u8>>
 <lambda 30:5>                       in a module-level statement
+<value of abs>                      the function around an external one
 ```
 
 - A name in the source never contains `<`, so it cannot conflict with one, and cannot be found by looking up a name.
 - `path_utils` does not divide a path between `<` and `>`.
 - The path of the function is needed, because every instance of a generic function parses the same position again.
 
-The definition belongs to the module of the surrounding function, as its `related_module`. Names in its body are therefore looked up in the same place as in the code around it.
+The definition belongs to the module of the surrounding function, or of the external function, as its `related_module`. Names in its body are therefore looked up in the same place as in the code around it.
 
 ## Building
 
@@ -67,7 +69,7 @@ For now, a definition can only be generated while bodies and module-level statem
 | Source of the body | How | Example |
 |---|---|---|
 | Tokens in the source | The parser of the construct uses `body_parser::parse_body` for that part of the code map, with the generated function as the host | the body of a lambda |
-| Generated | The AST is built from nodes, in the form that is described in [AST nodes](parser/ast.md#ast-nodes) | a function that only passes a call on |
+| Generated | The AST is built from nodes, in the form that is described in [AST nodes](parser/ast.md#ast-nodes) | a function that only passes a call on, as the one around an external function |
 
 Both give the same `ast` in `function_definition`. A body from the source is parsed immediately, and not through the queue of the instances: it can use the variables that are visible at that point.
 
@@ -85,7 +87,8 @@ A generated definition has the same access as the code around it. `type_checker:
 
 - The tokens of a body from the source have their own positions, so an error in it is reported there. In an instance, it is reported at the [place of use](parser/struct-instances.md#errors-in-an-instance), as for all other code in it.
 - An error is logged once, and marks the surrounding function or module with `has_errors`.
-- A generated definition takes over that mark, in the step in which an instance takes over the marks of its template. Later steps then skip both.
+- A generated definition takes over that mark, in the step in which an instance takes over the marks of its template. Later steps then skip both. The function around an external one takes over the mark of that function.
+- The user never sees the name of the function around an external one. A message about it contains the name of the external function.
 
 ## Changes to existing code
 
@@ -102,7 +105,7 @@ These parts were changed for this mechanism:
 
 ## Tests
 
-`tests/parser/generated_definition_tests.cpp` parses a body from the source for a generated method, with its fields, private members, generic parameters and errors. `tests/meta/definition_builder_tests.cpp` tests the builder without the parser:
+`tests/parser/generated_definition_tests.cpp` parses a body from the source for a generated method, with its fields, private members, generic parameters and errors. `tests/parser/function_value_builder_tests.cpp` tests the function around an external one. `tests/meta/definition_builder_tests.cpp` tests the builder without the parser:
 
 - A struct with fields and a method is registered, and has the layout of the same struct in the source.
 - Pointers to the types of fields stay valid when fields are added.

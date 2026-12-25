@@ -32,7 +32,7 @@ namespace shade {
             /// Determines the layout of every struct of which a `sizeof` in the expression gives the size. Returns false if one of the sizes is not known. An error has then been logged.
             static bool complete_sizes(const std::vector<language_token> &tokens, const ast_node &value, compile_context &context);
 
-            /// The first token after a name that can be part of a constant through an enum: the path of an enum value, or the name of an integer type or an enum before the `(` of a conversion. Returns nothing for every other name.
+            /// The first token after a name that can be part of a constant through an enum or a conversion: the path of an enum value, or the name of an integer type, `char` or an enum before the `(` of a conversion. Returns nothing for every other name.
             /// Whether the path of an enum value has a name of that enum is only checked when the value is parsed.
             static std::optional<size_t> find_end_of_enum_name(const std::vector<language_token> &tokens, const token_part &expression, size_t name_index, const cstring &module_path, compile_context &context);
 

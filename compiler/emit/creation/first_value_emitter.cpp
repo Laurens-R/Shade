@@ -15,11 +15,15 @@
 #include "../../meta/type_expression.hpp"
 #include "../assignments/array_copy_emitter.hpp"
 #include "../calls/function_call_emitter.hpp"
+#include "../emitted_function.hpp"
 #include "../expressions/conditional_expression_emitter.hpp"
+#include "../expressions/function_value_emitter.hpp"
 #include "../expressions/moved_value_emitter.hpp"
 #include "../function_context.hpp"
-#include "../lifetimes/release_rules.hpp"
 #include "../reference_emitter.hpp"
+#include "../texts/emitted_text.hpp"
+#include "../texts/share_function_emitter.hpp"
+#include "../texts/text_emitter.hpp"
 #include "../type_translator.hpp"
 #include "array_list_emitter.hpp"
 #include "initializer_list_emitter.hpp"
@@ -35,6 +39,12 @@ namespace shade {
         if (size > 0) {
             p_context.builder.memory.copy_memory(target, source, p_context.builder.constants.integer(bytecode_type::i64, size));
         }
+    }
+
+    void first_value_emitter::copy_and_share(const type_expression &type, const register_number target, const register_number source, const source_position &position) {
+        copy(type, target, source);
+        p_context.set_position(position);
+        p_context.share_functions.emit(p_context.builder, type, target);
     }
 
     void first_value_emitter::emit_in_memory(const ast_node &node, const type_expression &type, const register_number address) {
@@ -56,19 +66,10 @@ namespace shade {
                     if (!place_emitter::is_stored(node)) {
                         throw compiler_exception("first_value_emitter: this struct or array value is not supported yet.");
                     }
-
-                    //it cannot be copied, so it is moved, also without `<-` after a `return`
-                    if (release_rules::needs_release(type)) {
-                        return moved_value_emitter(p_context).emit(node, type, address);
-                    }
             }
         }
 
-        if (release_rules::needs_release(type)) {
-            throw compiler_exception("first_value_emitter: a value that must be released cannot be copied out of a reference.");
-        }
-
-        copy(type, address, p_context.places.emit(node));
+        copy_and_share(type, address, p_context.places.emit(node), function_context::get_position(*node.token));
     }
 
     void first_value_emitter::emit(const ast_node &node, const type_expression &type, const register_number address) {
@@ -76,6 +77,12 @@ namespace shade {
             moved_value_emitter(p_context).emit(node.get_child_node(0), type, address);
         } else if (type_translator::get_storage(type) == storage_kind::in_memory) {
             emit_in_memory(node, type, address);
+        } else if (type_translator::is_text(type)) {
+            const auto text = text_emitter(p_context).emit_kept(node);
+            store(address, {text.address, text.length});
+        } else if (type.is_function()) {
+            const auto function = function_value_emitter(p_context).emit(node, type.is_owned);
+            store(address, {function.address, function.object});
         } else if (type_translator::get_address_level(type) > 0) {
             if (!type.is_owned) {
                 p_context.scopes.keep_until_end_of_block(node, type);

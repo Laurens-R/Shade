@@ -24,7 +24,7 @@ namespace shade {
             /// The address of the field itself, also if it is a reference.
             register_number emit(const ast_node &node);
 
-            /// For a field of `this`, with its index in the struct.
+            /// For a field of the struct that the function belongs to, with its index in that struct. Also for a captured variable.
             register_number emit_of_this(size_t index);
     };
 } // shade

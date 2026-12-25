@@ -24,5 +24,6 @@ namespace shade {
         context.scopes.open_program(std::move(values));
         context.scopes.close();
         context.builder.block_ends.return_values();
+        context.builder.finish();
     }
 } // shade

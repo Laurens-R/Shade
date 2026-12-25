@@ -78,6 +78,20 @@ TEST_F(definition_builder_tests, names) {
     EXPECT_EQ(std::string(builder.create_struct(create_origin(1, for_i32), *module).full_path.to_c_string()), "m::<lambda 1:5 of m::max<i32>>");
 }
 
+TEST_F(definition_builder_tests, function_around_an_external_one) {
+    const generated_origin origin{.kind = generated_kind::external_function_value, .position = {.line = 3, .column = 10}, .external_function = function};
+    const auto &around = builder.create_function(origin, *module, {}, {});
+
+    EXPECT_EQ(std::string(around.full_path.to_c_string()), "m::<value of m::f>");
+    EXPECT_TRUE(around.is_external_function_value());
+    EXPECT_FALSE(around.is_generic());
+    EXPECT_EQ(program.get_function_definition("m::<value of m::f>"), &around);
+
+    //there is only one for each function
+    EXPECT_THROW(builder.create_function(origin, *module, {}, {}), shade::compiler_exception);
+    EXPECT_THROW(builder.create_function({.kind = generated_kind::external_function_value}, *module, {}, {}), shade::compiler_exception);
+}
+
 TEST_F(definition_builder_tests, names_in_the_source_do_not_find_it) {
     builder.create_struct(create_origin(1, function), *module);
     builder.create_function(create_origin(2, function), *module, {}, {});

@@ -14,8 +14,6 @@
 
 namespace shade {
     namespace {
-        constexpr size_t default_capacity = 25;
-
         /// Not `std::stod`, because that also throws for a valid value close to zero, such as 1e-310.
         auto convert_to_floating_point(const cstring &text, auto (*convert)(const char *, char **)) {
             const auto value = convert(text.to_c_string(), nullptr);
@@ -55,114 +53,35 @@ namespace shade {
 
         /// The index of the first character from the given index that is not a digit.
         auto skip_digits(const std::string_view text, size_t index) -> size_t {
-            while (index < text.length() && std::isdigit(text[index])) {
+            while (index < text.length() && cstring::is_digit(text[index])) {
                 ++index;
             }
             return index;
         }
     }
 
-    auto cstring::allocate(size_t capacity) -> void {
-        //p_capacity includes the null terminator, and the requested capacity does not.
-        if (p_characters != nullptr && capacity < p_capacity) {
-            return;
-        }
-
-        if (capacity >= static_cast<size_t>(PTRDIFF_MAX)) {
-            throw std::length_error("CString capacity exceeds maximum object size");
-        }
-
-        //room for the null terminator
-        capacity++;
-
-        auto new_characters = std::make_unique_for_overwrite<char[]>(capacity);
-
-        if (p_characters) {
-            //copy by length: the content can contain a null character.
-            std::memcpy(new_characters.get(), p_characters.get(), p_length);
-        }
-
-        new_characters.get()[p_length] = '\0';
-
-        //swap (not release): new_characters ends up holding the OLD buffer and frees it on scope exit.
-        //releasing it instead would leak the old buffer on every grow.
-        p_characters.swap(new_characters);
-        p_capacity = capacity;
+    cstring::cstring(const char character) : p_text(1, character) {
     }
 
-    cstring::cstring() {
-        allocate(default_capacity);
+    cstring::cstring(const std::string_view initial_value) : p_text(initial_value) {
     }
 
-    cstring::cstring(const char character) {
-        allocate(2);
-        p_characters.get()[0] = character;
-        p_characters.get()[1] = '\0';
-        p_length = 1;
-    }
-
-    cstring::cstring(const char *initial_value) : cstring(initial_value, std::strlen(initial_value)) {
-    }
-
-    cstring::cstring(const std::string_view initial_value) : cstring(initial_value.data(), initial_value.length()) {
-    }
-
-    cstring::cstring(const std::string &initial_value) : cstring(initial_value.data(), initial_value.length()) {
+    cstring::cstring(const std::string &initial_value) : p_text(initial_value) {
     }
 
     cstring::cstring(const size_t initial_length) {
-        allocate(initial_length);
+        p_text.reserve(initial_length);
     }
 
-    cstring::cstring(const char *data, const size_t length) {
-        allocate(length);
-        std::memcpy(p_characters.get(), data, length);
-        p_characters.get()[length] = '\0';
-        p_length = length;
+    cstring::cstring(const char *data, const size_t length) : p_text(data, length) {
     }
 
-    cstring::cstring(const cstring &other) : cstring(other, other.length()) {
+    cstring::cstring(const char *initial_value) : p_text(initial_value) {
     }
 
     cstring::cstring(const cstring &other, const size_t buffer_reservation) {
-        const auto other_length = other.length();
-        allocate(std::max(buffer_reservation, other_length));
-        std::memcpy(p_characters.get(), other.to_c_string(), other_length);
-        p_characters.get()[other_length] = '\0';
-        p_length = other_length;
-    }
-
-    cstring::cstring(cstring &&other) noexcept
-        : p_capacity(other.p_capacity),
-          p_length(other.p_length),
-          p_characters(std::move(other.p_characters)) {
-        //leave `other` in a valid, empty (null-buffer) state: it may only be destroyed or reassigned.
-        other.p_capacity = 0;
-        other.p_length = 0;
-    }
-
-    auto cstring::operator=(cstring &&other) noexcept -> cstring & {
-        if (&other != this) {
-            //frees our old buffer, steals theirs — no allocation.
-            p_characters = std::move(other.p_characters);
-            p_capacity = other.p_capacity;
-            p_length = other.p_length;
-            other.p_capacity = 0;
-            other.p_length = 0;
-        }
-        return *this;
-    }
-
-    auto cstring::operator=(const cstring &other) -> cstring & {
-        if (&other != this) {
-            //the current content is overwritten, so allocate does not have to keep it. The buffer is used again if it is large enough.
-            p_length = 0;
-            allocate(other.length());
-            std::memcpy(p_characters.get(), other.to_c_string(), other.length());
-            p_length = other.length();
-            p_characters.get()[p_length] = '\0';
-        }
-        return *this;
+        p_text.reserve(std::max(buffer_reservation, other.length()));
+        p_text = other.p_text;
     }
 
     auto cstring::operator=(const char *other) -> cstring & {
@@ -209,90 +128,47 @@ namespace shade {
         return *this;
     }
 
-    auto cstring::operator==(const char *other) const -> bool {
-        return *this == std::string_view(other);
-    }
-
-    auto cstring::operator==(const std::string_view other) const -> bool {
-        //with the length, because the content can contain a null character
-        return std::string_view(p_characters.get(), p_length) == other;
-    }
-
-    auto cstring::operator==(const std::string &other) const -> bool {
-        return *this == std::string_view(other);
-    }
-
-    auto cstring::operator==(const cstring &other) const -> bool {
-        return length() == other.length() && std::memcmp(p_characters.get(), other.to_c_string(), length()) == 0;
-    }
-
     auto cstring::operator!=(const cstring &other) const -> bool {
         return !(*this == other);
     }
 
     auto cstring::at(const size_t index) const -> const char & {
-        if (index < p_length) {
-            return p_characters.get()[index];
+        if (index < p_text.length()) {
+            return p_text[index];
         }
 
         throw std::invalid_argument("Provided index beyond length of actual string");
     }
 
     auto cstring::capacity() const -> size_t {
-        return p_capacity;
-    }
-
-    auto cstring::length() const -> size_t {
-        return p_length;
+        return p_text.capacity() + 1;
     }
 
     auto cstring::append(const char character) -> void {
-        if (p_length + 1 >= p_capacity) {
-            allocate(p_capacity * 2);
-        }
-
-        p_characters.get()[p_length] = character;
-        p_length++;
-        //to_c_string() relies on the null terminator
-        p_characters.get()[p_length] = '\0';
+        p_text.push_back(character);
     }
 
     auto cstring::append(const cstring &other) -> void {
-        const auto other_length = other.length();
-        allocate(p_length + other_length);
-        std::memcpy(&p_characters.get()[p_length], other.to_c_string(), other_length);
-        p_length += other_length;
-        //to_c_string() relies on the null terminator
-        p_characters.get()[p_length] = '\0';
+        p_text.append(other.p_text);
     }
 
     auto cstring::append(const std::string &other) -> void {
-        const auto converted = cstring(other);
-        append(converted);
+        p_text.append(other);
     }
 
     auto cstring::append(const char *other) -> void {
-        const auto converted = cstring(other);
-        append(converted);
+        p_text.append(other);
     }
 
     auto cstring::to_std_string() const -> std::string {
-        return {p_characters.get()};
-    }
-
-    auto cstring::to_std_string_view() const -> std::string_view {
-        return {p_characters.get()};
-    }
-
-    auto cstring::to_c_string() const -> const char * {
-        return p_characters.get();
+        return p_text;
     }
 
     auto cstring::contains(const cstring &text) const -> bool {
         if (text.length() == 0 || length() == 0) {
             return false;
         }
-        return std::strstr(p_characters.get(), text.to_c_string()) != nullptr;
+        return std::strstr(p_text.c_str(), text.to_c_string()) != nullptr;
     }
 
     auto cstring::begins_with(const cstring &text) const -> bool {
@@ -332,24 +208,24 @@ namespace shade {
     }
 
     auto cstring::substring(const size_t start, const size_t end) const -> cstring {
-        return cstring(p_characters.get() + start, end - start);
+        return cstring(p_text.data() + start, end - start);
     }
 
     auto cstring::to_upper() const -> cstring {
-        cstring result(p_length);
+        cstring result(p_text.length());
 
-        for (size_t index = 0; index < p_length; ++index) {
-            result.append(static_cast<char>(std::toupper(static_cast<unsigned char>(p_characters.get()[index]))));
+        for (size_t index = 0; index < p_text.length(); ++index) {
+            result.append(static_cast<char>(std::toupper(static_cast<unsigned char>(p_text[index]))));
         }
 
         return result;
     }
 
     auto cstring::to_lower() const -> cstring {
-        cstring result(p_length);
+        cstring result(p_text.length());
 
-        for (size_t index = 0; index < p_length; ++index) {
-            result.append(static_cast<char>(std::tolower(static_cast<unsigned char>(p_characters.get()[index]))));
+        for (size_t index = 0; index < p_text.length(); ++index) {
+            result.append(static_cast<char>(std::tolower(static_cast<unsigned char>(p_text[index]))));
         }
 
         return result;
@@ -424,18 +300,17 @@ namespace shade {
     }
 
     auto cstring::is_hex_integer() const -> bool {
-        const char *const text = p_characters.get();
+        const char *const text = p_text.c_str();
 
         if (length() < 3 || text[0] != '0' || (text[1] != 'x')) {
             return false;
         }
 
-        for (size_t index = 2; index < p_length; ++index) {
-            const bool is_digit = std::isdigit(text[index]);
+        for (size_t index = 2; index < p_text.length(); ++index) {
             const bool is_hex = (text[index] >= 'a' && text[index] <= 'f') || (text[index] >= 'A' && text[index] <= 'F');
             const bool is_separator = text[index] == '_';
 
-            if (!is_digit && !is_hex && !is_separator) {
+            if (!is_digit(text[index]) && !is_hex && !is_separator) {
                 return false;
             }
         }
@@ -444,13 +319,13 @@ namespace shade {
     }
 
     auto cstring::is_binary_integer() const -> bool {
-        const char *const text = p_characters.get();
+        const char *const text = p_text.c_str();
 
         if (length() < 3 || text[0] != '0' || (text[1] != 'b')) {
             return false;
         }
 
-        for (size_t index = 2; index < p_length; ++index) {
+        for (size_t index = 2; index < p_text.length(); ++index) {
             const bool is_binary = (text[index] == '0' || text[index] == '1');
             const bool is_separator = text[index] == '_';
 
@@ -463,21 +338,21 @@ namespace shade {
     }
 
     auto cstring::is_signed_int() const -> bool {
-        const char *const text = p_characters.get();
+        const char *const text = p_text.c_str();
 
-        if (p_length == 1 && text[0] == '-') {
+        if (p_text.length() == 1 && text[0] == '-') {
             return false;
         }
 
-        for (size_t index = 0; index < p_length; ++index) {
+        for (size_t index = 0; index < p_text.length(); ++index) {
             if (index == 0) {
                 if (text[index] != '-') {
-                    if (!std::isdigit(text[index])) {
+                    if (!is_digit(text[index])) {
                         return false;
                     }
                 }
             } else {
-                if (!std::isdigit(text[index])) {
+                if (!is_digit(text[index])) {
                     return false;
                 }
             }
@@ -487,10 +362,10 @@ namespace shade {
     }
 
     auto cstring::is_unsigned_int() const -> bool {
-        const char *const text = p_characters.get();
+        const char *const text = p_text.c_str();
 
-        for (size_t index = 0; index < p_length; ++index) {
-            if (!std::isdigit(text[index])) {
+        for (size_t index = 0; index < p_text.length(); ++index) {
+            if (!is_digit(text[index])) {
                 return false;
             }
         }
@@ -500,7 +375,7 @@ namespace shade {
 
     auto cstring::is_bool() const -> bool {
         const auto is_equal_in_any_casing = [this](const std::string_view text) {
-            return std::ranges::equal(std::string_view(p_characters.get(), p_length), text, {}, [](const unsigned char character) { return std::tolower(character); });
+            return std::ranges::equal(p_text, text, {}, [](const unsigned char character) { return std::tolower(character); });
         };
 
         return is_equal_in_any_casing("true") || is_equal_in_any_casing("false") || *this == "1" || *this == "0";
@@ -508,7 +383,7 @@ namespace shade {
 
     auto cstring::is_float() const -> bool {
         //the form is `[-] digits [. digits] [ (e|E) [+|-] digits ]`. `.5` and `5.` are not supported, because they are hard to read.
-        const std::string_view text(p_characters.get(), p_length);
+        const std::string_view text = p_text;
         const size_t integer_start = text.starts_with('-') ? 1 : 0;
         size_t index = skip_digits(text, integer_start);
 
@@ -590,10 +465,6 @@ namespace shade {
 
     auto cstring::is_i64() const -> bool {
         return is_signed_int();
-    }
-
-    auto cstring::is_empty() const -> bool {
-        return p_length == 0;
     }
 
     auto cstring::to_u8() const -> std::uint8_t {

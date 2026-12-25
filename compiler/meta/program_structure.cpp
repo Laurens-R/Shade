@@ -23,6 +23,7 @@ namespace shade {
             primitive_types::i64,
             primitive_types::f32,
             primitive_types::f64,
+            primitive_types::character,
             primitive_types::string
         };
     }
@@ -150,16 +151,16 @@ namespace shade {
     }
 
     bool program_structure::contains_type_definition(const cstring &type_path) const {
-        return p_registered_type_mapping.contains(type_path.to_c_string());
+        return p_registered_type_mapping.contains(type_path.to_std_string_view());
     }
 
     bool program_structure::contains_function_definition(const cstring &function_path) const {
-        return p_registered_function_mapping.contains(function_path.to_c_string());
+        return p_registered_function_mapping.contains(function_path.to_std_string_view());
     }
 
     bool program_structure::contains_module_definition(const cstring &module_path) const {
         //the global module always exists, and its path is empty
-        return module_path.is_empty() || p_registered_module_mapping.contains(module_path.to_c_string());
+        return module_path.is_empty() || p_registered_module_mapping.contains(module_path.to_std_string_view());
     }
 
     function_definition *program_structure::find_function_definition(const cstring &relative_path, const cstring &module_start_path) {
@@ -185,7 +186,7 @@ namespace shade {
     }
 
     std::span<type_definition *const> program_structure::get_type_definitions(const cstring &type_path) const {
-        const auto found_types = p_registered_type_mapping.find(type_path.to_c_string());
+        const auto found_types = p_registered_type_mapping.find(type_path.to_std_string_view());
 
         if (found_types == p_registered_type_mapping.end()) {
             return {};
@@ -200,7 +201,7 @@ namespace shade {
     }
 
     std::span<function_definition *const> program_structure::get_function_definitions(const cstring &function_path) const {
-        const auto found_functions = p_registered_function_mapping.find(function_path.to_c_string());
+        const auto found_functions = p_registered_function_mapping.find(function_path.to_std_string_view());
 
         if (found_functions == p_registered_function_mapping.end()) {
             return {};
@@ -214,11 +215,9 @@ namespace shade {
             return &p_global_module;
         }
 
-        if (!p_registered_module_mapping.contains(module_path.to_c_string())) {
-            return nullptr;
-        }
+        const auto found_module = p_registered_module_mapping.find(module_path.to_std_string_view());
 
-        return p_registered_modules[p_registered_module_mapping.at(module_path.to_c_string())];
+        return found_module == p_registered_module_mapping.end() ? nullptr : p_registered_modules[found_module->second];
     }
 
     module_definition *program_structure::get_global_module() {

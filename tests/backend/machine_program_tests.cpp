@@ -2,14 +2,21 @@
 // Created by Laurens Ruijtenberg on 23/12/2026.
 //
 
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include <backend/backend_exception.hpp>
+#include <backend/machine_code_generator.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>
+#include <shared/utils/text_header.hpp>
 
 #include "executed_program.hpp"
 
@@ -153,6 +160,51 @@ TEST(machine_program, module_variables_and_constant_data) {
     const auto texts = program.run({}, get_text);
     EXPECT_STREQ(reinterpret_cast<const char *>(texts[0]), "");
     EXPECT_STREQ(reinterpret_cast<const char *>(texts[1]), "text");
+}
+
+TEST(machine_program, numbers_in_front_of_constant_data) {
+    using namespace std::string_literals;
+
+    executed_program program;
+    program.program.constant_data = {"", "h\u00E9llo", "1234567", "a\0b"s, "12345678"};
+    const uint64_t character_counts[] = {0, 5, 7, 3, 8};
+    const auto function = program.add_function({.parameters = {bytecode_type::i64}, .results = {bytecode_type::address, bytecode_type::i64}});
+    function_builder builder(program.program, function);
+
+    //the index chooses the text
+    for (size_t index = 0; index < std::size(character_counts); index++) {
+        const auto found = builder.add_block();
+        const auto next = builder.add_block();
+        builder.block_ends.branch(builder.comparisons.equal(builder.get_parameter(block_number{0}, 0), builder.constants.integer(bytecode_type::i64, index)), {found, {}}, {next, {}});
+        builder.set_block(found);
+        const auto text = builder.constants.data_address(shade::create_number<shade::data_number>(index));
+        const auto header = builder.constants.offset_address(text, -uint64_t{16});
+        const auto count = builder.memory.load(bytecode_type::i64, header);
+        builder.memory.store(header, builder.integers.add(count, builder.constants.integer(bytecode_type::i64, 1)));
+        builder.block_ends.return_values({text, count});
+        builder.set_block(next);
+    }
+
+    builder.block_ends.return_values({builder.constants.address(0), builder.constants.integer(bytecode_type::i64, 0)});
+    program.generate();
+
+    for (uint64_t index = 0; index < std::size(character_counts); index++) {
+        const auto &expected = program.program.constant_data[index];
+        const auto first = program.run({index});
+        EXPECT_EQ(first[0] % 8, 0);
+        EXPECT_EQ(first[1], uint64_t{1} << 62);
+        //the generated code can change the count, which changes nothing else
+        EXPECT_EQ(program.run({index})[1], (uint64_t{1} << 62) + 1);
+        EXPECT_EQ(shade::text_header::find(first[0])->character_count, character_counts[index]);
+        EXPECT_EQ(std::string(reinterpret_cast<const char *>(first[0]), expected.length() + 1), expected + "\0"s);
+    }
+}
+
+TEST(machine_program, constant_data_must_be_valid) {
+    executed_program program;
+    program.program.constant_data = {"a", "\xFF"};
+
+    EXPECT_THROW((void) shade::machine_code_generator::generate(program.program), shade::backend_exception);
 }
 
 TEST(machine_program, programs_share_nothing) {

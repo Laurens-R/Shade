@@ -73,11 +73,23 @@ The generated code then calls `leave` with `external_function_failed` and the po
 
 If the host and Shade call each other several times, this happens for each level. In between, the error passes through the C++ functions of the host as an ordinary exception.
 
+## Functions that are the same for C++
+
+`const` before a parameter that is a copy is [left out](../compiler/code-generation/external-functions.md) of the types for the host. Shade accepts `f(const i32)` next to `f(i32)`, but for C++ both are `f(int32_t)`. The host cannot say which one it means, so using them is an error, and never silently gives one of the two:
+
+| Where | Effect |
+|---|---|
+| Both have `@external_host` | `load` reports that the function is ambiguous, once for each path with the same types |
+| `find_function` | throws a `std::logic_error`, if both also have the same return type |
+| `create_object` and `create_value`, for two constructors | throws a `std::logic_error` |
+
+If the host does not use them, nothing happens. A program can therefore have such functions for itself.
+
 ## Calling Shade
 
 `find_function<R(A...)>(path)` searches the [functions for the host](../compiler/code-generation/external-functions.md#in-the-bytecode) in the bytecode, by the same texts as above. `load` keeps this list. It can be called in every state after a successful `load`, and otherwise throws a `std::logic_error`.
 
-A `shade::function` contains only the 16 bytes of a [function value](../compiler/function-values.md). A call does this:
+A `shade::function` contains only the 16 bytes of a [function value](../compiler/function-values.md). For one that `find_function` returns, the object address is null. A call does this:
 
 1. If the call address is null: throw a `runtime_error` without a place.
 2. Read the [word in front of the function](../compiler/code-generation/external-functions.md#word-in-front-of-a-function), which gives the runtime and the number of the function.
@@ -111,7 +123,7 @@ With [part 3](../compiler/code-generation/structs-and-references.md), a function
 | `ref T` | `shade::reference<T>` | two places: the address and the size |
 
 - For a struct or array as result, the first argument is the address for it. This is the same order as in the [bytecode](../compiler/code-generation/structs-and-references.md#calls), so the runtime needs no rules of its own.
-- A registered struct must be `trivially_copyable` and have a standard layout, which is checked when the host is compiled. For a struct that must be released, see [Types of part 4](#types-of-part-4).
+- A registered struct must have a standard layout, and it must be possible to move it. This is checked when the host is compiled. To pass it by value, it must also be possible to copy it by its bytes: its copy constructor, move constructor and destructor must be trivial. For a struct that must be released, see [Types of part 4](#types-of-part-4).
 - `shade::reference` throws a `shade::runtime_error` if it is null and its value is used. It does not check whether the object still exists.
 
 ### Registering
@@ -151,6 +163,7 @@ With [part 4](../compiler/code-generation/objects-and-ownership.md), a function 
 - The first three take 16 bytes. A `shade::value` has the value and the address of the `runtime`, because it has no [block](memory.md#blocks) in which the runtime can be found. It can therefore not be a field or an element.
 - A parameter that must be released is moved to the C++ object. Its destructor releases the value when the host function ends, unless the host has moved it somewhere else.
 - An owned result is moved out of the C++ object, so its destructor does nothing.
+- Moving a `shade::value` only copies its bytes, as Shade does. A constructor of C++ would copy a `const` field with a string, and count its text once too often.
 
 ### Creating and releasing
 
@@ -168,9 +181,94 @@ With [part 4](../compiler/code-generation/objects-and-ownership.md), a function 
 | `host` | `object_creator` | `create_object`, `create_array` and `create_value` |
 | | `value_release` | What the destructors of the owned types do |
 
+## Types of part 5
+
+With [part 5](../compiler/code-generation/strings.md), a function of the host can also use a `string`:
+
+| Shade | C++ | In the memory for the arguments |
+|---|---|---|
+| `string` | `shade::runtime_string` | two places: the address of the text and its length in bytes |
+| struct with a string | `shade::value<T>` | the address of the value, which is moved out of it |
+| `string[n]` | `shade::value<std::array<shade::runtime_string, n>>` | the same |
+
+- A string is moved in both directions, so its count does not change. The caller has counted an argument for the function, whose C++ object releases it.
+- `value_release` subtracts 1 from the count. Only if that gives 0, it looks for the runtime in the header of the block, because a literal has none.
+- For an array without a block, a `string[]` can be lent, because a string is not an owned type.
+
+See [Strings in the runtime](strings.md#host) for what the host can do with it.
+
+## Types of part 6
+
+With [part 6](../compiler/code-generation/functions-as-values.md), the host can also exchange function values:
+
+| Shade | C++ | In the memory for the arguments |
+|---|---|---|
+| `ref func(A) -> R` | `shade::function<R(A)>` | two places: the call address and the object address |
+| `owned ref func(A) -> R` | `shade::owned_function<R(A)>` | the same |
+
+- Both can be a parameter, a result, a field of a registered struct, and an element of an array.
+- `shade::function` exists already, for `find_function`. A call now also passes the object address, after all other arguments. The function in Shade ignores it if it is not a lambda.
+- `shade::owned_function` can be moved, but not copied. It can be called directly, and `borrow()` gives a `shade::function` that does not own it. `reset()` releases the object, and assigning another value releases the old one first, as for the other owned types.
+- The call of a null value throws a `shade::runtime_error`, as every use of a value that is null.
+- The name of a function type in a declaration is that of Shade, such as `ref func(i32) -> i32`. It is made from the names of the types in it, so `load` compares it as every other type. The types in a function type follow the same rules as those of a [registered function](#registering-a-host-function): a struct must be registered, and one that must be released is a `shade::value`. `load` reports a mistake in one of them with the name of that type.
+- `const` before a parameter or result that is a copy is left out of a function type too, at any depth. For a parameter, C++ also ignores it: a `void(const int32_t)` is a `void(int32_t)`. A `ref func(const i32)` is therefore a `shade::function<void(int32_t)>`, and a `func f() -> const i32` can be supplied by a function that returns an `int32_t` or a `const int32_t`. A `const` that is about what the result refers to, as in `const ref point`, counts.
+- A `shade::reference`, `shade::owned_reference` or pointer to a function value has no type in Shade, and does not compile.
+- The destructor of a `shade::owned_function` loads the release address from the object. If it is null, only the block is given back. Otherwise, it calls *release an object* with that address and 1 step. The compiler makes that function for [every program in which the host can use a function type](../compiler/code-generation/functions-as-values.md#in-the-bytecode), and the verifier checks that it is there.
+
+### Creating a function
+
+`create_function<R(A)>(callable)` makes a function value out of a C++ lambda or function object:
+
+```cpp
+int32_t total = 0;
+auto add = runtime.create_function<void(int32_t)>([&total](const int32_t value) { total += value; });
+each(add.borrow());
+```
+
+The object is a block of the [memory manager](memory.md), so Shade can release it as every lambda:
+
+| Offset | Contents |
+|---|---|
+| 0 | release address: the function *release a value of the host* of the bytecode |
+| 8 | the C++ function that calls the callable |
+| 16 | the C++ function that destroys the callable |
+| 24 | the previous object of the host |
+| 32 | the next object of the host |
+| 40 | the callable itself |
+
+- The call address is the [function that the compiler made](../compiler/code-generation/functions-as-values.md#values-that-the-host-makes) for this type. `create_function` finds it by the text of the type.
+- If the program has no function type for the host with that text, the host could not give the value to Shade in any way. That is a mistake in the host, and throws a `std::logic_error`, as for a struct that is not registered.
+- If the callable can be called with a `shade::runtime &` before the other arguments, it receives the runtime, as a [registered function](host-interface.md#host-functions). This is tried first, so a lambda with only `auto...` as its parameters gets the runtime too. Write the types of the parameters if it must not.
+- The callable is moved to the block. It does not have to be possible to copy it, so it can contain an owned type. Its alignment can be at most 8, which is checked when the host is compiled.
+- If the result is a `shade::reference`, the callable must return a `shade::reference`, a reference of C++ or `nullptr`. One that returns a new value does not compile, because that value no longer exists after the call.
+- An exception from the callable is handled as one from a [registered function](#errors-through-host-functions). The error has the position of the call in Shade.
+- A callable that releases itself while it runs, for example because it sets the variable that owns it to null, is not checked, as every use of a [released object](../language/structs.md#using-a-released-object).
+- The destructor of a callable can release a value of Shade, which runs a new [loop](memory.md#the-loop) inside the one that is busy. A very long chain of these gives the error that calls are too deep, as for a destructor in Shade.
+
+### At the end of the program
+
+After `exit` or a runtime error, or if a value is left over, Shade no longer releases these objects. The callable can contain things that only belong to C++, such as a file or a `std::shared_ptr`. The destructor of `runtime` therefore destroys the callables that are left, before it gives all blocks back. The list through the objects is only for that. Values of Shade in such a callable do nothing at that moment, as [every value](host-interface.md#end-of-the-program) that is released after the end.
+
+### Classes of part 6
+
+| Folder | Class | Responsibility |
+|---|---|---|
+| `runtime` | `owned_function` | `shade::owned_function` |
+| `runtime/host` | `host_invocation` | Calls a function or callable of C++ with the values that generated code has stored. `host_function_maker` uses it as well. |
+| | `host_function_object` | Only data: the start of the object |
+| | `host_function_object_list` | The objects that still exist |
+| | `function_creator` | `create_function` |
+| | `host_value_calls` | The two functions that generated code calls: to call and to destroy a callable |
+
+`host_type`, `value_release` and `function_call` get the new types.
+
+### Tests of part 6
+
+`tests/runtime` tests both types as a parameter, result, field and element, in both directions, with an ordinary function, a lambda, a value of the host and null. It also tests a callable that owns a value of Shade, one that calls Shade again, exceptions with the line of the call, a type that the program does not have, no memory left, and the callables that are left after `exit`, after a runtime error and after `end`.
+
 ## Functions of the command
 
-The `shade` command registers `print` for each number type and for `bool`, as optional functions:
+The `shade` command registers `print` for each number type, `bool`, `char` and `string`, as optional functions:
 
 ```shade
 @external_host
@@ -181,7 +279,9 @@ print(5);       // 5
 
 - Each call writes the value and a new line to the standard output.
 - A number is written as in a [conversion to text](../language/types/primitive-types.md#strings). `bool` gives `true` or `false`. Infinity is `inf` or `-inf`, and not a number is `nan`.
-- `number_text` in `runtime` makes this text. The conversion to a `string` uses it as well in part 5.
+- A `char` is written as UTF-8. One that is not valid, because it comes from [inside something else](strings.md#host), is written as �.
+- A `string` is written [as it is](strings.md#the-command).
+- `number_text` in `shared` makes this text, also for the [conversion to a `string`](strings.md#functions-for-the-generated-code).
 - The command writes everything that is still waiting before it writes an error, so that the order is correct.
 
 It also adds the folder of the source file to the folders for C libraries.
@@ -194,7 +294,6 @@ It also adds the folder of the source file to the folders for C libraries.
 | | `program_exit` | The exception for `exit` |
 | | `function` | `shade::function` |
 | | `function_call` | The part of a call to `shade::function` that does not depend on its types |
-| | `number_text` | The text of a number |
 | `runtime/host` | `host_type` | The name in Shade of a C++ type |
 | | `host_declaration` | The declaration in Shade for the types of a C++ function |
 | | `host_function` | Only data |

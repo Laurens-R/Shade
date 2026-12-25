@@ -13,20 +13,26 @@
 #include <gtest/gtest.h>
 
 #include <runtime/array.hpp>
+#include <runtime/function.hpp>
 #include <runtime/host/host_type.hpp>
 #include <runtime/owned_array.hpp>
+#include <runtime/owned_function.hpp>
 #include <runtime/owned_reference.hpp>
 #include <runtime/reference.hpp>
 #include <runtime/runtime.hpp>
+#include <runtime/runtime_string.hpp>
 #include <runtime/value.hpp>
 
 #include "loaded_program.hpp"
 
 using shade::array;
+using shade::function;
 using shade::owned_array;
+using shade::owned_function;
 using shade::owned_reference;
 using shade::reference;
 using shade::runtime;
+using shade::runtime_string;
 using shade::value;
 
 //Every combination of two levels. It either has the name of the same type in Shade, or does not exist. See /docs/language/types/type-expressions.md#modifiers and /docs/runtime/host-interface.md#types.
@@ -105,11 +111,19 @@ namespace {
     };
 }
 
+//a `char` is a `char32_t`, and no other type for characters in C++ has a type in Shade
+static_assert(!exists<char, wchar_t, char8_t, char16_t, char *, array<char>>);
+static_assert(!can_be_passed<char, wchar_t, char8_t, char16_t, value<char32_t>>);
+
 //`ptr` only refers to a value or another `ptr`
 static_assert(!exists<reference<point> *, owned_reference<point> *, array<point> *, owned_array<point> *, fixed<point> *, value<point> *>);
 static_assert(!exists<const reference<point> *, const owned_reference<point> *, const array<point> *, const owned_array<point> *, const fixed<point> *>);
 static_assert(!exists<reference<const point> **, array<const int32_t> **, fixed<int32_t> **>);
 static_assert(!can_be_passed<reference<point> *, owned_reference<point> *, array<point> *, owned_array<point> *, fixed<point> *, value<point> *>);
+
+//a `ptr` cannot keep the length of a string
+static_assert(!exists<runtime_string *, const runtime_string *, runtime_string **, array<runtime_string *>>);
+static_assert(!can_be_passed<runtime_string *, const runtime_string *, value<runtime_string>, fixed<runtime_string>>);
 
 //there is no `ref ptr`, and every other type is a reference itself or has no reference to it as a whole
 static_assert(!exists<reference<point *>, reference<const point *>, reference<point *const>, reference<reference<point>>, reference<owned_reference<point>>, reference<array<point>>, reference<owned_array<point>>, reference<fixed<point>>, reference<value<point>>>);
@@ -133,6 +147,18 @@ static_assert(!exists<owned_array<point *const>, owned_array<const reference<poi
 static_assert(!exists<fixed<point *const>, fixed<const reference<point>>, fixed<const array<point>>, fixed<const owned_array<point>>>);
 //Shade has no `owned const ref`
 static_assert(!exists<owned_array<const owned_reference<point>>, fixed<const owned_reference<point>>, owned_array<const fixed<owned_reference<point>>>>);
+
+//a function value is a reference already
+static_assert(!exists<function<void()> *, const function<void()> *, owned_function<void()> *, reference<function<void()>>, reference<const function<void()>>, reference<owned_function<void()>>, owned_reference<function<void()>>, owned_reference<owned_function<void()>>>);
+static_assert(shade::refers_to_function<function<void()> *> && shade::refers_to_function<reference<const function<void()>>> && shade::refers_to_function<owned_reference<owned_function<void()>>> && !shade::refers_to_function<function<void(reference<int32_t>)>>);
+//C++ has pointers to functions, which Shade does not
+static_assert(!exists<void (*)(), void (*)(int32_t)>);
+static_assert(!can_be_passed<value<function<void()>>, value<owned_function<void()>>>);
+//an array without an owner cannot have elements with one, and there is no `owned const ref func`
+static_assert(!exists<array<owned_function<void()>>, array<const owned_function<void()>>, owned_array<const owned_function<void()>>, fixed<const owned_function<void()>>>);
+//what a function receives or returns must be possible as well. An array with an owner in it can only be passed as a `shade::value`.
+static_assert(!exists<function<void(char)>, function<char()>, owned_function<void(long double)>, function<void(function<void(char)>)>, function<void(reference<function<void()>>)>, function<void(fixed<owned_function<void()>>)>>);
+static_assert(exists<function<void(value<fixed<owned_function<void()>>>)>>);
 
 TEST(host_type_combinations, one_level) {
     type_table table;
@@ -190,6 +216,77 @@ TEST(host_type_combinations, two_levels) {
     table.add<fixed<owned_array<point>>>("owned point[2][]");
     table.add<fixed<owned_array<const point>>>("owned const point[2][]");
     table.add<fixed<fixed<point>>>("point[2][2]");
+    table.check();
+}
+
+TEST(host_type_combinations, strings) {
+    type_table table;
+    table.add<runtime_string>("string");
+    table.add<reference<runtime_string>>("ref string");
+    table.add<reference<const runtime_string>>("const ref string");
+    table.add<owned_reference<runtime_string>>("owned ref string");
+    table.add<array<runtime_string>>("string[]");
+    table.add<array<const runtime_string>>("const string[]");
+    table.add<owned_array<runtime_string>>("owned string[]");
+    table.add<owned_array<const runtime_string>>("owned const string[]");
+    table.add<fixed<runtime_string>>("string[2]");
+    table.add<array<reference<runtime_string>>>("ref string[]");
+    table.add<array<reference<const runtime_string>>>("const ref string[]");
+    table.add<array<array<runtime_string>>>("string[][]");
+    table.add<array<fixed<runtime_string>>>("string[][2]");
+    table.add<owned_array<owned_array<runtime_string>>>("owned string[][]");
+    table.add<owned_array<const fixed<runtime_string>>>("owned const string[][2]");
+    table.add<fixed<fixed<runtime_string>>>("string[2][2]");
+    table.add<fixed<owned_array<runtime_string>>>("owned string[2][]");
+    table.check();
+}
+
+TEST(host_type_combinations, functions) {
+    type_table table;
+    table.add<function<void()>>("ref func()");
+    table.add<owned_function<void()>>("owned ref func()");
+    table.add<function<int32_t(int32_t)>>("ref func(i32) -> i32");
+    table.add<owned_function<owned_reference<point>(runtime_string, reference<point>)>>("owned ref func(string, ref point) -> owned ref point");
+    table.add<function<color(point, bool, char32_t, const point *)>>("ref func(point, bool, char, const ptr point) -> color");
+    //C++ does not have these as separate types, and nobody notices the difference
+    table.add<function<void(const int32_t, fixed<int32_t>)>>("ref func(i32, i32[2])");
+    table.add<function<void(array<const int32_t>, owned_array<runtime_string>)>>("ref func(const i32[], owned string[])");
+    table.add<function<array<int32_t>()>>("ref func() -> i32[]");
+    table.add<function<value<fixed<runtime_string>>()>>("ref func() -> string[2]");
+    table.check();
+}
+
+TEST(host_type_combinations, functions_in_functions) {
+    type_table table;
+    table.add<function<void(function<void()>)>>("ref func(ref func())");
+    table.add<function<void(owned_function<void()>)>>("ref func(owned ref func())");
+    table.add<function<function<void()>()>>("ref func() -> ref func()");
+    table.add<owned_function<owned_function<int32_t()>()>>("owned ref func() -> owned ref func() -> i32");
+    table.add<function<array<function<int32_t()>>(array<function<void()>>, function<bool(function<bool(point)>)>)>>("ref func(ref func()[], ref func(ref func(point) -> bool) -> bool) -> (ref func() -> i32)[]");
+    table.check();
+}
+
+TEST(host_type_combinations, arrays_of_functions) {
+    type_table table;
+    table.add<array<function<void()>>>("ref func()[]");
+    table.add<array<const function<void()>>>("const ref func()[]");
+    table.add<owned_array<function<void()>>>("owned (ref func())[]");
+    table.add<owned_array<const function<void()>>>("owned (const ref func())[]");
+    table.add<owned_array<owned_function<void()>>>("owned ref func()[]");
+    table.add<fixed<function<void()>>>("ref func()[2]");
+    table.add<fixed<const function<void()>>>("const ref func()[2]");
+    table.add<fixed<owned_function<void()>>>("owned ref func()[2]");
+    table.add<array<function<int32_t()>>>("(ref func() -> i32)[]");
+    table.add<array<const function<int32_t()>>>("(const ref func() -> i32)[]");
+    table.add<owned_array<function<int32_t()>>>("owned (ref func() -> i32)[]");
+    table.add<owned_array<const function<int32_t()>>>("owned (const ref func() -> i32)[]");
+    table.add<owned_array<owned_function<int32_t()>>>("(owned ref func() -> i32)[]");
+    table.add<fixed<owned_function<int32_t()>>>("(owned ref func() -> i32)[2]");
+    table.add<array<array<function<int32_t()>>>>("(ref func() -> i32)[][]");
+    table.add<owned_array<owned_array<function<int32_t()>>>>("owned (ref func() -> i32)[][]");
+    table.add<owned_array<owned_array<const function<int32_t()>>>>("owned (const ref func() -> i32)[][]");
+    table.add<fixed<owned_array<function<int32_t()>>>>("owned (ref func() -> i32)[2][]");
+    table.add<owned_array<fixed<owned_function<int32_t()>>>>("(owned ref func() -> i32)[][2]");
     table.check();
 }
 

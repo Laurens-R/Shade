@@ -118,21 +118,22 @@ namespace shade {
             return "The first operand must be an address.";
         }
 
+        const auto argument_types = signature.get_argument_types();
         const size_t argument_count = current.operand_count - first_argument;
         const bool can_have_more = has_variable_arguments(instruction.program, current);
 
-        if (argument_count < signature.parameters.size() || (argument_count > signature.parameters.size() && !can_have_more)) {
+        if (argument_count < argument_types.size() || (argument_count > argument_types.size() && !can_have_more)) {
             return "The number of arguments must be that of the signature.";
         }
 
-        for (size_t index = 0; index < signature.parameters.size(); ++index) {
-            if (instruction.get_operand_type(first_argument + index) != signature.parameters[index]) {
+        for (size_t index = 0; index < argument_types.size(); ++index) {
+            if (instruction.get_operand_type(first_argument + index) != argument_types[index]) {
                 return "The arguments must have the types of the signature.";
             }
         }
 
         if (can_have_more) {
-            if (auto error = check_variable_arguments(instruction, signature.parameters.size())) {
+            if (auto error = check_variable_arguments(instruction, argument_types.size())) {
                 return error;
             }
         }

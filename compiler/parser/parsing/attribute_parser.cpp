@@ -331,8 +331,4 @@ namespace shade {
 
         return attribute != nullptr && attribute->name == spelling::attributes::external_c;
     }
-
-    bool attribute_parser::is_implemented_in_c(const function_definition &function) {
-        return function.is_external && has_c_attribute(function);
-    }
 } // shade

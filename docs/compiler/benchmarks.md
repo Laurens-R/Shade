@@ -1,6 +1,6 @@
 # Benchmarks
 
-The `benchmark` project measures how fast the compiler is, with [nanobench](https://nanobench.ankerl.com) from the `vendor` folder. It only shows numbers and never fails, because timings differ for each computer.
+The `benchmark` project measures how fast every step is, from source text to a program that can run, with [nanobench](https://nanobench.ankerl.com) from the `vendor` folder. It only shows numbers and never fails, because timings differ for each computer.
 
 ## Running
 
@@ -22,20 +22,61 @@ There is one `.cpp` and `.hpp` for each domain. `main.cpp` contains the list of 
 | `ast_benchmarks` | copying AST nodes |
 | `meta_benchmarks` | finding definitions by their path |
 | `analysis_benchmarks` | the code analysis, each check, the flow tracker and nested loops. See [Performance](code-analysis.md#performance). |
-| `compiler_benchmarks` | the lexer, the parser and the code analysis together, for the complete source and for one of a tenth of its size. Making the bytecode is added when the emitter supports everything in the source. |
+| `emit_benchmarks` | making the [bytecode](code-generation/translation.md), for each [kind of program](#kinds-of-programs) |
+| `bytecode_benchmarks` | the [verifier](code-generation/bytecode.md) of the bytecode, for each kind of program |
+| `backend_benchmarks` | making [machine code](code-generation/backend.md) out of the bytecode, for each kind of program, for functions of other sizes, and for nested loops |
+| `runtime_benchmarks` | [loading](../runtime/loading-and-running.md) a program: the checks, and the checks with the machine code |
+| `compiler_benchmarks` | the steps together: up to the code analysis, up to the bytecode, and up to a program that can run. For the complete source, for one of a tenth of its size, and for each kind of program. |
 | `source_generator` | nothing: it writes the source code for the others |
+| `program_kinds` | nothing: it contains the text of each kind of program |
+| `large_definitions` | nothing: it contains the text of each [large definition](#large-definitions) |
 | `parsed_program` | nothing: it is a source that has been through the parser, for the others |
+| `emitted_program` | nothing: it is a source of which the bytecode has been made, for the others |
 
 ## The source
 
 The source is generated, so that it can have any size. It consists of modules with the same content but other names. Each of them has structs, methods, an enum, generic code, loops, lambdas, owned objects, arrays, and calls to the module before it. The complete source has about 50,000 lines.
 
-The source must not have errors, because the code analysis skips code with errors. A test in `tests/benchmark` checks this.
+### Kinds of programs
+
+One average hides which kind of code is slow. The steps after the code analysis are therefore also measured with programs of about 10,000 lines that each consist of one kind of code:
+
+| Kind | Consists of |
+|---|---|
+| mixed | the same modules as the complete source |
+| small functions | functions of a few lines that call each other |
+| large functions | functions of about 500 lines with many variables |
+| calculations | nested loops with integers and floating-point numbers, and conversions between these |
+| structs and arrays | values that are copied, fields, elements, `ref` and `foreach` |
+| strings | joining, comparing, `substring`, characters, and numbers that become text |
+| owned objects | `new`, destructors, moves, owned arrays, and structs that own others |
+| lambdas | lambdas with and without an owner, captured variables, and function values |
+| generic code | many instances of the same structs and functions |
+
+### Large definitions
+
+The time for each line must not depend on the size of the program. `parser_benchmarks` therefore measures the second pass for programs with one kind of definition, each with 1,000 and with 16,000 lines:
+
+| Program | Consists of |
+|---|---|
+| functions | one module in which every function calls the one before it |
+| variables | one module in which every variable uses the one before it |
+| local variables | the same in one function |
+| fields, methods, enum | one struct or enum with only these |
+| overloads | functions with the same name in one module |
+| structs | structs that each contain the one before it |
+
+A line of the larger program may take at most 1.5 times as long as one of the smaller. If it takes longer, find the cause, as for [every other limit](#when-a-limit-is-exceeded). These programs only have to pass the parser, because some of them are too large for the [limits of the generated code](code-generation/limits.md).
+
+### Requirements
+
+The sources must not have errors, because the code analysis skips code with errors. It must also be possible to load and run them. Tests in `tests/benchmark` check this for each kind of program.
 
 ## Rules
 
 - A domain measures its own subsystem only. What has to be done before it, such as parsing, is not part of the time.
-- The unit is a line of source code or a token where possible, so that sources with other sizes can be compared.
+- The unit is a line of source code or a token where possible, so that sources with other sizes can be compared. After the emitter, it is an instruction of the bytecode, because a line of one kind of program needs many more instructions than one of another kind.
+- A benchmark only uses what the project itself uses. The project does not get functions that only exist to be measured.
 
 ## When a limit is exceeded
 

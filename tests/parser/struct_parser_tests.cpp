@@ -243,3 +243,54 @@ TEST(struct_parser, layout_with_an_invalid_field) {
     EXPECT_EQ(get_offsets(source, "s"), (std::vector<size_t>{0, 1, 8, 16}));
     EXPECT_EQ(get_size(source, "s"), 24);
 }
+
+//see /docs/compiler/parser/definitions.md#stored-sizes. Without stored answers, every level would take twice as long as the one before it, so this would never end
+TEST(struct_parser, structs_that_each_contain_the_one_before_twice) {
+    constexpr size_t level_count = 40;
+    const std::string innermost_struct = "struct inner { u8 x; string s; }\n";
+    std::string structs;
+
+    for (size_t level = 0; level < level_count; ++level) {
+        const std::string type = level == 0 ? "inner" : "s" + std::to_string(level - 1);
+        structs += "struct s" + std::to_string(level) + " { " + type + " a; " + type + " b; }\n";
+    }
+
+    const std::string use = "func f(ref s39 a) -> u64 { return sizeof(s39); }\n";
+
+    for (const auto &code : {innermost_struct + structs + use, structs + use + innermost_struct}) {
+        parsed_source source(code.c_str());
+        EXPECT_EQ(source.describe_errors(), "");
+        EXPECT_EQ(get_size(source, "s39"), size_t{24} << level_count);
+        EXPECT_EQ(get_offsets(source, "s39"), (std::vector<size_t>{0, size_t{24} << (level_count - 1)}));
+
+        const auto &type = *source.context.get_program_structure().get_type_definition("s39");
+        EXPECT_EQ(type.get_alignment(), 8);
+        EXPECT_TRUE(type.contains_string());
+        EXPECT_FALSE(type.contains_fixed_array());
+        EXPECT_TRUE(type.contains_by_value(*source.context.get_program_structure().get_type_definition("inner")));
+    }
+}
+
+TEST(struct_parser, long_circle_of_structs) {
+    std::string code;
+
+    for (size_t index = 0; index < 30; ++index) {
+        code += "struct s" + std::to_string(index) + " { i32 x; s" + std::to_string((index + 1) % 30) + " next; }\n";
+    }
+
+    //only the last field of the circle gives the error
+    expect_errors(code, "30:24 A struct cannot contain itself, because its size would be infinite. Use a reference, a pointer or a dynamic array instead.\n");
+}
+
+//see /docs/compiler/parser/definitions.md#finding-a-name
+TEST(struct_parser, names_in_a_struct_with_many_fields_and_methods) {
+    std::string members;
+
+    for (size_t index = 0; index < 40; ++index) {
+        members += "i32 x" + std::to_string(index) + "; func g" + std::to_string(index) + "() -> i32 { return x" + std::to_string(index) + "; } ";
+    }
+
+    expect_errors("struct s { " + members + "}\nfunc f(ref s a) -> i32 { return a.x35 + a.g36(); }", "");
+    expect_errors("struct s { " + members + "\ni32 x5; }", "2:5 A field with this name already exists in this struct.\n");
+    expect_errors("struct s { " + members + "\nfunc g5() { } }", "2:6 A function with this name and the same parameter types already exists.\n");
+}

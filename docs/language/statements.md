@@ -72,7 +72,7 @@ The header has three parts, separated by `;`:
 
 - All three parts are required; none can be left empty. Write any other loop with `while`.
 - The initializer can declare the loop variable. That variable is only visible in the `for` statement, see [Variables](variables.md).
-- The update cannot make a `ref` or `ptr` refer to a [new struct value](structs.md#objects-with-their-own-memory), as in `r := file(2)`. Such a value exists until the end of the block, so each pass would leave one behind. Use an `owned ref` with `new` instead. The same holds for the condition of a `for` and a [`while`](#while), as in `while (see({ f := file(1) }))`. A new value can be passed directly to a `ref` parameter there, as in `while (look(file(1)))`, because it is released after the condition.
+- The update cannot make a `ref` or `ptr` refer to a [new struct value](structs.md#objects-with-their-own-memory) or a new `string`, as in `r := file(2)`. Such a value exists until the end of the block, so each pass would leave one behind. Use an `owned ref` with `new` instead. The same holds for the condition of a `for` and a [`while`](#while), as in `while (see({ f := file(1) }))`. A new value can be passed directly to a `ref` parameter there, as in `while (look(file(1)))`, because it is released after the condition. The same rules hold for a [lambda](functions.md#lifetime-of-a-lambda): `f := () { };` is an error in an update, and `while (any(items, (i32 x) -> bool { return x > 0; }))` is allowed.
 
 ## foreach
 
@@ -94,7 +94,7 @@ The type of the variable decides what it gets: a plain type gets a copy of the e
 
 The variable is only visible in the body.
 
-`foreach` works on arrays, both `T[]` and `T[n]`. It does not work on strings, because a byte is not always a whole character in UTF-8, nor on structs.
+`foreach` works on arrays, both `T[]` and `T[n]`. It also works on [strings](#characters-of-a-string), but not on structs.
 
 The expression after `in` is calculated once, before the first pass. If it gives a temporary array, such as the result of a call, that array exists until the loop ends, so a reference can refer to its elements. A [list](types/arrays.md#arrays) becomes a dynamic array with the type of the variable, without its modifiers. With `var`, a list is an error, because nothing determines its type.
 
@@ -115,6 +115,18 @@ foreach (i32 x in items) {
 ```
 
 `foreach` does not give the index of an element. Use a `for` if you need it.
+
+### Characters of a string
+
+With a string, `foreach` gives each whole [character](types/primitive-types.md#characters) as a `char`:
+
+```shade
+foreach (char c in "h€") { }        // 'h' and '€'
+```
+
+- The variable gets a copy, with the rules for `=`. `var c` is a `char`. A `ref` or `ptr` is an error, because the string stores bytes, and not a `char`.
+- The loop goes through the text that the string had at the start. If the body gives the variable another string, that has no effect on the loop.
+- A string that is null is a runtime error. An empty string has no passes.
 
 ## return
 
@@ -178,9 +190,9 @@ Destructors no longer run after `exit`. Release an object first if it must still
 | Invalid condition | A condition cannot be [converted](types/conversions.md#automatic-conversions) to `bool` | compile |
 | `else` without an `if` | An `else` or `else if` does not directly follow the block of an `if` or `else if`. This includes every branch after an `else`. | compile |
 | Invalid header of a `for` | The header does not have exactly three parts, or one of them is empty | compile |
-| New value in a loop | The update of a `for`, or the condition of a `for` or `while`, makes a `ref` or `ptr` that is stored refer to a new struct value | compile |
-| `foreach` over something else | The value after `in` is not an array | compile |
-| Invalid variable of a `foreach` | The type of the variable does not fit the elements, with the rules for `=`, or for a `ref` or `ptr` those for `:=` | compile |
+| New value in a loop | The update of a `for`, or the condition of a `for` or `while`, makes a `ref` or `ptr` that is stored refer to a new struct value, a new `string` or a lambda | compile |
+| `foreach` over something else | The value after `in` is not an array or a string | compile |
+| Invalid variable of a `foreach` | The type of the variable does not fit the elements, with the rules for `=`, or for a `ref` or `ptr` those for `:=`. Also a `ref` or `ptr` for the characters of a string | compile |
 | `return` outside a function | A `return` is a module-level statement | compile |
 | `return` with a value | A function without a return type, a constructor or a destructor returns a value | compile |
 | `return` without a value | `return;` is used in a function with a return type | compile |

@@ -7,12 +7,15 @@
 #include <cstddef>
 
 #include <shared/bytecode/bytecode_type.hpp>
+#include <shared/bytecode/function_builder.hpp>
 #include <shared/bytecode/runtime_function.hpp>
 
 #include "../../meta/source_position.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../array_reference_emitter.hpp"
 #include "../function_context.hpp"
+#include "../texts/text_count_emitter.hpp"
+#include "../type_translator.hpp"
 #include "release_function_emitter.hpp"
 #include "release_rules.hpp"
 #include "step_function_emitter.hpp"
@@ -41,9 +44,35 @@ namespace shade {
         }
     }
 
+    void release_emitter::emit_text(const register_number text, const source_position &position) {
+        const auto release_function = p_context.text_counts.get_release_function();
+        p_context.set_position(position);
+        p_context.builder.calls.call(release_function, {text});
+    }
+
+    void release_emitter::store_null(function_builder &builder, const type_expression &type, const register_number address) {
+        const auto null = builder.constants.address(0);
+        builder.memory.store(address, null);
+
+        //the call address tells that a function value is null, and the object is what is released
+        if (type.is_function()) {
+            builder.memory.store(address, null, address_size);
+        }
+    }
+
+    void release_emitter::emit_function(const register_number object, const source_position &position) {
+        const auto release_function = p_context.release_functions.get_function_value_function();
+        p_context.set_position(position);
+        p_context.builder.calls.call(release_function, {object});
+    }
+
     void release_emitter::emit(const type_expression &type, const register_number address, const source_position &position) {
-        if (!type.is_owned) {
+        if (type_translator::is_text(type)) {
+            emit_text(p_context.builder.memory.load(bytecode_type::address, address), position);
+        } else if (!type.is_owned) {
             emit_value(type, address, position);
+        } else if (type.is_function()) {
+            emit_function(p_context.builder.memory.load(bytecode_type::address, address, address_size), position);
         } else if (type.is_array()) {
             emit_array(type, array_reference_emitter(p_context).load(address), position);
         } else {

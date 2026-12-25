@@ -10,6 +10,7 @@
 
 #include "../machine_state.hpp"
 #include "../processor_registers.hpp"
+#include "constant_operand.hpp"
 
 namespace shade {
     namespace {
@@ -39,6 +40,26 @@ namespace shade {
             }
         }
 
+        void set_flags(machine_state &state, const machine_register left, const machine_register right) {
+            state.compiler.cmp(get_sized_register(left), get_sized_register(right));
+        }
+
+        void set_flags(machine_state &state, const machine_register left, const machine_constant right) {
+            state.compiler.emit(asmjit::x86::Inst::kIdCmp, get_sized_register(left), constant_operand::create(state, left.type, right));
+        }
+
+        /// Gives a register that is 0 or 1, for the operands of `set_flags`.
+        void compare_integers(machine_state &state, const integer_comparison kind, const machine_register result, const machine_register left, const auto right) {
+            auto &compiler = state.compiler;
+            const auto value = compiler.new_gp32();
+
+            //set only writes 8 bits, and clearing the register afterwards is not possible
+            compiler.mov(value, 0);
+            set_flags(state, left, right);
+            compiler.set(get_condition(kind), value.r8());
+            compiler.mov(processor_registers::get_integer(result), value);
+        }
+
         void compare_numbers(machine_state &state, const machine_register left, const machine_register right) {
             if (left.type == machine_type::f32) {
                 state.compiler.ucomiss(processor_registers::get_float(left), processor_registers::get_float(right));
@@ -61,14 +82,11 @@ namespace shade {
     }
 
     void comparison_operations::compare(const integer_comparison kind, const machine_register result, const machine_register left, const machine_register right) const {
-        auto &compiler = p_state.compiler;
-        const auto value = compiler.new_gp32();
+        compare_integers(p_state, kind, result, left, right);
+    }
 
-        //set only writes 8 bits, and clearing the register afterwards is not possible
-        compiler.mov(value, 0);
-        compiler.cmp(get_sized_register(left), get_sized_register(right));
-        compiler.set(get_condition(kind), value.r8());
-        compiler.mov(processor_registers::get_integer(result), value);
+    void comparison_operations::compare(const integer_comparison kind, const machine_register result, const machine_register left, const machine_constant right) const {
+        compare_integers(p_state, kind, result, left, right);
     }
 
     void comparison_operations::compare(const float_comparison kind, const machine_register result, const machine_register left, const machine_register right) const {
@@ -99,7 +117,12 @@ namespace shade {
     }
 
     void comparison_operations::jump_if(const integer_comparison kind, const machine_register left, const machine_register right, const machine_label target) const {
-        p_state.compiler.cmp(get_sized_register(left), get_sized_register(right));
+        set_flags(p_state, left, right);
+        p_state.compiler.j(get_condition(kind), asmjit::Label(target.number));
+    }
+
+    void comparison_operations::jump_if(const integer_comparison kind, const machine_register left, const machine_constant right, const machine_label target) const {
+        set_flags(p_state, left, right);
         p_state.compiler.j(get_condition(kind), asmjit::Label(target.number));
     }
 

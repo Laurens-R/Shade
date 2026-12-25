@@ -15,11 +15,11 @@ namespace shade {
         size_t open_count = 0;
 
         for (size_t token_index = opening_token_index; token_index <= to_index; ++token_index) {
-            if (tokens[token_index].has_spelling(from_token)) {
+            if (tokens[token_index].has_spelling(from_token.to_std_string_view())) {
                 open_count++;
-            } else if (tokens[token_index].has_spelling(to_token) && --open_count == 0) {
+            } else if (tokens[token_index].has_spelling(to_token.to_std_string_view()) && --open_count == 0) {
                 return token_index;
-            } else if (!skipped_range_tokens.empty() && tokens[token_index].has_spelling(skipped_range_tokens.front())) {
+            } else if (!skipped_range_tokens.empty() && tokens[token_index].has_spelling(skipped_range_tokens.front().to_std_string_view())) {
                 const auto skipped_to_index = find_closing_token(tokens, token_index, to_index, skipped_range_tokens.front(), skipped_range_tokens.back());
 
                 if (!skipped_to_index) {
@@ -127,7 +127,7 @@ namespace shade {
         size_t current_token_index = from_index;
 
         const auto contains_token = [](const language_token &token, const std::vector<cstring> &tokens_to_check) -> bool {
-            return std::ranges::any_of(tokens_to_check, [&](const cstring &spelling) { return token.has_spelling(spelling); });
+            return std::ranges::any_of(tokens_to_check, [&](const cstring &spelling) { return token.has_spelling(spelling.to_std_string_view()); });
         };
 
         for (const auto &instruction : p_parse_instructions) {
@@ -179,7 +179,7 @@ namespace shade {
                 break;
                 case instruction_type::optional_match_range: {
                     //an instruction without two tokens is invalid, which is reported below.
-                    if (instruction.match_tokens.size() == 2 && !tokens[current_token_index].has_spelling(instruction.match_tokens.front())) {
+                    if (instruction.match_tokens.size() == 2 && !tokens[current_token_index].has_spelling(instruction.match_tokens.front().to_std_string_view())) {
                         continue;
                     }
                 }
@@ -195,7 +195,7 @@ namespace shade {
                     const auto &from_token = instruction.match_tokens.front();
                     const auto &to_token = instruction.match_tokens.back();
 
-                    if (!tokens[current_token_index].has_spelling(from_token)) {
+                    if (!tokens[current_token_index].has_spelling(from_token.to_std_string_view())) {
                         results.failure_message = "Did not find expected opening token at start of range.";
                         matched = false;
                         break;
@@ -239,7 +239,7 @@ namespace shade {
                     const auto &separator = instruction.match_tokens.front();
                     const size_t start_index = current_token_index;
                     const auto is_separator_at = [&](const size_t index) {
-                        return index <= to_index && index < tokens.size() && tokens[index].has_spelling(separator);
+                        return index <= to_index && index < tokens.size() && tokens[index].has_spelling(separator.to_std_string_view());
                     };
 
                     if (is_separator_at(current_token_index)) {
@@ -305,11 +305,11 @@ namespace shade {
                             const auto &to_token = instruction.nested_range_tokens.back();
 
                             //this closes a range that contains the current one.
-                            if (tokens[current_token_index].has_spelling(to_token)) {
+                            if (tokens[current_token_index].has_spelling(to_token.to_std_string_view())) {
                                 break;
                             }
 
-                            if (tokens[current_token_index].has_spelling(from_token)) {
+                            if (tokens[current_token_index].has_spelling(from_token.to_std_string_view())) {
                                 const auto closing_token_index = find_closing_token(tokens, current_token_index, to_index, from_token, to_token);
 
                                 if (!closing_token_index) {

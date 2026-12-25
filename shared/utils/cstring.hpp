@@ -3,26 +3,27 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace shade {
     /// A string that owns its characters and grows when needed. The characters always end with a null terminator.
-    /// It can also recognise and convert the numbers and booleans in a source file.
+    /// It can also recognise and convert the numbers and booleans in a source file. See /docs/compiler/texts.md.
+    /// The `constexpr` functions are in this header on purpose: in the `.cpp` file they make the lexer 73% slower. See /docs/compiler/texts.md#functions-in-the-header.
     class cstring {
         private:
-            size_t p_capacity = 0;
-            size_t p_length = 0;
-            std::unique_ptr<char[]> p_characters;
-
-            /// Grow (or allocate) the buffer to hold `capacity` chars plus a NUL, preserving content. The memory after the NUL is not cleared.
-            auto allocate(size_t capacity) -> void;
+            /// Keeps a short text in itself, and most texts of the compiler are short.
+            std::string p_text;
 
         public:
-            /// Construct an empty string with default capacity.
-            explicit cstring();
+            /// Whether this is one of the digits 0 to 9. Unlike `std::isdigit`, it can be used for every byte.
+            static constexpr auto is_digit(const char character) -> bool {
+                return character >= '0' && character <= '9';
+            }
+
+            /// Construct an empty string. It needs no memory of its own.
+            explicit cstring() = default;
 
             /// Construct a one-character string.
             explicit cstring(const char character);
@@ -43,19 +44,16 @@ namespace shade {
             /// Construct from the characters of a view (implicit on purpose).
             cstring(const std::string_view initial_value);
 
-            cstring(const cstring &other);
+            cstring(const cstring &other) = default;
 
             cstring(const cstring &other, const size_t buffer_reservation);
 
-            /// Move — steals the backing buffer (no allocation). `noexcept` so std::vector relocates
-            /// (rather than deep-copies) the string pools on growth, and so `std::move(str)` into the runtime
-            /// string pool is a pointer steal, not a heap copy. Declaring copy ops suppresses the implicit
-            /// move, so these MUST be declared explicitly or every `std::move` silently deep-copies.
-            cstring(cstring &&other) noexcept;
+            /// The copy and move functions are those of `std::string`. A short text is a part of the object itself, so a pointer to its characters is not valid after a move.
+            cstring(cstring &&other) noexcept = default;
 
-            auto operator=(cstring &&other) noexcept -> cstring &;
+            auto operator=(cstring &&other) noexcept -> cstring & = default;
 
-            auto operator=(const cstring &other) -> cstring &;
+            auto operator=(const cstring &other) -> cstring & = default;
 
             auto operator=(const char *other) -> cstring &;
 
@@ -80,16 +78,24 @@ namespace shade {
             auto operator+=(const char *other) -> cstring &;
 
             /// Content equality.
-            auto operator==(const char *other) const -> bool;
+            constexpr auto operator==(const char *other) const -> bool {
+                return p_text == other;
+            }
 
             /// Content equality.
-            auto operator==(const std::string_view other) const -> bool;
+            constexpr auto operator==(const std::string_view other) const -> bool {
+                return p_text == other;
+            }
 
             /// Content equality.
-            auto operator==(const std::string &other) const -> bool;
+            constexpr auto operator==(const std::string &other) const -> bool {
+                return p_text == other;
+            }
 
             /// Content equality.
-            auto operator==(const cstring &other) const -> bool;
+            constexpr auto operator==(const cstring &other) const -> bool {
+                return p_text == other.p_text;
+            }
 
             /// Content inequality.
             auto operator!=(const cstring &other) const -> bool;
@@ -101,7 +107,9 @@ namespace shade {
             [[nodiscard]] auto capacity() const -> size_t;
 
             /// The character count (excludes the NUL).
-            [[nodiscard]] auto length() const -> size_t;
+            [[nodiscard]] constexpr auto length() const -> size_t {
+                return p_text.length();
+            }
 
             /// Append one character, growing if needed.
             auto append(const char character) -> void;
@@ -118,10 +126,14 @@ namespace shade {
             /// Copy the contents out as a std::string.
             [[nodiscard]] auto to_std_string() const -> std::string;
 
-            [[nodiscard]] auto to_std_string_view() const -> std::string_view;
+            [[nodiscard]] constexpr auto to_std_string_view() const -> std::string_view {
+                return p_text;
+            }
 
             /// The backing buffer pointer; valid only until the next mutation.
-            [[nodiscard]] auto to_c_string() const -> const char *;
+            [[nodiscard]] constexpr auto to_c_string() const -> const char * {
+                return p_text.c_str();
+            }
 
             /// Whether `text` occurs as a substring.
             [[nodiscard]] auto contains(const cstring &text) const -> bool;
@@ -193,7 +205,9 @@ namespace shade {
             auto is_i64() const -> bool;
 
             /// Whether the string has no characters.
-            [[nodiscard]] auto is_empty() const -> bool;
+            [[nodiscard]] constexpr auto is_empty() const -> bool {
+                return p_text.empty();
+            }
 
             /// Parse as an unsigned 8-bit integer.
             auto to_u8() const -> std::uint8_t;

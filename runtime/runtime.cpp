@@ -13,12 +13,15 @@
 
 #include <backend/execution_error.hpp>
 #include <backend/machine_code_generator.hpp>
+#include <shared/bytecode/external_function.hpp>
 #include <shared/bytecode/module_variable_layout.hpp>
 #include <shared/limits.hpp>
 
 #include "error_texts.hpp"
+#include "host/host_value_calls.hpp"
 #include "memory/memory_functions.hpp"
 #include "program_checker.hpp"
+#include "text/text_functions.hpp"
 #include "thread_stack.hpp"
 
 namespace shade {
@@ -38,7 +41,9 @@ namespace shade {
         constexpr uintptr_t size = limits::maximum_stack_size + limits::reserved_stack_size;
         const char local = 0;
         const uintptr_t end = thread_stack::get_end() + limits::guard_stack_size;
-        const uintptr_t lowest_address = std::max(reinterpret_cast<uintptr_t>(&local) - size, end);
+        //the C++ compiler can place the variable at any address. The limit must not depend on that, because the same program could then fit in one build of the runtime and not in another
+        const uintptr_t start = reinterpret_cast<uintptr_t>(&local) / limits::stack_alignment * limits::stack_alignment;
+        const uintptr_t lowest_address = std::max(start - size, end);
 
         //the pages stay ready, so a later call does not have to do it again
         if (lowest_address < p_prepared_stack_address) {
@@ -78,14 +83,21 @@ namespace shade {
         }
 
         const auto searched = p_host_types.create_declaration(declaration);
+        std::optional<uint64_t> address;
 
         for (const auto &callable : p_callable_functions) {
-            if (callable.declaration == searched) {
-                return p_program->get_address(callable.function);
+            if (callable.declaration != searched) {
+                continue;
             }
+
+            if (address) {
+                throw std::logic_error(std::format("runtime: the program has more than one function `{}`. They only differ in a `const` that C++ does not have.", searched.get_text()));
+            }
+
+            address = p_program->get_address(callable.function);
         }
 
-        return std::nullopt;
+        return address;
     }
 
     void runtime::execute(const function_number function, const std::span<const uint64_t> arguments, const std::span<uint64_t> results) {
@@ -154,8 +166,8 @@ namespace shade {
         }
     }
 
-    void runtime::release(const function_number release_function, const struct_description &type, const void *const address) {
-        const std::array<uint64_t, 3> arguments = {reinterpret_cast<uint64_t>(address), p_program->get_address(*type.step_function), type.step_count};
+    void runtime::release(const function_number release_function, const uint64_t address, const uint64_t step_function, const size_t step_count) {
+        const std::array<uint64_t, 3> arguments = {address, step_function, step_count};
         execute(release_function, arguments, {});
     }
 
@@ -180,10 +192,19 @@ namespace shade {
         std::vector<external_target> targets;
 
         for (const auto &external : program.external_functions) {
-            if (external.kind == external_function_kind::host) {
-                targets.emplace_back(host_target{.call = p_host_functions.find(external.declaration)->call, .context = this});
-            } else {
-                targets.push_back(p_c_functions.find(external));
+            switch (external.kind) {
+                case external_function_kind::host:
+                    targets.emplace_back(host_target{.call = p_host_functions.find(external.declaration)->call, .context = this});
+                    break;
+                case external_function_kind::c_library:
+                    targets.push_back(p_c_functions.find(external));
+                    break;
+                case external_function_kind::host_value_call:
+                    targets.emplace_back(host_target{.call = &host_value_calls::call, .context = this});
+                    break;
+                case external_function_kind::host_value_release:
+                    targets.emplace_back(host_target{.call = &host_value_calls::release, .context = this});
+                    break;
             }
         }
 
@@ -192,7 +213,9 @@ namespace shade {
                 throw std::bad_alloc();
             }
 
-            p_program = machine_code_generator::generate(program, targets, this, memory_functions::create_table(p_memory));
+            auto functions = memory_functions::create_table(p_memory);
+            text_functions::add(functions);
+            p_program = machine_code_generator::generate(program, targets, this, functions);
         } catch (const std::bad_alloc &) {
             return std::unexpected(std::vector{load_error{.kind = load_error_kind::no_memory_left, .text = "There is not enough memory for the program.", .path = ""}});
         }
@@ -202,10 +225,12 @@ namespace shade {
         }
 
         p_callable_functions = program.callable_functions;
+        p_function_types = program.function_types;
         p_start_function = program.start_function;
         p_end_function = program.end_function;
         p_release_object_function = program.release_object_function;
         p_release_value_function = program.release_value_function;
+        p_release_host_value_function = program.release_host_value_function;
         p_files = program.files;
         p_is_debug_build = program.is_debug_build;
         p_thread = std::this_thread::get_id();
@@ -243,6 +268,10 @@ namespace shade {
             (void) end();
         } catch (...) {
         }
+
+        //also if `end` failed: a callable can still have values of Shade, and these must do nothing now
+        p_state = program_state::closed;
+        p_host_objects.destroy_all();
     }
 
     std::expected<int32_t, runtime_error> runtime::end() {
@@ -271,6 +300,12 @@ namespace shade {
         }
 
         return get_result();
+    }
+
+    runtime_string runtime::create_string(const std::string_view text) {
+        check_is_callable();
+
+        return object_creator(*this).create_string(text);
     }
 
     memory_usage runtime::get_memory_usage() const {

@@ -25,6 +25,18 @@ namespace shade {
             return;
         }
 
+        if (const auto constant = context.find_constant(instruction, 1)) {
+            if (instruction.operation == opcode::add) {
+                integers.add(result, left, *constant);
+                return;
+            }
+
+            if (instruction.operation == opcode::subtract) {
+                integers.subtract(result, left, *constant);
+                return;
+            }
+        }
+
         const auto right = context.get_operand(instruction, 1);
 
         switch (instruction.operation) {

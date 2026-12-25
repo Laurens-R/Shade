@@ -262,6 +262,8 @@ TEST(code_walker, uses_of_variables) {
     EXPECT_EQ(get_events<variable_check>("items[a] = 1;"), "read:items read:a");
     //the length is read again before each pass
     EXPECT_EQ(get_events<variable_check>("foreach (i32 x in items) { a = x; }"), "read:items read:items declared:x read:x assigned:a");
+    //the text of a string is only read once
+    EXPECT_EQ(get_events<variable_check>("string t = \"a\"; foreach (char x in t) { byte_length(t); }"), "declared:t read:t declared:x read:t");
     EXPECT_EQ(get_events<variable_check>("u64 s = sizeof(a);"), "declared:s");
 }
 

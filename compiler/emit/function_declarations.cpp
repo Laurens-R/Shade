@@ -4,27 +4,53 @@
 
 #include "function_declarations.hpp"
 
+#include <memory>
+#include <utility>
+
 #include "../meta/function_definition.hpp"
+#include "../meta/function_type.hpp"
 #include "../meta/module_definition.hpp"
 #include "../meta/type_expression.hpp"
 
 namespace shade {
+    void function_declarations::remove_unnoticed_constants(type_expression &type, const bool is_passed) {
+        if (type.function != nullptr) {
+            auto function = *type.function;
+
+            for (auto &parameter : function.parameter_types) {
+                remove_unnoticed_constants(parameter, true);
+            }
+
+            remove_unnoticed_constants(function.return_type, true);
+            type.function = std::make_shared<const function_type>(std::move(function));
+        }
+
+        const bool is_copy = type.is_function() || !(type.is_ref || type.is_ptr() || type.has_dynamic_array_part() || type.has_address_elements());
+
+        if (is_passed && is_copy) {
+            type.is_const = false;
+        }
+    }
+
+    std::string function_declarations::get_type_name(type_expression type, const bool is_passed) {
+        remove_unnoticed_constants(type, is_passed);
+
+        return type.get_name().to_std_string();
+    }
+
+    std::string function_declarations::get_function_type_name(const type_expression &type) {
+        return get_type_name({.function = type.function}, false);
+    }
+
     function_declaration function_declarations::create(const function_definition &function) {
         function_declaration declaration{.path = function.full_path.to_std_string()};
 
         for (const auto &argument : function.arguments) {
-            auto type = argument.type;
-
-            //the caller does not notice whether the function can change its own copy
-            if (!type.is_ref && !type.is_ptr() && !type.has_dynamic_array_part() && !type.has_address_elements() && !type.is_function()) {
-                type.is_const = false;
-            }
-
-            declaration.parameter_types.push_back(type.get_name().to_std_string());
+            declaration.parameter_types.push_back(get_type_name(argument.type, true));
         }
 
         if (function.has_return_type) {
-            declaration.return_type = function.return_type.get_name().to_std_string();
+            declaration.return_type = get_type_name(function.return_type, true);
         }
 
         return declaration;

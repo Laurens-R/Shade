@@ -14,6 +14,7 @@
 #include "../parser/scanning/parsed_ranges.hpp"
 
 #include "function_definition.hpp"
+#include "name_table.hpp"
 #include "type_definition.hpp"
 #include "variable_definition.hpp"
 
@@ -26,6 +27,10 @@ namespace shade {
             std::unique_ptr<std::deque<module_definition>> p_child_modules;
             std::deque<type_definition> p_child_types;
             std::deque<function_definition> p_child_functions;
+            name_table p_module_names;
+            name_table p_type_names;
+            name_table p_function_names;
+            name_table p_variable_names;
 
             /// Finds a module by its path from this module on. Returns nullptr if it does not exist.
             module_definition *find_namespace(const cstring &path);
@@ -112,8 +117,11 @@ namespace shade {
             /// Finds a variable in a block of a module-level statement that has not ended yet.
             variable_definition *find_variable_in_block(const cstring &name);
 
-            /// Finds a variable by the position of its name in the declaration. Returns nullptr if that is not the declaration of a known variable.
-            variable_definition *find_variable_at(size_t name_token_index);
+            /// Finds a variable by its name and the position of that name in the declaration. Returns nullptr if that is not the declaration of a known variable.
+            variable_definition *find_variable_at(const cstring &name, size_t name_token_index);
+
+            /// Whether the module itself has a variable with this name that is declared before the given position.
+            bool has_variable_before(const cstring &name, size_t name_token_index);
 
             /// Ends a block of a module-level statement: the variables from the given index on are no longer visible.
             void hide_variables_from(size_t variable_index);

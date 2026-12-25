@@ -14,6 +14,7 @@ namespace shade {
         function_is_missing,
         function_is_unknown,
         wrong_return_type,
+        function_is_ambiguous,
         type_is_not_registered,
         type_is_unknown,
         struct_is_different,

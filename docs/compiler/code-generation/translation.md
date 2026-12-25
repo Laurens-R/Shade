@@ -13,9 +13,9 @@ Each part goes through all subsystems: the bytecode, the backend and the runtime
 | 3 | enums, structs, fixed arrays, `ref` and `ptr` | |
 | 4 | `new`, destructors, moves and dynamic arrays | the [memory manager](../../runtime/memory.md) |
 | 5 | strings | the functions for text |
-| 6 | function values and lambdas | |
+| 6 | function values and lambdas | function values of the host |
 
-Part 1 is described here, part 2 in [External functions](external-functions.md), part 3 in [Structs, arrays and references](structs-and-references.md), and part 4 in [Objects and ownership](objects-and-ownership.md). The other parts are added before they are built. Until then, code that needs them gives a `compiler_exception` in the emitter, which says what is not supported yet.
+Part 1 is described here, part 2 in [External functions](external-functions.md), part 3 in [Structs, arrays and references](structs-and-references.md), part 4 in [Objects and ownership](objects-and-ownership.md), part 5 in [Strings](strings.md), and part 6 in [Functions as values](functions-as-values.md). Until a part has been built, code that needs them gives a `compiler_exception` in the emitter, which says what is not supported yet.
 
 ## Which functions
 
@@ -66,6 +66,8 @@ The AST contains a `conversion` node for each one, so only the types of the valu
 | number | `bool` | `not_equal` or `float_not_equal` with 0 |
 | `bool` | integer | `extend_unsigned` |
 | `bool` | floating point | `extend_unsigned` to an `i32`, and then `signed_to_float` |
+
+Those from and to a `char` are in [Characters](strings.md#characters).
 
 ## Assignments
 

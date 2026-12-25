@@ -118,6 +118,37 @@ TEST(released_object_check, lambdas) {
     expect_released_errors("i32 m = 1; func f() -> owned ref func() { return () { m = 2; }; }", "");
 }
 
+//see /docs/language/functions.md#lifetime-of-a-lambda
+TEST(released_object_check, lambdas_without_an_owner) {
+    constexpr std::string_view message = "This lambda only exists until the end of its block, so it cannot be returned as a `ref func`. Return an `owned ref func` instead.\n";
+    const auto expect_error = [&](const std::string_view function, const std::string_view position) { expect_released_errors(function, std::format("{} {}", position, message)); };
+
+    expect_error("func f() -> ref func() { return () { }; }", "2:33");
+    expect_error("func f(i32 x) -> ref func() -> i32 { return [x]() -> i32 { return x; }; }", "2:45");
+    //this is reported once, also if a captured variable is released too
+    expect_error("func f(i32 x) -> ref func() { return [ref x]() { x = 2; }; }", "2:38");
+    //only if it holds for both branches, and `null` can be returned
+    expect_error("func f(bool c) -> ref func() { return c ? () { } : () { }; }", "2:43");
+    expect_released_errors("func f(bool c, ref func() g) -> ref func() { return c ? () { } : g; }", "");
+    expect_released_errors("func f(bool c, ref func() g) -> ref func() { return c ? g : () { }; }", "");
+    expect_released_errors("func f(bool c) -> ref func() { return c ? () { } : null; }", "");
+    //a function in a lambda, a method and generic code
+    expect_error("func f() { var g := () -> ref func() { return () { }; }; }", "2:47");
+    expect_error("struct s { i32 x; func get() -> ref func() { return () { x = 1; }; } }", "2:53");
+    expect_error("func f<T>(T x) -> ref func() { return () { }; }", "2:39");
+    expect_error("func f<T>(T x) -> ref func() -> T { return [x]() -> T { return x; }; }\nf<i32>(1);", "2:44");
+
+    analyzed_source source("func f<T>(ref func() -> i32 g) -> T { return g; }\nfunc h<T>() -> T { return () { }; }\nh<ref func()>();");
+    EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
+
+    //only what comes directly after `return` is checked
+    expect_released_errors("struct s { ref func() f; } func f() -> s { return { f := () { } }; }", "");
+    expect_released_errors("func f() -> ref func()[2] { return { () { }, null }; }", "");
+    expect_released_errors("func f() -> ref func() { ref func() g := () { }; return g; }", "");
+    //with an owner it exists as long as that owner
+    expect_released_errors("func f(bool c) -> owned ref func() { return c ? () { } : () { }; }", "");
+}
+
 TEST(released_object_check, lambdas_that_refer_to_an_owned_object) {
     const auto get_owned_message = [](const std::string_view variable) { return std::format("This lambda refers to the object or array that `{}` owns, which is released when the function ends.\n", variable); };
     expect_released_errors("func f(owned ref node n) -> owned ref func() { return [ref n]() { n.value = 1; }; }", "2:60 " + get_owned_message("n"));
@@ -141,6 +172,15 @@ TEST(released_object_check, generic_code) {
     analyzed_source source("func f<T>(T x) -> ref T { return x; }\ni32 a = 1;\nf<i32>(a);");
     EXPECT_FALSE(source.get_function("f")->has_errors);
     EXPECT_EQ(source.context.get_errors().size(), 1) << source.describe_errors();
+}
+
+TEST(released_object_check, constant_around_a_lambda) {
+    //the reference would refer to a copy of the constant in the lambda
+    expect_analysis_errors("func f() { const string word = \"a\"; []() -> const ref string { return word; }(); }", "1:71 `word` is released when the function ends, so a reference to it cannot be returned.\n");
+    expect_analysis_errors("if (true) { const string word = \"a\"; []() -> const ref string { return word; }(); }", "1:72 `word` is released when the function ends, so a reference to it cannot be returned.\n");
+    expect_analysis_errors("func f() { const string word = \"a\"; []() -> string { return word; }(); }", "");
+    //a constant of a module exists for the whole program
+    expect_analysis_errors("const string word = \"a\"; func f() { []() -> const ref string { return word; }(); }", "");
 }
 
 TEST(released_object_check, damaged_source) {

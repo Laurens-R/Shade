@@ -4,8 +4,6 @@
 
 #include "module_definition.hpp"
 
-#include <algorithm>
-
 #include "../lang/path_utils.hpp"
 #include "../lang/spelling.hpp"
 
@@ -62,15 +60,8 @@ namespace shade {
 
         module_definition *current_module = this;
 
-        for (const auto &module_name : path_utils::get_parts_from_path(path)) {
-            module_definition *found_child = nullptr;
-
-            for (auto &child_module : *current_module) {
-                if (child_module.name == module_name) {
-                    found_child = &child_module;
-                    break;
-                }
-            }
+        for (const auto &module_name : path_utils::split(path.to_std_string_view())) {
+            auto *const found_child = current_module->p_module_names.find(*current_module->p_child_modules, cstring(module_name));
 
             if (found_child == nullptr) {
                 return nullptr;
@@ -129,34 +120,21 @@ namespace shade {
             return nullptr;
         }
 
-        for (auto &type : found_module->p_child_types) {
-            if (type.full_path == path && type.generic_parameter_count == generic_parameter_count) {
-                return &type;
-            }
-        }
-
-        return nullptr;
+        return found_module->p_type_names.find(found_module->p_child_types, path_utils::get_object_from_path(path), [&path, generic_parameter_count](const type_definition &type) {
+            return type.full_path == path && type.generic_parameter_count == generic_parameter_count;
+        });
     }
 
     type_definition *module_definition::find_type_by_relative_path(const cstring &path, const size_t generic_parameter_count) {
         return find_by_relative_path(path, [generic_parameter_count](module_definition &module, const cstring &type_name) -> type_definition * {
-            for (auto &type : module.p_child_types) {
-                if (type.name == type_name && type.generic_parameter_count == generic_parameter_count) {
-                    return &type;
-                }
-            }
-            return nullptr;
+            return module.p_type_names.find(module.p_child_types, type_name, [generic_parameter_count](const type_definition &type) { return type.generic_parameter_count == generic_parameter_count; });
         });
     }
 
     std::vector<type_definition *> module_definition::find_types_by_relative_path(const cstring &path) {
         std::vector<type_definition *> types;
         find_by_relative_path(path, [&types](module_definition &module, const cstring &type_name) -> module_definition * {
-            for (auto &type : module.p_child_types) {
-                if (type.name == type_name) {
-                    types.push_back(&type);
-                }
-            }
+            types = module.p_type_names.find_all(module.p_child_types, type_name);
 
             return types.empty() ? nullptr : &module;
         });
@@ -166,10 +144,10 @@ namespace shade {
 
     function_definition *module_definition::find_function_by_absolute_path(const cstring &path) {
         if (auto *const found_module = find_parent_module(path)) {
-            for (auto &child_function : found_module->p_child_functions) {
-                if (child_function.full_path == path) {
-                    return &child_function;
-                }
+            const auto has_path = [&path](const function_definition &function) { return function.full_path == path; };
+
+            if (auto *const found_function = found_module->p_function_names.find(found_module->p_child_functions, path_utils::get_object_from_path(path), has_path)) {
+                return found_function;
             }
         }
 
@@ -177,12 +155,10 @@ namespace shade {
         const auto type_path = path_utils::get_parent_namespace_from_path(path);
 
         if (auto *const found_module = find_parent_module(type_path)) {
-            for (auto &type : found_module->p_child_types) {
-                if (type.full_path != type_path) {
-                    continue;
-                }
+            const auto has_path = [&type_path](const type_definition &type) { return type.full_path == type_path; };
 
-                for (auto &child_method : type.methods) {
+            for (auto *const type : found_module->p_type_names.find_all(found_module->p_child_types, path_utils::get_object_from_path(type_path), has_path)) {
+                for (auto &child_method : type->methods) {
                     if (child_method.full_path == path) {
                         return &child_method;
                     }
@@ -201,14 +177,10 @@ namespace shade {
     std::vector<function_definition *> module_definition::find_functions_by_relative_path(const cstring &path) {
         std::vector<function_definition *> functions;
         find_by_relative_path(path, [&functions](module_definition &module, const cstring &function_name) -> module_definition * {
-            for (auto &child_function : module.p_child_functions) {
-                if (child_function.name == function_name) {
-                    functions.push_back(&child_function);
-                }
-            }
+            functions = module.p_function_names.find_all(module.p_child_functions, function_name);
 
             //a struct in a nearer module hides the functions with its name in the modules around it
-            const bool has_struct = std::ranges::contains(module.p_child_types, function_name, &type_definition::name);
+            const bool has_struct = module.p_type_names.find(module.p_child_types, function_name) != nullptr;
 
             return functions.empty() && !has_struct ? nullptr : &module;
         });
@@ -227,8 +199,8 @@ namespace shade {
             found_variable = module.find_variable(variable_name);
 
             //a function or struct in a nearer module hides the variables with its name in the modules around it
-            const bool has_other_definition = std::ranges::contains(module.p_child_functions, variable_name, &function_definition::name)
-                                              || std::ranges::contains(module.p_child_types, variable_name, &type_definition::name);
+            const bool has_other_definition = module.p_function_names.find(module.p_child_functions, variable_name) != nullptr
+                                              || module.p_type_names.find(module.p_child_types, variable_name) != nullptr;
 
             return found_variable == nullptr && !has_other_definition ? nullptr : &module;
         });
@@ -291,33 +263,23 @@ namespace shade {
     }
 
     variable_definition *module_definition::find_variable(const cstring &name) {
-        for (auto &variable : variables) {
-            if (!variable.is_in_block && variable.name == name) {
-                return &variable;
-            }
-        }
-        return nullptr;
+        return p_variable_names.find(variables, name, [](const variable_definition &variable) { return !variable.is_in_block; });
     }
 
     variable_definition *module_definition::find_variable_in_block(const cstring &name) {
-        for (auto &variable : variables) {
-            if (variable.is_in_block && variable.is_visible && variable.name == name) {
-                return &variable;
-            }
-        }
-        return nullptr;
+        return p_variable_names.find(variables, name, [](const variable_definition &variable) { return variable.is_in_block && variable.is_visible; });
     }
 
-    variable_definition *module_definition::find_variable_at(const size_t name_token_index) {
-        for (auto &variable : variables) {
-            if (variable.type_declaration.token_index_to == name_token_index) {
-                return &variable;
-            }
-        }
-        return nullptr;
+    variable_definition *module_definition::find_variable_at(const cstring &name, const size_t name_token_index) {
+        return p_variable_names.find(variables, name, [name_token_index](const variable_definition &variable) { return variable.type_declaration.token_index_to == name_token_index; });
+    }
+
+    bool module_definition::has_variable_before(const cstring &name, const size_t name_token_index) {
+        return p_variable_names.find(variables, name, [name_token_index](const variable_definition &variable) { return !variable.is_in_block && variable.type_declaration.token_index_to < name_token_index; }) != nullptr;
     }
 
     void module_definition::hide_variables_from(const size_t variable_index) {
         variable_definition::hide_from(variables, variable_index);
+        p_variable_names.leave_out_from(variables, variable_index);
     }
 } // shade

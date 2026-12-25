@@ -2,6 +2,9 @@
 // Created by Laurens Ruijtenberg on 23/12/2026.
 //
 
+#include <utility>
+#include <vector>
+
 #include <gtest/gtest.h>
 
 #include <shared/bytecode/bytecode_number.hpp>
@@ -53,6 +56,30 @@ TEST(bytecode_printer, function_with_two_results) {
   block 0 (%0: address, %1: i64):
     return %0, %1
 )");
+}
+
+TEST(bytecode_printer, function_with_an_object) {
+    built_function test({.parameters = {bytecode_type::i32}, .results = {bytecode_type::i32}, .has_object = true});
+    test.builder.block_ends.return_values({test.builder.memory.load(bytecode_type::i32, test.parameter(1), 8)});
+
+    EXPECT_EQ(test.find_error(), "");
+    EXPECT_EQ(bytecode_printer::print(test.program, function_number{0}), R"(function 0 "test" (i32, object) -> i32
+
+  block 0 (%0: i32, %1: address):
+    %2 = load i32 %1, 8
+    return %2
+)");
+}
+
+TEST(bytecode_printer, function_that_reports_at_the_caller) {
+    for (const auto &[results, text] : {std::pair{std::vector<bytecode_type>{}, "function 0 \"test\" (object), reports at the caller\n"}, std::pair{std::vector{bytecode_type::address}, "function 0 \"test\" (object) -> address, reports at the caller\n"}}) {
+        built_function test({.results = results, .has_object = true});
+        test.function().reports_at_caller = true;
+        test.builder.block_ends.return_values(std::vector(results.size(), test.parameter(0)));
+
+        EXPECT_EQ(test.find_error(), "");
+        EXPECT_TRUE(bytecode_printer::print(test.program, function_number{0}).starts_with(text)) << text;
+    }
 }
 
 TEST(bytecode_printer, all_functions_of_a_program) {

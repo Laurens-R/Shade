@@ -18,13 +18,14 @@ namespace shade {
         private:
             function_context &p_context;
 
-            register_number compare_integers(ops_and_actions operation, register_number left, register_number right, bool is_signed);
             register_number compare_floating_point(ops_and_actions operation, register_number left, register_number right);
-
         public:
             explicit comparison_emitter(function_context &context);
 
             register_number emit(const ast_node &node);
+
+            /// The result of a comparison of two integers or addresses.
+            register_number compare_integers(ops_and_actions operation, register_number left, register_number right, bool is_signed);
     };
 } // shade
 

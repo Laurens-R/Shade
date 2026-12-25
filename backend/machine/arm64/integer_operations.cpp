@@ -9,6 +9,7 @@
 #include "../machine_state.hpp"
 #include "../machine_type.hpp"
 #include "../processor_registers.hpp"
+#include "constant_operand.hpp"
 
 namespace shade {
     namespace {
@@ -77,8 +78,16 @@ namespace shade {
         p_state.compiler.add(processor_registers::get_integer(result), processor_registers::get_integer(left), processor_registers::get_integer(right));
     }
 
+    void integer_operations::add(const machine_register result, const machine_register left, const machine_constant right) const {
+        p_state.compiler.emit(asmjit::a64::Inst::kIdAdd, processor_registers::get_integer(result), processor_registers::get_integer(left), constant_operand::create(p_state, left.type, right, false));
+    }
+
     void integer_operations::subtract(const machine_register result, const machine_register left, const machine_register right) const {
         p_state.compiler.sub(processor_registers::get_integer(result), processor_registers::get_integer(left), processor_registers::get_integer(right));
+    }
+
+    void integer_operations::subtract(const machine_register result, const machine_register left, const machine_constant right) const {
+        p_state.compiler.emit(asmjit::a64::Inst::kIdSub, processor_registers::get_integer(result), processor_registers::get_integer(left), constant_operand::create(p_state, left.type, right, false));
     }
 
     void integer_operations::multiply(const machine_register result, const machine_register left, const machine_register right) const {

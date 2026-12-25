@@ -96,8 +96,10 @@ namespace shade {
             inline constexpr std::string_view func_argument_separator = groups::group_separator_arguments;
             inline constexpr std::string_view variable_arguments = "...";
             inline constexpr std::string_view main_function = "main";
+            inline constexpr std::string_view keyword_byte_length = "byte_length";
             inline constexpr std::string_view keyword_length = "length";
             inline constexpr std::string_view keyword_sizeof = "sizeof";
+            inline constexpr std::string_view keyword_substring = "substring";
             inline constexpr std::string_view lambda_begin_capture = "[";
             inline constexpr std::string_view lambda_end_capture = "]";
             inline constexpr std::string_view begin_body = scopes::begin_body;
@@ -195,6 +197,7 @@ namespace shade {
             inline constexpr std::string_view keyword_pointer = "ptr";
             inline constexpr std::string_view keyword_string = "string";
             inline constexpr std::string_view boolean = "bool";
+            inline constexpr std::string_view character = "char";
             inline constexpr std::string_view unsigned_int_8 = "u8";
             inline constexpr std::string_view unsigned_int_16 = "u16";
             inline constexpr std::string_view unsigned_int_32 = "u32";

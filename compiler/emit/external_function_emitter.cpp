@@ -4,7 +4,6 @@
 
 #include "external_function_emitter.hpp"
 
-#include <algorithm>
 #include <utility>
 
 #include <shared/bytecode/bytecode_type.hpp>
@@ -19,10 +18,6 @@
 #include "type_translator.hpp"
 
 namespace shade {
-    bool external_function_emitter::is_c_function(const function_definition &function) {
-        return std::ranges::any_of(function.attributes, [](const attribute_instance &attribute) { return attribute.name == spelling::attributes::external_c; });
-    }
-
     c_signature external_function_emitter::get_c_signature(const function_definition &function) {
         c_signature signature{.has_variable_arguments = function.has_variable_arguments};
 
@@ -74,7 +69,7 @@ namespace shade {
     external_function external_function_emitter::emit(const function_definition &function) {
         external_function result{.declaration = function_declarations::create(function)};
 
-        if (!is_c_function(function)) {
+        if (!function.is_implemented_in_c()) {
             result.signature = type_translator::get_signature(function);
 
             return result;

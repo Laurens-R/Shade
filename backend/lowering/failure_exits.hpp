@@ -29,6 +29,8 @@ namespace shade {
             [[nodiscard]] machine_label add(const machine_code &code, const execution_error &error);
             /// Adds the code for all errors. Their positions are added to the list, and the number in it is what `leave` gets.
             void lower(const machine_code &code, std::vector<bytecode_position> &positions) const;
+            /// The same for a function that reports at the caller. The positions of the failures are not used: `leave` gets the address to which the function returns.
+            void lower_at_caller(const machine_code &code) const;
     };
 } // shade
 

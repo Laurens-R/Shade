@@ -16,6 +16,7 @@
 #include "enum_description.hpp"
 #include "external_function.hpp"
 #include "function_signature.hpp"
+#include "function_type_description.hpp"
 #include "struct_description.hpp"
 
 namespace shade {
@@ -33,7 +34,7 @@ namespace shade {
         /// The function that releases the variables of modules, if there is anything to release.
         std::optional<function_number> end_function;
         std::vector<module_variable> module_variables;
-        /// The texts of string literals. The null character after each one is not a part of it.
+        /// The texts of string literals, which must be valid UTF-8. The numbers in front of each one and the null character after it are added when the program is loaded.
         std::vector<std::string> constant_data;
         std::vector<external_function> external_functions;
         /// Everything that the host can find by its path.
@@ -41,9 +42,15 @@ namespace shade {
         /// The types that the host can use as well.
         std::vector<struct_description> structs;
         std::vector<enum_description> enums;
+        /// The function types that the host can use, each one once.
+        std::vector<function_type_description> function_types;
         /// The functions that release an object and a value of any type. Only if they are used, or if a struct of the list must be released.
         std::optional<function_number> release_object_function;
         std::optional<function_number> release_value_function;
+        /// The function that releases what an `owned ref func` owns. Only if it is used.
+        std::optional<function_number> release_function_value_function;
+        /// The step function of every function value that the host makes. Only if there are function types.
+        std::optional<function_number> release_host_value_function;
         /// The signatures of the calls to an address.
         std::vector<function_signature> signatures;
         /// The names of the source files, for the positions.

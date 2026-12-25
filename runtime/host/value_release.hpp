@@ -13,12 +13,17 @@
 #include <typeindex>
 #include <typeinfo>
 
+#include <shared/bytecode/bytecode_number.hpp>
+
 namespace shade {
     template <typename type>
     class owned_array;
     template <typename type>
+    class owned_function;
+    template <typename type>
     class owned_reference;
     class runtime;
+    class runtime_string;
 
     /// What the destructors of the owned types do. Nothing gives an error: if a destructor in Shade ends the program, the next call of the host throws that. See /docs/runtime/external-functions.md#creating-and-releasing.
     class value_release {
@@ -36,6 +41,9 @@ namespace shade {
             static constexpr bool is_owner<owned_array<type>> = true;
 
             template <typename type>
+            static constexpr bool is_owner<owned_function<type>> = true;
+
+            template <typename type>
             static constexpr bool is_owner<owned_reference<type>> = true;
 
             /// False after the program has ended, because everything is given back at once then. A debug build also refuses another thread.
@@ -44,6 +52,8 @@ namespace shade {
             static runtime &find_owner(const void *address);
 
             static bool needs_release(const runtime &owner, std::type_index type);
+            /// Runs one of the functions that release something, for a struct that needs a release.
+            static void run_steps(runtime &owner, function_number release_function, const void *address, std::type_index type) noexcept;
             static void release_struct(const void *address, std::type_index type) noexcept;
             static void release_struct_value(runtime &owner, const void *address, std::type_index type) noexcept;
             static void free_block(const void *address) noexcept;
@@ -65,6 +75,10 @@ namespace shade {
                     for (uint64_t index = length; index > 0; --index) {
                         const_cast<element &>(first[index - 1]).reset();
                     }
+                } else if constexpr (std::is_same_v<element, runtime_string>) {
+                    for (uint64_t index = length; index > 0; --index) {
+                        const_cast<element &>(first[index - 1]).release();
+                    }
                 } else if constexpr (std::is_class_v<element>) {
                     if (!needs_release(owner, typeid(element))) {
                         return;
@@ -77,10 +91,18 @@ namespace shade {
             }
 
         public:
+            /// Subtracts one string from the count of the text, which must not be null. The last one gives back its memory. This never happens for a literal, which has no block.
+            static void release_text(uint64_t address) noexcept;
+
+            /// Releases the object of an `owned ref func`, which must not be null. Only its release address tells what it has captured.
+            static void release_function(uint64_t address) noexcept;
+
             /// Releases an object with a block of its own, which must not be null.
             template <typename type>
             static void release_object(type *const object) noexcept {
-                if constexpr (std::is_class_v<type>) {
+                if constexpr (std::is_same_v<type, runtime_string>) {
+                    release_array(object, 1);
+                } else if constexpr (std::is_class_v<type>) {
                     release_struct(object, typeid(type));
                 } else {
                     free_block(object);

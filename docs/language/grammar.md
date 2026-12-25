@@ -73,7 +73,7 @@ function_type       = "func" "(" [ type_expression { "," type_expression } ] ")"
 
 generic_arguments   = "<" type_expression { "," type_expression } ">" ;
 
-primitive_type      = "bool" | "string"
+primitive_type      = "bool" | "char" | "string"
                     | "u8" | "u16" | "u32" | "u64"
                     | "i8" | "i16" | "i32" | "i64"
                     | "f32" | "f64" ;
@@ -151,6 +151,8 @@ primary             = literal
                     | function_call
                     | conversion
                     | "length" "(" expression ")"
+                    | "byte_length" "(" expression ")"
+                    | "substring" "(" expression "," expression "," expression ")"
                     | "sizeof" "(" ( type_expression | expression ) ")"
                     | struct_value
                     | "new" ( function_call | struct_value )

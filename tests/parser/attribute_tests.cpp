@@ -152,6 +152,7 @@ TEST(attributes, constant_values) {
     EXPECT_EQ(describe_arguments("library = (\"a,b\" + (\"=\"))"), with_library("a,b="));
     EXPECT_EQ(describe_arguments("library = lib", "const string lib = \"libm\" + 5;"), with_library("libm5"));
     EXPECT_EQ(describe_arguments("library = m::lib", "module m { const string lib = \"libm\"; }"), with_library("libm"));
+    EXPECT_EQ(describe_arguments("library = \"lib\" + char(109) + i32('a')"), with_library("libm97"));
     EXPECT_EQ(describe_arguments("library = \"lib\" + sizeof(box<i32>)", "struct box<T> { T x; }"), with_library("lib4"));
 
     //a constant can be declared anywhere in its module, and is found from the module of the function
@@ -199,17 +200,16 @@ TEST(attributes, stored_with_an_error) {
     parsed_source source("enum e { a, b = 5 } const string text = \"t\";\n"
                          "@a(x = \"t\" + 1, y = -5, z = u64(5)) @b struct s { @c(x = true, y = e::b) i32 x; @d(x = null, y = 1.5) func f() { } }\n"
                          "@g(x = text) enum n { a } @h(x = 9000000000) i32 v; @external_host(x = 'b') const i32 w = 1;");
-    ASSERT_EQ(source.context.get_errors().size(), 8) << source.describe_errors();
+    ASSERT_EQ(source.context.get_errors().size(), 7) << source.describe_errors();
 
     auto &program_structure = source.context.get_program_structure();
     const auto *const type = program_structure.get_type_definition("s");
     EXPECT_EQ(describe_attributes(type->attributes), "@a(x = \"t1\": string, y = \"-5\": i64, z = \"5\": u64) @b()");
     EXPECT_EQ(describe_attributes(type->fields.front().attributes), "@c(x = \"true\": bool, y = \"5\": e)");
-    //the compiler cannot calculate a floating-point value yet
-    EXPECT_EQ(describe_attributes(source.get_function("s::f")->attributes), "@d(x = \"\": ?, y = \"\": f64)");
+    EXPECT_EQ(describe_attributes(source.get_function("s::f")->attributes), "@d(x = \"\": ?, y = \"1.5\": f64)");
     EXPECT_EQ(describe_attributes(program_structure.get_type_definition("n")->attributes), "@g(x = \"t\": string)");
     EXPECT_EQ(describe_attributes(source.get_module("")->find_variable("v")->attributes), "@h(x = \"9000000000\": i64)");
-    EXPECT_EQ(describe_attributes(source.get_module("")->find_variable("w")->attributes), "@external_host(x = \"98\": i64)");
+    EXPECT_EQ(describe_attributes(source.get_module("")->find_variable("w")->attributes), "@external_host(x = \"b\": char)");
 }
 
 //see /docs/compiler/parser/attributes.md#steps: an instance has the attributes of its template
@@ -276,7 +276,8 @@ TEST(attributes, wrong_arguments) {
         {"library = missing", error("2:23", not_constant)},
         {"library = string(5)", error("2:23", not_constant)},
         {"library = 1 < 2", error("2:13", "This argument must have the type `string`, but its value has the type `bool`.")},
-        {"library = \"a\" + 0.5", error("2:29", "The value of `0.5` is not known during compilation.")},
+        {"library = \"a\" + 0.5", "@external_c(library = \"a0.5\": string, name = \"f\": string)"},
+        {"library = \"a\" + f64(4)", error("2:29", not_constant)},
         {"library = \"a\" + 1 / 0", error("2:31", "Division by zero.")}
     }) {
         SCOPED_TRACE(arguments);
@@ -589,7 +590,7 @@ TEST(variable_arguments, conversions) {
         {"call(\"\", small::a, color::red, large::b);", "call[\"\" i32(small::a) i32(color::red) large::b]"},
         {"u8 a; call(\"\", <- a);", "(define a) call[\"\" i32((<- a))]"},
         {"i32 a; ptr i32 p := a; ptr ptr i32 q := p; call(\"\", p, q, null);", "(define a) (define p (:= p a)) (define q (:= q p)) call[\"\" p q null]"},
-        {"string s; const string t = \"t\"; i32[4] a; i32[] b := a; call(\"\", s, t, a, b, ptr(s), ptr(a));", "(define s) (define t (= t \"t\")) (define a) (define b (:= b a)) call[\"\" s t a b ptr(s) ptr(a)]"},
+        {"string s; const string t = \"t\"; i32[4] a; i32[] b := a; call(\"\", s, t, a, b, ptr(s), ptr(a));", "(define s) (define t (= t \"t\")) (define a) (define b (:= b a)) call[\"\" s t a b const ptr(s) ptr(a)]"},
         {"point p; const point q = point { x = 1 }; ref point r := p; call(\"\", p, q, r, r.x);", "(define p) (define q (= q point{(= x 1)})) (define r (:= r p)) call[\"\" p q r r.x]"},
         //an owned variable is only lent
         {"owned ref point a := new point(); owned i32[] b := i32[4]; call(\"\", a, b);", "(define a (:= a (new point()))) (define b (:= b (new owned i32[] 4))) call[\"\" a b]"},

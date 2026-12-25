@@ -42,6 +42,8 @@ namespace shade {
                 scope_kind kind = scope_kind::block;
                 /// Where a flag gets its first value.
                 code_place start;
+                /// Only if the whole statement may not run, although the block around it does: a place before it that always runs.
+                std::optional<code_place> place_before;
                 /// The number of parts around the current code that may not run, such as a branch of a `? :`.
                 size_t optional_part_count = 0;
                 /// In the order in which they got their value.
@@ -67,8 +69,12 @@ namespace shade {
 
             /// A new place for a value, or for something that belongs to it.
             storage_place add_place(const ast_node &value, size_t size, size_t alignment);
-            /// Gives a new flag for something with this place. It is `false` if the current code does not run.
-            storage_place add_flag(const storage_place &place);
+            /// Where a flag or address for the value of this node gets its first value. Nothing if the code that releases it only runs if the current code did.
+            std::optional<code_place> find_first_place(const ast_node &value);
+            /// Gives a new flag that is `false` from the first place on, if there is one.
+            slot_number add_flag(const std::optional<code_place> &first_place);
+            /// The same for something with this place. The flag is in the same kind of memory.
+            storage_place add_flag(const storage_place &place, const std::optional<code_place> &first_place);
 
             /// The address of the value, or of the address of the object.
             register_number emit_address(const released_value &value);
@@ -88,6 +94,8 @@ namespace shade {
             void open_block();
             /// Starts a statement, or a condition, of which the temporary values are released directly after it has been calculated.
             void open_statement();
+            /// The same for a statement that may not run, although the block around it does. The place is before it, and always runs.
+            void open_optional_statement(const code_place &place_before);
             /// Starts a pass through code that runs several times inside a statement or block.
             void open_pass();
             /// Ends the innermost scope. Its values are released, unless the code never reaches the end.
@@ -103,8 +111,11 @@ namespace shade {
             register_number add_temporary(const ast_node &value, const type_expression &type);
             /// Makes a place for a temporary value that needs a release. The code writes the value to the address that it receives, and the current statement releases it.
             register_number emit_temporary(const ast_node &value, const type_expression &type, const std::function<void(register_number)> &emit_value);
-            /// The same for an object with its own memory, or for a dynamic array, which also has a length. The address can be null.
+            /// The same for an object with its own memory, for that of a function value, or for a dynamic array, which also has a length. The address can be null.
             void add_temporary_object(const ast_node &value, const type_expression &type, register_number object, std::optional<register_number> length = std::nullopt);
+
+            /// Makes the struct of a lambda, which exists until the end of the block. In code that runs several times inside a block, each pass releases it. The code writes the captured variables to the address that it receives.
+            register_number emit_lambda(const ast_node &value, const type_expression &type, const std::function<void(register_number)> &emit_value);
 
             /// Gives a new flag for `add_part`. It is `false` if the current code does not run.
             slot_number add_flag();

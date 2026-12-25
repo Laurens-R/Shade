@@ -17,7 +17,7 @@ The type checker answers the questions that the parser needs to give every expre
 | `check_explicit_conversion` | Can a value be converted to a type explicitly? | [Explicit conversions](../language/types/conversions.md#explicit-conversions) |
 | `get_member_owner` | Which struct has the members of this value? | [Accessing members](../language/structs.md#accessing-members) |
 | `get_element_type` | Which type does `a[i]` have? | [Arrays](../language/types/arrays.md#arrays), [Strings](../language/types/primitive-types.md#strings), [Index on a pointer](../language/types/references.md#index-on-a-pointer) |
-| `check_index` | Is an index of which the value is known valid? | [Arrays](../language/types/arrays.md#arrays) |
+| `check_index` | Is an index an integer, and valid if its value is known? | [Using an array](../language/types/arrays.md#using-an-array) |
 | `get_call_type` | Can this value be called, and which type does that give? | [Chains](../language/expressions.md#chains) |
 | `can_access_private` | Can a private member be used in this function? | [Visibility](../language/modules.md#visibility) |
 | `check_declaration_access` | Can the name of a struct, function or variable of a module be used in the code of this module? | [Visibility](../language/modules.md#visibility) |
@@ -42,6 +42,9 @@ The type checker answers the questions that the parser needs to give every expre
 | `check_list_elements` | Can a list with this number of elements create this array? | [Arrays](../language/types/arrays.md#arrays) |
 | `check_array_size` | Can a new array have this size? | [Arrays](../language/types/arrays.md#arrays) |
 | `check_length` | Can `length` be used for this value? | [Arrays](../language/types/arrays.md#arrays) |
+| `check_byte_length`, `check_substring`, `check_text_position` | Can `byte_length` or `substring` be used for this value, and can this value be the start or count of a `substring`? | [Strings](../language/types/primitive-types.md#strings) |
+| `is_character_literal` | Is this a character literal that has not become a number or a text? | [Types of literals](../language/types/conversions.md#types-of-literals) |
+| `is_character_of_text` | Is this the character `s[i]` of a string, which is a value and not a place? | [Strings](../language/types/primitive-types.md#strings) |
 | `get_increment_type` | Can `++` or `--` change this value, and which type does that give? | [Increment and decrement](../language/expressions.md#increment-and-decrement) |
 | `get_measured_type` | Of which type does `sizeof` give the size for this value? | [Size of a type](../language/expressions.md#size-of-a-type) |
 | `get_conditional_type` | Which type does a `? :` with these branches have? | [Conditional expression](../language/expressions.md#conditional-expression) |
@@ -64,7 +67,7 @@ The type checker answers the questions that the parser needs to give every expre
 | `get_conversion` | To which type must this value be converted for its target, if that is possible? | [Automatic conversions](../language/types/conversions.md#automatic-conversions) |
 | `has_same_parameters` | Do two functions with the same name have the same parameter types, so that they cannot exist together? | [Name conflicts](../language/modules.md#name-conflicts) |
 
-One question can use another, so each rule has one implementation.
+One question can use another, so each rule has one implementation. Whether two types are the same is decided by [`has_same_name`](parser/type-expressions.md#comparing-types).
 
 The type checker does not check complete code. Whether every path returns, whether a variable is used after it was moved, and whether a value fits in every place where it is used, belong to the [code analysis](code-analysis.md). That subsystem uses the type checker for its type rules.
 
@@ -203,21 +206,25 @@ The two rows for `can_convert` also hold for `ptr T` with an ordinary `T`: it is
 
 If a generic parameter has `ptr` before it, what is left of the value is the argument: a `ptr ptr i32` for a `ptr T` gives `ptr i32` for `T`, and for a `ptr ptr T` it gives `i32`. The function with the most `ptr` that fits is therefore the most specific one.
 
-`ptr(...)` with a string or array gives a raw address, as for an integer. It has `is_const` if the value is constant or is a literal, and then only fits a `const ptr`. Every other temporary value gives `address_of_temporary`.
+`ptr(...)` with a string or array gives a raw address, as for an integer. It has `is_const` for every string and for a constant array, and then only fits a `const ptr`. Every other temporary value gives `address_of_temporary`.
 
 A `ptr u8` where a `string` is needed gives `text_without_conversion` in every question that gives an error, except `check_explicit_conversion`. Whether an argument or returned value fits is checked by the [code analysis](code-analysis.md). For `choose_function`, `can_convert` is then false.
 
 ### New arrays
 
-`check_array_size` receives the node of the size, and its place in the brackets. Only a size of which the value is known is checked, in the same way as an index in `check_index`. It must be an integer, and:
+`check_array_size` receives the node of the size, and its place in the brackets. The size must be an integer, in the same way as an index in `check_index`:
+
+- If the value is known, `constant_evaluator` calculates it, and gives the error if it is not an integer.
+- Every other value must have an integer type, or refer to one, and otherwise gives `not_an_integer`. A type that depends on a generic parameter gives `depends_on_generic`, and is checked in the instance.
+- A character literal takes the type `i64` before this check, so it is a number.
+
+For the value, these rules hold:
 
 | Place | Rule | `reason` |
 |---|---|---|
 | the first size | at least 0 | `negative_size` |
 | every other size | at least 1, as in the type of a fixed array | `invalid_element_size` |
 | after an empty `[]` | the value must be known | `unused_size` |
-
-Whether any other size is an integer belongs to the checks of complete code.
 
 An `array_alloc` has a type of its own, so it follows the normal rules for every other question. It is an `owned` array without an owner yet, the same as an object from `new`.
 
@@ -228,12 +235,24 @@ An `array_alloc` has a type of its own, so it follows the normal rules for every
 | Value | Result |
 |---|---|
 | an array | The type of the element, the same as that of `get_element_type` |
-| every other value, including a `string` and a `ptr` | `no_array` |
+| a `string` | `char` |
+| every other value, including a `ptr` | `no_array` |
 | a value of which the type depends on a generic parameter | `depends_on_generic` |
 
 ### Length
 
 `check_length` accepts an array and a `string`, also through a `ref`. Every other value gives `no_length`, including `null`. If the type is a generic parameter, it gives `depends_on_generic`.
+
+`check_byte_length` and `check_substring` only accept a `string`, and otherwise give `no_byte_length` and `no_substring`. `check_text_position` accepts every integer type and a character literal, and otherwise gives `not_an_integer`.
+
+### Characters of a string
+
+`s[i]` is a `subscript` node with the type `char`, but it is a value. For every question about places it counts as a temporary value, and not as a part of the string:
+
+| Use | `reason` |
+|---|---|
+| the target of an assignment operator, `++` or `--` | `text_changed` |
+| the value of a `ref` that is not `const`, or of a `ptr` | `character_of_text_referenced` |
 
 ### Size of a type
 
@@ -270,15 +289,28 @@ The code analysis asks whether a value fits the place that it [goes to](code-ana
 | `check_returned_object` | `result_without_owner`, for an `owned ref` that a call returns. `=` is allowed, because it copies the value. |
 | `is_lent_to_parameter` | None: it tells whether a new object goes directly to a `ref` parameter, and is released after the call. `ownership_check` then skips the two questions about an object above. |
 | `check_owned_argument` | `argument_not_moved` |
-| `check_reference` | `constant_reference`, `temporary_reference`, `calculated_address`, `owned_elements_lent`, and otherwise `reference_to_other_type` |
-| `check_released_value` | `released_value`. For a lambda, `released_capture`, or `released_owned_capture` if the captured variable owns the object. Only if it is certain: a `? :` needs an error in both branches, and a part that is reached through a reference that owns nothing is not a part of the variable. |
+| `check_reference` | `character_of_text_referenced`, `constant_reference`, `temporary_reference`, `calculated_address`, `owned_elements_lent`, and otherwise `reference_to_other_type` |
+| `check_released_value` | `released_value`. For a lambda, `released_lambda` if it has no owner, `released_capture`, or `released_owned_capture` if the captured variable owns the object. Only if it is certain: a `? :` needs an error in both branches, and a part that is reached through a reference that owns nothing is not a part of the variable. |
+| `check_reference_in_loop` | `new_value_in_condition`, `new_value_in_update`, or `new_lambda_in_update` for a lambda: a stored `ref`, `ptr`, `T[]` or `ref func` would refer to a [new value](#new-values-in-a-loop) in a part of a loop that runs several times |
 | `check_copy`, `check_returned_value` | `value_not_copyable`, or `result_not_copyable` for an `owned ref` that a call returns |
 | `get_conversion` | `text_without_conversion`, `literal_with_fraction`, `number_overflow`, and otherwise `conversion_not_possible` |
 
 - Whether a value fits is decided by `can_convert`, the same as for choosing a function. The methods only find out why it does not.
 - `check_reference` accepts every value for a plain target and for a `const ref`, because such a value can be converted. `get_conversion` answers those.
-- In a lambda, a variable that is captured by reference is a `ref` in the AST, but not in the source. `check_moved_value` and `check_zero_value_after_move` use the type in the source.
+- In a lambda, a variable that is captured by reference is a `ref` in the AST, but not in the source. `get_moved_type` gives the type in the source, also for a `? :` with only such variables. `check_assignment`, `check_moved_value`, `check_zero_value_after_move` and the emitter use it.
 - `can_be_copied` is false for a struct with a destructor, or with an `owned` field at any depth, and for an array with such elements.
+
+#### New values in a loop
+
+A value to which a stored reference refers exists until the end of the block. In the [condition of a loop, or the update of a `for`](../language/statements.md#for), each pass would leave one behind. `check_reference_in_loop` gives an error for:
+
+- a new struct value, or a part of one
+- a lambda without an owner, also in a branch of a `? :`
+- every other new value that must be released, such as an array of strings
+- a new text, for a `const ref string`: the result of a call or an operation, and a value of another type that is converted, as in `{ s := 5 }`
+- a `? :` with a type that contains a string, if one of the branches exists already: the result is a value, so that branch is copied
+
+A `string` that is constant is not an error, because its text exists for the whole program and nothing is left behind. An argument that goes directly to a parameter is not stored: it is released at the end of the statement.
 
 ## Operators
 
@@ -298,7 +330,7 @@ The code analysis asks whether a value fits the place that it [goes to](code-ana
 
 If an operand is a `ref` or `ptr`, its underlying type counts, except for `:==` and `!==`. The part of the specification about [logical operators](../language/expressions.md#logical-operators) describes the exceptions for `bool`.
 
-`:==` and `!==` need an address on both sides. A reference gives the address that it has, and a variable, field or element its own. Every other value gives `value_without_address`, except for an integer literal next to a `ptr`, which is a raw address. The underlying types must be the same.
+`:==` and `!==` need an address on both sides. A reference gives the address that it has, and a variable, field or element its own. Every other value gives `value_without_address`, except for an integer literal next to a `ptr`, which is a raw address. A character literal never is. The underlying types must be the same.
 
 For a comparison with `null`, the operator decides what must be able to be null:
 
@@ -335,7 +367,7 @@ The result is the underlying type of the operand, without `const`. The node is a
 | two dynamic arrays with the same elements | that array, without an owner unless both have one, and `const` if one of them is | |
 | two addresses from `ptr(...)` | such an address | |
 | the same type, without references | that type | |
-| one is a `string` | `string`, if the other is a number or `bool` | `no_common_type` |
+| one is a `string` | `string`, if the other is a number, `bool` or `char` | `no_common_type` |
 | anything else | the common type | `no_common_type` |
 
 - A `new` in a branch needs an owner, so any result that is not an `owned ref` gives `new_without_owner`.
@@ -388,21 +420,24 @@ An enum is a type of its own, see [Enums](../language/types/enums.md#enums). `is
 
 A literal starts with its [default type](../language/types/conversions.md#types-of-literals). If the other operand requires another type, and the value fits, the node of the literal gets that type. There is no `conversion` node, because nothing is converted when the program runs. `x * 2` is therefore an `i32` if `x` is one. A calculation with only literals follows the same rule as a whole. So does a shift with a literal on its left, and a calculation with only literals and such shifts: the right operand of a shift keeps its own type. An operand that is converted automatically from a `bool` does not count either, because it follows the other operand. Its `conversion` node then gets the new type. The token tells it apart from an explicit conversion, which does have a type of its own. Only an explicit conversion does not give its type to these.
 
-A character literal next to a string gets the type `string`, because it is joined as the character. Its `value` remains the number of the character.
+A character literal starts as a `char`. It becomes a number if the other operand or the target requires one, and in every calculation, where it follows the rules of an integer literal. Next to a string, it gets the type `string`, because it is joined as the character. Its `value` remains the number of the character.
+
+A `char` follows the rules of an [enum](#enums) for operators and explicit conversions, with these differences: it is converted to a `string` automatically, every integer can be converted to it, and there is no conversion between a `char` and a floating-point type. See [Characters](../language/types/primitive-types.md#characters).
 
 `constant_evaluator` calculates the value, to see whether it fits:
 
 | Method | Result |
 |---|---|
 | `is_literal` | Whether the node is a literal, or a calculation with only literals. Only these can take another type. |
-| `is_constant` | Whether the compiler can calculate the value of a node: a literal, a `sizeof` of a type without a generic parameter, or a calculation with only these. The size of a `ref`, `ptr`, function or dynamic array never depends on a generic parameter, so `sizeof(ref T)` is a constant as well. An `enum_value`, and an explicit `conversion` of an integer constant to an integer type or an enum, such as `i32(color::blue)` or `u8(300)`, are constants as well. A conversion of a floating-point value is not, because `constant_evaluator` only calculates integers. A `variable_reference` with `constant_value` is a constant as well, see [Constants](parser/constants.md#calculating). |
-| `evaluate_conversion` | The value after an explicit conversion to an integer type, as the bits of that type: the value is calculated in its own type, or in `i64` for a literal without one, and keeps its lowest bits. An `enum_value` gives the value of its name. |
+| `is_constant` | Whether the compiler can calculate the value of a node: a literal, a `sizeof` of a type without a generic parameter, or a calculation with only these. The size of a `ref`, `ptr`, function or dynamic array never depends on a generic parameter, so `sizeof(ref T)` is a constant as well. An `enum_value`, and an explicit `conversion` of an integer constant to an integer type, a `char` or an enum, such as `i32(color::blue)`, `u8(300)` or `char(233)`, are constants as well. So is that of a character literal or a constant `char` to an integer type or a `char`, such as `i32('a')`. The automatic conversion of a constant number or `bool` to a floating-point type is one too, as in `n * 0.5`. An explicit conversion from or to a floating-point type is not, because the language does not call it a [constant expression](../language/variables.md#constants). A `variable_reference` with `constant_value` is a constant as well, see [Constants](parser/constants.md#calculating). |
+| `evaluate_conversion` | The value after an explicit conversion to an integer type, as the bits of that type: the value is calculated in its own type, or in `i64` for a literal without one, and keeps its lowest bits. An `enum_value` gives the value of its name, and a `char` its code point. A conversion to a `char` looks at all bits of the number, and gives U+FFFD if it is no character. |
 | `get_next_value`, `get_integer_type` | The value after another one in an integer type, for the names of an enum without a value. The integer type in which a type is calculated: its own, or that of an enum. |
 | `evaluate_bits` | The value of an integer constant in a given integer type, as a `uint64_t` with the bits of that type. Used for the values of an [enum](parser/enums.md#names-and-values), because a `u64` does not fit in an `i64`. |
 | `is_generic_constant` | The same, but a `sizeof` can depend on a generic parameter: the value is known as soon as the generic arguments are |
 | `for_each_size` | Calls a function for every `sizeof` in a constant expression |
 | `evaluate_integer` | The value as an `i64`, or an error, such as an overflow or a division by zero. A calculation of the type `u64` is calculated as a `u64`. An `enum_value` gives the value of its name, and a conversion keeps the lowest bits of the target type, as in [Explicit conversions](../language/types/conversions.md#explicit-conversions). A `variable_reference` gives the value of its constant, or `value_not_constant` if it has none. |
 | `evaluate_string` | The text of a constant `string`, see [Constant strings](#constant-strings) |
+| `calculate_text_length` | The number of bytes of the text of a `+`, without making it, see [Constant strings](#constant-strings) |
 | `evaluate_text` | The value of any constant as text, for an argument of an [attribute](parser/attributes.md#what-is-stored) |
 | `check_fits` | Whether every step of the calculation fits in a given integer type |
 
@@ -420,13 +455,14 @@ It does not log either. The parser also uses it for the size of an array. `const
 | a `variable_reference` to a constant | the text of its `constant_value` |
 | `+` with the type `string` | the text of the left operand, followed by that of the right one |
 
-An operand of the `+` can also be an integer constant, written as a decimal number, a `bool` literal or constant, written as `true` or `false`, or a character literal, joined as the character itself. The rules are those of [Strings](../language/types/primitive-types.md#strings), so `1 + 2 + "a"` gives `3a`, and a constant `u8` is always joined as a number.
+An operand of the `+` can also be an integer constant, written as a decimal number, a floating-point constant, a `bool` literal or constant, written as `true` or `false`, or a character literal, constant `char` or conversion like `char(233)`, joined as the character itself. The rules are those of [Strings](../language/types/primitive-types.md#strings), so `1 + 2 + "a"` gives `3a`, and a constant `u8` is always joined as a number.
 
-- A floating-point value gives `value_not_constant`: its text must be exactly the same as in the running program, which belongs to code generation. See [implementation-gaps.md](../../agent/implementation-gaps.md).
+- The text of a floating-point value is exactly the same as in the running program: `constant_evaluator` calculates with the same type, an `f32` or an `f64`, in the same steps, and `number_text` writes the result. With `const f32 a = 0.1;`, `"" + a` is therefore `0.1`. An explicit conversion like `f64(4)` gives `value_not_constant`.
 - `null` is a constant without a text. The answer tells it apart from an empty text. In a `+`, it gives `value_not_constant`.
 - Every other node gives `value_not_constant`, such as a comparison, a `? :` or an explicit conversion like `string(5)`.
-- `is_constant` is also `true` for the automatic conversion of such an operand to a `string`, so `const string s = "a" + 5;` is a [constant](../language/variables.md#constants). It is not for that of a floating-point value. An explicit conversion and an automatic one give the same node; the token of an automatic one is that of its value.
-- The text is only calculated where it is needed, which is now only the argument of an [attribute](parser/attributes.md).
+- `is_constant` is also `true` for the automatic conversion of such an operand to a `string`, so `const string s = "a" + 5;` is a [constant](../language/variables.md#constants). An explicit conversion and an automatic one give the same node; the token of an automatic one is that of its value.
+- The text is only calculated where it is needed: for the argument of an [attribute](parser/attributes.md), and in [code generation](code-generation/strings.md#joining).
+- The parser asks `calculate_text_length` for every `+` with the type `string`, and stores the answer in `text_length` of the node. The length of a constant is therefore never calculated twice. More than [16 MiB](code-generation/limits.md) gives `constant_text_too_long`, and the node is then invalid. `evaluate_string` also checks this before it adds an operand, so a text beyond the limit is never made.
 
 ## Choosing a function
 
@@ -438,9 +474,10 @@ If there is only one function, there is nothing to choose. Its generic arguments
 2. **Number of arguments**: a function remains if it has a parameter or a `...` for every argument, and every other parameter has a default value. The arguments for `...` play no part in the ranking. A function that needs its `...` is only considered if no other function remains after step 4. If it depends on a generic parameter whether another function remains, the choice is made in the instance. Of several functions that need their `...`, only the parameters that all of them have are compared.
 3. **Generic arguments**: they are the written ones, or the result of `derive_generic_arguments`. They are filled in in the types of the parameters. A function for which this fails does not match.
 4. **Conversions**: a function remains if `can_convert` is true for every argument.
-5. **Default values**: if a function without missing arguments remains, those with missing arguments are left out.
-6. **Ranking**: each argument gets the level of its conversion, from the [list in the specification](../language/functions.md#overloading). A function is better if it is at least as good for every argument, and better for at least one. The functions for which no other one is better remain.
-7. **Equally good functions**: an ordinary function is chosen before a generic one. Of several generic functions, the most specific one is chosen. Of two methods of an instance, the one without a generic parameter in the parameters of its template is chosen.
+5. **Character literals**: if a function remains for which every character literal is a `char` or `string`, those that need one as a number are left out.
+6. **Default values**: if a function without missing arguments remains, those with missing arguments are left out.
+7. **Ranking**: each argument gets the level of its conversion, from the [list in the specification](../language/functions.md#overloading). A function is better if it is at least as good for every argument, and better for at least one. The functions for which no other one is better remain.
+8. **Equally good functions**: an ordinary function is chosen before a generic one. Of several generic functions, the most specific one is chosen. Of two methods of an instance, the one without a generic parameter in the parameters of its template is chosen.
 
 Exactly one function must remain. Otherwise the `reason` is `no_matching_function` or `ambiguous_call`.
 
@@ -456,7 +493,12 @@ If several structs have the name, `choose_constructor` receives the constructors
 
 `choose_function_value` has no arguments to choose with. Written generic arguments leave out the functions with another number of generic parameters. It is an error if more than one function is left, or if a generic function has no written arguments.
 
-For a `ref` or `ptr` parameter that is not `const`, `can_convert` is false for a constant or a part of one. For such a `ref`, and for every `ptr`, it is also false for a temporary value that is not a new struct value. The exception is an integer literal for a `ptr`, which is a raw address, whatever the type of the `ptr` is. A reference in a constant struct refers to something that is not a part of that constant. See [Passing arguments](../language/functions.md#passing-arguments).
+Two kinds of functions can be called, but not be used as a value. These errors come after those above, also if the value is only compared:
+
+- A function with `...`.
+- A function with `@external_c` that has a parameter of the type `T[n]`: the `reason` is `external_fixed_array`. C would only change a copy of the array. The message contains the type `T[]` that the declaration can use. Neither a `T[n]` in a field of a struct nor one in a function of the host gives an error. See [Functions as values](../language/functions.md#functions-as-values).
+
+For a `ref` or `ptr` parameter that is not `const`, `can_convert` is false for a constant or a part of one. For such a `ref`, and for every `ptr`, it is also false for a temporary value that is not a new struct value. The exception is an integer literal for a `ptr`, which is a raw address, whatever the type of the `ptr` is. A character literal is a temporary value here. A reference in a constant struct refers to something that is not a part of that constant. See [Passing arguments](../language/functions.md#passing-arguments).
 
 `has_same_parameters` compares generic parameters by their position, not by their name: `f<T>(T x)` and `f<U>(U x)` have the same parameters. This includes the [calculation of a size](parser/type-expressions.md#sizes-with-a-generic-parameter).
 

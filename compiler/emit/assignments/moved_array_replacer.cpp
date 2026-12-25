@@ -102,16 +102,7 @@ namespace shade {
         }
 
         //a value that is moved to itself does not change, and must not get its zero value
-        auto &builder = p_context.builder;
-        const auto is_other_place = builder.comparisons.not_equal(part.target, part.source);
-        const auto code = builder.add_block();
-        const auto end = builder.add_block();
-        builder.block_ends.branch(is_other_place, {.block = code, .arguments = {}}, {.block = end, .arguments = {}});
-
-        builder.set_block(code);
-        move();
-        builder.block_ends.jump(end);
-        builder.set_block(end);
+        value_replacer(p_context).emit_if_other_place(part.target, part.source, move);
     }
 
     void moved_array_replacer::move_through_temporary(const type_expression &type, const moved_source &source, const moved_part &part) {

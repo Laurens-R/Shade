@@ -7,10 +7,10 @@
 #include <shared/bytecode/bytecode_type.hpp>
 
 #include "../../ast/ast_node.hpp"
-#include "../../compiler_exception.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../array_reference_emitter.hpp"
 #include "../function_context.hpp"
+#include "../texts/character_emitter.hpp"
 
 namespace shade {
     length_emitter::length_emitter(function_context &context) : p_context(context) {
@@ -21,7 +21,7 @@ namespace shade {
         const auto &type = *array.related_type_expression;
 
         if (!type.is_array()) {
-            throw compiler_exception("length_emitter: only the length of an array is supported yet.");
+            return character_emitter(p_context).emit_length(node);
         }
 
         if (type.is_dynamic_array()) {

@@ -53,6 +53,21 @@ namespace shade {
             return type.is_ref || type.is_ptr();
         }
 
+        /// A call through a value passes a copy of a fixed array, so what C writes there would be lost. It gets the address of the variable itself in an ordinary call.
+        std::expected<void, type_error> check_c_function_value(const function_definition &function) {
+            if (!function.is_implemented_in_c()) {
+                return {};
+            }
+
+            const auto fixed_array = std::ranges::find_if(function.arguments, [](const function_argument &argument) { return argument.type.is_valid && argument.type.is_array() && !argument.type.is_dynamic_array(); });
+
+            if (fixed_array == function.arguments.end()) {
+                return {};
+            }
+
+            return fail(type_error_reason::external_fixed_array, nullptr, function.name, fixed_array->type.get_borrowed_type().get_name());
+        }
+
         /// Whether the type itself is a generic parameter, so that it can still become any type.
         bool is_generic_parameter(const type_expression &type) {
             const auto *definition = get_single_type(type);
@@ -67,6 +82,11 @@ namespace shade {
         bool is_bool(const type_expression &type) {
             const auto *definition = get_single_type(type);
             return definition != nullptr && definition->primitive_type == primitive_types::boolean;
+        }
+
+        bool is_character(const type_expression &type) {
+            const auto *definition = get_single_type(type);
+            return definition != nullptr && definition->primitive_type == primitive_types::character;
         }
 
         bool is_integer(const type_expression &type) {
@@ -94,7 +114,7 @@ namespace shade {
         }
 
         bool is_same_type(const type_expression &first, const type_expression &second) {
-            return first.get_name() == second.get_name();
+            return first.has_same_name(second);
         }
 
         /// Whether a value can be moved to the target, or go directly into it if it is new. The target can be constant if the value is not.
@@ -153,11 +173,6 @@ namespace shade {
             return std::ranges::all_of(get_branches(conditional), [&condition](const ast_node *branch) { return condition(*branch); });
         }
 
-        /// Whether the value is `null`, whichever branch of a `? :` is chosen.
-        bool is_null(const ast_node &value) {
-            return value.type == ast_node_types::null_value || (value.type == ast_node_types::conditional_expression && is_true_for_branches(value, is_null));
-        }
-
         /// Whether the value can be an object from `new` that has no owner yet.
         bool can_be_allocated(const ast_node &value) {
             return value.type == ast_node_types::alloc || (value.type == ast_node_types::conditional_expression && std::ranges::any_of(get_branches(value), [](const ast_node *branch) { return can_be_allocated(*branch); }));
@@ -178,7 +193,7 @@ namespace shade {
         /// Whether the value is an object from `new`, a new array or a lambda, or `null` in a branch of a `? :`.
         bool has_only_new_objects(const ast_node &value) {
             if (value.type == ast_node_types::conditional_expression) {
-                return is_true_for_branches(value, [](const ast_node &branch) { return is_null(branch) || has_only_new_objects(branch); });
+                return is_true_for_branches(value, [](const ast_node &branch) { return type_checker::is_null(branch) || has_only_new_objects(branch); });
             }
 
             return value.type == ast_node_types::alloc || value.type == ast_node_types::lambda || type_checker::is_new_array(value);
@@ -232,7 +247,7 @@ namespace shade {
 
         /// The type without references, or an error if there is no value.
         std::expected<type_expression, type_error> get_value_type(const ast_node &value) {
-            if (is_null(value)) {
+            if (type_checker::is_null(value)) {
                 return fail(type_error_reason::null_without_type, &value);
             }
 
@@ -259,9 +274,9 @@ namespace shade {
             return value.related_type_expression->get_underlying_type();
         }
 
-        /// Whether the value is a field or element of another value.
+        /// Whether the value is a field or element of another value. A character of a string is not stored anywhere by itself.
         bool is_part(const ast_node &value) {
-            return value.type == ast_node_types::member_access || value.type == ast_node_types::subscript;
+            return value.type == ast_node_types::member_access || (value.type == ast_node_types::subscript && !type_checker::is_character_of_text(value));
         }
 
         /// Whether the value is a variable, or a field or element of another value.
@@ -307,7 +322,7 @@ namespace shade {
         type_expression get_variable_argument_target(const ast_node &argument) {
             const auto &value = get_moved_value(argument);
 
-            if (is_null(value)) {
+            if (type_checker::is_null(value)) {
                 return {.pointer_count = 1};
             }
 
@@ -383,7 +398,7 @@ namespace shade {
         /// Whether the value is created here, so that nothing else uses it.
         bool is_new_value(const ast_node &value) {
             if (value.type == ast_node_types::conditional_expression) {
-                return is_true_for_branches(value, [](const ast_node &branch) { return is_null(branch) || is_new_value(branch); });
+                return is_true_for_branches(value, [](const ast_node &branch) { return type_checker::is_null(branch) || is_new_value(branch); });
             }
 
             return value.type == ast_node_types::function_call
@@ -425,6 +440,11 @@ namespace shade {
 
         /// Whether a `ptr` can be used where a `ptr` with the same number of levels is needed, or one with a level more.
         bool can_convert_pointer(const ast_node &value, const type_expression &target) {
+            //its function has an error, for example
+            if (value.related_type_expression == nullptr) {
+                return false;
+            }
+
             const auto &type = *value.related_type_expression;
 
             if (type.is_ref || type.is_array() || !is_same_type(type.get_underlying_type(), target.get_underlying_type())) {
@@ -562,6 +582,17 @@ namespace shade {
             return {};
         }
 
+        /// Checks whether the value is a string, and gives the reason if it is not.
+        std::expected<void, type_error> check_text(const ast_node &value, const type_error_reason reason) {
+            if (is_type_unknown(value)) {
+                return fail(type_error_reason::depends_on_generic);
+            }
+
+            const auto type = get_value_type(value);
+
+            return type && is_string(*type) ? std::expected<void, type_error>{} : fail(reason);
+        }
+
         /// Whether the calculation has the same meaning for floating-point numbers.
         bool has_only_arithmetic(const ast_node &value) {
             if (value.type != ast_node_types::operation) {
@@ -575,10 +606,33 @@ namespace shade {
             return is_arithmetic && (value.is_unary_operation || has_only_arithmetic(value.get_child_node(0))) && has_only_arithmetic(value.get_child_node(1));
         }
 
-        /// Whether the value is an integer literal that a `ptr` takes as a raw address.
+        /// Whether the value is an integer literal that a `ptr` takes as a raw address. A character literal never is.
         bool is_raw_address(const ast_node &value, const type_expression &target) {
-            return target.is_ptr() && value.type == ast_node_types::constant_value && is_number_calculation(value) && is_integer(*value.related_type_expression)
-                   && constant_evaluator::check_fits(value, primitive_types::u64).has_value();
+            return target.is_ptr() && value.type == ast_node_types::constant_value && is_number_calculation(value) && is_integer(*value.related_type_expression) && constant_evaluator::check_fits(value, primitive_types::u64).has_value();
+        }
+
+        /// Checks whether a value has an integer type, where nothing else is converted to one. A character literal takes that type.
+        std::expected<void, type_error> check_integer(const ast_node &value) {
+            if (is_type_unknown(value)) {
+                return fail(type_error_reason::depends_on_generic);
+            }
+
+            if (type_checker::is_character_literal(value)) {
+                return {};
+            }
+
+            const auto type = get_value_type(value);
+
+            if (!type) {
+                return std::unexpected(type.error());
+            }
+
+            if (!is_integer(*type)) {
+                return fail(type_error_reason::not_an_integer);
+            }
+
+            //nothing around a literal gives it another type, so it must fit in its default type
+            return is_number_calculation(value) ? check_literal_fits(value, primitive_types::i64) : std::expected<void, type_error>{};
         }
 
         /// The type that is left for a generic parameter with this number of `ptr` in front of it.
@@ -815,8 +869,41 @@ namespace shade {
             return type.type != nullptr && type.type->is_struct;
         }
 
-        /// The value, or the branch of a `? :`, with which the target refers to a new struct value or to something else that must be released, or to a part of one. nullptr if there is none.
+        /// Whether a `const ref string` would refer to a text that is made for it. That of a constant exists for the whole program.
+        bool makes_text(const ast_node &value, const type_expression &target) {
+            if (target.is_array() || !is_string(target.get_underlying_type())) {
+                return false;
+            }
+
+            if (!refers_to_same_type(*value.related_type_expression, target)) {
+                return true;
+            }
+
+            return !is_reference(*value.related_type_expression) && !is_stored(value) && !(constant_evaluator::is_constant(value) && constant_evaluator::evaluate_text(value));
+        }
+
+        /// The value, or the branch of a `? :`, that is a lambda without an owner. nullptr if there is none. It does not matter whether it is assigned with `:=` or `<-`.
+        const ast_node *find_new_lambda(const ast_node &value, const type_expression &target) {
+            if (target.is_owned) {
+                return nullptr;
+            }
+
+            if (value.type == ast_node_types::conditional_expression) {
+                const auto [first, second] = get_branches(value);
+                const auto *const lambda = find_new_lambda(*first, target);
+
+                return lambda != nullptr ? lambda : find_new_lambda(*second, target);
+            }
+
+            return value.type == ast_node_types::lambda ? &value : nullptr;
+        }
+
+        /// The value, or the branch of a `? :`, with which the target refers to a new struct value or `string`, or to something else that must be released, or to a part of one. nullptr if there is none.
         const ast_node *find_reference_to_new_value(const ops_and_actions operation, const ast_node &value, const type_expression &target) {
+            if (target.is_function()) {
+                return find_new_lambda(value, target);
+            }
+
             if (operation != ops_and_actions::reference_assignment || !target.is_valid || !is_borrowed(target)) {
                 return nullptr;
             }
@@ -828,11 +915,20 @@ namespace shade {
                     }
                 }
 
-                return nullptr;
+                const auto *const type = value.related_type_expression;
+                const auto is_existing = [](const ast_node *branch) { return is_stored(*branch) || (branch->related_type_expression != nullptr && is_reference(*branch->related_type_expression)); };
+                //the result shares the texts of a branch that exists already, so it must be released too
+                const bool is_copy = type != nullptr && type->contains_string() && (target.is_array() || refers_to_same_type(*type, target)) && std::ranges::any_of(get_branches(value), is_existing);
+
+                return is_copy ? &value : nullptr;
             }
 
             if (type_checker::has_no_type(value) || is_type_unknown(value)) {
                 return nullptr;
+            }
+
+            if (makes_text(value, target)) {
+                return &value;
             }
 
             //a `const ref` to another type refers to the converted value
@@ -849,8 +945,8 @@ namespace shade {
             const auto *const type = container->related_type_expression;
             const bool is_new = type != nullptr && is_new_value(*container) && !is_borrowed(*type);
 
-            //a new value that cannot be copied must be released
-            return is_new && (is_struct(*type) || !type_checker::can_be_copied(*type)) ? &value : nullptr;
+            //a new value that contains a string, or that cannot be copied, must be released
+            return is_new && (is_struct(*type) || type->contains_string() || !type_checker::can_be_copied(*type)) ? &value : nullptr;
         }
 
         /// The value, or the branch of a `? :`, that is not stored anywhere, so that a constant expression makes a new one: a struct value, an array, a literal or a calculation. nullptr if there is none.
@@ -863,7 +959,7 @@ namespace shade {
             }
 
             //the type of a list can depend on the instance, which is checked itself
-            if (is_null(value) || type_checker::has_no_type(value) || is_type_unknown(value)) {
+            if (type_checker::is_null(value) || type_checker::has_no_type(value) || is_type_unknown(value)) {
                 return nullptr;
             }
 
@@ -900,7 +996,9 @@ namespace shade {
                 }
             }
 
-            const bool is_local = container->variable.kind == variable_kind::local || container->variable.kind == variable_kind::parameter;
+            //a constant around a lambda has no place of its own, so a reference to it refers to a copy in the lambda
+            const bool is_constant_around_lambda = container->variable.kind == variable_kind::none && container->constant_value != nullptr;
+            const bool is_local = container->variable.kind == variable_kind::local || container->variable.kind == variable_kind::parameter || is_constant_around_lambda;
 
             return container->type == ast_node_types::variable_reference && is_local ? container : nullptr;
         }
@@ -948,6 +1046,10 @@ namespace shade {
                 }
             }
 
+            if (type_checker::is_character_of_text(value) && !target.is_owned && !target.is_array() && !target.is_function()) {
+                return fail(type_error_reason::character_of_text_referenced, &value, target.get_name());
+            }
+
             const auto fail_for_other_type = [&value, &type, &target] { return fail(type_error_reason::reference_to_other_type, &value, type.get_name(), target.get_name()); };
 
             if (target.pointer_count > 1 && type.is_ptr() && type.pointer_count + 1 == target.pointer_count && refers_to_same_type(type, target)) {
@@ -991,7 +1093,7 @@ namespace shade {
                 return std::unexpected(value_type.error());
             }
 
-            if (is_number_calculation(value) && is_integer(target)) {
+            if ((is_number_calculation(value) || type_checker::is_character_literal(value)) && is_integer(target)) {
                 if (is_floating_point(*value_type)) {
                     return fail(type_error_reason::literal_with_fraction, &value, target.get_name());
                 }
@@ -1007,7 +1109,7 @@ namespace shade {
 
         /// Whether a value can be used where this type is needed. Unlike `can_convert`, this also accepts `null`.
         bool can_use_value(const ast_node &value, const type_expression &target) {
-            if (is_null(get_moved_value(value))) {
+            if (type_checker::is_null(get_moved_value(value))) {
                 return can_be_null(target);
             }
 
@@ -1029,7 +1131,7 @@ namespace shade {
 
             const auto &moved_value = get_moved_value(value);
 
-            if (is_null(moved_value)) {
+            if (type_checker::is_null(moved_value)) {
                 return false;
             }
 
@@ -1100,6 +1202,11 @@ namespace shade {
                 return conversion_level::text;
             }
 
+            //as a number, a character literal follows the rules of an integer literal
+            if (type_checker::is_character_literal(value)) {
+                return target_type.type->primitive_type == primitive_types::i64 ? conversion_level::same_type : conversion_level::always_fits;
+            }
+
             if (!is_number(*value_type) || !is_number(target_type)) {
                 return conversion_level::number_or_bool;
             }
@@ -1116,6 +1223,31 @@ namespace shade {
             const bool is_larger = is_floating_point(target_type) && value_type->type->get_size() <= target_type.type->get_size();
 
             return is_larger ? conversion_level::always_fits : conversion_level::number_or_bool;
+        }
+
+        /// Whether a character literal in the value becomes a number. Must only be used if the value can be converted to the type.
+        bool uses_character_as_number(const ast_node &value, const type_expression &target) {
+            const auto &used_value = get_moved_value(value);
+
+            if (!type_checker::is_list_without_type(used_value)) {
+                const auto type = target.get_underlying_type();
+                return type_checker::is_character_literal(used_value) && !is_character(type) && !is_string(type);
+            }
+
+            if (used_value.type == ast_node_types::conditional_expression) {
+                const auto branches = get_branches(used_value);
+                return std::ranges::any_of(branches, [&target](const ast_node *branch) { return uses_character_as_number(*branch, target); });
+            }
+
+            if (used_value.type != ast_node_types::array_list) {
+                return false;
+            }
+
+            const auto element_type = target.get_underlying_type().get_element_type();
+
+            return std::ranges::any_of(std::views::iota(size_t{0}, used_value.get_argument_node_count()), [&used_value, &element_type](const size_t index) {
+                return uses_character_as_number(used_value.get_argument_node(index), element_type);
+            });
         }
 
         /// The function as it is written in the source: for a method of an instance, that of the generic struct.
@@ -1154,6 +1286,7 @@ namespace shade {
             chosen_function choice;
             std::vector<conversion_level> levels;
             bool has_missing_arguments = false;
+            bool uses_character_as_number = false;
             /// Whether it is only known after monomorphizing that the function really matches.
             bool depends_on_generic = false;
 
@@ -1220,6 +1353,7 @@ namespace shade {
 
                 if (can_use_value(*value, *type)) {
                     match.levels.push_back(get_conversion_level(*value, *type));
+                    match.uses_character_as_number = match.uses_character_as_number || uses_character_as_number(*value, *type);
                     return true;
                 }
 
@@ -1241,6 +1375,11 @@ namespace shade {
             if (matches.size() > 1 && std::ranges::any_of(matches, &matching_function::depends_on_generic)) {
                 return fail(type_error_reason::depends_on_generic);
             }
+
+            //a character literal is a character, unless no function accepts it as one
+            prefer(matches, [](const matching_function &match) {
+                return !match.uses_character_as_number;
+            });
 
             prefer(matches, [](const matching_function &match) {
                 return !match.has_missing_arguments;
@@ -1278,21 +1417,37 @@ namespace shade {
         return {.type = p_program_structure.get_type_definition(name)};
     }
 
+    bool type_checker::is_character_literal(const ast_node &value) {
+        if (value.type == ast_node_types::conditional_expression) {
+            return is_true_for_branches(value, is_character_literal);
+        }
+
+        return value.type == ast_node_types::constant_value && value.related_type_expression != nullptr && is_character(*value.related_type_expression);
+    }
+
+    bool type_checker::is_character_of_text(const ast_node &value) {
+        const auto *const text_type = value.type == ast_node_types::subscript ? value.get_child_node(0).related_type_expression : nullptr;
+
+        return text_type != nullptr && is_string(*text_type);
+    }
+
     bool type_checker::takes_type(const ast_node &value, const type_expression &target) {
         if (value.type == ast_node_types::conditional_expression) {
             return is_true_for_branches(value, [&target](const ast_node &branch) { return takes_type(branch, target); });
         }
 
         //a character literal next to a string is the character itself, and not its number
-        if (is_string(target) && value.type == ast_node_types::constant_value && value.token->kind == token_kind::character) {
+        if (is_string(target) && is_character_literal(value)) {
             return true;
         }
 
-        if (!is_number_calculation(value) || !is_number(target)) {
+        const bool is_character_value = is_character_literal(value);
+
+        if (!(is_character_value || is_number_calculation(value)) || !is_number(target)) {
             return false;
         }
 
-        const bool is_value_integer = is_integer(*value.related_type_expression);
+        const bool is_value_integer = is_character_value || is_integer(*value.related_type_expression);
 
         if (is_floating_point(target)) {
             return !is_value_integer || has_only_arithmetic(value);
@@ -1333,7 +1488,8 @@ namespace shade {
         const bool is_between_numbers = (is_number(*value_type) || is_enum(*value_type)) && is_number(target);
         //an enum is never converted to another enum
         const bool is_to_enum = is_enum(target) && (is_number(*value_type) || is_same_type(*value_type, target));
-        const bool is_possible = target.is_raw_address() ? is_integer(*value_type) : is_between_numbers || is_to_enum || can_convert(value, target);
+        const bool is_character_code = (is_integer(*value_type) && is_character(target)) || (is_character(*value_type) && is_integer(target));
+        const bool is_possible = target.is_raw_address() ? is_integer(*value_type) : is_between_numbers || is_to_enum || is_character_code || can_convert(value, target);
 
         if (!is_possible) {
             //an array or struct never converts to a primitive type, whatever the generic parameters in it are
@@ -1355,11 +1511,10 @@ namespace shade {
 
     type_expression type_checker::get_converted_type(const ast_node &value, const type_expression &target) {
         const auto value_type = get_value_type(value);
-        const bool is_text_or_array = value_type && (is_string(*value_type) || value_type->is_array());
+        //a text never changes, because several strings can share it
+        const bool has_constant_contents = value_type && (is_string(*value_type) || (value_type->is_array() && is_constant_variable(value)));
         auto type = target;
-
-        //a string literal can be shared, so nothing may change it
-        type.is_const = target.is_const || (target.is_raw_address() && is_text_or_array && (value.type == ast_node_types::constant_value || is_constant_variable(value)));
+        type.is_const = target.is_const || (target.is_raw_address() && has_constant_contents);
 
         return type;
     }
@@ -1466,7 +1621,7 @@ namespace shade {
         }
 
         if (is_string(target_type)) {
-            return (is_number(*value_type) || is_bool(*value_type)) && !is_text_of_c(value);
+            return (is_number(*value_type) || is_bool(*value_type) || is_character(*value_type)) && !is_text_of_c(value);
         }
 
         if (!is_number(target_type)) {
@@ -1477,6 +1632,10 @@ namespace shade {
             return true;
         }
 
+        if (is_character_literal(value)) {
+            return takes_type(value, target_type);
+        }
+
         if (is_integer(*value_type) && is_integer(target_type)) {
             return is_number_calculation(value) ? takes_type(value, target_type) : always_fits(*value_type, target_type);
         }
@@ -1485,9 +1644,11 @@ namespace shade {
         return is_number(*value_type) && !(is_floating_point(*value_type) && is_integer(target_type) && is_number_calculation(value));
     }
 
-    std::expected<type_expression, type_error> type_checker::get_common_type(const std::vector<const ast_node *> &values) const {
+    std::expected<type_expression, type_error> type_checker::get_common_type(const std::vector<const ast_node *> &values, const bool is_calculation) const {
         std::vector<type_expression> types;
         std::vector<const ast_node *> literals;
+        const bool has_number = std::ranges::any_of(values, [](const ast_node *value) { return value->related_type_expression != nullptr && is_number(value->related_type_expression->get_underlying_type()); });
+        const bool are_characters_numbers = is_calculation || has_number;
 
         for (const auto *value : values) {
             const auto type = get_value_type(*value);
@@ -1497,7 +1658,7 @@ namespace shade {
             }
 
             //a literal takes the type of the others
-            if (is_number_calculation(*value)) {
+            if (is_number_calculation(*value) || (are_characters_numbers && is_character_literal(*value))) {
                 literals.push_back(value);
             } else {
                 types.push_back(*type);
@@ -1588,6 +1749,10 @@ namespace shade {
     }
 
     std::expected<type_expression, type_error> type_checker::get_increment_type(const ast_node &operand) {
+        if (is_character_of_text(operand)) {
+            return fail(type_error_reason::text_changed);
+        }
+
         const auto *first_value = &operand;
 
         while (is_part(*first_value)) {
@@ -1696,7 +1861,7 @@ namespace shade {
 
         if (is_string(first_value_type) || is_string(second_value_type)) {
             const bool is_text = std::ranges::all_of(std::array{first_value_type, second_value_type}, [](const type_expression &type) {
-                return is_string(type) || is_number(type) || is_bool(type);
+                return is_string(type) || is_number(type) || is_bool(type) || is_character(type);
             });
 
             return is_text ? std::expected<type_expression, type_error>(get_primitive_type(spelling::types::keyword_string)) : fail_for_types(type_error_reason::no_common_type, nullptr, first_value_type, second_value_type);
@@ -1708,6 +1873,8 @@ namespace shade {
     std::expected<operation_types, type_error> type_checker::get_arithmetic_types(const ops_and_actions operation, const ast_node &left, const ast_node &right) const {
         const bool is_shift_operation = operation == ops_and_actions::bitwise_left_shift || operation == ops_and_actions::bitwise_right_shift;
         const bool is_bitwise = is_shift_operation || operation == ops_and_actions::bitwise_and || operation == ops_and_actions::bitwise_or || operation == ops_and_actions::bitwise_xor;
+        const auto is_possible_text = [](const ast_node &operand) { return is_type_unknown(operand) || (operand.related_type_expression != nullptr && is_string(operand.related_type_expression->get_underlying_type())); };
+        const bool can_join_texts = operation == ops_and_actions::add && (is_possible_text(left) || is_possible_text(right));
         bool has_string = false;
         bool has_unknown_type = false;
 
@@ -1725,9 +1892,10 @@ namespace shade {
             }
 
             const bool is_text = is_string(*type) && operation == ops_and_actions::add;
+            const bool is_valid_character = is_character(*type) && (is_character_literal(*operand) || can_join_texts);
             const bool is_valid = is_bitwise
-                                      ? is_integer(*type) || is_bool(*type)
-                                      : is_number(*type) || is_bool(*type) || is_text;
+                                      ? is_integer(*type) || is_bool(*type) || is_valid_character
+                                      : is_number(*type) || is_bool(*type) || is_text || is_valid_character;
 
             if (!is_valid) {
                 return fail(type_error_reason::invalid_operand, operand, type->get_name());
@@ -1750,21 +1918,26 @@ namespace shade {
         }
 
         if (is_shift_operation) {
-            const auto left_type = left.related_type_expression->get_underlying_type();
-            const auto right_type = right.related_type_expression->get_underlying_type();
+            const auto number_type = get_primitive_type(spelling::types::signed_int_64);
+            const bool is_left_character = is_character_literal(left);
+            const bool is_right_character = is_character_literal(right);
+            const auto left_type = is_left_character ? number_type : left.related_type_expression->get_underlying_type();
+            const auto right_type = is_right_character ? number_type : right.related_type_expression->get_underlying_type();
 
             if (is_bool(left_type) && is_bool(right_type)) {
                 return fail(type_error_reason::invalid_operand, nullptr, left_type.get_name());
             }
 
+            const auto converted_right_type = is_right_character ? number_type : type_expression{};
+
             if (is_bool(left_type)) {
-                return operation_types{.left = right_type, .right = {}, .result = right_type};
+                return operation_types{.left = right_type, .right = converted_right_type, .result = right_type};
             }
 
-            return operation_types{.left = {}, .right = is_bool(right_type) ? left_type : type_expression{}, .result = left_type};
+            return operation_types{.left = is_left_character ? number_type : type_expression{}, .right = is_bool(right_type) ? left_type : converted_right_type, .result = left_type};
         }
 
-        const auto common_type = get_common_type({&left, &right});
+        const auto common_type = get_common_type({&left, &right}, true);
 
         if (!common_type) {
             return std::unexpected(common_type.error());
@@ -1847,7 +2020,7 @@ namespace shade {
                 continue;
             }
 
-            if (!is_number(*type) && !is_bool(*type) && !is_string(*type) && !is_enum(*type)) {
+            if (!is_number(*type) && !is_bool(*type) && !is_character(*type) && !is_string(*type) && !is_enum(*type)) {
                 return fail(type_error_reason::invalid_operand, operand, complete_type.get_name());
             }
         }
@@ -1881,6 +2054,11 @@ namespace shade {
     std::expected<operation_types, type_error> type_checker::get_unary_types(const ops_and_actions operation, const ast_node &operand) const {
         if (is_type_unknown(operand)) {
             return fail(type_error_reason::depends_on_generic);
+        }
+
+        if (is_character_literal(operand)) {
+            const auto number_type = get_primitive_type(spelling::types::signed_int_64);
+            return operation_types{.left = {}, .right = number_type, .result = number_type};
         }
 
         const auto type = get_value_type(operand);
@@ -2229,6 +2407,10 @@ namespace shade {
         return choice;
     }
 
+    bool type_checker::is_null(const ast_node &value) {
+        return value.type == ast_node_types::null_value || (value.type == ast_node_types::conditional_expression && is_true_for_branches(value, is_null));
+    }
+
     bool type_checker::has_no_type(const ast_node &value) {
         return is_null(value) || is_list_without_type(value);
     }
@@ -2304,7 +2486,7 @@ namespace shade {
             return false;
         }
 
-        return definition->is_integer() || definition->is_floating_point() || definition->is_enum || definition->primitive_type == primitive_types::boolean || definition->primitive_type == primitive_types::string;
+        return definition->is_integer() || definition->is_floating_point() || definition->is_enum || definition->primitive_type == primitive_types::boolean || definition->primitive_type == primitive_types::character || definition->primitive_type == primitive_types::string;
     }
 
     std::expected<void, type_error> type_checker::check_list_fields(const type_expression &type, const ast_node &list) {
@@ -2569,6 +2751,10 @@ namespace shade {
             return fail(type_error_reason::variable_arguments_value, nullptr, function.name);
         }
 
+        if (const auto result = check_c_function_value(function); !result) {
+            return std::unexpected(result.error());
+        }
+
         if (!written_arguments) {
             if (!function.generic_parameters.empty()) {
                 return fail(type_error_reason::generic_arguments_missing);
@@ -2584,36 +2770,31 @@ namespace shade {
         return chosen_function{.function = &function, .generic_arguments = written_arguments};
     }
 
-    bool type_checker::has_same_parameters(const function_definition &first, const function_definition &second) {
-        if (first.arguments.size() != second.arguments.size()) {
-            return false;
-        }
-
-        //the same placeholders for both, so that the names of the generic parameters make no difference
+    std::string type_checker::get_parameter_key(const function_definition &function) {
+        //the same placeholders for every function, so that the names of the generic parameters make no difference
         std::vector<type_definition> placeholders;
+        std::vector<type_expression> type_arguments;
+        placeholders.reserve(function.generic_parameters.size());
 
-        for (size_t index = 0; index < std::max(first.generic_parameters.size(), second.generic_parameters.size()); ++index) {
+        for (size_t index = 0; index < function.generic_parameters.size(); ++index) {
             placeholders.push_back(type_definition::create_generic_parameter(cstring::from_u64(index)));
+            type_arguments.push_back({.type = &placeholders.back()});
         }
 
-        const auto get_names = [&placeholders](const function_definition &function) {
-            std::vector<type_expression> arguments;
+        std::string key;
 
-            for (size_t index = 0; index < function.generic_parameters.size(); ++index) {
-                arguments.push_back({.type = &placeholders.at(index)});
-            }
+        for (const auto &argument : function.arguments) {
+            //a placeholder has no modifiers, so there is nothing that cannot be combined
+            const auto type_name = type_arguments.empty() ? argument.type.get_name() : function.fill_in_generics(argument.type, type_arguments).value().get_name();
+            //the name of a type never contains this character
+            key += type_name.to_std_string() + ";";
+        }
 
-            std::vector<cstring> names;
+        return key;
+    }
 
-            for (const auto &argument : function.arguments) {
-                //a placeholder has no modifiers, so there is nothing that cannot be combined
-                names.push_back(function.fill_in_generics(argument.type, arguments).value().get_name());
-            }
-
-            return names;
-        };
-
-        return get_names(first) == get_names(second);
+    bool type_checker::has_same_parameters(const function_definition &first, const function_definition &second) {
+        return first.arguments.size() == second.arguments.size() && get_parameter_key(first) == get_parameter_key(second);
     }
 
     std::expected<type_expression, type_error> type_checker::get_element_type(const ast_node &value) const {
@@ -2631,10 +2812,7 @@ namespace shade {
         }
 
         if (type != nullptr && type->type != nullptr && type->type->primitive_type == primitive_types::string) {
-            return type_expression{
-                .type = p_program_structure.get_type_definition(spelling::types::unsigned_int_8),
-                .is_const = type->is_const
-            };
+            return get_primitive_type(spelling::types::character);
         }
 
         if (has_raw_address(value)) {
@@ -2653,6 +2831,18 @@ namespace shade {
         const bool has_length = type && (is_string(*type) || !type->array_parts.empty());
 
         return has_length ? std::expected<void, type_error>{} : fail(type_error_reason::no_length);
+    }
+
+    std::expected<void, type_error> type_checker::check_byte_length(const ast_node &value) {
+        return check_text(value, type_error_reason::no_byte_length);
+    }
+
+    std::expected<void, type_error> type_checker::check_substring(const ast_node &text) {
+        return check_text(text, type_error_reason::no_substring);
+    }
+
+    std::expected<void, type_error> type_checker::check_text_position(const ast_node &position) {
+        return check_integer(position);
     }
 
     std::expected<type_expression, type_error> type_checker::get_measured_type(const ast_node &value) {
@@ -2677,14 +2867,16 @@ namespace shade {
             return std::unexpected(type.error());
         }
 
-        return type->get_name() == target.get_name() ? std::expected<void, type_error>{} : fail(type_error_reason::attribute_argument_type, nullptr, type->get_name(), target.get_name());
+        return type->has_same_name(target) ? std::expected<void, type_error>{} : fail(type_error_reason::attribute_argument_type, nullptr, type->get_name(), target.get_name());
     }
 
     std::expected<void, type_error> type_checker::check_external_type(const type_expression &type, const bool is_return_type) {
         const bool is_address = type.is_ref || type.is_ptr() || type.is_array();
 
-        //C would get a copy of a value that must be released once
-        if (type.is_owned || type.has_owned_contents() || type.is_function() || (!is_address && !can_be_copied(type))) {
+        const bool has_characters = !type.is_function() && type.type != nullptr && type.type->primitive_type == primitive_types::character;
+
+        //C would get a copy of a value that must be released once. A `char` of C is not a character of Shade.
+        if (has_characters || type.is_owned || type.has_owned_contents() || type.is_function() || (!is_address && !can_be_copied(type))) {
             return fail(type_error_reason::not_exchangeable, nullptr, type.get_name());
         }
 
@@ -2711,6 +2903,10 @@ namespace shade {
 
         if (is_type_unknown(passed_value)) {
             return fail(type_error_reason::depends_on_generic);
+        }
+
+        if (is_character_literal(passed_value)) {
+            return get_primitive_type(spelling::types::signed_int_64);
         }
 
         const auto type = get_variable_argument_target(value);
@@ -2766,12 +2962,16 @@ namespace shade {
             return get_element_type(value);
         }
 
+        if (type != nullptr && is_string(*type)) {
+            return get_primitive_type(spelling::types::character);
+        }
+
         return fail(is_type_unknown(value) ? type_error_reason::depends_on_generic : type_error_reason::no_array);
     }
 
     std::expected<void, type_error> type_checker::check_index(const ast_node &value, const ast_node &index) {
         if (!constant_evaluator::is_constant(index)) {
-            return {};
+            return check_integer(index);
         }
 
         const auto index_value = constant_evaluator::evaluate_integer(index);
@@ -2798,7 +2998,10 @@ namespace shade {
 
     std::expected<void, type_error> type_checker::check_array_size(const ast_node &size, const array_size_place place) {
         if (!constant_evaluator::is_constant(size)) {
-            return place == array_size_place::after_null ? fail(type_error_reason::unused_size) : std::expected<void, type_error>{};
+            const auto result = check_integer(size);
+            const bool is_valid = result || result.error().reason == type_error_reason::depends_on_generic;
+
+            return is_valid && place == array_size_place::after_null ? fail(type_error_reason::unused_size) : result;
         }
 
         const auto value = constant_evaluator::evaluate_integer(size);
@@ -2827,6 +3030,12 @@ namespace shade {
         }
 
         return type;
+    }
+
+    bool type_checker::creates_elements(const ast_node &new_array) {
+        return std::ranges::none_of(std::views::iota(size_t{0}, new_array.get_argument_node_count()), [&new_array](const size_t index) {
+            return constant_evaluator::evaluate_integer(new_array.get_argument_node(index)) == 0;
+        });
     }
 
     std::expected<type_definition *, type_error> type_checker::get_member_owner(const ast_node &value) {
@@ -2912,7 +3121,7 @@ namespace shade {
         return fail(type_error_reason::private_declaration, nullptr, path_utils::remove_global_prefix(owner.full_path + spelling::modules::module_separator + name), owner.full_path);
     }
 
-    std::expected<void, type_error> type_checker::check_assignment(const ops_and_actions operation, const type_expression &target, const ast_node &value, const bool is_declaration, const bool is_parameter) {
+    std::expected<void, type_error> type_checker::check_assignment(const ops_and_actions operation, const type_expression &target, const ast_node &value, const bool is_declaration, const bool is_parameter, const function_definition *function) {
         //what is wrong with the type has already been logged
         if (!target.is_valid) {
             return {};
@@ -2966,7 +3175,9 @@ namespace shade {
                 return fail(type_error_reason::depends_on_generic);
             }
 
-            return is_same_kind(target, *type) ? std::expected<void, type_error>{} : fail(type_error_reason::move_between_kinds, nullptr, type->get_name(), target.get_name());
+            const auto moved_type = get_moved_type(value, function);
+
+            return is_same_kind(target, moved_type) ? std::expected<void, type_error>{} : fail(type_error_reason::move_between_kinds, nullptr, moved_type.get_name(), target.get_name());
         }
 
         //a new reference does not refer to a value yet that could be changed
@@ -3119,12 +3330,7 @@ namespace shade {
             return {};
         }
 
-        auto type = *value.related_type_expression;
-
-        //in the source, such a variable is not a reference
-        if (refers_to_plain_variable(value, function)) {
-            type.is_ref = false;
-        }
+        const auto type = get_moved_type(value, function);
 
         return is_same_kind(type, target) ? std::expected<void, type_error>{} : fail(type_error_reason::move_between_kinds, &value, type.get_name(), target.get_name());
     }
@@ -3134,13 +3340,7 @@ namespace shade {
             return fail(type_error_reason::depends_on_generic);
         }
 
-        auto type = *variable.related_type_expression;
-
-        //the variable outside the lambda is the one that is moved
-        if (refers_to_plain_variable(variable, function)) {
-            type.is_ref = false;
-        }
-
+        const auto type = get_moved_type(variable, function);
         const auto constructors = get_zero_value_constructors(type);
 
         if (constructors) {
@@ -3238,7 +3438,11 @@ namespace shade {
             return {};
         }
 
-        return fail(part == loop_part::condition ? type_error_reason::new_value_in_condition : type_error_reason::new_value_in_update, new_value);
+        if (part == loop_part::condition) {
+            return fail(type_error_reason::new_value_in_condition, new_value);
+        }
+
+        return fail(new_value->type == ast_node_types::lambda ? type_error_reason::new_lambda_in_update : type_error_reason::new_value_in_update, new_value);
     }
 
     std::expected<void, type_error> type_checker::check_reference_in_default_value(const default_value_kind kind, const ops_and_actions operation, const ast_node &value, const type_expression &target) {
@@ -3340,6 +3544,11 @@ namespace shade {
         }
 
         if (is_lambda(value)) {
+            //without an owner, it does not matter what the lambda refers to
+            if (target.is_valid && target.is_function() && !target.is_owned) {
+                return fail(type_error_reason::released_lambda, &value);
+            }
+
             return check_released_captures(value);
         }
 
@@ -3421,6 +3630,12 @@ namespace shade {
         return fail_for_conversion(value, value_target);
     }
 
+    bool type_checker::is_plain_variable(const ast_node &value) {
+        const auto *const type = value.related_type_expression;
+
+        return value.type == ast_node_types::variable_reference && (type == nullptr || (!type->is_ref && !type->is_ptr()));
+    }
+
     bool type_checker::refers_to_plain_variable(const ast_node &variable, const function_definition *function) {
         if (function == nullptr || function->related_type == nullptr || variable.type != ast_node_types::variable_reference) {
             return false;
@@ -3432,6 +3647,20 @@ namespace shade {
         return std::ranges::any_of(function->related_type->fields, is_captured);
     }
 
+    type_expression type_checker::get_moved_type(const ast_node &value, const function_definition *function) {
+        auto type = *value.related_type_expression;
+
+        const auto is_plain_branch = [function](const ast_node *branch) { return is_null(*branch) || (branch->related_type_expression != nullptr && !get_moved_type(*branch, function).is_ref); };
+        const bool has_plain_branches = value.type == ast_node_types::conditional_expression && !type.is_dynamic_array() && std::ranges::all_of(get_branches(value), is_plain_branch);
+
+        //the variable outside the lambda is the one that is moved
+        if (refers_to_plain_variable(value, function) || has_plain_branches) {
+            type.is_ref = false;
+        }
+
+        return type;
+    }
+
     bool type_checker::changes_variable(const ops_and_actions operation, const ast_node &target) {
         const bool changes_address = operation == ops_and_actions::reference_assignment || operation == ops_and_actions::move_assignment;
         const auto *const type = target.related_type_expression;
@@ -3441,6 +3670,10 @@ namespace shade {
 
     std::expected<void, type_error> type_checker::check_target(const ops_and_actions operation, const ast_node &target, const function_definition *function) {
         const bool changes_variable = operation == ops_and_actions::reference_assignment || operation == ops_and_actions::move_assignment;
+
+        if (is_character_of_text(target)) {
+            return fail(type_error_reason::text_changed);
+        }
 
         if (changes_variable && (target.type == ast_node_types::function_call || target.type == ast_node_types::this_reference)) {
             return fail(type_error_reason::fixed_address);

@@ -12,6 +12,7 @@
 namespace shade {
     class function_context;
     struct ast_node;
+    struct source_position;
     struct type_expression;
 
     /// Writes a value to memory that has no value yet, without copying a new one. See /docs/compiler/code-generation/structs-and-references.md#new-values.
@@ -31,8 +32,11 @@ namespace shade {
             /// Stores a value that is not in memory: one register, or two for a `ref`.
             void store(register_number address, const std::vector<register_number> &registers);
 
-            /// Copies a struct or fixed array. The two can be the same one.
+            /// Copies the bytes of a struct or fixed array. The two can be the same one. If the value must be released, only one of the two may be used afterwards.
             void copy(const type_expression &type, register_number target, register_number source);
+
+            /// Makes a real copy, so that both values can be used: they share their texts. The position is that of the code that makes the copy.
+            void copy_and_share(const type_expression &type, register_number target, register_number source, const source_position &position);
     };
 } // shade
 

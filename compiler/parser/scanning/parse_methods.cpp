@@ -45,7 +45,7 @@ namespace shade {
              .optional_match_and_capture_any_token({
                  spelling::types::unsigned_int_8, spelling::types::unsigned_int_16, spelling::types::unsigned_int_32, spelling::types::unsigned_int_64,
                  spelling::types::signed_int_8, spelling::types::signed_int_16, spelling::types::signed_int_32, spelling::types::signed_int_64,
-                 spelling::types::float_32, spelling::types::float_64, spelling::types::boolean, spelling::types::keyword_string
+                 spelling::types::float_32, spelling::types::float_64, spelling::types::boolean, spelling::types::character, spelling::types::keyword_string
              },
                 range_keys::enum_value_type)
              .capture_tokens_by_count(1, range_keys::enum_name)

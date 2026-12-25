@@ -10,6 +10,8 @@
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
 #include "../../meta/module_definition.hpp"
+#include "../../meta/type_expression.hpp"
+#include "../../meta/value_converter.hpp"
 #include "../../meta/variable_definition.hpp"
 #include "../function_context.hpp"
 #include "../module_variable_states.hpp"
@@ -39,6 +41,11 @@ namespace shade {
     }
 
     register_number variable_emitter::emit(const ast_node &node) {
+        //a constant around a lambda has no place in the function of the lambda
+        if (node.variable.kind == variable_kind::none && node.constant_value != nullptr) {
+            return p_context.places.emit(value_converter::convert_to_type(*node.constant_value, node.related_type_expression->get_underlying_type()));
+        }
+
         if (node.variable.kind == variable_kind::field) {
             return field_emitter(p_context).emit_of_this(node.variable.index);
         }

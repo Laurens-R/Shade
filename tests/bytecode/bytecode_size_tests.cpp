@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_size.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 
@@ -29,6 +30,18 @@ TEST(bytecode_size, arguments_of_blocks) {
     test.builder.block_ends.return_values();
 
     EXPECT_EQ(bytecode_size::get_size(test.function()), 4);
+}
+
+TEST(bytecode_size, object_of_a_call) {
+    built_function test({.parameters = {bytecode_type::i32}, .has_object = true});
+    test.program.files = {"main.shade"};
+    test.builder.calls.call(shade::function_number{0}, {test.parameter(0), test.parameter(1)});
+    //the call and its two operands
+    EXPECT_EQ(bytecode_size::get_size(test.function()), 3);
+
+    test.program.signatures.push_back(test.function().signature);
+    test.builder.calls.call_address(test.parameter(1), shade::signature_number{0}, {test.parameter(0), test.parameter(1)});
+    EXPECT_EQ(bytecode_size::get_size(test.function()), 7);
 }
 
 TEST(bytecode_size, all_functions_of_a_program) {

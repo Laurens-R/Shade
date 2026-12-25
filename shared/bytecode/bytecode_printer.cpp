@@ -13,6 +13,7 @@
 
 #include "block_targets.hpp"
 #include "bytecode_type.hpp"
+#include "function_signature.hpp"
 #include "opcode_table.hpp"
 #include "runtime_error_kind.hpp"
 #include "runtime_function.hpp"
@@ -41,6 +42,16 @@ namespace shade {
             }
 
             return join(names);
+        }
+
+        std::string join_parameters(const function_signature &signature) {
+            auto text = join_types(signature.parameters);
+
+            if (signature.has_object) {
+                text += text.empty() ? "object" : ", object";
+            }
+
+            return text;
         }
     }
 
@@ -136,10 +147,14 @@ namespace shade {
     std::string bytecode_printer::print(const bytecode_program &program, const function_number function) {
         const auto &printed_function = program.functions[get_index(function)];
         const auto &signature = printed_function.signature;
-        auto text = std::format("function {} \"{}\" ({})", get_index(function), printed_function.name, join_types(signature.parameters));
+        auto text = std::format("function {} \"{}\" ({})", get_index(function), printed_function.name, join_parameters(signature));
 
         if (!signature.results.empty()) {
             text += " -> " + join_types(signature.results);
+        }
+
+        if (printed_function.reports_at_caller) {
+            text += ", reports at the caller";
         }
 
         text += "\n";

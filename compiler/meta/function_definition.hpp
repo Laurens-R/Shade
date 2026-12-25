@@ -18,6 +18,7 @@
 #include "function_kind.hpp"
 #include "generated_origin.hpp"
 #include "instance_origin.hpp"
+#include "name_table.hpp"
 #include "source_position.hpp"
 #include "type_error.hpp"
 #include "type_expression.hpp"
@@ -50,6 +51,8 @@ namespace shade {
         std::vector<attribute_instance> attributes;
         /// A deque, because AST nodes keep pointers to the types of the variables.
         std::deque<variable_definition> variables;
+        /// Only used by the methods that find, hide and remove the variables.
+        name_table variable_names;
         cstring name;
         cstring full_path;
         cstring parent_path;
@@ -93,9 +96,20 @@ namespace shade {
         source_position end_of_body;
         /// Why this function exists if it is not in the source. Empty for every other function, and for a method of a generated struct.
         std::optional<generated_origin> generated_from;
+        /// Only for an external function that is used as a value: the function around it, of which the address is that value.
+        function_definition *value_function = nullptr;
 
         /// Why this function, or the struct of a method, exists if it is not in the source.
         [[nodiscard]] const std::optional<generated_origin> &get_generated_origin() const;
+
+        /// Whether this is the method of a lambda. It gets the address of its struct as an object, and `this` in its body means something else.
+        [[nodiscard]] bool is_lambda() const;
+
+        /// Whether this is the function around an external function. An error in it belongs to the call of the value.
+        [[nodiscard]] bool is_external_function_value() const;
+
+        /// Whether the function is implemented in a C library, so that only the types of C can be used.
+        [[nodiscard]] bool is_implemented_in_c() const;
 
         /// The function with the construct that this function, or its struct, was generated for. Returns nullptr if there is none.
         [[nodiscard]] const function_definition *get_surrounding_function() const;
@@ -118,7 +132,7 @@ namespace shade {
         [[nodiscard]] function_definition create_with_types(const auto &fill_in) const {
             function_definition function = *this;
             function.generic_function = this;
-            function.variables.clear();
+            function.clear_variables();
             function.ast = nullptr;
             function.is_signature_complete = false;
             function.is_used = false;
@@ -143,6 +157,9 @@ namespace shade {
 
         /// Adds a copy of the variable behind the existing ones. Throws if it has no type.
         void add_variable(const variable_definition &variable);
+
+        /// Removes all variables, so that the body can be parsed again.
+        void clear_variables();
 
         /// Finds a variable that is visible at this point in the function.
         variable_definition *find_variable(const cstring &name);

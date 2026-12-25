@@ -20,7 +20,7 @@ namespace shade {
         const ast_node &node;
         /// The type of the parameter.
         const type_expression &type;
-        /// The registers of the argument: one, or two for a reference.
+        /// The registers of the argument: one, or two for a reference or function value.
         std::vector<register_number> registers;
         /// Only for a struct or fixed array: the place of the copy for the function.
         std::optional<slot_number> slot;

@@ -16,6 +16,9 @@ namespace shade {
         private:
             function_context &p_context;
 
+            /// Two function values are the same if both of their addresses are.
+            register_number emit_functions(const ast_node &node, bool is_equal);
+
         public:
             explicit reference_comparison_emitter(function_context &context);
 

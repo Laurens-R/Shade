@@ -29,6 +29,19 @@ The result is a `type_expression`:
 
 Which combinations of modifiers are valid is defined in [Types](../../language/types.md). `ptr string` gives `pointer_to_string` instead of `invalid_modifiers`, also in `combine_modifiers`, so that the message tells what to use.
 
+### Comparing types
+
+Two types are the same if they have the same [name](struct-instances.md#finding-or-creating-an-instance). `type_expression::has_same_name` answers this, and most of the time it does not have to write the names:
+
+| Types | Compared by |
+|---|---|
+| Both have a `type`, and no array parts or generic arguments | the modifiers, and then `type`. If these are different definitions, their `full_path`. |
+| Every other type: arrays, functions, structs with arguments that are not complete, and types with an error | the complete names |
+
+- The answer must always be the same as that of comparing the names. A test compares both for every pair of a list of types.
+- If only the value matters, the modifiers of the first type are left out, as in `get_underlying_type`.
+- The [type checker](../type-checker.md) and `value_converter` use only this function to compare types. `get_name` is for messages and paths.
+
 ### Arrays
 
 The modifiers in the source belong to the [elements of an array](../../language/types/type-expressions.md#modifiers-of-an-array). `type_expression` keeps them apart from those of the array itself, so that every rule for a `ref` also holds for a dynamic array:
@@ -67,7 +80,7 @@ In generic code, the outer array can have an owner while its rows do not, as for
 Every name is an error, except in a [default value with a list](definitions.md#default-values-with-a-list), between the parentheses of a `sizeof`, and the two names that can be part of a constant through an enum. `find_end_of_enum_name` looks them up from the module of the host:
 
 - a path of which the part before the last `::` is an enum, such as `color::red` or `m::color::red`. Whether the enum has that name is checked when the value is parsed.
-- the name of an integer type or an enum with a `(` after it, which is an explicit conversion, such as `i32(color::blue)` or `color(1)`. Other conversions, such as `f64(5)`, are still an error.
+- the name of an integer type, `char` or an enum with a `(` after it, which is an explicit conversion, such as `i32(color::blue)`, `char(233)` or `color(1)`. Other conversions, such as `f64(5)`, are still an error.
 
 The name of a [constant](constants.md#using-a-constant), or a path to one, is accepted as well, and so is that of every other `const` variable, which then gives the error that its value is not known during compilation. The name of any other variable is an error. An enum value is not an integer, so in the size of an array it needs a conversion, as in `u8[i32(color::blue)]`. Without one, `constant_evaluator` gives `conversion_not_possible` to `i64`, the type in which the size is calculated.
 

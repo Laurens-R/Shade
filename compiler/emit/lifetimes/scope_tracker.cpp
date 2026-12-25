@@ -50,6 +50,11 @@ namespace shade {
         open(scope_kind::statement);
     }
 
+    void scope_tracker::open_optional_statement(const code_place &place_before) {
+        open(scope_kind::statement);
+        p_scopes.back().place_before = place_before;
+    }
+
     void scope_tracker::open_pass() {
         open(scope_kind::pass);
     }
@@ -92,7 +97,7 @@ namespace shade {
         auto &scope = find_scope_of(value);
 
         if (scope.kind == scope_kind::pass && std::ranges::contains(scope.referred_values, &value)) {
-            throw compiler_exception("scope_tracker: a reference to a new value that must be released is not supported yet in code that runs several times in the same block.");
+            throw compiler_exception("scope_tracker: the type checker allows no reference to a new value that must be released in code that runs several times in the same block.");
         }
 
         return scope;
@@ -214,8 +219,8 @@ namespace shade {
 
         std::optional<storage_place> flag;
 
-        if (get_statement().optional_part_count > 0) {
-            flag = add_flag(place);
+        if (const auto first_place = find_first_place(value)) {
+            flag = add_flag(place, first_place);
             p_context.flags.set(*flag, true);
         }
 
@@ -224,19 +229,35 @@ namespace shade {
         return address;
     }
 
+    register_number scope_tracker::emit_lambda(const ast_node &value, const type_expression &type, const std::function<void(register_number)> &emit_value) {
+        if (get_block().kind != scope_kind::pass) {
+            get_statement().referred_values.push_back(&value);
+        }
+
+        if (release_rules::needs_release(type)) {
+            return emit_temporary(value, type, emit_value);
+        }
+
+        const auto address = add_temporary(value, type);
+        emit_value(address);
+
+        return address;
+    }
+
     void scope_tracker::add_temporary_object(const ast_node &value, const type_expression &type, const register_number object, const std::optional<register_number> length) {
         auto &builder = p_context.builder;
         const size_t size = get_size(bytecode_type::address);
-        const auto place = add_place(value, length ? address_with_length_size : size, size);
-        const auto &statement = get_statement();
+        const auto place = add_place(value, length || type.is_function() ? address_with_length_size : size, size);
+        //nothing uses the call address of a function value anymore
+        const size_t offset = type.is_function() ? address_size : 0;
 
         //other memory than the stack already contains null
-        if (statement.optional_part_count > 0 && std::holds_alternative<slot_number>(place)) {
-            builder.insert_at(statement.start, [&] { builder.memory.store(p_context.emit_address(place), builder.constants.address(0)); });
+        if (const auto first_place = find_first_place(value); first_place && std::holds_alternative<slot_number>(place)) {
+            builder.insert_at(*first_place, [&] { builder.memory.store(p_context.emit_address(place), builder.constants.address(0), offset); });
         }
 
         const auto address = p_context.emit_address(place);
-        builder.memory.store(address, object);
+        builder.memory.store(address, object, offset);
 
         if (length) {
             builder.memory.store(address, *length, address_size);
@@ -245,9 +266,19 @@ namespace shade {
         get_scope_of(value).values.push_back({.place = released_place{.place = place}, .type = type, .position = function_context::get_position(*value.token)});
     }
 
-    storage_place scope_tracker::add_flag(const storage_place &place) {
+    std::optional<code_place> scope_tracker::find_first_place(const ast_node &value) {
+        const auto &statement = get_statement();
+
+        if (statement.place_before && &find_scope_of(value) != &statement) {
+            return statement.place_before;
+        }
+
+        return statement.optional_part_count > 0 ? std::optional(statement.start) : std::nullopt;
+    }
+
+    storage_place scope_tracker::add_flag(const storage_place &place, const std::optional<code_place> &first_place) {
         if (std::holds_alternative<slot_number>(place)) {
-            return add_flag();
+            return add_flag(first_place);
         }
 
         const size_t size = get_size(bytecode_type::boolean);
@@ -255,15 +286,20 @@ namespace shade {
         return p_context.variable_states.add_memory("new value exists", size, size);
     }
 
-    slot_number scope_tracker::add_flag() {
+    slot_number scope_tracker::add_flag(const std::optional<code_place> &first_place) {
         const auto flag = p_context.flags.add_slot();
-        const auto &statement = get_statement();
 
-        if (statement.optional_part_count > 0) {
-            p_context.builder.insert_at(statement.start, [&] { p_context.flags.set(flag, false); });
+        if (first_place) {
+            p_context.builder.insert_at(*first_place, [&] { p_context.flags.set(flag, false); });
         }
 
         return flag;
+    }
+
+    slot_number scope_tracker::add_flag() {
+        const auto &statement = get_statement();
+
+        return add_flag(statement.optional_part_count > 0 ? std::optional(statement.start) : std::nullopt);
     }
 
     void scope_tracker::add_part(const type_expression &type, const slot_number slot, const uint64_t offset, const slot_number flag, const source_position &position, const bool is_in_block) {

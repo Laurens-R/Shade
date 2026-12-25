@@ -63,6 +63,20 @@ TEST(block_verifier, first_block_has_other_types_of_parameters) {
     EXPECT_EQ(test.find_error(), "Block 0: The parameters must have the types of the parameters of the function.");
 }
 
+TEST(block_verifier, object_parameter) {
+    built_function test({.parameters = {bytecode_type::i32}, .has_object = true});
+    test.builder.block_ends.return_values();
+    EXPECT_EQ(test.find_error(), "");
+    EXPECT_EQ(test.builder.get_type(test.parameter(1)), bytecode_type::address);
+
+    test.function().register_types[1] = bytecode_type::i64;
+    EXPECT_EQ(test.find_error(), "Block 0: The parameters must have the types of the parameters of the function.");
+
+    test.function().register_types[1] = bytecode_type::address;
+    test.function().signature.has_object = false;
+    EXPECT_EQ(test.find_error(), "Block 0: The number of parameters is not that of the function.");
+}
+
 TEST(block_verifier, parameter_without_register) {
     function_with_jump jump;
     jump.test.function().blocks[1].parameters[0] = register_number{2};

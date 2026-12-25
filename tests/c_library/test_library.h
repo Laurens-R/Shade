@@ -30,6 +30,7 @@ extern "C" {
 /* The integers after the first 8 parameters are next to each other on the stack. */
 SHADE_TEST_FUNCTION void store_integers(int64_t *output, int8_t a, uint8_t b, int16_t c, uint16_t d, int32_t e, uint32_t f, int64_t g, int8_t h, uint8_t i, int16_t j, int8_t k, int32_t l, uint8_t m, int64_t n, uint16_t o, int8_t p);
 SHADE_TEST_FUNCTION void store_mixed(double *output, int32_t a, float b, int64_t c, double d, int8_t e, float f, float g, double h, uint8_t i, double j, float k, double l, float m, double n, float o, int16_t p, int8_t q, int8_t r);
+SHADE_TEST_FUNCTION void store_31_values(double *output, int8_t a1, float a2, int64_t a3, double a4, int16_t a5, int32_t a6, int8_t b1, float b2, int64_t b3, double b4, int16_t b5, int32_t b6, int8_t c1, float c2, int64_t c3, double c4, int16_t c5, int32_t c6, int8_t d1, float d2, int64_t d3, double d4, int16_t d5, int32_t d6, int8_t e1, float e2, int64_t e3, double e4, int16_t e5, int32_t e6);
 SHADE_TEST_FUNCTION void store_32_values(double *output, int8_t a1, float a2, int64_t a3, double a4, int16_t a5, int32_t a6, int8_t b1, float b2, int64_t b3, double b4, int16_t b5, int32_t b6, int8_t c1, float c2, int64_t c3, double c4, int16_t c5, int32_t c6, int8_t d1, float d2, int64_t d3, double d4, int16_t d5, int32_t d6, int8_t e1, float e2, int64_t e3, double e4, int16_t e5, int32_t e6, int8_t f1);
 
 /* The text has one character for each variable argument: `i` for an int32_t, `l` for an int64_t and `d` for a double. */
@@ -96,6 +97,26 @@ SHADE_TEST_FUNCTION int32_t *return_address(int32_t *address);
 /* The number of variable arguments comes first. */
 SHADE_TEST_FUNCTION int64_t add_integers(int32_t count, ...);
 SHADE_TEST_FUNCTION double add_numbers(int32_t count, ...);
+
+/* A struct with a `string` of Shade, and one with only that. */
+typedef struct {
+    const char *text;
+    int64_t length;
+    int32_t id;
+} text_and_id;
+
+typedef struct {
+    const char *text;
+    int64_t length;
+} only_text;
+
+/* Returns the number of bytes in front of the first null character, and then removes the text from its own copy of the struct. */
+SHADE_TEST_FUNCTION int64_t use_text_and_id(text_and_id value);
+SHADE_TEST_FUNCTION text_and_id return_text_and_id(text_and_id value);
+SHADE_TEST_FUNCTION only_text return_only_text(only_text value);
+SHADE_TEST_FUNCTION bool have_equal_texts(only_text first, only_text second);
+/* The number of structs comes first. Returns the number of bytes of all texts. */
+SHADE_TEST_FUNCTION int64_t add_text_lengths(int32_t count, ...);
 
 #if defined(__cplusplus)
 }

@@ -65,13 +65,15 @@ Everything is in `shared/bytecode`, with one class or struct for each file:
 | `bytecode_block`, `bytecode_function`, `bytecode_program` | The [parts of a program](bytecode.md#parts-of-a-program). Only data. |
 | `instruction_writer` | Adds instructions and registers to a function. Only used by the domains and by `function_builder`. |
 | `function_builder` | The only way to add blocks and instructions. Gives out the numbers of blocks, slots and registers, and has one member for each domain, see [Domains](#domains). It can also add instructions at an earlier `code_place`, for a flag that gets its first value at the start of a statement. |
+| `list_storage` | Keeps the [memory of lists](#memory-of-the-lists) for the next function |
 | `bytecode_verifier` | Checks a function, see [Verification](bytecode.md#verification). It uses a class for each kind of rule: `block_verifier` for the structure of the blocks, `instruction_verifier` for a single instruction, which asks its domain to check the types, and `register_verifier` for the use of registers. |
 | `verification_error` | A mistake that the verifier found, with the block and the instruction |
 | `block_targets` | Gives the blocks that an instruction can continue with |
+| `reachable_blocks` | Tells to which blocks there is a path from the start of the function. Used by the backend. |
 | `block_dominance` | Tells which blocks always run before another one. Used by `register_verifier`, and later by the optimizer. |
 | `bytecode_printer` | Writes a function as [text](bytecode.md#notation) |
 | `runtime_error_kind` | The errors that the instruction `check` can cause |
-| `runtime_function` | The list of the functions of the runtime that `call_runtime` can call, with their signatures. Both are added when these functions are designed. |
+| `runtime_function` | The list of the functions of the runtime that `call_runtime` can call, with their signatures. |
 
 ### Domains
 
@@ -109,6 +111,18 @@ The table of a domain contains the name, the number of operands, whether it has 
 - The types of the registers are also in one list for each function, with the number of the register as the index.
 - Each block has its own list of instructions, so that the optimizer can change one block without moving the others.
 
+#### Memory of the lists
+
+How long the lists of a function become is not known before it is complete. A list that grows step by step asks for memory again and again, and moves its contents each time. `list_storage` therefore keeps the memory of lists that are complete, for the next function:
+
+1. `function_builder` takes an empty list with memory from the `list_storage` for each list of the function, and for the instructions of each block.
+2. `finish` replaces each list by one of exactly the right size, and gives the old memory back, without its contents.
+
+- `finish` is called when the code of the function is complete. No instruction can be added after it.
+- Several functions can be filled at the same time, because each one takes its own lists. Lists are only shared after each other.
+- One `list_storage` belongs to one call of `bytecode_emitter::emit`, in the `program_context`. It is released with the emitter, and is never `static`.
+- The `list_storage` is optional. Without one, the lists of a function simply grow. That is enough for a test, and for the few functions of which a program has at most one, such as "release an object".
+
 ## From the AST to bytecode
 
 Everything is in `compiler/emit`:
@@ -128,10 +142,10 @@ Those three only choose. The logic is in a folder for each domain, with one clas
 | Folder | Classes |
 |---|---|
 | `statements` | `if_emitter`, `while_emitter`, `for_emitter`, `foreach_emitter`, `loop_exit_emitter` for `break` and `continue`, `return_emitter`, `exit_emitter` |
-| `expressions` | `literal_emitter`, `enum_value_emitter`, `stored_value_emitter`, `arithmetic_emitter`, `bitwise_emitter`, `comparison_emitter`, `reference_comparison_emitter`, `logical_emitter`, `increment_emitter`, `conditional_expression_emitter`, `length_emitter`, `lambda_emitter` |
+| `expressions` | `literal_emitter`, `enum_value_emitter`, `stored_value_emitter`, `arithmetic_emitter`, `bitwise_emitter`, `comparison_emitter`, `reference_comparison_emitter`, `logical_emitter`, `increment_emitter`, `conditional_expression_emitter`, `length_emitter`, `function_value_emitter`, `lambda_emitter` |
 | `places` | `variable_emitter`, `field_emitter`, `element_emitter`, `this_emitter` |
 | `assignments` | `assignment_emitter`, which chooses, and `declaration_emitter`, `value_assignment_emitter`, `reference_assignment_emitter`, `move_assignment_emitter`, `compound_assignment_emitter` |
-| `conversions` | `conversion_emitter`, which chooses, and `number_conversion_emitter`, `boolean_conversion_emitter`, `enum_conversion_emitter`, `text_conversion_emitter`, `reference_conversion_emitter`, `array_conversion_emitter` |
+| `conversions` | `conversion_emitter`, which chooses, and `number_conversion_emitter`, `boolean_conversion_emitter`, `character_conversion_emitter`, `enum_conversion_emitter`, `text_conversion_emitter`, `reference_conversion_emitter`, `array_conversion_emitter` |
 | `calls` | `function_call_emitter`, `function_value_call_emitter`, `method_call_emitter`, `argument_emitter` |
 | `creation` | `first_value_emitter`, which chooses, and `field_value_emitter`, `initializer_list_emitter`, `array_list_emitter`, `element_loop`, `new_object_emitter`, `new_array_emitter`, `zero_value_emitter` |
 | `lifetimes` | `scope_tracker`, for what must be released at the end of a block, and `release_emitter`, for the code that does it |
@@ -164,4 +178,4 @@ The [machine layer](machine-layer.md#processors) has a class for each group of o
 | `tests/backend` | Bytecode is made with the `function_builder`, without a source. It is run, and the result is compared. |
 | `tests/runtime` | A source is compiled and run |
 
-A helper `emitted_source` in `tests/emit` does for the bytecode what `parsed_source` and `analyzed_source` do for the steps before it. A domain `emit_benchmarks` is added to the [benchmarks](../benchmarks.md) when the emitter supports everything in their source.
+A helper `emitted_source` in `tests/emit` does for the bytecode what `parsed_source` and `analyzed_source` do for the steps before it. The [benchmarks](../benchmarks.md) measure the emitter, the verifier, the backend and loading.

@@ -5,7 +5,9 @@
 #ifndef SHADE_VALUE_HPP
 #define SHADE_VALUE_HPP
 
+#include <cstring>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #include "host/null_reference.hpp"
@@ -31,12 +33,21 @@ namespace shade {
                 type p_value;
             };
 
+            /// Writes the value to other memory without a value, which has it from then on. Shade also only copies the bytes to move something. C++ would make a copy of a constant string, and forget the first one.
+            static void move_bytes(type &target, const type &source) {
+                //an empty struct has a byte in C++, but not in Shade
+                if constexpr (!std::is_empty_v<type>) {
+                    std::memcpy(static_cast<void *>(std::addressof(target)), static_cast<const void *>(std::addressof(source)), sizeof(type));
+                }
+            }
+
             /// The value is written afterwards. Until it has an owner, nothing is released.
             explicit value() {
             }
 
             /// Moves the value out of the memory of Shade.
-            explicit value(runtime &owner, type &moved) : p_owner(&owner), p_value(std::move(moved)) {
+            explicit value(runtime &owner, type &moved) : p_owner(&owner) {
+                move_bytes(p_value, moved);
             }
 
             void check() const {
@@ -60,8 +71,8 @@ namespace shade {
             friend class object_creator;
 
         public:
-            value(value &&other) noexcept : p_value(std::move(other.p_value)) {
-                p_owner = std::exchange(other.p_owner, nullptr);
+            value(value &&other) noexcept : p_owner(std::exchange(other.p_owner, nullptr)) {
+                move_bytes(p_value, other.p_value);
             }
 
             value(const value &) = delete;
@@ -71,7 +82,7 @@ namespace shade {
                 if (this != &other) {
                     //as in Shade, the new value is stored before the old one is released
                     const value old_value(std::move(*this));
-                    std::construct_at(std::addressof(p_value), std::move(other.p_value));
+                    move_bytes(p_value, other.p_value);
                     p_owner = std::exchange(other.p_owner, nullptr);
                 }
 

@@ -57,6 +57,10 @@ namespace {
         int32_t number;
     };
 
+    struct number {
+        int32_t value;
+    };
+
     struct part {
         int32_t id;
         color kind;
@@ -137,6 +141,24 @@ TEST(object_creator, constructors) {
         }
 
         EXPECT_EQ(get_count(runtime), 0);
+    });
+}
+
+TEST(object_creator, constructors_that_are_the_same_for_the_host) {
+    constexpr std::string_view numbers = R"(
+struct number {
+    i32 value;
+    constructor(i32 v) { value = v; }
+    constructor(const i32 v) { value = v + 1; }
+    constructor(i64 v) { value = 3; }
+}
+)";
+
+    use_program(numbers, [](runtime &runtime) { runtime.add_struct<number>("number").field<&number::value>("value"); }, [](runtime &runtime) {
+        const std::string text = "runtime: the struct `number` has more than one constructor with these parameters. They only differ in a `const` that C++ does not have.";
+        EXPECT_EQ(get_logic_error([&] { (void) runtime.create_object<number>(5); }), text);
+        EXPECT_EQ(get_logic_error([&] { (void) runtime.create_value<number>(5); }), text);
+        EXPECT_EQ(runtime.create_object<number>(int64_t{5})->value, 3);
     });
 }
 

@@ -198,10 +198,6 @@ TEST(new_object_emitter, move_operator_in_a_list) {
     EXPECT_EQ(with_reference.describe("test"), with_move.describe("test"));
 }
 
-TEST(new_object_emitter, structs_with_an_owned_array_of_strings_are_not_supported_yet) {
-    expect_not_supported("struct node { owned string[] items; } func test() { owned ref node a := new node(); }");
-}
-
 TEST(new_object_emitter, arguments_are_released_without_memory) {
     //the last argument first, and the number is not released
     expect_code("struct point { } struct file { destructor() { } } struct node { constructor(owned ref point p, i32 i, file f) { } }\nfunc test() {\nowned ref node a := new node(null, 1, { }); }", "test", R"(  block 0:

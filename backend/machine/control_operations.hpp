@@ -25,6 +25,8 @@ namespace shade {
             void jump(machine_label target) const;
             /// Jumps if an integer is not 0.
             void jump_if_true(machine_register condition, machine_label target) const;
+            /// Jumps if an integer is 0.
+            void jump_if_false(machine_register condition, machine_label target) const;
     };
 } // shade
 

@@ -55,6 +55,32 @@ TEST(bytecode_limit_check, function) {
     EXPECT_EQ(get_errors("func test() {\ni32 a;\n" + repeat("a = 1;", largest_count + 1) + "\n}"), "4:1 The function `test` is too large. The size is " + std::to_string((largest_count + 1) * assignment_size + other_size) + ", and at most 32768 is possible.\n");
 }
 
+//the name and the place of the function around it mean nothing to the user
+TEST(bytecode_limit_check, external_function_as_a_value) {
+    std::string parameters = "string a0";
+
+    for (size_t index = 1; index < 1'500; ++index) {
+        parameters += ", string a" + std::to_string(index);
+    }
+
+    const auto errors = get_errors("@external_host\nfunc draw(" + parameters + ");\nvar f := draw;");
+
+    EXPECT_TRUE(errors.starts_with("2:6 The function `draw` is too large.")) << errors;
+    EXPECT_EQ(errors.find("value of"), std::string::npos) << errors;
+}
+
+//nothing in the source calls it, but the host could make a value of it
+TEST(bytecode_limit_check, function_type_for_the_host) {
+    //two registers for each parameter, the object and the call for both, and a return
+    std::string parameters = "string";
+
+    for (size_t index = 1; index < maximum_size / 2; ++index) {
+        parameters += ",string";
+    }
+
+    EXPECT_EQ(get_errors("struct s { ref func(" + parameters + ") f; }"), "0:0 The call of a function type that the host can use is too large. The size is 32771, and at most 32768 is possible.\n");
+}
+
 TEST(bytecode_limit_check, module_level_statements) {
     const auto errors = get_errors("func test() { }\ni32 a = 1;\n" + repeat("a = 1;", maximum_size / assignment_size));
 
@@ -84,6 +110,17 @@ TEST(bytecode_limit_check, struct_with_too_many_owned_fields) {
     EXPECT_EQ(get_errors("struct part { }\nstruct whole { " + fields + " } func test() { whole a; }"), "2:8 The struct `whole` has too many fields that must be released.\n");
     //the name is that of the instance, and the place that of the struct in the source
     EXPECT_EQ(get_errors("struct part { }\nmodule m {\nstruct whole<T> { T x; " + fields + " } }\nfunc test() { owned ref m::whole<i32> a; }"), "3:8 The struct `m::whole<i32>` has too many fields that must be released.\n");
+}
+
+TEST(bytecode_limit_check, struct_with_too_many_strings) {
+    std::string fields;
+
+    for (size_t index = 0; index < 9000; ++index) {
+        fields += "string field" + std::to_string(index) + ";";
+    }
+
+    //the function that shares the texts is too large as well, but that is the same error
+    EXPECT_EQ(get_errors("\nstruct whole { " + fields + " } func test(whole a) { whole b = a; }"), "2:8 The struct `whole` has too many fields that must be released.\n");
 }
 
 TEST(bytecode_limit_check, struct_with_too_many_default_values) {

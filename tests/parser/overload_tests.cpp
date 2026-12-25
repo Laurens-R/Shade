@@ -132,7 +132,7 @@ TEST(overloads, texts_of_c) {
     expect_choices("func g(const ref string x) { } func g(bool x, bool y) { }", parameters, {{"g(raw)", no_match}, {"g(s)", "(const ref string x)"}});
 
     //see /docs/language/types/references.md#the-bare-address-of-a-string-or-array
-    expect_choices("func g(ptr u8 x) { } func g(bool x, bool y) { }", parameters, {{"g(ptr(s))", "(ptr u8 x)"}, {"g(ptr(c))", no_match}, {"g(ptr(\"a\"))", no_match}, {"g(s)", no_match}});
+    expect_choices("func g(ptr u8 x) { } func g(bool x, bool y) { }", parameters, {{"g(ptr(s))", no_match}, {"g(ptr(c))", no_match}, {"g(ptr(\"a\"))", no_match}, {"g(s)", no_match}});
     expect_choices("func g(const ptr u8 x) { } func g(bool x, bool y) { }", parameters, {{"g(ptr(c))", "(const ptr u8 x)"}, {"g(ptr(\"a\"))", "(const ptr u8 x)"}, {"g(ptr(s))", "(const ptr u8 x)"}});
 }
 
@@ -219,13 +219,13 @@ TEST(overloads, generic_function_with_an_array) {
     }
 }
 
-//a literal is a raw address, see /docs/language/functions.md#passing-arguments
+//an integer literal is a raw address, and a character literal is not, see /docs/language/types/references.md#raw-addresses
 TEST(overloads, literal_for_a_pointer) {
     expect_choices("func g(ptr i64 x) { } func g(ref i64 x) { }", "()", {{"g(5)", "(ptr i64 x)"}, {"g(0xFF)", "(ptr i64 x)"}});
 
     for (const std::string type : {"ptr i32", "ptr f64", "ptr point", "const ptr i32", "const ptr point"}) {
         expect_choices("struct point { } func g(" + type + " x) { } func g(ref i64 x) { }", "()", {
-            {"g(5)", ("(" + type + " x)").c_str()}, {"g(0xFFFFFFFFFFFFFFFF)", ("(" + type + " x)").c_str()}, {"g('a')", ("(" + type + " x)").c_str()}, {"g(18446744073709551616)", no_match}
+            {"g(5)", ("(" + type + " x)").c_str()}, {"g(0xFFFFFFFFFFFFFFFF)", ("(" + type + " x)").c_str()}, {"g('a')", no_match}, {"g(18446744073709551616)", no_match}
         });
     }
 }
@@ -436,4 +436,26 @@ TEST(overloads, variable_arguments) {
     EXPECT_EQ(source.get_function("f")->ast->at(0).related_function_definition, nullptr);
     EXPECT_FALSE(source.get_function("f<string[]>")->ast->at(0).related_function_definition->has_variable_arguments);
     EXPECT_TRUE(source.get_function("f<i64>")->ast->at(0).related_function_definition->has_variable_arguments);
+}
+
+//see /docs/compiler/parser/definitions.md#functions-with-the-same-name
+TEST(overloads, many_functions_with_the_same_name) {
+    std::string code;
+
+    for (size_t index = 0; index < 40; ++index) {
+        const auto number = std::to_string(index);
+        code += "struct s" + number + " { i32 x; } func g(ref s" + number + " a, i32 b) -> i32 { return b; } ";
+    }
+
+    expect_errors(code + "func f(ref s30 a) -> i32 { return g(a, 5); }", "");
+    expect_errors(code + "\nfunc g(ref s30 other, i32 c) { }", "2:6 A function with this name and the same parameter types already exists.\n");
+    expect_errors(code + "\nfunc g(ref s30 other, i32 c, i32 d) { }", "");
+}
+
+TEST(overloads, methods_of_structs_with_the_same_path) {
+    const std::string message = " A function with this name and the same parameter types already exists.\n";
+    expect_errors("struct c { func g(i32 a) { } }\nstruct c<T> { func g(i32 a) { } }\nstruct c<T, U> { func g(i32 a) { } }", "");
+    expect_errors("struct c { func g(i32 a) { } }\nstruct c<T> { func g(i32 a) { } func g(i32 b) { } }", "2:38" + message);
+    expect_errors("struct c<T> { func g<U>(T a, U b) { } func g<V>(T a, V b) { } }", "1:44" + message);
+    expect_errors("struct c<T> { func g<U>(T a, U b) { } func g<V>(V a, T b) { } }", "");
 }

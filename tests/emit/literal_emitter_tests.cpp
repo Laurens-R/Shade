@@ -8,8 +8,6 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compiler_exception.hpp>
-
 #include "emitted_source.hpp"
 
 /// A literal that is returned from a function with this type, and the constant that it must become.
@@ -114,7 +112,7 @@ TEST(literal_emitter, negative_number_is_a_negation) {
 }
 
 TEST(literal_emitter, default_types) {
-    expect_code("func test() { var a = 5; var b = 'a'; var c = 2.5; var d = true; }", "test", R"(  block 0:
+    expect_code("func test() { var a = 5; i64 b = 'a'; var c = 2.5; var d = true; }", "test", R"(  block 0:
     %0 = slot_address 0
     %1 = constant i64 5
     store i64 %0, 0, %1
@@ -172,10 +170,6 @@ TEST(literal_emitter, size_of_a_generic_parameter) {
     %0 = constant i64 2
     return %0
 )");
-}
-
-TEST(literal_emitter, string_is_not_supported_yet) {
-    EXPECT_THROW(emitted_source("func test() { \"text\"; }"), shade::compiler_exception);
 }
 
 /// Such a number has fewer digits, but it is not too small to be stored.

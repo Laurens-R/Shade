@@ -69,7 +69,7 @@ namespace shade {
         const auto types = is_before_parenthesis ? program_structure.find_type_definitions(path, module_path) : std::vector<type_definition *>{};
 
         //only structs can share a name
-        if (!types.empty() && (types.front()->is_integer() || types.front()->is_enum)) {
+        if (!types.empty() && (types.front()->is_integer() || types.front()->is_enum || types.front()->primitive_type == primitive_types::character)) {
             return next_index;
         }
 
@@ -255,7 +255,10 @@ namespace shade {
             return std::nullopt;
         }
 
-        if (!constant_evaluator::is_constant(value) && constant_evaluator::is_generic_constant(value)) {
+        //a `char` is no size, whatever the generic arguments are
+        const bool is_character = value.related_type != nullptr && value.related_type->primitive_type == primitive_types::character;
+
+        if (!is_character && !constant_evaluator::is_constant(value) && constant_evaluator::is_generic_constant(value)) {
             return array_part{.calculation = std::make_shared<const ast_node>(value)};
         }
 

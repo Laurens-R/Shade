@@ -113,7 +113,7 @@ TEST(large_frame_operations, parameters_on_the_stack) {
             shade::machine_code code(execution);
             shade::machine_signature signature{.parameters = {machine_type::i64}, .results = {machine_type::i64, machine_type::f64}};
 
-            for (size_t index = 1; index < shade::limits::maximum_direct_parameter_count; index++) {
+            for (size_t index = 1; index < shade::limits::maximum_machine_parameter_count; index++) {
                 signature.parameters.push_back(types[index % 6]);
             }
 

@@ -9,9 +9,27 @@
 #include "opcode_table.hpp"
 
 namespace shade {
-    function_builder::function_builder(bytecode_program &program, const function_number function)
-        : p_writer(program, function), constants(p_writer), memory(p_writer), integers(p_writer), floats(p_writer), comparisons(p_writer), conversions(p_writer), checks(p_writer), calls(p_writer), block_ends(p_writer) {
-        set_block(add_block(p_writer.get_function().signature.parameters));
+    namespace {
+        /// The lists that grow with the code of the function.
+        void for_each_list(bytecode_function &function, const auto &use_list) {
+            use_list(function.slots);
+            use_list(function.blocks);
+            use_list(function.register_types);
+            use_list(function.operands);
+            use_list(function.targets);
+            use_list(function.positions);
+        }
+    }
+
+    function_builder::function_builder(bytecode_program &program, const function_number function, list_storage *const lists)
+        : p_writer(program, function), p_lists(lists), constants(p_writer), memory(p_writer), integers(p_writer), floats(p_writer), comparisons(p_writer), conversions(p_writer), checks(p_writer), calls(p_writer), block_ends(p_writer) {
+        if (p_lists != nullptr) {
+            for_each_list(p_writer.get_function(), [this](auto &list) {
+                p_lists->take(list);
+            });
+        }
+
+        set_block(add_block(p_writer.get_function().signature.get_argument_types()));
     }
 
     function_number function_builder::add_function(bytecode_program &program, const std::string &name, const function_signature &signature) {
@@ -21,8 +39,16 @@ namespace shade {
         return number;
     }
 
+    signature_number function_builder::add_signature(const function_signature &signature) {
+        return p_writer.add_signature(signature);
+    }
+
     block_number function_builder::add_block(const std::vector<bytecode_type> &parameter_types) {
         bytecode_block block;
+
+        if (p_lists != nullptr) {
+            p_lists->take(block.instructions);
+        }
 
         for (const auto type : parameter_types) {
             block.parameters.push_back(p_writer.add_register(type));
@@ -81,5 +107,21 @@ namespace shade {
 
     bytecode_type function_builder::get_type(const register_number value) const {
         return p_writer.get_type(value);
+    }
+
+    void function_builder::finish() {
+        if (p_lists == nullptr) {
+            return;
+        }
+
+        auto &function = p_writer.get_function();
+
+        for (auto &block : function.blocks) {
+            p_lists->finish(block.instructions);
+        }
+
+        for_each_list(function, [this](auto &list) {
+            p_lists->finish(list);
+        });
     }
 } // shade

@@ -30,7 +30,7 @@ Two [functions as values](../functions.md#functions-as-values) are the same for 
 | `ptr`, including `const ptr` | its address | it refers to nothing |
 | `string` | its value | there is no text |
 | `T[]`, including `owned T[]` | its address | there is no array |
-| numbers, `bool`, enums, structs, functions and `T[n]` | no | |
+| numbers, `bool`, `char`, enums, structs, functions and `T[n]` | no | |
 
 A `ref string` can therefore be null in two ways: `r :== null` if it refers to nothing, and `r == null` if it refers to a `string` that is null.
 
@@ -65,7 +65,7 @@ For a `string`, only access to its content counts as using it:
 |---|---|
 | copying, moving, passing as an argument, returning | allowed; the new value is null too |
 | `==` and `!=` | allowed; a null `string` only equals another one that is null, so it does not equal `""` |
-| `length`, indexing | runtime error |
+| `length`, `byte_length`, `substring`, indexing, `foreach` | runtime error |
 | `+` `+=` `<` `>` `<=` `>=` | runtime error |
 
 ```shade
@@ -229,7 +229,7 @@ n <- make(<- n);                // ok: n itself gets a new value
 
 | Type | What `a <- b;` transfers |
 |---|---|
-| numbers, `bool`, enums, `ptr` | the value |
+| numbers, `bool`, `char`, enums, `ptr` | the value |
 | `string`, fixed arrays, structs | the value, without copying the text |
 | `ref`, `T[]` | the reference: `a` now refers to what `b` referred to |
 | `owned ref`, `owned T[]` | the ownership |
@@ -277,7 +277,7 @@ p := 0xFFFF0000;        // a raw address
 p := null;              // no address
 ```
 
-A variable on the right of `:=` always gives its own address. A literal is a raw address. For a raw address in a variable or a calculation, use `ptr(...)`:
+A variable on the right of `:=` always gives its own address. An integer literal is a raw address. A character literal is not: that is an error, also for a `ptr` parameter. For a raw address in a variable or a calculation, use `ptr(...)`:
 
 ```shade
 u64 a = 0xFFFF0000;
@@ -310,7 +310,7 @@ const ptr i32 c := p;
 c[2] = 5;               // error: the value cannot be changed through a const ptr
 ```
 
-- The index must be an integer. It is never checked against bounds, because a `ptr` does not know how many values there are. Using an address without a valid value has no defined result.
+- The index must be an [integer](arrays.md#using-an-array). It is never checked against bounds, because a `ptr` does not know how many values there are. Using an address without a valid value has no defined result.
 - The value behaves as every other element: with `ptr point q`, `q[1].x` is a field of the second `point`, and `ref point r := q[1];` refers to it.
 - `length` and `foreach` cannot be used, because the number of values is not known.
 - A `ref` has no index. It always refers to one value.
@@ -361,9 +361,9 @@ ptr string p := s;                  // error: a ptr cannot refer to a string
 
 - The result is null if the string or array is null. This is not a runtime error.
 - As for a raw address, the result has no type of its own, so the place where it goes determines the type. The compiler does not check that it is the type of the elements.
-- If the string or array is `const`, the target must be too. This also holds for a string literal: its text exists for the whole program, but writing to it would change the literal itself.
+- For a string, the target must always be `const`, because a [text never changes](primitive-types.md#strings). For an array, it must be if the array is `const`.
 - The value must be stored somewhere, or be a string literal. A temporary value, as in `ptr(a + b)`, is an error, because the text would be gone after the statement.
-- The address is valid as long as the string or array exists and does not get other memory, for example because `+=` lets the text grow. This is not checked.
+- The address is valid as long as the array, or a string with that text, exists. After `s += "x";`, `s` has another text. This is not checked.
 - A `ref`, a struct and every other value are an error in `ptr(...)`. Use `:=` for the address of those.
 
 ## Comparing references
@@ -417,7 +417,7 @@ r :== x + 1;    // error
 | Calculated address without `ptr( )` | The right side of `:=` is a calculation with addresses, such as `p := a + 8;` | compile |
 | Pointer to a pointer without an index | The value of a `ptr ptr T` is used without an index, as in `p = x` or `p.value` | compile |
 | Bare address of a temporary value | `ptr(...)` contains a temporary string or array that is not a string literal | compile |
-| Bare address of a `const` | The address of a `const` string or array, or of a string literal, goes to a `ptr` that is not `const` | compile |
+| Bare address of a `const` | The address of a string, or of a `const` array, goes to a `ptr` that is not `const` | compile |
 | Address without a type | The value at the address in `ptr(...)` is used directly, as in `ptr(a) + 1` | compile |
 | Move between different kinds | One side of `<-` is a plain value, `ref`, `ptr` or `owned ref`, and the other side is another one of these. `null` is allowed for everything that can be null. | compile |
 | Use of a moved variable | A variable is used after it was moved, or may have been moved on any path, and has not been given a new value since | compile |

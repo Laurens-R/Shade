@@ -11,7 +11,7 @@ namespace shade {
     struct module_definition;
 
     enum class variable_kind {
-        /// The node is not a variable, or it is not known which one it is.
+        /// The node is not a variable, or it is not known which one it is. Also for a constant around a lambda, because it is not a variable of the lambda itself.
         none,
         parameter,
         local,

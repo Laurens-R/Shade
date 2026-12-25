@@ -52,6 +52,62 @@ TEST(reference_target_check, new_value_in_the_update_of_a_for) {
     expect_errors("owned i32[] r;", "r := { 1, 2 }", "");
 }
 
+TEST(reference_target_check, new_string_in_the_update_or_condition_of_a_loop) {
+    constexpr std::string_view types = "struct person { string name; i32 id; } struct view { const ref string s; } struct list { const string[] n; } struct people { const ref person p; } struct letter { const ref char c; } func make() -> string { return null; } func find() -> const ref string { return null; } func make_person() -> person { return { name = null, id = 1 }; } func pair() -> string[2] { return { null, null }; } func see(view v) -> bool { return false; } func see(list v) -> bool { return false; } func see(people v) -> bool { return false; } func see(letter v) -> bool { return false; } func look(const ref string s) -> bool { return false; } const string k = \"k\";\n";
+    constexpr std::string_view update_message = "This value exists until the end of the loop, so each pass would leave one behind. The update of a `for` cannot refer to a new value: use an `owned ref` with `new`.\n";
+    constexpr std::string_view parameters = "bool c, i32 n, string a, string b, person p, string[2] l";
+    const auto get_errors = [](const std::string_view code) {
+        return analyzed_source(code).describe_errors();
+    };
+
+    const auto expect_loops = [&](const std::string_view type, const std::string_view value, const bool is_error, const size_t column = 0) {
+        const auto update = get_errors(std::format("{}func f({}) {{ {} r; for (i32 i = 0; c;\nr = {}) {{ }} }}", types, parameters, type, value));
+        const auto while_condition = get_errors(std::format("{}func f({}) {{ while (see({})) {{ }} }}", types, parameters, std::format("{} {}", type, value)));
+        const auto for_condition = get_errors(std::format("{}func f({}) {{ for (i32 i = 0; see({}); ++i) {{ }} }}", types, parameters, std::format("{} {}", type, value)));
+
+        if (is_error) {
+            EXPECT_EQ(update, std::format("3:{} {}", column, update_message)) << value;
+            EXPECT_TRUE(while_condition.contains("so each pass would leave one behind")) << value << "\n" << while_condition;
+            EXPECT_TRUE(for_condition.contains("so each pass would leave one behind")) << value << "\n" << for_condition;
+        } else {
+            EXPECT_EQ(update + while_condition + for_condition, "") << value;
+        }
+    };
+
+    expect_loops("view", "{ s := make() }", true, 12);
+    expect_loops("view", "{ s := 5 }", true, 12);
+    expect_loops("view", "{ s := n }", true, 12);
+    expect_loops("view", "{ s := 'x' }", true, 12);
+    expect_loops("view", "{ s := a + 1 }", true, 14);
+    expect_loops("view", "{ s := a + b }", true, 14);
+    expect_loops("view", "{ s := substring(a, 1, 2) }", true, 12);
+    expect_loops("view", "{ s := string(n) }", true, 12);
+    expect_loops("view", "{ s := c ? a : make() }", true, 20);
+    expect_loops("view", "{ s := make_person().name }", true, 26);
+    expect_loops("view", "{ s := pair()[0] }", true, 18);
+    //the result is a value, so the chosen variable is copied
+    expect_loops("view", "{ s := c ? a : find() }", true, 14);
+    expect_loops("people", "{ p := c ? p : p }", true, 14);
+    expect_loops("list", "{ n := pair() }", true, 12);
+    expect_loops("people", "{ p := make_person() }", true, 12);
+
+    //these exist already, or for the whole program
+    expect_loops("view", "{ s := a }", false);
+    expect_loops("view", "{ s := null }", false);
+    expect_loops("view", "{ s := find() }", false);
+    expect_loops("view", "{ s := c ? find() : null }", false);
+    expect_loops("view", "{ s := p.name }", false);
+    expect_loops("view", "{ s := l[1] }", false);
+    expect_loops("view", "{ s := \"x\" }", false);
+    expect_loops("view", "{ s := \"x\" + 1 }", false);
+    expect_loops("view", "{ s := k }", false);
+    expect_loops("list", "{ n := l }", false);
+    //the character is copied, and the text is released after the statement
+    expect_loops("letter", "{ c := make()[0] }", false);
+    //an argument exists until the end of the statement
+    EXPECT_EQ(get_errors(std::format("{}func f({}) {{ while (look(make())) {{ }} for (i32 i = 0; look(5); look(a + 1)) {{ }} }}", types, parameters)), "");
+}
+
 TEST(reference_target_check, new_value_as_the_default_value_of_a_field) {
     constexpr std::string_view types = "struct point { i32 x; i32[2] n; } struct cell<T> { T x; } struct view { const ref point p; }\n";
     constexpr std::string_view message = "Nothing would own this value for as long as the struct exists. The default value of a `ref`, `ptr` or `T[]` cannot refer to a new value: use an owned type, or give the field its value in a constructor.\n";
@@ -185,6 +241,47 @@ TEST(reference_target_check, new_value_in_the_condition_of_a_loop) {
     expect_analysis_errors(std::string(types) + "func f(bool c) { while (c) { see({ f := make() }); ref file r := make(); if (see({ f := make() })) { } } }", "");
 }
 
+TEST(reference_target_check, new_lambda_in_the_update_or_condition_of_a_loop) {
+    constexpr std::string_view types = "struct button { ref func() -> bool f; func test() -> bool { return true; } } struct keeper { owned ref func() -> bool f; } struct panel { button b; } func no() -> bool { return false; } func see(button b) -> bool { return true; } func deep(panel p) -> bool { return true; } func any((ref func() -> bool)[] list) -> bool { return true; } func keep(keeper k) -> bool { return true; } func ask(ref func() -> bool f) -> bool { return f(); } func take(owned ref func() -> bool f) -> bool { return f(); }\n";
+    constexpr std::string_view update_message = "This lambda exists until the end of the loop, so each pass would leave one behind. The update of a `for` cannot refer to a new lambda: use an `owned ref func`.\n";
+    constexpr std::string_view condition_message = "This value exists until the end of the block, so each pass would leave one behind. The condition of a loop cannot make a stored reference refer to a new value: create the value before the loop, or pass it directly to a `ref` parameter.\n";
+
+    const auto expect_update = [&](const std::string_view variable, const std::string_view update, const size_t column) {
+        const std::string errors = column == 0 ? "" : std::format("3:{} {}", column, update_message);
+        expect_analysis_errors(std::format("{}func f(bool c) {{ {} for (i32 i = 0; c;\n{}) {{ }} }}", types, variable, update), errors);
+        expect_analysis_errors(std::format("{}bool c = true; {} for (i32 i = 0; c;\n{}) {{ }}", types, variable, update), errors);
+    };
+
+    const auto expect_condition = [&](const std::string_view condition, const size_t column) {
+        const std::string errors = column == 0 ? "" : std::format("3:{} {}", column, condition_message);
+        expect_analysis_errors(std::format("{}func f(bool c) {{ while (\n{}) {{ }} }}", types, condition), errors);
+        expect_analysis_errors(std::format("{}func f(bool c) {{ for (i32 i = 0;\n{}; ++i) {{ }} }}", types, condition), errors);
+        expect_analysis_errors(std::format("{}bool c = true; while (\n{}) {{ }}", types, condition), errors);
+    };
+
+    expect_update("ref func() -> bool g := no;", "g := () -> bool { return true; }", 6);
+    expect_update("ref func() -> bool g := no;", "g := c ? no : () -> bool { return true; }", 15);
+    expect_update("ref func() -> bool g := no;", "g <- () -> bool { return true; }", 6);
+    expect_update("button b = { f := no };", "b = { f := () -> bool { return true; } }", 12);
+    expect_condition("see({ f := () -> bool { return true; } })", 12);
+    expect_condition("see({ f := c ? () -> bool { return true; } : null })", 16);
+    expect_condition("deep({ b = { f := () -> bool { return true; } } })", 19);
+    expect_condition("any({ no, () -> bool { return true; } })", 11);
+    expect_condition("button { f := () -> bool { return true; } }.test()", 15);
+
+    //nothing is left behind here
+    expect_update("ref func() -> bool g := no;", "g := no", 0);
+    expect_update("owned ref func() -> bool g := null;", "g := () -> bool { return true; }", 0);
+    expect_update("", "ask(() -> bool { return true; })", 0);
+    expect_condition("ask(() -> bool { return true; })", 0);
+    expect_condition("ask(c ? () -> bool { return true; } : no)", 0);
+    expect_condition("take(() -> bool { return true; })", 0);
+    expect_condition("() -> bool { return true; }()", 0);
+    expect_condition("keep({ f := () -> bool { return true; } })", 0);
+    //the body is a block of its own, also that of a lambda
+    expect_analysis_errors(std::string(types) + "func f(bool c) { while (c) { ref func() -> bool g := () -> bool { return true; }; } while (() -> bool { ref func() -> bool g := () -> bool { return true; }; return g(); }()) { } }", "");
+}
+
 TEST(reference_target_check, another_type) {
     expect_statement_errors("ref i64 r := i;", "3:14 A `ref i64` cannot refer to a value of the type `i32`.\n");
     expect_statement_errors("change(i);", "3:8 A `ref i64` cannot refer to a value of the type `i32`.\n");
@@ -211,6 +308,14 @@ TEST(reference_target_check, pointers) {
     expect_statement_errors("ptr i32 r := i; ptr ptr i32 s := r; ptr i32 t := s[0]; ptr point u := 0xFF; u := ptr(l + 8); write(0xFFFF0000); write(l); write(ptr(l));", "");
     expect_analysis_errors("func find() -> ptr i32 { return null; }\nfunc f() { ptr ptr i32 p := find(); }", "2:29 A `ptr ptr i32` cannot refer to a temporary value. Store it in a variable first.\n");
     expect_analysis_errors("func f(const ptr i32 c) {\nptr ptr i32 p := c; }", "2:18 This is `const`, or a part of something that is, and it could be changed through a `ptr ptr i32`. Use a type with `const`.\n");
+}
+
+//the function has an error already, so the type of the call is not known
+TEST(reference_target_check, pointer_to_a_value_without_a_type) {
+    const std::string conflict = "2:6 Function name conflicts with variable in parent scope.\n";
+    expect_analysis_errors("f64 find;\nfunc find() -> ptr i32 { return null; }\nfunc f() { ptr ptr i32 p := find(); }", conflict);
+    expect_analysis_errors("f64 find;\nfunc find() -> ptr i32 { return null; }\nfunc f() { const ptr ptr i32 p := find(); ptr ptr ptr i32 q := find(); }", conflict);
+    expect_analysis_errors("f64 find;\nfunc find() -> ptr i32 { return null; }\nfunc g(ptr ptr i32 a) { }\nfunc f() -> ptr ptr i32 { g(find()); return find(); }", conflict);
 }
 
 TEST(reference_target_check, lent_array) {

@@ -58,9 +58,6 @@ namespace shade {
 
             /// Whether the function has the attribute for a C library, also if it is wrong or if the function has a body.
             static bool has_c_attribute(const function_definition &function);
-
-            /// Whether the function is implemented in a C library, so that only the types of C can be used.
-            static bool is_implemented_in_c(const function_definition &function);
     };
 } // shade
 

@@ -59,7 +59,7 @@ namespace shade {
 
         for (size_t index = 0; index < functions.size(); index++) {
             const auto &signature = program.functions[index].signature;
-            addresses.push_back({.function = code.get_address(functions[index]), .entry = code.get_address(function_entries[index]), .parameter_count = signature.parameters.size(), .result_count = signature.results.size()});
+            addresses.push_back({.function = code.get_address(functions[index]), .entry = code.get_address(function_entries[index]), .parameter_count = signature.parameters.size(), .has_object = signature.has_object, .result_count = signature.results.size()});
         }
 
         return std::make_unique<machine_program>(machine_program_parts{.state = std::move(state), .memory = std::move(memory), .code = std::move(executable), .positions = std::move(positions), .failure_positions = std::move(failure_positions), .functions = std::move(addresses), .origins = std::move(origins)});

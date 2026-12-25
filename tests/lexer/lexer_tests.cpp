@@ -508,6 +508,38 @@ TEST(lexer, only_names_and_symbols_have_a_spelling) {
     ASSERT_FALSE(tokens[9].has_spelling("49"));
 }
 
+//see /docs/compiler/parser/code-map.md#recognising-a-token
+TEST(lexer, spelling_of_a_long_name) {
+    shade::compile_context context;
+    const auto tokens = shade::lexer(R"(abcdefg abcdefgh abcdefghi abcdefghj)", context).tokenize();
+
+    ASSERT_EQ(tokens.size(), 4);
+    EXPECT_NE(tokens[1].spelling_key, 0);
+    EXPECT_EQ(tokens[2].spelling_key, 0);
+
+    for (size_t token_index = 0; token_index < tokens.size(); ++token_index) {
+        for (size_t other_index = 0; other_index < tokens.size(); ++other_index) {
+            EXPECT_EQ(tokens[token_index].has_spelling(tokens[other_index].text.to_std_string_view()), token_index == other_index) << token_index << ", " << other_index;
+        }
+
+        EXPECT_FALSE(tokens[token_index].has_spelling(""));
+    }
+
+    EXPECT_FALSE(shade::language_token("", shade::token_kind::string, 1, 1).has_spelling(""));
+}
+
+TEST(lexer, only_a_name_that_is_not_reserved_is_an_identifier) {
+    shade::compile_context context;
+    const auto tokens = shade::lexer(R"(abc func true null _a1 5 'a' + "abc")", context).tokenize();
+    const std::vector<bool> expected_results = {true, false, false, false, true, false, false, false, false, false, false};
+
+    ASSERT_EQ(tokens.size(), expected_results.size());
+
+    for (size_t index = 0; index < tokens.size(); ++index) {
+        EXPECT_EQ(tokens[index].is_identifier, expected_results[index]) << "token " << index;
+    }
+}
+
 TEST(lexer, newline_in_character_literal_is_an_error) {
     expect_error("'\n", 1, 1);
     expect_error("'\r\n", 1, 1);

@@ -70,7 +70,8 @@ TEST(check_lowering, check) {
         {shade::runtime_error_kind::no_enum_name, execution_error_kind::no_enum_name},
         {shade::runtime_error_kind::variable_without_value, execution_error_kind::variable_without_value},
         {shade::runtime_error_kind::no_memory_left, execution_error_kind::no_memory_left},
-        {shade::runtime_error_kind::target_released, execution_error_kind::target_released}
+        {shade::runtime_error_kind::target_released, execution_error_kind::target_released},
+        {shade::runtime_error_kind::text_part_out_of_bounds, execution_error_kind::text_part_out_of_bounds}
     };
 
     for (const auto &[kind, expected] : errors) {

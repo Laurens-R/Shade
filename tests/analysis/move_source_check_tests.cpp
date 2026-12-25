@@ -109,11 +109,57 @@ TEST(move_source_check, variable_of_a_lambda) {
     expect_statement_errors("while (b) { file x <- s; s = file(\"\"); ref func() g := () { s.read(); }; }", std::format("3:23 {}\n", zero_value_message));
 }
 
+TEST(move_source_check, returned_variable_of_a_lambda) {
+    constexpr std::string_view types = "struct file { constructor(string path) { } func read() { } } struct pair { file a; constructor() { a = file(\"\"); } } func take(ref func() f) { }\n";
+    const auto expect_errors = [&](const std::string_view code, const std::string_view errors) { expect_analysis_errors(std::string(types) + std::string(code), errors); };
+    const auto expect_error = [&](const std::string_view code) {
+        SCOPED_TRACE(code);
+        expect_errors(code, std::format("2:{} {}\n", code.rfind("return s") + 8, zero_value_message));
+    };
+
+    expect_error("func f(file s) -> file { ref func() g := () { s.read(); }; return s; }");
+    expect_error("func f() -> file { file s = file(\"\"); take([ref s]() { s.read(); }); return s; }");
+    expect_error("func f<T>(T x, file s) -> file { take(() { s.read(); }); return s; }");
+    //the variable of a lambda, and a lambda in a lambda
+    expect_error("func f() { ref func(file) -> file g := (file s) -> file { take(() { s.read(); }); return s; }; }");
+    expect_error("func f(file s) -> file { take(() { take(() { s.read(); }); }); return s; }");
+    //the lambda can be from an earlier pass
+    expect_error("func f(file s) -> file { while (true) { take(() { s.read(); }); if (true) { return s; } } }");
+    expect_errors("func f(bool b, file s, file t) -> file { take(() { s.read(); t.read(); }); return b ? s : t; }", std::format("2:87 {0}\n2:91 {0}\n", zero_value_message));
+    expect_errors("func f(bool b, file s, file t) -> file { take(() { t.read(); }); return b ? s : b ? file(\"\") : t; }", std::format("2:96 {}\n", zero_value_message));
+}
+
+TEST(move_source_check, returned_variable_that_no_lambda_can_reach) {
+    constexpr std::string_view types = "struct file { constructor(string path) { } func read() { } } struct pair { file a; constructor() { a = file(\"\"); } } func take(ref func() f) { }\n";
+    const auto expect_valid = [&](const std::string_view code) { expect_analysis_errors(std::string(types) + std::string(code), ""); };
+
+    expect_valid("func f(file s) -> file { return s; }");
+    expect_valid("func f(file s) -> file { take([s]() { s.read(); }); return s; }");
+    expect_valid("func f(file s, file t) -> file { take(() { t.read(); }); return s; }");
+    expect_valid("func f(file s) -> u64 { return sizeof(() { s.read(); }); }");
+    //a field, and a variable around the lambda, are copied
+    expect_valid("func f(pair s) -> file { take(() { s.a.read(); }); return s.a; }");
+    expect_valid("func f(file s) { ref func() -> file g := () -> file { return s; }; }");
+    //the lambda refers to the value, and not to the variable
+    expect_valid("func f(ref file s) -> ref file { take(() { s.read(); }); return s; }");
+    expect_valid("func f(owned ref file s) -> owned ref file { take(() { s.read(); }); return s; }");
+    expect_valid("func f(ref file s) -> file { take(() { s.read(); }); return s; }");
+}
+
+TEST(move_source_check, returned_generic_variable) {
+    constexpr std::string_view types = "struct file { constructor(string path) { } } func take(ref func() f) { } func use<T>(ref T a) { }\nfunc f<T>(T s) -> T { take(() { use(s); }); return s; }\n";
+    expect_analysis_errors(std::format("{}func g() {{ f(1); f(\"\"); }}", types), "");
+    expect_analysis_errors(std::format("{}func g(file s) {{ f(<- s); }}", types), std::format("3:18 `f<file>` cannot be used: {} (2:52).\n", zero_value_message.substr(0, zero_value_message.size() - 1)));
+}
+
 TEST(move_source_check, captured_variable) {
     constexpr std::string_view types = "struct file { constructor(string path) { } } func number(i32 a) { } func use(file a) { } func look(ref i32 a) { }\n";
     expect_analysis_errors(std::format("{}func f(ref file a, i32 i, string s) {{ [i, s]() {{ i32 x <- i; string y <- s; }}(); () {{ ref file x <- a; }}(); }}", types), "");
     expect_analysis_errors(std::format("{}func f(i32 i) {{ () {{ number(<- i); }}(); }}", types), "");
     expect_analysis_errors(std::format("{}func f(file a) {{ () {{ use(<- a); }}(); }}", types), std::format("2:30 {}\n", zero_value_message));
+    //every kind of target, also through a `? :`
+    expect_analysis_errors(std::format("{}struct box {{ i32 x; }} func f(i32 i, string s, i32[2] a, bool b, string t) {{ () {{ i32 x <- i; string y <- b ? s : t; i32[2] c <- a; box d = {{ x <- i }}; i32[1] e = {{ <- i }}; }}(); }}", types), "");
+    expect_analysis_errors(std::format("{}func f(i32 i) {{\n() {{ ref i32 x <- i; }}(); }}", types), "3:16 A value of the type `i32` cannot be moved to `ref i32`. Both must be a plain value, a `ref`, a `ptr` or an `owned ref`.\n");
     //the variable is not a reference in the source, so it is not one in the lambda
     expect_analysis_errors(std::format("{}func f(i32 i) {{ () {{ look(<- i); }}(); }}", types), "2:30 A value of the type `i32` cannot be moved to `ref i32`. Both must be a plain value, a `ref`, a `ptr` or an `owned ref`.\n");
 }
@@ -139,4 +185,5 @@ TEST(move_source_check, generic_code) {
 
 TEST(move_source_check, damaged_source) {
     expect_no_crash_if_damaged("struct file { i32 x; } file a; file b <- a; func f(file c, bool d) { ref func() g := () { c.x = 1; }; file e <- d ? c : a; }");
+    expect_no_crash_if_damaged("struct file { constructor(i32 x) { } } func f(file c, file e, bool d) -> file { ref func() g := [e]() { e; }; return d ? c : e; }");
 }

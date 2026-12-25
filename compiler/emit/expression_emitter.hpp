@@ -26,6 +26,7 @@ namespace shade {
         public:
             explicit expression_emitter(function_context &context);
 
+            /// The text of a `string` is only read, and is not counted for the one that uses it.
             emitted_value emit(const ast_node &node);
 
             /// For an expression that must give a value. For a struct or fixed array, this is its address.

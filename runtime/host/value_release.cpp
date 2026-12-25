@@ -7,6 +7,7 @@
 #include <thread>
 
 #include <shared/bytecode/struct_description.hpp>
+#include <shared/utils/text_header.hpp>
 
 #include "../memory/block_header.hpp"
 #include "../program_state.hpp"
@@ -29,25 +30,54 @@ namespace shade {
         return description != nullptr && description->step_function;
     }
 
+    void value_release::run_steps(runtime &owner, const function_number release_function, const void *const address, const std::type_index type) noexcept {
+        const auto &description = *owner.p_host_types.find_struct(type);
+        owner.release(release_function, reinterpret_cast<uint64_t>(address), owner.p_program->get_address(*description.step_function), description.step_count);
+    }
+
     void value_release::release_struct(const void *const address, const std::type_index type) noexcept {
         auto &owner = find_owner(address);
 
         if (!needs_release(owner, type)) {
             free_block(address);
         } else if (can_release(owner)) {
-            owner.release(*owner.p_release_object_function, *owner.p_host_types.find_struct(type), address);
+            run_steps(owner, *owner.p_release_object_function, address, type);
         }
     }
 
     void value_release::release_struct_value(runtime &owner, const void *const address, const std::type_index type) noexcept {
         if (can_release(owner) && needs_release(owner, type)) {
-            owner.release(*owner.p_release_value_function, *owner.p_host_types.find_struct(type), address);
+            run_steps(owner, *owner.p_release_value_function, address, type);
+        }
+    }
+
+    void value_release::release_function(const uint64_t address) noexcept {
+        const auto *const object = reinterpret_cast<const uint64_t *>(address);
+        auto &owner = find_owner(object);
+
+        if (!can_release(owner)) {
+            return;
+        }
+
+        //every lambda with an owner starts with it
+        if (const uint64_t release_address = *object; release_address == 0) {
+            free_block(object);
+        } else {
+            owner.release(*owner.p_release_object_function, address, release_address, 1);
         }
     }
 
     void value_release::free_block(const void *const address) noexcept {
         if (auto &owner = find_owner(address); can_release(owner)) {
             owner.p_memory.free_block(reinterpret_cast<uint64_t>(address));
+        }
+    }
+
+    void value_release::release_text(const uint64_t address) noexcept {
+        auto *const header = text_header::find(address);
+
+        if (--header->use_count == 0) {
+            free_block(header);
         }
     }
 

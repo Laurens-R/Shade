@@ -53,9 +53,9 @@ Identifiers are case-sensitive.
 | Size of a type | `sizeof` |
 | Type modifiers | `owned` `const` `ref` `ptr` |
 | Current value | `this` |
-| Built-in functions | `length` |
+| Built-in functions | `length` `byte_length` `substring` |
 | Literals | `true` `false` `null` |
-| Primitive types | `bool` `string` `u8` `u16` `u32` `u64` `i8` `i16` `i32` `i64` `f32` `f64` |
+| Primitive types | `bool` `char` `string` `u8` `u16` `u32` `u64` `i8` `i16` `i32` `i64` `f32` `f64` |
 
 Keywords are case-sensitive, except `true` and `false`. See [Boolean literals](#boolean-literals).
 
@@ -98,8 +98,8 @@ Keywords are case-sensitive, except `true` and `false`. See [Boolean literals](#
 
 - A character literal holds exactly one character or one escape sequence. `''` is not valid.
 - The character cannot be a newline in the source. Use `'\n'`.
-- It is an integer literal: its value is the Unicode code point of the character, so `'c'` equals `99` and `'€'` equals `8364`.
-- Its type follows the rules for [integer literals](types/conversions.md#types-of-literals): the type that the context requires, if the value fits, and otherwise `i64`. `u8 c = '€';` is a compile error.
+- Its value is the Unicode code point of the character: 99 for `'c'` and 8364 for `'€'`.
+- It is a [`char`](types/primitive-types.md#characters), unless it is [used as a number](types/conversions.md#types-of-literals). `u8 c = 'c';` is 99, and `u8 c = '€';` is a compile error.
 
 ### String literals
 

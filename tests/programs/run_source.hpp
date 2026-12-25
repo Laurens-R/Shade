@@ -42,6 +42,7 @@ inline std::string describe_run(const std::string_view source, const bool is_deb
 
         shade::runtime runtime;
         runtime.set_memory_limit(options.memory_limit);
+        runtime.add_library_folder(SHADE_TEST_LIBRARY_FOLDER);
 
         if (const auto loaded = runtime.load(*program); !loaded) {
             std::string errors = "load errors:";

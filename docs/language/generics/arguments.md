@@ -52,6 +52,7 @@ If a modifier is written before `T`, and the argument already has modifiers, the
 |---|---|---|
 | `ref T` | `point` | `ref point` |
 | `ref T` | `ref point` | `ref point` |
+| `ref T` | `ref func()` | `ref func()`, because a function value is already a reference |
 | `ref T` | `owned ref node` | `ref node`, which refers to the owned object |
 | `ref T` | `const point` | `const ref point` |
 | `const T` | `ref point` | `const ref point` |

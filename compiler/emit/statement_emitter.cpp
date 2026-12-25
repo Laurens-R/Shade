@@ -34,10 +34,10 @@ namespace shade {
         if (type != nullptr && type->is_dynamic_array()) {
             //nobody uses the elements, so it does not matter whether it is null
             static_cast<void>(array_reference_emitter(p_context).emit(node));
-        } else if (type != nullptr && type->is_owned) {
+        } else if (type != nullptr && type->is_owned && !type->is_function()) {
             //nobody uses the object, so it does not matter whether it is null
             static_cast<void>(reference_emitter(p_context).emit_address(node, type_translator::get_address_level(*type), false));
-        } else if (node.type == ast_node_types::function_call) {
+        } else if (node.type == ast_node_types::function_call && (type == nullptr || !(type_translator::is_text(*type) || type->is_function()))) {
             //a reference is not followed
             static_cast<void>(function_call_emitter(p_context).emit(node));
         } else {
@@ -61,6 +61,14 @@ namespace shade {
 
     register_number statement_emitter::emit_condition(const ast_node &node) {
         p_context.scopes.open_statement();
+        const auto condition = p_context.expressions.emit_register(node);
+        p_context.scopes.close();
+
+        return condition;
+    }
+
+    register_number statement_emitter::emit_optional_condition(const ast_node &node, const code_place &place_before) {
+        p_context.scopes.open_optional_statement(place_before);
         const auto condition = p_context.expressions.emit_register(node);
         p_context.scopes.close();
 

@@ -8,6 +8,7 @@
 
 #include "../compiler_exception.hpp"
 #include "../lang/path_utils.hpp"
+#include "../lang/spelling.hpp"
 
 #include "function_type.hpp"
 #include "type_definition.hpp"
@@ -65,6 +66,20 @@ namespace shade {
         return related_type != nullptr ? related_type->generated_from : generated_from;
     }
 
+    bool function_definition::is_lambda() const {
+        const auto &origin_of_definition = get_generated_origin();
+
+        return origin_of_definition && origin_of_definition->kind == generated_kind::lambda;
+    }
+
+    bool function_definition::is_external_function_value() const {
+        return generated_from && generated_from->kind == generated_kind::external_function_value;
+    }
+
+    bool function_definition::is_implemented_in_c() const {
+        return is_external && std::ranges::contains(attributes, spelling::attributes::external_c, &attribute_instance::name);
+    }
+
     const function_definition *function_definition::get_surrounding_function() const {
         const auto &origin_of_definition = get_generated_origin();
 
@@ -113,12 +128,12 @@ namespace shade {
     }
 
     variable_definition *function_definition::find_variable(const cstring &name) {
-        for (auto &variable : variables) {
-            if (variable.is_visible && variable.name == name) {
-                return &variable;
-            }
-        }
-        return nullptr;
+        return variable_names.find(variables, name, [](const variable_definition &variable) { return variable.is_visible; });
+    }
+
+    void function_definition::clear_variables() {
+        variables.clear();
+        variable_names.clear();
     }
 
     function_argument *function_definition::find_argument(const cstring &name) {
@@ -136,5 +151,6 @@ namespace shade {
 
     void function_definition::hide_variables_from(const size_t variable_index) {
         variable_definition::hide_from(variables, variable_index);
+        variable_names.leave_out_from(variables, variable_index);
     }
 } // shade

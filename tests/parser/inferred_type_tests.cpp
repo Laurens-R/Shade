@@ -28,7 +28,7 @@ namespace {
 //see /docs/language/types/type-expressions.md#inferred-types
 TEST(inferred_types, type_of_the_variable) {
     for (const auto &[value, type] : std::vector<std::pair<std::string, std::string_view>>{
-        {"= 10", "i64"}, {"= -1", "i64"}, {"= 2.5", "f64"}, {"= 'b'", "i64"}, {"= \"a\"", "string"}, {"= true", "bool"}, {"= a", "i32"}, {"= u + a", "i32"}, {"= a < 5", "bool"}, {"= p", "node"}, {"= twice(1)", "i32"}, {"= node()", "node"},
+        {"= 10", "i64"}, {"= -1", "i64"}, {"= 2.5", "f64"}, {"= 'b'", "char"}, {"= \"a\"", "string"}, {"= true", "bool"}, {"= a", "i32"}, {"= u + a", "i32"}, {"= a < 5", "bool"}, {"= p", "node"}, {"= twice(1)", "i32"}, {"= node()", "node"},
         //without the modifiers of the value
         {"= c", "i32"}, {"= r", "i32"}, {"= v", "i32"}, {"= k", "i32"}, {"= o", "node"}, {"= find()", "node"},
         {":= a", "ref i32"}, {":= c", "const ref i32"}, {":= r", "ref i32"}, {":= v", "const ref i32"}, {":= o", "ref node"}, {":= p.x", "ref i32"}, {":= n", "i32[]"}, {":= w", "i32[]"}, {":= b", "i32[]"}, {":= i32[a]", "owned i32[]"}, {":= find()", "ref node"}, {":= h", "ref func(i32) -> i32"}, {":= twice", "ref func(i32) -> i32"},

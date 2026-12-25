@@ -47,6 +47,9 @@ namespace shade {
             /// Checks both branches of a `? :`, because each of them can be moved.
             bool check_zero_values(const ast_node &value);
 
+            /// The same for a value after `return`, which only moves a variable or parameter of the function. Any other value is copied, or is new.
+            void check_returned_value(const ast_node &value);
+
             /// Remembers that a lambda refers to the variable, and not to the value that the variable refers to.
             void add_captured_variable(const ast_node &variable);
 

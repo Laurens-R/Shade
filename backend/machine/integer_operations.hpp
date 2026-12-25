@@ -5,6 +5,7 @@
 #ifndef SHADE_INTEGER_OPERATIONS_HPP
 #define SHADE_INTEGER_OPERATIONS_HPP
 
+#include "machine_constant.hpp"
 #include "machine_register.hpp"
 
 namespace shade {
@@ -19,7 +20,9 @@ namespace shade {
             explicit integer_operations(machine_state &state);
 
             void add(machine_register result, machine_register left, machine_register right) const;
+            void add(machine_register result, machine_register left, machine_constant right) const;
             void subtract(machine_register result, machine_register left, machine_register right) const;
+            void subtract(machine_register result, machine_register left, machine_constant right) const;
             void multiply(machine_register result, machine_register left, machine_register right) const;
             void negate(machine_register result, machine_register value) const;
             /// The divisor must not be 0. The smallest number divided by -1 gives that same number.

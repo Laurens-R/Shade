@@ -239,8 +239,15 @@ TEST(new_array_emitter, list) {
 )");
 }
 
-TEST(new_array_emitter, elements_that_are_not_supported_yet) {
-    expect_not_supported("func test() { owned string[] a := string[3]; }");
-    expect_not_supported("func test() { owned (ref func())[] a := null; }");
-    expect_not_supported("struct person { string name; } func test() { owned person[] a := person[3]; }");
+TEST(new_array_emitter, function_values_with_an_owner) {
+    expect_code("func test() { (owned ref func())[2] a; }", "test", R"(  block 0:
+    %0 = slot_address 0
+    %1 = constant i64 32
+    clear_memory %0, %1
+    %2 = slot_address 0
+    %3 = function_address 2
+    %4 = constant i64 2
+    call 3, %2, %3, %4 at 0:1
+    return
+)");
 }

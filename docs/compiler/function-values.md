@@ -8,7 +8,7 @@ A value with a function type takes 16 bytes, which is `address_with_length_size`
 
 | Offset | Contents | Lambda | Every other function |
 |---|---|---|---|
-| 0 | call address | the code of its method | the code of the function |
+| 0 | call address | the code of its method | the code of the function. For an external function, that of a [function around it](code-generation/functions-as-values.md#external-functions). |
 | 8 | object address | its struct | null |
 
 - A call reads both addresses from the value itself, so it needs no extra read from memory.
@@ -31,11 +31,9 @@ The release address is always at offset 0. It can therefore be found through the
 For an `owned ref point`, the type tells which destructor must be called. For an `owned ref func() -> string`, it does not: every lambda with that signature fits, and each has other captured variables. At the end of its lifetime, the generated code therefore does this:
 
 1. If the object address is null, there is nothing to release.
-2. If the release address is not null, call it with the object address.
+2. If the release address is not null, call it with the object address and the number 1. It has the parameters of a [step function](code-generation/objects-and-ownership.md#step-functions), so that the memory manager can call it as every other one.
 3. Release the memory of the object.
 
-A lambda without an owner is released at the end of its block. Its struct is known there, but the steps are the same.
+A lambda without an owner is released at the end of its block. Its struct is known there, so the captured variables are released directly, and the release address is not used.
 
-## Not described here
-
-How the object address is passed to the code, and how a function without an object ignores it, belongs to the design of code generation, which does not exist yet.
+How the object address is passed to the code, and how a function without an object ignores it, is in [Functions as values](code-generation/functions-as-values.md#the-object-parameter).

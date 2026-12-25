@@ -14,7 +14,7 @@ namespace shade {
     struct emitted_value {
         /// Empty for a call to a function without a return type. For a struct or fixed array, the address of the memory that contains it.
         std::optional<register_number> value;
-        /// Only for a reference that a call returns: the size of what it refers to.
+        /// Only for a reference that a call returns: the size of what it refers to. For a `string`, the length of its text in bytes. For a function value, the address of its object.
         std::optional<register_number> size;
     };
 } // shade

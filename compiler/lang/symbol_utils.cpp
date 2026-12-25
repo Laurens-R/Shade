@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <concepts>
+#include <stdexcept>
 #include <string_view>
 #include <system_error>
 
@@ -26,8 +28,10 @@ namespace shade {
         spelling::loops::keyword_break,
         spelling::loops::keyword_continue,
         spelling::actions::keyword_exit,
+        spelling::functions::keyword_byte_length,
         spelling::functions::keyword_length,
         spelling::functions::keyword_sizeof,
+        spelling::functions::keyword_substring,
         spelling::variables::keyword_auto_type,
         spelling::variables::literal_null,
         spelling::modules::keyword_module,
@@ -44,6 +48,7 @@ namespace shade {
         spelling::types::keyword_reference,
         spelling::types::keyword_pointer,
         spelling::types::boolean,
+        spelling::types::character,
         spelling::types::float_32,
         spelling::types::float_64,
         spelling::types::keyword_string,
@@ -136,6 +141,31 @@ namespace shade {
 
         return value;
     }
+
+    template <std::floating_point number>
+    std::optional<number> symbol_utils::get_floating_point_value(const cstring &symbol) {
+        //rounding to an `f64` first could give another `f32` than the nearest one
+        if (const auto integer = get_integer_value(symbol)) {
+            return static_cast<number>(*integer);
+        }
+
+        if (!is_floating_point_number(symbol)) {
+            return std::nullopt;
+        }
+
+        try {
+            if constexpr (std::same_as<number, float>) {
+                return symbol.to_f32();
+            } else {
+                return symbol.to_f64();
+            }
+        } catch (const std::out_of_range &) {
+            return std::nullopt;
+        }
+    }
+
+    template std::optional<float> symbol_utils::get_floating_point_value(const cstring &symbol);
+    template std::optional<double> symbol_utils::get_floating_point_value(const cstring &symbol);
 
     bool symbol_utils::is_unary_only_operator(const cstring &symbol) {
         return symbol == spelling::logic::logic_not || symbol == spelling::operators::operator_bitwise_not;

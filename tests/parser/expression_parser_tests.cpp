@@ -303,7 +303,7 @@ TEST(expression_parser, invalid_expressions) {
 
 TEST(expression_parser, default_types_of_literals) {
     const std::vector<std::pair<std::string_view, std::string_view>> literals = {
-        {"10;", "i64"}, {"0xFF;", "i64"}, {"0b101;", "i64"}, {"'c';", "i64"}, {"0;", "i64"}, {"1.5;", "f64"}, {"2e8;", "f64"},
+        {"10;", "i64"}, {"0xFF;", "i64"}, {"0b101;", "i64"}, {"'c';", "char"}, {"0;", "i64"}, {"1.5;", "f64"}, {"2e8;", "f64"},
         {"true;", "bool"}, {"False;", "bool"}, {"\"\";", "string"}, {"\"1\";", "string"}
     };
 

@@ -27,7 +27,9 @@ namespace shade {
         uint64_t function = 0;
         /// The function that loads the arguments from memory, calls it and stores the results.
         uint64_t entry = 0;
+        /// Without the object parameter.
         size_t parameter_count = 0;
+        bool has_object = false;
         size_t result_count = 0;
     };
 
@@ -37,7 +39,7 @@ namespace shade {
         program_memory memory;
         executable_code code;
         call_positions positions;
-        /// With the number that the code gives to `leave` as the index.
+        /// With the number that the code gives to `leave` as the index, if the reason says that it is one.
         std::vector<bytecode_position> failure_positions;
         /// With the number of the function as the index.
         std::vector<function_addresses> functions;
@@ -53,7 +55,7 @@ namespace shade {
         public:
             explicit machine_program(machine_program_parts parts);
 
-            /// Runs a function until it returns, or until the program ends. Each argument and result is 64 bits, of which only those of its type count.
+            /// Runs a function until it returns, or until the program ends. Each argument and result is 64 bits, of which only those of its type count. The object comes after all other arguments. A function without an object parameter can also be called with one, and ignores it.
             [[nodiscard]] execution_result call(function_number function, std::span<const uint64_t> arguments = {}, std::span<uint64_t> results = {});
 
             /// The address of the code, as in a function value.

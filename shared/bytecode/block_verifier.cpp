@@ -32,7 +32,7 @@ namespace shade {
         }
 
         const auto &parameters = function.blocks[0].parameters;
-        const auto &types = function.signature.parameters;
+        const auto types = function.signature.get_argument_types();
         const block_number first_block{0};
 
         if (parameters.size() != types.size()) {

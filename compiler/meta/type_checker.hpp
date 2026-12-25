@@ -9,6 +9,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -79,8 +80,8 @@ namespace shade {
             /// The types of an operator with two operands, or with one if the left operand is nullptr.
             [[nodiscard]] std::expected<operation_types, type_error> get_operation_type(ops_and_actions operation, const ast_node *left, const ast_node &right) const;
 
-            /// The type to which all values can be converted if they must have the same one. There must be at least one value.
-            [[nodiscard]] std::expected<type_expression, type_error> get_common_type(const std::vector<const ast_node *> &values) const;
+            /// The type to which all values can be converted if they must have the same one. There must be at least one value. In a calculation, a character literal is always a number.
+            [[nodiscard]] std::expected<type_expression, type_error> get_common_type(const std::vector<const ast_node *> &values, bool is_calculation = false) const;
 
             /// Whether a value can be converted to a type automatically. Also true if nothing has to be converted.
             static bool can_convert(const ast_node &value, const type_expression &target);
@@ -90,6 +91,12 @@ namespace shade {
 
             /// The type of the result of an explicit conversion. The address of a constant string or array is constant too. Must only be used if the conversion is valid.
             static type_expression get_converted_type(const ast_node &value, const type_expression &target);
+
+            /// Whether the value is a character literal that has not become a number or a text, whichever branch of a `? :` is chosen.
+            static bool is_character_literal(const ast_node &value);
+
+            /// Whether the value is a character of a string, as in `s[0]`. It is a value, because the string only stores the bytes of the text.
+            static bool is_character_of_text(const ast_node &value);
 
             /// Whether a literal, or a calculation with literals, gets this type itself, so that it does not have to be converted.
             static bool takes_type(const ast_node &value, const type_expression &target);
@@ -120,6 +127,9 @@ namespace shade {
 
             /// The type of a `? :` with these branches. One of them must have a type of its own. See /docs/compiler/type-checker.md#conditional-expressions.
             [[nodiscard]] std::expected<type_expression, type_error> get_conditional_type(const ast_node &first, const ast_node &second) const;
+
+            /// Whether the value is `null`, whichever branch of a `? :` is chosen. Such a value never has a type.
+            static bool is_null(const ast_node &value);
 
             /// Whether something around the value must still determine its type: a list without a type or `null`.
             static bool has_no_type(const ast_node &value);
@@ -160,6 +170,9 @@ namespace shade {
             /// The function that is used as a value, out of all functions with the same name.
             static std::expected<chosen_function, type_error> choose_function_value(const std::vector<function_definition *> &functions, const std::optional<std::vector<type_expression>> &written_arguments);
 
+            /// The types of all parameters as one text, which is the same for two functions if `has_same_parameters` is true.
+            static std::string get_parameter_key(const function_definition &function);
+
             /// Whether two functions have the same parameter types. Generic parameters are the same if they have the same position.
             static bool has_same_parameters(const function_definition &first, const function_definition &second);
 
@@ -168,6 +181,15 @@ namespace shade {
 
             /// Whether `length` can be used for a value.
             static std::expected<void, type_error> check_length(const ast_node &value);
+
+            /// Whether `byte_length` can be used for a value.
+            static std::expected<void, type_error> check_byte_length(const ast_node &value);
+
+            /// Whether `substring` can take a part of a value.
+            static std::expected<void, type_error> check_substring(const ast_node &text);
+
+            /// Whether a value can be the start or the number of characters of a `substring`.
+            static std::expected<void, type_error> check_text_position(const ast_node &position);
 
             /// Whether the value of an argument of an attribute has the type of that argument by itself, because it is not converted. `null` has no type, and is accepted.
             static std::expected<void, type_error> check_attribute_type(const ast_node &value, const type_expression &target);
@@ -184,17 +206,20 @@ namespace shade {
             /// The number of values of a parameter, argument or result for the limit of a C function. A struct can take several registers.
             static size_t get_c_value_count(const type_expression &type);
 
-            /// The type of the elements that a `foreach` goes through. Unlike an index, it cannot be used for a string.
+            /// The type of the elements that a `foreach` goes through: those of an array, or the characters of a string.
             [[nodiscard]] std::expected<type_expression, type_error> get_foreach_type(const ast_node &value) const;
 
-            /// Checks an index of which the value is known during compilation. Every other index is valid.
+            /// Checks whether an index has an integer type, and also whether it is within the bounds if its value is known during compilation.
             static std::expected<void, type_error> check_index(const ast_node &value, const ast_node &index);
 
-            /// Checks a size in a new array, such as the `5` in `i32[5]`, if its value is known during compilation. Every other size is valid, except if it would not be used.
+            /// Checks whether a size in a new array, such as the `5` in `i32[5]`, has an integer type. Also checks its value if that is known during compilation, and otherwise whether it would be used.
             static std::expected<void, type_error> check_array_size(const ast_node &size, array_size_place place);
 
             /// The type of the elements in a new array that get their zero value: `i32` for `i32[n][4]`, and `i32[]` for `i32[n][]`.
             static type_expression get_created_element_type(const ast_node &new_array);
+
+            /// Whether a new array can have elements. It has none if one of its sizes is a constant 0, as in `i32[0]`.
+            static bool creates_elements(const ast_node &new_array);
 
             /// The struct that has the members of a value.
             static std::expected<type_definition *, type_error> get_member_owner(const ast_node &value);
@@ -211,8 +236,8 @@ namespace shade {
             /// Whether the name of a declaration in the owner can be used in the code of a module. The private modules around the declaration count as well.
             static std::expected<void, type_error> check_declaration_access(const cstring &name, bool is_private, const module_definition &owner, const module_definition &module);
 
-            /// Whether an assignment operator fits the type of the target and the kind of value. In a declaration, a reference has no value yet that can change. A parameter can also borrow a new array. Does not check whether the value fits the type.
-            static std::expected<void, type_error> check_assignment(ops_and_actions operation, const type_expression &target, const ast_node &value, bool is_declaration, bool is_parameter = false);
+            /// Whether an assignment operator fits the type of the target and the kind of value. In a declaration, a reference has no value yet that can change. A parameter can also borrow a new array. The function is the one that contains the assignment, and is `nullptr` for a module-level statement or a default value. Does not check whether the value fits the type.
+            static std::expected<void, type_error> check_assignment(ops_and_actions operation, const type_expression &target, const ast_node &value, bool is_declaration, bool is_parameter = false, const function_definition *function = nullptr);
 
             /// The operator with which a value goes to a parameter or an element of an array list. See /docs/language/functions.md#passing-arguments.
             static ops_and_actions get_passing_operation(const ast_node &value, const type_expression &target);
@@ -265,7 +290,7 @@ namespace shade {
             /// The value that contains what the target refers to, if that is a field or element of it, and otherwise the value itself. nullptr if it is reached through a reference that owns nothing, because it is somewhere else then. All types must be known.
             static const ast_node *find_container(const ast_node &value, const type_expression &target);
 
-            /// Whether this part of a loop can give this value to the target. The condition and the update cannot make a reference refer to a new struct value, or to a part of one, see /docs/language/statements.md#for.
+            /// Whether this part of a loop can give this value to the target. The condition and the update cannot make a reference refer to a new struct value or `string`, or to a part of one, see /docs/language/statements.md#for.
             static std::expected<void, type_error> check_reference_in_loop(loop_part part, ops_and_actions operation, const ast_node &value, const type_expression &target);
 
             /// Whether a value in a default value can go to the target. A reference cannot refer to anything new, also not to a literal, because nothing would own it for as long as the struct exists. See /docs/language/structs.md#fields.
@@ -290,8 +315,14 @@ namespace shade {
             /// The type to which a value must be converted for the target, or nothing if it already has the right one. An error if that is not possible.
             static std::expected<std::optional<type_expression>, type_error> get_conversion(ops_and_actions operation, const ast_node &value, const type_expression &target);
 
+            /// Whether this is a variable that is not a reference itself. A lambda that captures it by reference then refers to the variable, and not to what it refers to.
+            static bool is_plain_variable(const ast_node &value);
+
             /// Whether a variable is an ordinary value in the source, although a lambda that captured it uses a reference. The function is the one that contains the use, and is `nullptr` for a module-level statement.
             static bool refers_to_plain_variable(const ast_node &variable, const function_definition *function);
+
+            /// The type of the variable, field or element that is moved, as it is in the source. Must only be used if the value has a type. The function is the same one.
+            static type_expression get_moved_type(const ast_node &value, const function_definition *function);
 
             /// Whether an assignment operator, also a compound one, gives the variable or field itself a new value. Otherwise, only the value that it refers to changes. If the type is not known yet, it counts as a value.
             static bool changes_variable(ops_and_actions operation, const ast_node &target);

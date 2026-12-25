@@ -2,7 +2,9 @@
 // Created by Laurens Ruijtenberg on 23/12/2026.
 //
 
+#include <cstddef>
 #include <optional>
+#include <string>
 
 #include <vendor/nanobench/nanobench.hpp>
 
@@ -11,10 +13,36 @@
 #include <compiler/parser/parser.hpp>
 #include <shared/utils/cstring.hpp>
 
+#include "large_definitions.hpp"
 #include "parser_benchmarks.hpp"
 #include "source_generator.hpp"
 
 namespace shade::benchmarks {
+    /// The time for each line must be the same for both sizes. See /docs/compiler/benchmarks.md#large-definitions.
+    static void run_large_definition_benchmarks() {
+        ankerl::nanobench::Bench bench;
+        bench.title("second pass of a large definition").unit("line").epochIterations(1);
+
+        for (const auto &definition : get_large_definitions()) {
+            for (const size_t line_count : {small_definition_line_count, large_definition_line_count}) {
+                const cstring source(source_generator::generate_large_definition(definition, line_count));
+                compile_context lexer_context;
+                const auto tokens = lexer(source, lexer_context).tokenize();
+                std::optional<compile_context> context;
+                std::optional<parser> source_parser;
+
+                bench.batch(line_count).setup([&tokens, &context, &source_parser] {
+                    source_parser.reset();
+                    context.emplace();
+                    source_parser.emplace(*context, tokens);
+                    source_parser->first_mapping_pass();
+                }).run(std::string(definition.name) + ", " + std::to_string(line_count) + " lines", [&source_parser] {
+                    source_parser->second_parsing_pass();
+                });
+            }
+        }
+    }
+
     void run_parser_benchmarks() {
         const cstring source(source_generator::generate_program(complete_source_line_count));
         compile_context lexer_context;
@@ -42,5 +70,7 @@ namespace shade::benchmarks {
         }).run("second pass", [&source_parser] {
             source_parser->second_parsing_pass();
         });
+
+        run_large_definition_benchmarks();
     }
 } // shade::benchmarks

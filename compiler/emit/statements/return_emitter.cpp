@@ -10,8 +10,7 @@
 
 #include "../../ast/ast_node.hpp"
 #include "../../meta/function_definition.hpp"
-#include "../calls/argument_emitter.hpp"
-#include "../creation/first_value_emitter.hpp"
+#include "../expressions/moved_value_emitter.hpp"
 #include "../function_context.hpp"
 
 namespace shade {
@@ -29,12 +28,13 @@ namespace shade {
 
         const auto &value = node.get_child_node(1);
         const auto &type = p_context.function->return_type;
+
         std::vector<register_number> registers;
 
         if (p_context.result_address) {
-            first_value_emitter(p_context).emit(value, type, *p_context.result_address);
+            moved_value_emitter(p_context).emit_returned(value, type, *p_context.result_address);
         } else {
-            argument_emitter(p_context).emit_value(value, type, registers);
+            registers = moved_value_emitter(p_context).emit_returned_registers(value, type);
         }
 
         p_context.scopes.release_down_to(0);

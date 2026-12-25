@@ -6,7 +6,7 @@
 | Q1 | What is the source encoding, and which characters can an identifier contain? | UTF-8. Identifiers use ASCII letters, digits and `_`, and do not start with a digit. | 2026-12-19 |
 | Q2 | Can `_` be used in decimal and floating-point literals? | Yes, in every number literal, but only between two digits. | 2026-12-19 |
 | Q3 | Are only `true` and `false` boolean literals? | No, any casing is valid: `true`, `True` and `TRUE` mean the same. | 2026-12-19 |
-| Q4 | What is the type of a character literal, and how are characters outside ASCII handled? | It behaves like an integer literal. The value is the Unicode code point, the type adapts to the context, and the default is `i64`. | 2026-12-19 |
+| Q4 | What is the type of a character literal, and how are characters outside ASCII handled? | **Partly replaced by Q422.** Was: It behaves like an integer literal. The value is the Unicode code point, the type adapts to the context, and the default is `i64`. | 2026-12-19 |
 | Q5 | Is an unknown escape sequence such as `\q` an error? Are `\x` or `\u` forms needed? | An error. `\x41` (two hex digits, ASCII) and `\u{20AC}` (any Unicode character) are added. | 2026-12-19 |
 | Q6 | Are an unclosed string and an unclosed block comment errors? | Yes, both, reported at the place where they start. | 2026-12-19 |
 | Q7 | Is a newline inside a string literal dropped from the value? | Yes, as the compiler does now. Use `\n` for a newline in the value. | 2026-12-19 |

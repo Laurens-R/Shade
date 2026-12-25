@@ -25,9 +25,7 @@ namespace shade {
     initializer_list_emitter::initializer_list_emitter(function_context &context) : p_context(context) {
     }
 
-    void initializer_list_emitter::emit(const ast_node &node, const type_expression &type, const register_number address, const std::function<void(const variable_definition &, const source_position &)> &after_field) {
-        std::unordered_set<const variable_definition *> written_fields;
-
+    void initializer_list_emitter::emit_written_fields(const ast_node &node, const type_expression &type, const register_number address, const std::function<void(const variable_definition &, const source_position &)> &after_field) {
         for (size_t index = 0; index < node.get_argument_node_count(); ++index) {
             const auto &assignment = node.get_argument_node(index);
             const auto &name = assignment.get_child_node(0).value;
@@ -49,9 +47,19 @@ namespace shade {
                 const auto &token = *assignment.get_child_node(1).token;
                 after_field(*field, function_context::get_position(token));
             }
-
-            written_fields.insert(field);
         }
+    }
+
+    void initializer_list_emitter::emit(const ast_node &node, const type_expression &type, const register_number address, const std::function<void(const variable_definition &, const source_position &)> &after_field) {
+        std::unordered_set<const variable_definition *> written_fields;
+
+        emit_written_fields(node, type, address, [&](const variable_definition &field, const source_position &position) {
+            written_fields.insert(&field);
+
+            if (after_field) {
+                after_field(field, position);
+            }
+        });
 
         const source_position position = function_context::get_position(*node.token);
 

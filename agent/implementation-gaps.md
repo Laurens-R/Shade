@@ -11,11 +11,7 @@ Line numbers in `compiler/parser` are outdated since pass 2 was reworked on 2026
 
 ## Pointers and the host
 
-The type rules of Q283 to Q301 are built since 2026-12-23. What is left:
-
-| Gap | Location | Source |
-|---|---|---|
-| Of the [host interface](../docs/runtime/host-interface.md), strings (part 5) and function values (part 6) do not exist yet. | `runtime` | read |
+The type rules of Q283 to Q301 are built since 2026-12-23, and `create_function` since 2026-12-25. No gaps are known.
 
 ## Code generation
 
@@ -24,6 +20,7 @@ The type rules of Q283 to Q301 are built since 2026-12-23. What is left:
 | A floating-point literal that is too large, such as `f64 a = 1e400;` or `f32 b = 1e300;`, gives no error in the source, although `conversions.md` requires one. The emitter then throws a `compiler_exception`. | `type_checker::takes_type` | tested |
 | An array moved into a small list (at most 4 KiB) is copied through a temporary place, and a `? :` that chooses between two `T[n]` for a `T[]` parameter copies the chosen one. Both are only slower than needed. | `compiler/emit` | read |
 | If C++ itself has no memory left while a runtime error is made, the exception ends the process of the host. | `host_call_guard`, `runtime::execute` | read |
+| Compiling a function with very many parameters is slow: `split_arguments` looks at all earlier ones again for each parameter. A function with 8000 parameters takes about 15 seconds. Found on 2026-12-25. | `compiler/parser/parsing/function_parser.cpp` | run |
 | The size of a program does not count parameters. Millions of functions with about 100 parameters are accepted, and fail while loading. | `bytecode_size` | read |
 | The number of steps of an array can overflow if its elements take 0 bytes and have more than one destructor, with a length of about 2^62. No destructor runs then. | `step_function_emitter` | read |
 
@@ -50,14 +47,13 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 | A local variable with something wrong after its name, as in `i32 x y;`, is not added. Using `x` then gives a second error. A field, a parameter and a variable of a module are kept. | `expression_parser::declare_variable` in `compiler/parser/parsing/expression_parser.cpp` | read |
 | `constructor<T>()`, `private destructor()`, a return type after a constructor, and a constructor outside a struct are errors, but with a general message. | `compiler/parser/scanning/range_scanner.cpp` | run |
 | The value of a conversion of a floating-point value, such as `i32(1.5)`, and of a zero value, such as `i32()` or `color()`, is not calculated during compilation. `items[i32(1.5)]` is therefore not checked against the bounds, and neither can be used in an array size. A conversion of an integer constant or an enum value is calculated. | `compiler/meta/constant_evaluator.cpp`, `compiler/parser/parsing/constant_expression_parser.cpp` | read |
-| A floating-point value that is joined to a constant `string`, as in `"a" + 0.5`, is not calculated until code generation exists, because the text must be the same as in the running program (Q250). The `value` of a floating-point argument of an attribute is empty for the same reason. | `compiler/meta/constant_evaluator.cpp` | read |
+| If a constant with a value that does not fit is used as an index, as in `const u8 c = 300; func f(i32[3] a) { a[c]; }`, the error is only reported at the constant. The function that uses it is not marked as having an error. Found on 2026-12-24. | `compiler/meta/type_checker` | [Arrays](../docs/language/types/arrays.md#using-an-array) |
 | The value of a `? :` is not calculated during compilation. It can be a default value, but not the size in a type, such as `i32[true ? 4 : 5]`, and `items[true ? 9 : 8]` is not checked against the bounds. `(c ? 1 : 2) * 2` next to an `i32` becomes an `i64`, because only a `? :` itself counts as a literal. | `compiler/meta/constant_evaluator.cpp` | read |
-| The type of an index that is not constant, and of a size of a new array that is not constant, is not checked: `items["a"]` with a variable instead of the literal gives no error. The [design](../docs/compiler/code-analysis.md#checks-in-the-first-version) has no check for it. | `compiler/meta/type_checker.cpp` | read |
 | The parser does not know the value of a conversion of a floating-point value or a `? :`, so `i32[n][i32(4.0)]` would get the type `i32[][]` instead of `i32[][4]`. Both give an error in a size after the first one, see `is_unsupported_constant`. A constant is calculated, see [In a new array](../docs/compiler/parser/constants.md#in-a-new-array). | `compiler/parser/parsing/expression_parser.cpp` | run |
 | A `foreach` of which the elements must be converted for the variable, as in `foreach (i64 x in numbers)`, is accepted, but the AST does not show the conversion (Q313). | `compiler/analysis/checks/value_type_check.cpp` | run |
+| `[]() -> u64 { return sizeof(() -> i64 { return x; }); }` gives the error that `x` is not in the capture list, although the expression in a `sizeof` is not evaluated. Found on 2026-12-25. | `compiler/parser/parsing/expression_parser.cpp` | run |
 | The AST has a node type for freeing (`free_statement`), but the specification has no `free`, and nothing uses it | `compiler/ast/ast_node.hpp` | read |
 | Generic parameters of a lambda itself, as in `<T>(T a) { }`, are an error, as the specification requires, but with a general message. | `compiler/parser/parsing/expression_parser.cpp` | run |
-| The code that releases the captured variables of a lambda is not generated, and the release address does not get a value. [Function values](../docs/compiler/function-values.md) describes what must happen, but not which part of the compiler makes that code. | `compiler/emit` | read |
 | In the type of a field, parameter, return value or module variable, only a type can be used in a [`sizeof`](../docs/compiler/parser/expressions.md#size-of-a-type), and no expression. A module variable that hides a type with the same name is not noticed there. In the signature of an instance of a generic function that is used outside generic code, such as `g<none>(a)`, an error in the [calculation of a size](../docs/compiler/parser/type-expressions.md#sizes-with-a-generic-parameter) is logged at the place in the template, and not at the call. Only the error that the size is less than 1 is logged at the call. | `compiler/ast/ast_node.hpp` | read |
 
 ## Parser design

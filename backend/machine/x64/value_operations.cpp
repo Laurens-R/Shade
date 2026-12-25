@@ -57,6 +57,30 @@ namespace shade {
                     break;
             }
         }
+
+        void store_memory(machine_state &state, asmjit::x86::Mem memory, const machine_register value) {
+            auto &compiler = state.compiler;
+            memory.set_size(get_bit_count(value.type) / 8);
+
+            switch (value.type) {
+                case machine_type::i8:
+                    compiler.mov(memory, processor_registers::get_integer(value).r8());
+                    break;
+                case machine_type::i16:
+                    compiler.mov(memory, processor_registers::get_integer(value).r16());
+                    break;
+                case machine_type::i32:
+                case machine_type::i64:
+                    compiler.mov(memory, processor_registers::get_integer(value));
+                    break;
+                case machine_type::f32:
+                    compiler.movss(memory, processor_registers::get_float(value));
+                    break;
+                case machine_type::f64:
+                    compiler.movsd(memory, processor_registers::get_float(value));
+                    break;
+            }
+        }
     }
 
     void value_operations::constant(const machine_register result, const uint64_t bits) const {
@@ -94,28 +118,11 @@ namespace shade {
     }
 
     void value_operations::store(const machine_register address, const int64_t offset, const machine_register value) const {
-        auto &compiler = p_state.compiler;
-        auto memory = get_memory(p_state, address, offset);
-        memory.set_size(get_bit_count(value.type) / 8);
+        store_memory(p_state, get_memory(p_state, address, offset), value);
+    }
 
-        switch (value.type) {
-            case machine_type::i8:
-                compiler.mov(memory, processor_registers::get_integer(value).r8());
-                break;
-            case machine_type::i16:
-                compiler.mov(memory, processor_registers::get_integer(value).r16());
-                break;
-            case machine_type::i32:
-            case machine_type::i64:
-                compiler.mov(memory, processor_registers::get_integer(value));
-                break;
-            case machine_type::f32:
-                compiler.movss(memory, processor_registers::get_float(value));
-                break;
-            case machine_type::f64:
-                compiler.movsd(memory, processor_registers::get_float(value));
-                break;
-        }
+    void value_operations::store_slot(const machine_slot slot, const uint32_t offset, const machine_register value) const {
+        store_memory(p_state, get_slot_memory(slot, offset), value);
     }
 
     void value_operations::slot_address(const machine_register result, const machine_slot slot, const uint32_t offset) const {

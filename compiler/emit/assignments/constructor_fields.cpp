@@ -44,7 +44,7 @@ namespace shade {
 
     void constructor_fields::count_assignments(const ast_node &node, const bool is_in_loop) {
         const bool is_loop = node.type == ast_node_types::loop_for || node.type == ast_node_types::loop_foreach || node.type == ast_node_types::loop_while;
-        const bool is_first_value = node.type == ast_node_types::initializer_list || node.type == ast_node_types::variable_definition;
+        const bool is_first_value = node.type == ast_node_types::initializer_list || node.type == ast_node_types::lambda || node.type == ast_node_types::variable_definition;
 
         if (const auto field = node.type == ast_node_types::assignment ? find_field(node.get_child_node(0)) : std::nullopt) {
             //in a loop, the same assignment can run again

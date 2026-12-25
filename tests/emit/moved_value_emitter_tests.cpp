@@ -111,8 +111,52 @@ TEST(moved_value_emitter, value_that_nobody_takes_over_is_released) {
     }
 }
 
-TEST(moved_value_emitter, places_that_are_not_supported_yet) {
-    expect_not_supported("func test(string a) { string b <- a; }");
+TEST(moved_value_emitter, returned_variable_that_a_lambda_refers_to) {
+    //the value goes to the result, then the constructor makes the zero value, and only then everything is released
+    const auto code = emitted_source("struct file { i32 x; constructor() { } constructor(i32 i) { } destructor() { } } func test(file a, file b) -> file {\nref func() f := () { a = file(1); };\nreturn\na; }").describe_code("test");
+    const auto value = code.find("copy_memory");
+    const auto zero_value = code.find(" at 0:4\n");
+    const auto first_release = code.find(" at 0:4\n", zero_value + 1);
+    ASSERT_NE(first_release, std::string::npos) << code;
+    EXPECT_LT(value, zero_value) << code;
+    EXPECT_LT(zero_value, first_release) << code;
+    EXPECT_FALSE(code.contains("bool")) << code;
+}
+
+TEST(moved_value_emitter, returned_number_that_a_lambda_refers_to) {
+    expect_code("func test(i32 a) -> i64 { ref func() f := () { a = 1; }; return a; }", "test", R"(  block 0 (%0: i32):
+    %1 = slot_address 0
+    store i32 %1, 0, %0
+    %2 = slot_address 1
+    %3 = slot_address 2
+    %4 = offset_address %3, 8
+    %5 = slot_address 0
+    %6 = constant i64 4
+    store address %4, 0, %5
+    store i64 %4, 8, %6
+    %7 = function_address 1
+    store address %2, 0, %7
+    store address %2, 8, %3
+    %8 = slot_address 0
+    %9 = load i32 %8, 0
+    %10 = constant i32 0
+    store i32 %8, 0, %10
+    %11 = extend_signed i64 %9
+    return %11
+)");
+}
+
+TEST(moved_value_emitter, returned_variable_that_no_lambda_refers_to) {
+    //the lambda has a copy, or refers to another variable, so only the lambda itself is added
+    const auto without_lambda = emitted_source("func test(i32 a) -> i64 { return a; }").describe_code("test");
+    EXPECT_FALSE(without_lambda.contains("constant")) << without_lambda;
+
+    for (const std::string_view capture : {"[a]() { a = 1; }", "[ref b]() { b = 1; }", "[]() { }"}) {
+        const auto code = emitted_source("func test(i32 a, i32 b) -> i64 { ref func() f := " + std::string(capture) + "; return a; }").describe_code("test");
+        EXPECT_FALSE(code.contains("constant i32 0")) << code;
+        const auto with_flag = emitted_source("struct file { constructor() { } destructor() { } } func test(file a, i32 b) -> file { ref func() f := " + (capture.contains("a") ? std::string("[b]() { b = 1; }") : std::string(capture)) + "; return a; }").describe_code("test");
+        EXPECT_TRUE(with_flag.contains("constant bool false")) << with_flag;
+    }
 }
 
 TEST(moved_value_emitter, owned_array) {

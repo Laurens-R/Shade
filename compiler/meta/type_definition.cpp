@@ -23,6 +23,10 @@ namespace shade {
         return is_generic_type || is_in_generic_code;
     }
 
+    bool type_definition::is_lambda() const {
+        return generated_from && generated_from->kind == generated_kind::lambda;
+    }
+
     size_t type_definition::get_size() const {
         if (is_primitive) {
             switch (primitive_type) {
@@ -36,6 +40,7 @@ namespace shade {
                 case primitive_types::i32:
                 case primitive_types::u32:
                 case primitive_types::f32:
+                case primitive_types::character:
                     return sizeof(uint32_t);
                 case primitive_types::i64:
                 case primitive_types::u64:
@@ -48,6 +53,10 @@ namespace shade {
                 default:
                     return 0;
             }
+        }
+
+        if (p_known_layout) {
+            return p_known_layout->size;
         }
 
         if (is_struct) {
@@ -74,6 +83,10 @@ namespace shade {
             return address_size;
         }
 
+        if (p_known_layout) {
+            return p_known_layout->alignment;
+        }
+
         if (is_struct) {
             size_t largest_alignment = 1;
 
@@ -88,13 +101,73 @@ namespace shade {
         return std::max<size_t>(get_size(), 1);
     }
 
+    bool type_definition::are_contents_known() const {
+        if (!p_are_contents_known) {
+            p_are_contents_known = !is_struct || (are_fields_known && std::ranges::all_of(fields, [](const variable_definition &field) {
+                const auto &type = field.type_declaration;
+
+                return type.type == nullptr || type.is_stored_by_address() || type.type->are_contents_known();
+            }));
+        }
+
+        return p_are_contents_known;
+    }
+
     bool type_definition::contains_by_value(const type_definition &other) const {
+        std::vector<const type_definition *> visited_structs;
+
+        return contains_by_value(other, visited_structs);
+    }
+
+    bool type_definition::contains_by_value(const type_definition &other, std::vector<const type_definition *> &visited_structs) const {
         if (this == &other) {
             return true;
         }
-        return std::ranges::any_of(fields, [&other](const variable_definition &field) {
-            return field.type_declaration.contains_by_value(other);
+
+        //if everything in this struct is known, it cannot contain a struct of which the fields are still being parsed
+        if (fields.empty() || (other.is_struct && !other.are_fields_known && are_contents_known()) || std::ranges::contains(visited_structs, this)) {
+            return false;
+        }
+
+        visited_structs.push_back(this);
+
+        return std::ranges::any_of(fields, [&other, &visited_structs](const variable_definition &field) {
+            const auto &type = field.type_declaration;
+
+            return type.type != nullptr && !type.is_stored_by_address() && type.type->contains_by_value(other, visited_structs);
         });
+    }
+
+    bool type_definition::contains_string() const {
+        if (p_known_layout) {
+            return p_known_layout->contains_string;
+        }
+
+        return primitive_type == primitive_types::string || std::ranges::any_of(fields, &type_expression::contains_string, &variable_definition::type_declaration);
+    }
+
+    bool type_definition::contains_fixed_array() const {
+        if (p_known_layout) {
+            return p_known_layout->contains_fixed_array;
+        }
+
+        return std::ranges::any_of(fields, &type_expression::contains_fixed_array, &variable_definition::type_declaration);
+    }
+
+    bool type_definition::have_fields_valid_sizes() const {
+        if (p_known_layout) {
+            return p_known_layout->are_fields_valid;
+        }
+
+        return std::ranges::all_of(fields, &type_expression::has_valid_size, &variable_definition::type_declaration);
+    }
+
+    void type_definition::set_layout_known() {
+        layout = layout_state::known;
+
+        if (is_struct) {
+            p_known_layout = known_layout{.size = get_size(), .alignment = get_alignment(), .contains_string = contains_string(), .contains_fixed_array = contains_fixed_array(), .are_fields_valid = have_fields_valid_sizes()};
+        }
     }
 
     uint64_t type_definition::get_hash() const {
@@ -117,32 +190,30 @@ namespace shade {
         }
     }
 
-    void type_definition::add_field(const cstring &field_name, const type_expression &type) {
+    void type_definition::declare_field(const cstring &field_name, const type_expression &type) {
         if (type.is_void() && type.is_valid) {
-            throw compiler_exception("add_field: provided type was null.");
+            throw compiler_exception("declare_field: provided type was null.");
         }
 
         //the size of such a struct is infinite
         if (type.contains_by_value(*this)) {
-            throw compiler_exception("add_field: a struct cannot contain itself.");
+            throw compiler_exception("declare_field: a struct cannot contain itself.");
         }
 
-        variable_definition::append_to(fields, {.name = field_name, .type_declaration = type});
+        fields.push_back({.name = field_name, .type_declaration = type, .index = fields.size()});
+    }
+
+    void type_definition::add_field(const cstring &field_name, const type_expression &type) {
+        declare_field(field_name, type);
+        variable_definition::set_offset(fields, fields.size() - 1);
     }
 
     const enum_entry *type_definition::find_enum_entry(const cstring &name) const {
-        const auto entry = std::ranges::find(enum_entries, name, &enum_entry::name);
-
-        return entry != enum_entries.end() ? &*entry : nullptr;
+        return p_enum_entry_names.find(enum_entries, name);
     }
 
     variable_definition *type_definition::find_field(const cstring &name) {
-        for (auto &variable : fields) {
-            if (variable.name == name) {
-                return &variable;
-            }
-        }
-        return nullptr;
+        return p_field_names.find(fields, name);
     }
 
     void type_definition::set_generic_parameters(const std::vector<std::shared_ptr<type_definition>> &parameters) {
@@ -188,15 +259,7 @@ namespace shade {
     }
 
     std::vector<function_definition *> type_definition::find_methods(const cstring &name) {
-        std::vector<function_definition *> found_methods;
-
-        for (auto &method : methods) {
-            if (method.kind == function_kind::function && method.name == name) {
-                found_methods.push_back(&method);
-            }
-        }
-
-        return found_methods;
+        return p_method_names.find_all(methods, name, [](const function_definition &method) { return method.kind == function_kind::function; });
     }
 
     std::vector<function_definition *> type_definition::find_constructors() {
@@ -307,6 +370,7 @@ namespace shade {
             {primitive_types::i64, spelling::types::signed_int_64},
             {primitive_types::f32, spelling::types::float_32},
             {primitive_types::f64, spelling::types::float_64},
+            {primitive_types::character, spelling::types::character},
             {primitive_types::string, spelling::types::keyword_string},
             {primitive_types::boolean, spelling::types::boolean}
         });

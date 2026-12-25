@@ -102,6 +102,43 @@ TEST(call_instructions, call_address) {
     EXPECT_EQ(test.find_error(), "");
 }
 
+TEST(call_instructions, call_with_an_object) {
+    const function_signature signature = {.parameters = {bytecode_type::i32}, .has_object = true};
+    const std::string wrong_number = "The number of arguments must be that of the signature.";
+    const std::string wrong_type = "The arguments must have the types of the signature.";
+    //parameter 0 is an address, 1 an i32 and 2 an i64
+    const std::vector<std::pair<std::vector<register_number>, std::string>> cases = {
+        {{register_number{1}, register_number{0}}, ""},
+        {{register_number{1}}, wrong_number},
+        {{register_number{1}, register_number{0}, register_number{0}}, wrong_number},
+        {{register_number{1}, register_number{2}}, wrong_type},
+        {{register_number{0}, register_number{1}}, wrong_type}
+    };
+
+    for (const auto &[arguments, error] : cases) {
+        built_function called({.parameters = {bytecode_type::address, bytecode_type::i32, bytecode_type::i64}});
+        add_function(called, signature);
+        called.builder.calls.call(function_number{1}, arguments);
+        called.builder.block_ends.return_values();
+        EXPECT_EQ(called.find_error(), error.empty() ? "" : "Block 0, instruction 0 (call): " + error);
+
+        built_function called_address({.parameters = {bytecode_type::address, bytecode_type::i32, bytecode_type::i64}});
+        add_signature(called_address, signature);
+        called_address.builder.calls.call_address(called_address.parameter(0), signature_number{0}, arguments);
+        called_address.builder.block_ends.return_values();
+        EXPECT_EQ(called_address.find_error(), error.empty() ? "" : "Block 0, instruction 0 (call_address): " + error);
+    }
+}
+
+TEST(call_instructions, call_with_an_object_of_a_function_without_one) {
+    built_function test({.parameters = {bytecode_type::address}});
+    add_function(test, {});
+    test.builder.calls.call(function_number{1}, {test.parameter(0)});
+    test.builder.block_ends.return_values();
+
+    EXPECT_EQ(test.find_error(), "Block 0, instruction 0 (call): The number of arguments must be that of the signature.");
+}
+
 TEST(call_instructions, call_external) {
     built_function test({.parameters = {bytecode_type::i32}});
     add_external_function(test, {.parameters = {bytecode_type::i32}});

@@ -67,6 +67,10 @@ namespace shade {
 
     /// Whether the code that a definition was generated for has an error.
     static bool has_marked_surroundings(const generated_origin &origin, const module_definition &module) {
+        if (origin.external_function != nullptr) {
+            return origin.external_function->has_errors;
+        }
+
         return origin.surrounding_function != nullptr ? origin.surrounding_function->has_errors : module.has_errors;
     }
 

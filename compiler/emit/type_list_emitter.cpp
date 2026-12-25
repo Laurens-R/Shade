@@ -13,15 +13,15 @@
 
 #include "../meta/program_structure.hpp"
 #include "../meta/type_definition.hpp"
-#include "../meta/type_expression.hpp"
 #include "../meta/variable_definition.hpp"
+#include "function_declarations.hpp"
 
 namespace shade {
     void type_list_emitter::add_struct(const type_definition &type, bytecode_program &program) {
         struct_description description{.path = type.full_path.to_std_string(), .size = type.get_size(), .alignment = type.get_alignment()};
 
         for (const auto &field : type.fields) {
-            description.fields.push_back({.name = field.name.to_std_string(), .type = field.type_declaration.get_name().to_std_string(), .offset = field.offset});
+            description.fields.push_back({.name = field.name.to_std_string(), .type = function_declarations::get_type_name(field.type_declaration, false), .offset = field.offset});
         }
 
         program.structs.push_back(std::move(description));

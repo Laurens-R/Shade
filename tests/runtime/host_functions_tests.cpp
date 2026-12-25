@@ -156,6 +156,49 @@ TEST(host_functions, differences_with_the_program) {
     EXPECT_EQ(type_errors[0], (shade::load_error{.kind = load_error_kind::wrong_return_type, .text = "The function `store(i32)` of the host returns nothing, and the program expects `i32`.", .path = "store"}));
 }
 
+TEST(host_functions, functions_that_are_the_same_for_the_host) {
+    runtime external;
+    external.add_function<&store>("store");
+    const auto errors = get_errors(external, "@external_host\nfunc store(i32 a);\n@external_host\nfunc store(const i32 a);");
+    ASSERT_EQ(errors.size(), 1);
+    EXPECT_EQ(errors[0], (shade::load_error{.kind = load_error_kind::function_is_ambiguous, .text = "The program has more than one function `store(i32)` with `@external_host`. They only differ in a `const` that C++ does not have.", .path = "store"}));
+
+    //one error for all of them, next to that of the function that is missing
+    runtime several;
+    const auto several_errors = get_errors(several, "@external_host\nfunc add(i32 a, i32 b);\n@external_host\nfunc add(const i32 a, i32 b);\n@external_host\nfunc add(i32 a, const i32 b);");
+    ASSERT_EQ(several_errors.size(), 2);
+    EXPECT_EQ(several_errors[0].kind, load_error_kind::function_is_missing);
+    EXPECT_EQ(several_errors[1].kind, load_error_kind::function_is_ambiguous);
+}
+
+TEST(host_functions, functions_that_are_the_same_for_find_function) {
+    runtime runtime;
+    ASSERT_TRUE(get_errors(runtime, R"(
+func get(i32 a) -> i32 { return 1; }
+func get(const i32 a) -> i32 { return 2; }
+func get(i64 a) -> i32 { return 3; }
+func run_it(ref func(i32) f) { }
+func run_it(ref func(const i32) f) { }
+func size(i32 a) -> i32 { return 4; }
+func size(const i32 a) -> i64 { return 5; }
+)").empty());
+    ASSERT_EQ(runtime.run().value(), 0);
+
+    try {
+        (void) runtime.find_function<int32_t(int32_t)>("get");
+        ADD_FAILURE() << "The function must throw.";
+    } catch (const std::logic_error &error) {
+        EXPECT_STREQ(error.what(), "runtime: the program has more than one function `get(i32)`. They only differ in a `const` that C++ does not have.");
+    }
+
+    EXPECT_THROW((void) runtime.find_function<void(shade::function<void(int32_t)>)>("run_it"), std::logic_error);
+
+    //the other types and the return type still choose
+    EXPECT_EQ(runtime.find_function<int32_t(int64_t)>("get").value()(0), 3);
+    EXPECT_EQ(runtime.find_function<int32_t(int32_t)>("size").value()(0), 4);
+    EXPECT_EQ(runtime.find_function<int64_t(int32_t)>("size").value()(0), 5);
+}
+
 TEST(host_functions, optional_function) {
     runtime runtime;
     runtime.add_optional_function<&store>("store");

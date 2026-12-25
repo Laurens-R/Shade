@@ -371,3 +371,12 @@ TEST(enums, conversions_in_sizes_that_depend_on_a_generic_parameter) {
     ASSERT_NE(instance, nullptr);
     EXPECT_EQ(describe_type(instance->fields.at(0).type_declaration), "u8[4]");
 }
+
+//see /docs/compiler/parser/definitions.md#dividing-a-path
+TEST(enums, value_without_a_valid_name) {
+    const std::string source = "enum side { left } func f() { ";
+    expect_errors(source + "side:::left; }", "1:37 The enum `side` has no name `:`.\n");
+    expect_errors(source + "side::>; }", "1:37 The enum `side` has no name `>`.\n");
+    //the part between the enum and the name is not a name either
+    expect_errors(source + "side::<::left; }", "1:31 Could not parse expression. Unknown token found.\n");
+}

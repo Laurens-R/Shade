@@ -29,20 +29,33 @@ namespace shade {
             };
 
             function_context &p_context;
-            /// The variables that are moved somewhere in the function.
+            std::span<const ast_node *const> p_statements;
+            /// Whether the two lists below are filled.
+            bool p_has_found_moves = false;
+            /// The variables that are moved with `<-` or `return` somewhere in the function.
             std::vector<variable_identity> p_moved_variables;
+            /// The ones that a lambda in the function refers to.
+            std::vector<variable_identity> p_captured_variables;
             std::vector<variable_flag> p_flags;
 
-            void find_moves(const ast_node &node);
+            void add_moves(const ast_node &node);
+            /// Fills both lists, the first time that one of them is needed. Many functions have no variable for which it matters.
+            void find_moves();
 
-            /// Remembers the variable if the value is one, or the variables in the branches of a `? :`.
-            void add_moved_value(const ast_node &value);
+            /// Adds the variable if the value is one, or the variables in the branches of a `? :`.
+            static void add_moved_value(const ast_node &value, std::vector<variable_identity> &variables);
+
+            /// Whether the variable has no value after some move, and nothing in the variable itself tells so.
+            [[nodiscard]] bool can_lose_value(const variable_identity &variable);
 
         public:
             explicit variable_flags(function_context &context);
 
-            /// Must be done with the statements of the function before any code is emitted, because a flag already gets its value at the declaration.
-            void find_moves(std::span<const ast_node *const> statements);
+            /// All statements of the function, in which a variable can be moved or captured. Must be done before any code is emitted, because a flag already gets its value at the declaration. The list must exist until the function is complete.
+            void set_statements(std::span<const ast_node *const> statements);
+
+            /// Whether a lambda refers to this variable, so that it can still read it after a move. Must be the same rule as in the code analysis, which reports a variable without a zero value.
+            [[nodiscard]] bool is_captured_by_reference(const variable_identity &variable);
 
             /// Gives the variable a flag with this value.
             void add(const variable_identity &variable, bool has_value);

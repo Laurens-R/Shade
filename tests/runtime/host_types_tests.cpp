@@ -398,6 +398,26 @@ func f(owned ref point a) -> owned ref point[] { return null; }
     EXPECT_FALSE((runtime.find_function<void(owned_array<int32_t>, array<const int32_t>, owned_array<int32_t>, owned_array<const int32_t>)>("a")));
 }
 
+TEST(host_types, constant_field) {
+    struct part {
+        const int32_t id;
+        const std::array<color, 2> colors;
+        const reference<point> place;
+    };
+
+    const auto get_errors = [](const std::string_view source) {
+        runtime runtime;
+        runtime.add_struct<point>("point").field<&point::x>("x").field<&point::y>("y");
+        runtime.add_enum<color>("color");
+        runtime.add_struct<part>("part").field<&part::id>("id").field<&part::colors>("colors").field<&part::place>("place");
+
+        return load(runtime, "struct point { i32 x; i32 y; } enum u8 color { red, green = 5 }\n" + std::string(source));
+    };
+
+    EXPECT_EQ(get_errors("struct part { const i32 id; const color[2] colors; ref point place; }"), "");
+    EXPECT_NE(get_errors("struct part { i32 id; const color[2] colors; ref point place; }").find("has the type `const i32` in the host, and `i32` in the program."), std::string::npos);
+}
+
 TEST(host_types, wrong_use) {
     runtime runtime;
     auto registration = runtime.add_struct<point>("point");

@@ -26,12 +26,15 @@
 #include "instructions/float_instructions.hpp"
 #include "instructions/integer_instructions.hpp"
 #include "instructions/memory_instructions.hpp"
+#include "list_storage.hpp"
 
 namespace shade {
     /// Fills a function with blocks and instructions. The members give access to the instructions of each domain, as in `builder.integers.add(left, right)`.
     class function_builder {
         private:
             instruction_writer p_writer;
+            /// `nullptr` if the lists of the function only have their own memory.
+            list_storage *p_lists;
 
         public:
             constant_instructions constants;
@@ -47,8 +50,11 @@ namespace shade {
             /// Adds a function without code to a program. A builder can then fill it.
             static function_number add_function(bytecode_program &program, const std::string &name, const function_signature &signature);
 
-            /// The function must be in the program already, with its signature. Adds the first block, with the parameters of the function, and continues there.
-            function_builder(bytecode_program &program, function_number function);
+            /// The number of a signature for a call to an address. Two calls with the same signature share it.
+            signature_number add_signature(const function_signature &signature);
+
+            /// The function must be in the program already, with its signature. Adds the first block, with the parameters of the function and the object after them, and continues there. The storage is only used if `finish` is called at the end.
+            function_builder(bytecode_program &program, function_number function, list_storage *lists = nullptr);
 
             //the domains refer to the writer in this object
             function_builder(const function_builder &) = delete;
@@ -76,6 +82,9 @@ namespace shade {
             void set_position(const bytecode_position &position);
 
             [[nodiscard]] bytecode_type get_type(register_number value) const;
+
+            /// Gives the lists of the function their final size, and their memory back to the storage. Nothing can be added after this.
+            void finish();
     };
 } // shade
 

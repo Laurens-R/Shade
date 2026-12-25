@@ -8,6 +8,7 @@
 #include <span>
 
 #include <shared/bytecode/bytecode_number.hpp>
+#include <shared/bytecode/code_place.hpp>
 
 namespace shade {
     class function_context;
@@ -32,6 +33,9 @@ namespace shade {
 
             /// Emits the condition of an `if`, and releases its temporary values directly afterwards.
             register_number emit_condition(const ast_node &node);
+
+            /// The same for the condition of an `else if`. The place is before the whole `if`.
+            register_number emit_optional_condition(const ast_node &node, const code_place &place_before);
 
             /// The same for the condition of a loop, which is calculated before each pass.
             register_number emit_loop_condition(const ast_node &node);

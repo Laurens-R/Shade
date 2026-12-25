@@ -356,8 +356,7 @@ TEST(parser_analysis, damaged_source_does_not_crash) {
 
         for (const std::string_view replacement : {"(", ")", "{", "}", ";", ",", "=", "::", "<", "-", "[]"}) {
             auto replaced = tokens;
-            replaced[index].text = replacement;
-            replaced[index].kind = shade::token_kind::symbol;
+            replaced[index] = shade::language_token(shade::cstring(replacement), shade::token_kind::symbol, tokens[index].line, tokens[index].column);
             EXPECT_NO_THROW(parse(replaced)) << replacement;
         }
     }

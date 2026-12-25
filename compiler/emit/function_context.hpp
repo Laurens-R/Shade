@@ -28,8 +28,11 @@
 #include "zero_values.hpp"
 
 namespace shade {
+    class constant_texts;
     class release_function_emitter;
+    class share_function_emitter;
     class step_function_emitter;
+    class text_count_emitter;
     struct function_definition;
     struct language_token;
     struct source_position;
@@ -53,6 +56,9 @@ namespace shade {
             module_variable_states &variable_states;
             step_function_emitter &step_functions;
             release_function_emitter &release_functions;
+            constant_texts &texts;
+            text_count_emitter &text_counts;
+            share_function_emitter &share_functions;
             /// The function that is emitted. `nullptr` for the start function.
             const function_definition *function;
             expression_emitter expressions;
@@ -66,7 +72,7 @@ namespace shade {
             variable_flags flags;
             /// Which fields already got a value from the constructor that is emitted.
             constructor_fields fields;
-            /// Only in a method: the slot with the address of `this`.
+            /// Only in a method: the slot with the address of the struct that it belongs to. For a lambda, that is the struct with the captured variables, and not `this`.
             std::optional<slot_number> this_slot;
             /// Only if the function returns a struct or fixed array: the address where the result must be stored.
             std::optional<register_number> result_address;

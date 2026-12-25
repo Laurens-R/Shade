@@ -6,6 +6,7 @@
 #define SHADE_COMPARISON_OPERATIONS_HPP
 
 #include "comparison_kind.hpp"
+#include "machine_constant.hpp"
 #include "machine_label.hpp"
 #include "machine_register.hpp"
 
@@ -22,9 +23,11 @@ namespace shade {
 
             /// Gives an `i8` that is 0 or 1.
             void compare(integer_comparison kind, machine_register result, machine_register left, machine_register right) const;
+            void compare(integer_comparison kind, machine_register result, machine_register left, machine_constant right) const;
             void compare(float_comparison kind, machine_register result, machine_register left, machine_register right) const;
             /// Jumps if the comparison is true.
             void jump_if(integer_comparison kind, machine_register left, machine_register right, machine_label target) const;
+            void jump_if(integer_comparison kind, machine_register left, machine_constant right, machine_label target) const;
             void jump_if(float_comparison kind, machine_register left, machine_register right, machine_label target) const;
     };
 } // shade

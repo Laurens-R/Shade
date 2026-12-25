@@ -25,10 +25,13 @@ namespace shade {
             static bool is_in_memory(const bytecode_program &program, std::string_view type);
 
             /// The function gets these registers before those of its parameters.
-            static std::optional<std::string> check_signature(const bytecode_program &program, const function_declaration &declaration, const function_signature &signature, std::vector<bytecode_type> first_registers = {});
+            static std::optional<std::string> check_signature(const bytecode_program &program, const function_declaration &declaration, const function_signature &signature, std::vector<bytecode_type> first_registers = {}, bool has_object = false);
 
         public:
-            /// Returns the first error in the functions of the host, the functions that it can call, and the constructors. Empty if all are correct. The declarations must be checked before.
+            /// Whether the host can use a function value: in a declaration, a field or a constructor, at any depth. It can then own one, so the program must have the functions that release it.
+            [[nodiscard]] static bool uses_function_value(const bytecode_program &program);
+
+            /// Returns the first error in the functions of the host, the functions that it can call, the constructors, and the functions for its function types. Empty if all are correct. The declarations must be checked before.
             [[nodiscard]] static std::optional<std::string> find_error(const bytecode_program &program);
     };
 } // shade

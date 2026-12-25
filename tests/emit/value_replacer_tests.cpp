@@ -305,6 +305,25 @@ TEST(value_replacer, target_is_only_watched_if_it_can_be_released) {
     EXPECT_TRUE(is_watched("h.q := new pair();"));
 }
 
+TEST(value_replacer, target_with_a_function_value) {
+    //its type does not tell what is released, so it counts as a type with a destructor that can own anything
+    const auto is_watched = [](const std::string_view assignment) {
+        const auto code = emitted_source(std::format("struct holder {{ owned ref func() f; ref func() g; }} holder a; func make() -> owned ref func() {{ return null; }} func other(ref holder h, (owned ref func())[] items, bool c) {{ holder local; {} }}", assignment)).describe_code("other");
+        EXPECT_EQ(code.contains("start_watch"), code.contains("end_watch"));
+
+        return code.contains("start_watch");
+    };
+
+    EXPECT_TRUE(is_watched("h.f := () { };"));
+    EXPECT_TRUE(is_watched("h.f <- make();"));
+    EXPECT_TRUE(is_watched("h.f := c ? () { } : null;"));
+    EXPECT_TRUE(is_watched("items[0] := () { };"));
+    EXPECT_FALSE(is_watched("h.f := null;"));
+    EXPECT_FALSE(is_watched("a.f := () { };"));
+    EXPECT_FALSE(is_watched("local.f <- make();"));
+    EXPECT_FALSE(is_watched("h.g := () { };"));
+}
+
 TEST(value_replacer, target_is_watched_if_the_old_object_can_own_it) {
     //no destructor or constructor can run here
     const auto is_watched = [](const std::string_view assignment) {

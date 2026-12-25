@@ -17,10 +17,13 @@
 #include "../../meta/type_definition.hpp"
 #include "../../meta/variable_definition.hpp"
 #include "../definition_numbers.hpp"
+#include "../texts/text_count_emitter.hpp"
+#include "../type_translator.hpp"
+#include "release_emitter.hpp"
 #include "release_rules.hpp"
 
 namespace shade {
-    step_function_emitter::step_function_emitter(bytecode_program &program, const definition_numbers &numbers) : p_program(program), p_numbers(numbers) {
+    step_function_emitter::step_function_emitter(bytecode_program &program, const definition_numbers &numbers, text_count_emitter &text_counts, list_storage &lists) : p_program(program), p_numbers(numbers), p_text_counts(text_counts), p_lists(lists) {
     }
 
     const function_signature &step_function_emitter::get_signature() {
@@ -64,9 +67,49 @@ namespace shade {
         return builder.integers.multiply(length, builder.constants.integer(bytecode_type::i64, element_step_count));
     }
 
+    void step_function_emitter::emit_text(function_builder &builder, const register_number address) {
+        const auto text = builder.memory.load(bytecode_type::address, address);
+        //a destructor that can still reach the string must not find a text that is gone
+        builder.memory.store(address, builder.constants.address(0));
+        builder.calls.call(p_text_counts.get_release_function(), {text});
+    }
+
+    void step_function_emitter::emit_function_value(function_builder &builder, const type_expression &type, const register_number address) {
+        const auto object = builder.memory.load(bytecode_type::address, address, address_size);
+        //code that can still reach the owner must not release the same object again
+        release_emitter::store_null(builder, type, address);
+        const auto object_block = builder.add_block();
+        const auto end = builder.add_block();
+        const auto has_object = builder.comparisons.not_equal(object, builder.constants.address(0));
+        builder.block_ends.branch(has_object, {.block = object_block, .arguments = {}}, {.block = end, .arguments = {}});
+
+        builder.set_block(object_block);
+        const auto release_address = builder.memory.load(bytecode_type::address, object);
+        const auto add_block = builder.add_block({bytecode_type::i64});
+        const auto has_step = builder.comparisons.not_equal(release_address, builder.constants.address(0));
+        const auto one_step = builder.constants.integer(bytecode_type::i64, 1);
+        const auto no_step = builder.constants.integer(bytecode_type::i64, 0);
+        builder.block_ends.branch(has_step, {.block = add_block, .arguments = {one_step}}, {.block = add_block, .arguments = {no_step}});
+
+        builder.set_block(add_block);
+        builder.calls.call_runtime(runtime_function::add_released, {object, release_address, builder.get_parameter(add_block, 0)});
+        builder.block_ends.jump(end);
+        builder.set_block(end);
+    }
+
     void step_function_emitter::emit_step(function_builder &builder, const type_expression &type, const register_number address, const register_number step) {
+        if (type_translator::is_text(type)) {
+            emit_text(builder, address);
+            return;
+        }
+
         if (!type.is_owned) {
             builder.calls.call(get_function(type), {address, step});
+            return;
+        }
+
+        if (type.is_function()) {
+            emit_function_value(builder, type, address);
             return;
         }
 
@@ -138,6 +181,38 @@ namespace shade {
         }
     }
 
+    void step_function_emitter::emit_lambda(function_builder &builder, const type_expression &type) {
+        for (const auto &field : type.type->fields | std::views::reverse) {
+            const size_t step_count = release_rules::get_step_count(field.type_declaration);
+
+            if (step_count == 0) {
+                continue;
+            }
+
+            const auto address = builder.constants.offset_address(builder.get_parameter(block_number{0}, 0), field.offset);
+            const auto last_step = builder.constants.integer(bytecode_type::i64, step_count);
+
+            if (step_count == 1) {
+                emit_step(builder, field.type_declaration, address, last_step);
+                continue;
+            }
+
+            const auto body = builder.add_block({bytecode_type::i64});
+            const auto end = builder.add_block();
+            builder.block_ends.jump(body, {last_step});
+
+            builder.set_block(body);
+            const auto step = builder.get_parameter(body, 0);
+            emit_step(builder, field.type_declaration, address, step);
+            const auto next_step = builder.integers.subtract(step, builder.constants.integer(bytecode_type::i64, 1));
+            const auto has_next_step = builder.comparisons.not_equal(next_step, builder.constants.integer(bytecode_type::i64, 0));
+            builder.block_ends.branch(has_next_step, {.block = body, .arguments = {next_step}}, {.block = end, .arguments = {}});
+            builder.set_block(end);
+        }
+
+        builder.block_ends.return_values();
+    }
+
     void step_function_emitter::emit_elements(function_builder &builder, const type_expression &element_type) {
         const auto address = builder.get_parameter(block_number{0}, 0);
         const auto one = builder.constants.integer(bytecode_type::i64, 1);
@@ -153,13 +228,20 @@ namespace shade {
         for (; p_emitted_count < p_functions.size(); ++p_emitted_count) {
             //a copy, because the code can add functions to the list
             const auto [type, is_for_elements, number] = p_functions[p_emitted_count];
-            function_builder builder(p_program, number);
+            function_builder builder(p_program, number, &p_lists);
 
             if (is_for_elements) {
                 emit_elements(builder, type);
+            } else if (type_translator::is_text(type)) {
+                emit_text(builder, builder.get_parameter(block_number{0}, 0));
+                builder.block_ends.return_values();
+            } else if (type.type->is_lambda()) {
+                emit_lambda(builder, type);
             } else {
                 emit_struct(builder, type);
             }
+
+            builder.finish();
         }
     }
 } // shade

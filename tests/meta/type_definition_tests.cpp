@@ -60,7 +60,7 @@ TEST(type_definition, primitive_sizes) {
     const std::vector<std::pair<primitive_types, size_t>> expected_sizes = {
         {primitive_types::boolean, 1}, {primitive_types::u8, 1}, {primitive_types::i8, 1},
         {primitive_types::u16, 2}, {primitive_types::i16, 2},
-        {primitive_types::u32, 4}, {primitive_types::i32, 4}, {primitive_types::f32, 4},
+        {primitive_types::u32, 4}, {primitive_types::i32, 4}, {primitive_types::f32, 4}, {primitive_types::character, 4},
         {primitive_types::u64, 8}, {primitive_types::i64, 8}, {primitive_types::f64, 8},
         {primitive_types::string, 16}
     };
@@ -373,4 +373,20 @@ TEST_F(type_definition_generics, methods_belong_to_the_monomorphized_type_once_i
     EXPECT_EQ(method->parent_path, added_type->full_path);
     EXPECT_EQ(method->full_path, added_type->full_path + "::get");
     EXPECT_EQ(box_type.find_method("get")->full_path, "m::box::get");
+}
+
+TEST_F(type_definition_layout, contents_of_a_struct_with_a_known_layout) {
+    auto enum_type = type_definition::create("e");
+    enum_type.is_struct = false;
+    enum_type.is_enum = true;
+
+    auto struct_type = type_definition::create("s");
+    struct_type.add_field("value", {.type = &enum_type});
+    struct_type.add_field("count", {.type = &i32_type});
+    struct_type.are_fields_known = true;
+    struct_type.set_layout_known();
+
+    EXPECT_TRUE(struct_type.contains_by_value(enum_type));
+    EXPECT_TRUE(struct_type.contains_by_value(i32_type));
+    EXPECT_FALSE(struct_type.contains_by_value(i64_type));
 }

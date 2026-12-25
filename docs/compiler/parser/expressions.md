@@ -107,7 +107,7 @@ The parser goes through the tokens from left to right. For each token, the first
 6. **`.`, `[` or `(` directly after an operand**: takes that operand from the list, and replaces it by the whole chain that starts there, see [Chains](chains.md#chains).
 7. **`this`**: becomes a `this_reference`. It is an error outside a method.
 8. **Name of a primitive type, `ptr` or an enum, with a `(` after it**: becomes an explicit conversion, see [Explicit conversions](#explicit-conversions). For an enum, the name is a path, and found as a type.
-9. **`length` with a `(` after it**: becomes a `length_of_statement`, see [Length](#length).
+9. **`length`, `byte_length` or `substring` with a `(` after it**: becomes a `length_of_statement`, `byte_length` or `substring`, see [Length](#length).
 10. **`sizeof` with a `(` after it**: becomes a `sizeof_statement`, see [Size of a type](#size-of-a-type).
 11. **`?`**: takes everything before it as its condition, see [Conditional expressions](#conditional-expressions).
 12. **Variable**: becomes a reference to the variable that is found. A reference to a [constant](constants.md#using-a-constant) has its value in `constant_value`. A path that is not a variable, and of which the part before the last `::` is an enum, becomes an `enum_value` instead, see [Enum values](#enum-values).
@@ -176,6 +176,8 @@ length(items)   length_of_statement "length"     u64
 - `length` is a keyword, so a variable or function cannot hide it. Without a `(` after it, it is an unexpected token.
 - It is not a constant, also if the value is a fixed array: `i32[n][length(row)]` is an `i32[][]`. The [specification](../../language/types/arrays.md#arrays) only allows literals, `sizeof` and `const` variables in a size that is known during compilation.
 - The value is always calculated, also if its type already gives the length. A later step can leave that out if it makes no difference.
+
+`parse_length` also handles `byte_length(s)`, with the same rules and [`check_byte_length`](../type-checker.md#length). `parse_substring` handles `substring(s, start, count)`. It needs exactly three values, and gives a `string`. A character literal for the start or count becomes an `i64`.
 
 ### Increment and decrement
 
@@ -392,6 +394,9 @@ The lexer produces `<<` and `>>` as two separate tokens. Combining them is the t
 - A unary operator takes one operand, and all other operators take two. A `++` or `--` before its operand has the same level as the other unary operators, and stores the operand as child 0. `return` and `exit` are not part of the list, because each takes the whole expression after it, see [step 1](#1-declaration-or-assignment).
 - The conditional expression `? :` is not an operator in this algorithm. It takes the condition from the list, and both branches are complete expressions, see [Conditional expressions](#conditional-expressions). Operators around it therefore do not affect the branches.
 - As soon as an operator has its operands, the [type checker](../type-checker.md#operators) gives its type. Operands that need another type get a `conversion` node around them.
+- An expression of one node, such as `5` or `x`, is already a tree, so it is returned at once.
+- Nodes are large, so they stay in the flat list until they become an operand. The algorithm orders their positions in the list.
+- An operand that already has the right type is not touched. `value_converter::has_type` tells whether that is the case.
 - Exactly one node must remain. If there are more, an operator or `,` is missing, as in `1 2`, and this is logged as an error.
 
 `10 * 20 / 12` becomes the following tree. The operators have the same level, so they are grouped from left to right:

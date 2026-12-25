@@ -18,7 +18,9 @@
 #include <string_view>
 #include <thread>
 #include <type_traits>
+#include <typeindex>
 #include <typeinfo>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -28,13 +30,15 @@
 #include <shared/bytecode/bytecode_program.hpp>
 #include <shared/bytecode/callable_function.hpp>
 #include <shared/bytecode/function_declaration.hpp>
-#include <shared/bytecode/struct_description.hpp>
+#include <shared/bytecode/function_type_description.hpp>
 
 #include "function.hpp"
+#include "host/function_creator.hpp"
 #include "host/host_declaration.hpp"
 #include "host/host_function.hpp"
 #include "host/host_function_list.hpp"
 #include "host/host_function_maker.hpp"
+#include "host/host_function_object_list.hpp"
 #include "host/host_type.hpp"
 #include "host/host_type_list.hpp"
 #include "host/object_creator.hpp"
@@ -45,10 +49,12 @@
 #include "memory/memory_origin.hpp"
 #include "memory/memory_usage.hpp"
 #include "owned_array.hpp"
+#include "owned_function.hpp"
 #include "owned_reference.hpp"
 #include "program_exit.hpp"
 #include "program_state.hpp"
 #include "runtime_error.hpp"
+#include "runtime_string.hpp"
 #include "value.hpp"
 
 namespace shade {
@@ -67,10 +73,17 @@ namespace shade {
             c_function_finder p_c_functions{*this};
             std::unique_ptr<machine_program> p_program;
             std::vector<callable_function> p_callable_functions;
+            /// The function types that the host can make a value of.
+            std::vector<function_type_description> p_function_types;
+            /// The address of the function that calls a value of the host, for each C++ function type that has been used.
+            std::unordered_map<std::type_index, uint64_t> p_host_value_functions;
+            /// The function values of the host that still exist.
+            host_function_object_list p_host_objects;
             std::optional<function_number> p_start_function;
             std::optional<function_number> p_end_function;
             std::optional<function_number> p_release_object_function;
             std::optional<function_number> p_release_value_function;
+            std::optional<function_number> p_release_host_value_function;
             /// The blocks that were left after the end function.
             std::vector<memory_origin> p_remaining_origins;
             /// The names of the source files, for the errors.
@@ -102,7 +115,7 @@ namespace shade {
             [[nodiscard]] std::expected<int32_t, runtime_error> get_result() const;
             [[noreturn]] void throw_result() const;
             /// Runs one of the functions that release something. If the program ends, the next call of the host throws that.
-            void release(function_number release_function, const struct_description &type, const void *address);
+            void release(function_number release_function, uint64_t address, uint64_t step_function, size_t step_count);
 
             template <typename result, typename... parameters>
             static host_declaration create_declaration(const std::string_view path, result (*)(parameters...)) {
@@ -110,7 +123,9 @@ namespace shade {
             }
 
             friend class function_call;
+            friend class function_creator;
             friend class host_call_guard;
+            friend class host_value_calls;
             friend class object_creator;
             friend class value_release;
 
@@ -118,7 +133,7 @@ namespace shade {
             explicit runtime() = default;
             runtime(const runtime &) = delete;
             runtime &operator=(const runtime &) = delete;
-            /// Does the same as `end`, and gives back all memory. A value that the host still owns must not exist anymore.
+            /// Does the same as `end`, destroys the functions of `create_function` that are left, and gives back all memory. A value that the host still owns must not exist anymore.
             ~runtime();
 
             /// Connects a function of C++ to the function with `@external_host` that has this path. The types are derived from the function. Throws a `std::logic_error` after `load`, or if the function is registered twice.
@@ -136,7 +151,7 @@ namespace shade {
             /// Connects a struct of C++ to the struct with this path. Every field must be registered with the result. Throws a `std::logic_error` after `load`, or if the type or path is registered twice.
             template <typename type>
             struct_registration<type> add_struct(const std::string_view path) {
-                static_assert(std::is_class_v<type> && memory_host_type<type>::exists, "A registered struct must have a standard layout, and be trivially copyable. With a field that has an owner, it must be possible to move it, and not to copy it.");
+                static_assert(std::is_class_v<type> && memory_host_type<type>::exists, "A registered struct must have a standard layout, and it must be possible to move it.");
                 check_is_created("add_struct");
 
                 return struct_registration<type>(p_host_types, p_host_types.add_struct({.path = std::string(path), .type = typeid(type), .size = std::is_empty_v<type> ? 0 : sizeof(type), .alignment = alignof(type)}));
@@ -170,6 +185,9 @@ namespace shade {
             /// From now on, a request that needs more in total fails, as if there is no memory left. Also possible before `load`.
             void set_memory_limit(size_t bytes);
 
+            /// Creates a string with a copy of the text. Each sequence of bytes that is not valid UTF-8 becomes �. Throws a `runtime_error` if there is no memory left, and a `std::logic_error` if the program cannot be used now.
+            [[nodiscard]] runtime_string create_string(std::string_view text);
+
             /// Creates an object with its own memory. If the struct has constructors in Shade, it calls the one with exactly these parameters. Without one, the argument is one value, or nothing for the zero value. Null if there is no memory left. Throws a `std::logic_error` if the program cannot be used now, or if the arguments do not fit.
             template <typename type, typename... argument_types>
             [[nodiscard]] owned_reference<type> create_object(argument_types... arguments) {
@@ -202,7 +220,15 @@ namespace shade {
                 return object_creator(*this).create_array<type>(std::move(elements));
             }
 
-            /// Finds a function of the program by its path and types, as in `find_function<void(double)>("game::update")`. Empty if there is none. Throws a `std::logic_error` if no program is loaded.
+            /// Makes a function value out of a lambda or function object of C++, as in `create_function<void(int32_t)>([&](int32_t value) { })`. It is moved to the memory of the program, and destroyed when the value is released, or else by the destructor of the runtime. If it can be called with a `shade::runtime &` before the other arguments, it gets the runtime. Throws a `runtime_error` if there is no memory left, and a `std::logic_error` if the program cannot be used now, or if it has no such function type that the host can use.
+            template <typename type, typename callable_type>
+            [[nodiscard]] owned_function<type> create_function(callable_type callable) {
+                check_is_callable();
+
+                return function_creator(*this).create<type>(std::move(callable));
+            }
+
+            /// Finds a function of the program by its path and types, as in `find_function<void(double)>("game::update")`. Empty if there is none. Throws a `std::logic_error` if no program is loaded, or if two functions are the same for C++.
             template <typename type>
             [[nodiscard]] std::optional<function<type>> find_function(const std::string_view path) const {
                 const auto address = find_function_address(create_declaration(path, static_cast<type *>(nullptr)));

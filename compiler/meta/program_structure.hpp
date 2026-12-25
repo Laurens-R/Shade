@@ -7,11 +7,10 @@
 
 #include <cstddef>
 #include <span>
-#include <string>
-#include <unordered_map>
 #include <vector>
 
 #include "../../shared/utils/cstring.hpp"
+#include "../../shared/utils/text_hash.hpp"
 #include "../lang/path_utils.hpp"
 
 #include "function_definition.hpp"
@@ -26,10 +25,10 @@ namespace shade {
             std::vector<function_definition *> p_registered_functions;
             std::vector<module_definition *> p_registered_modules;
             /// Structs can have the same path if they have a different number of generic parameters.
-            std::unordered_map<std::string, std::vector<type_definition *>> p_registered_type_mapping;
+            text_map<std::vector<type_definition *>> p_registered_type_mapping;
             /// Functions can have the same path if their parameter types differ.
-            std::unordered_map<std::string, std::vector<function_definition *>> p_registered_function_mapping;
-            std::unordered_map<std::string, size_t> p_registered_module_mapping;
+            text_map<std::vector<function_definition *>> p_registered_function_mapping;
+            text_map<size_t> p_registered_module_mapping;
 
             module_definition p_global_module;
             instance_queue p_instance_queue;

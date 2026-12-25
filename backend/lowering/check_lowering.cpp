@@ -14,7 +14,7 @@
 namespace shade {
     namespace {
         void fail_if_zero(lowering_context &context, const instruction &instruction, const machine_register value, const execution_error_kind error) {
-            context.code.comparisons.jump_if(integer_comparison::equal, value, context.create_constant(value.type, 0), context.add_failure(instruction, error));
+            context.code.control.jump_if_false(value, context.add_failure(instruction, error));
         }
     }
 

@@ -20,7 +20,10 @@
 #include "../creation/first_value_emitter.hpp"
 #include "../creation/new_array_emitter.hpp"
 #include "../creation/new_object_emitter.hpp"
+#include "../emitted_function.hpp"
 #include "../expressions/conditional_expression_emitter.hpp"
+#include "../expressions/function_value_emitter.hpp"
+#include "../expressions/lambda_emitter.hpp"
 #include "../expressions/moved_value_emitter.hpp"
 #include "../function_context.hpp"
 #include "../lifetimes/release_emitter.hpp"
@@ -28,28 +31,41 @@
 #include "../place_emitter.hpp"
 #include "../reference_emitter.hpp"
 #include "../temporary_places.hpp"
+#include "../texts/emitted_text.hpp"
+#include "../texts/share_function_emitter.hpp"
+#include "../texts/text_emitter.hpp"
+#include "../type_translator.hpp"
 #include "array_copy_emitter.hpp"
 #include "moved_array_replacer.hpp"
+#include "value_assignment_emitter.hpp"
 #include "zero_value_replacer.hpp"
 
 namespace shade {
     value_replacer::value_replacer(function_context &context) : p_context(context) {
     }
 
-    void value_replacer::release_object(const type_expression &type, const register_number address, const source_position &position) {
-        auto &builder = p_context.builder;
-        const auto null_address = [&] { builder.memory.store(address, builder.constants.address(0)); };
+    void value_replacer::change_owner(const type_expression &type, const register_number address, const std::function<void()> &emit_change, const source_position &position) {
+        release_emitter releases(p_context);
 
         if (type.is_array()) {
             const auto array = array_reference_emitter(p_context).load(address);
-            null_address();
-            release_emitter(p_context).emit_array(type, array, position);
+            emit_change();
+            releases.emit_array(type, array, position);
             return;
         }
 
-        const auto object = builder.memory.load(bytecode_type::address, address);
-        null_address();
-        release_emitter(p_context).emit_object(type, object, position);
+        const auto object = p_context.builder.memory.load(bytecode_type::address, address, type.is_function() ? address_size : 0);
+        emit_change();
+
+        if (type.is_function()) {
+            releases.emit_function(object, position);
+        } else {
+            releases.emit_object(type, object, position);
+        }
+    }
+
+    void value_replacer::release_object(const type_expression &type, const register_number address, const source_position &position) {
+        change_owner(type, address, [&] { release_emitter::store_null(p_context.builder, type, address); }, position);
     }
 
     value_replacer::owner_place value_replacer::get_owner_place(const ast_node &target, const type_expression &type) const {
@@ -88,18 +104,12 @@ namespace shade {
     }
 
     void value_replacer::store_object(const type_expression &type, const register_number address, const std::vector<register_number> &registers, const bool can_have_object, const source_position &position) {
-        first_value_emitter values(p_context);
+        const auto store = [&] { first_value_emitter(p_context).store(address, registers); };
 
-        if (!can_have_object) {
-            values.store(address, registers);
-        } else if (type.is_array()) {
-            const auto array = array_reference_emitter(p_context).load(address);
-            values.store(address, registers);
-            release_emitter(p_context).emit_array(type, array, position);
+        if (can_have_object) {
+            change_owner(type, address, store, position);
         } else {
-            const auto object = p_context.builder.memory.load(bytecode_type::address, address);
-            values.store(address, registers);
-            release_emitter(p_context).emit_object(type, object, position);
+            store();
         }
     }
 
@@ -161,20 +171,80 @@ namespace shade {
                 store({array.address, array.length});
                 return;
             }
+            case ast_node_types::lambda: {
+                const auto function = lambda_emitter(p_context, release, position).emit(value, true);
+                store({function.address, function.object});
+                return;
+            }
             default: {
-                const auto registers = reference_emitter(p_context).emit(value, type);
+                std::vector<register_number> registers;
+
+                if (type.is_function()) {
+                    const auto function = function_value_emitter(p_context).emit(value, true);
+                    registers = {function.address, function.object};
+                } else {
+                    registers = reference_emitter(p_context).emit(value, type);
+                }
+
                 release();
                 store(registers);
             }
         }
     }
 
-    bool value_replacer::swaps_elements(const ast_node &assignment, const type_expression &type) {
-        return assignment.value == spelling::variables::assignment && assignment.get_child_node(1).related_type_expression->is_dynamic_array() && release_rules::runs_destructor(type);
+    bool value_replacer::replaces_elements(const ast_node &assignment, const type_expression &type) {
+        const auto &value = assignment.get_child_node(1);
+        const bool copies_array = assignment.value == spelling::variables::assignment && value.related_type_expression->is_dynamic_array();
+
+        return copies_array && (release_rules::runs_destructor(type) || !array_copy_emitter::has_new_elements(value));
+    }
+
+    bool value_replacer::copies_value(const ast_node &assignment) {
+        const auto &value = assignment.get_child_node(1);
+
+        return assignment.value == spelling::variables::assignment && !value.related_type_expression->is_dynamic_array() && !value_assignment_emitter::has_new_value(value);
+    }
+
+    void value_replacer::emit_if_other_place(const register_number target, const register_number source, const std::function<void()> &emit_code) {
+        auto &builder = p_context.builder;
+        const auto is_other_place = builder.comparisons.not_equal(target, source);
+        const auto code = builder.add_block();
+        const auto end = builder.add_block();
+        builder.block_ends.branch(is_other_place, {.block = code, .arguments = {}}, {.block = end, .arguments = {}});
+
+        builder.set_block(code);
+        emit_code();
+        builder.block_ends.jump(end);
+        builder.set_block(end);
+    }
+
+    void value_replacer::replace_with_copy(const type_expression &type, const register_number address, const register_number source, const variable_identity &variable, const source_position &position) {
+        //the release stores null in the old value, which would also change the new one if they are the same
+        emit_if_other_place(address, source, [&] {
+            //both can have the same texts, so these are shared before the old value is released
+            p_context.set_position(position);
+            p_context.share_functions.emit(p_context.builder, type, source);
+            p_context.flags.emit_if_set(variable, [&] { release_emitter(p_context).emit(type, address, position); });
+            first_value_emitter(p_context).copy(type, address, source);
+        });
     }
 
     bool value_replacer::moves_array(const ast_node &assignment, const type_expression &type) {
         return assignment.value == spelling::variables::move_assignment && type.contains_fixed_array();
+    }
+
+    void value_replacer::replace_text(const ast_node &assignment, const register_number address, const source_position &position) {
+        const auto &value = assignment.get_child_node(1);
+        text_emitter texts(p_context);
+        const auto text = assignment.value == spelling::variables::move_assignment ? texts.emit_moved(value) : texts.emit_kept(value);
+        store_text(text, address, position);
+    }
+
+    void value_replacer::store_text(const emitted_text &text, const register_number address, const source_position &position) {
+        //only now, because the code of the new value can have moved or replaced the old one
+        const auto old_text = p_context.builder.memory.load(bytecode_type::address, address);
+        release_emitter(p_context).emit_text(old_text, position);
+        first_value_emitter(p_context).store(address, {text.address, text.length});
     }
 
     void value_replacer::replace_value(const ast_node &assignment, const type_expression &type) {
@@ -182,9 +252,15 @@ namespace shade {
         const auto variable = p_context.fields.get_identity(target);
         const auto address = p_context.places.emit(target);
         const source_position position = function_context::get_position(*assignment.token);
+
+        if (type_translator::is_text(type)) {
+            replace_text(assignment, address, position);
+            return;
+        }
+
         const bool is_first_value = p_context.fields.is_first_value(target);
 
-        if (!is_first_value && swaps_elements(assignment, type)) {
+        if (!is_first_value && replaces_elements(assignment, type)) {
             array_copy_emitter(p_context).emit_replacement(assignment.get_child_node(1), type, address, variable, position);
             p_context.flags.set(variable, true);
             return;
@@ -192,6 +268,12 @@ namespace shade {
 
         if (moves_array(assignment, type)) {
             moved_array_replacer(p_context, variable, position, place_emitter::is_in_variable(target)).emit(assignment.get_child_node(1), type, address, !is_first_value);
+            p_context.flags.set(variable, true);
+            return;
+        }
+
+        if (!is_first_value && copies_value(assignment)) {
+            replace_with_copy(type, address, p_context.places.emit(assignment.get_child_node(1)), variable, position);
             p_context.flags.set(variable, true);
             return;
         }
@@ -256,7 +338,13 @@ namespace shade {
             return;
         }
 
-        if (swaps_elements(*assignment, type)) {
+        //the value can be `null`, which has no type
+        if (type_translator::is_text(type)) {
+            replace_text(*assignment, address, position);
+            return;
+        }
+
+        if (replaces_elements(*assignment, type)) {
             array_copy_emitter(p_context).emit_replacement(assignment->get_child_node(1), type, address, {}, position);
             return;
         }
@@ -264,6 +352,11 @@ namespace shade {
         //nothing has moved a variable before its declaration
         if (moves_array(*assignment, type)) {
             moved_array_replacer(p_context, {}, position, true).emit(assignment->get_child_node(1), type, address, true);
+            return;
+        }
+
+        if (copies_value(*assignment)) {
+            replace_with_copy(type, address, p_context.places.emit(assignment->get_child_node(1)), {}, position);
             return;
         }
 
@@ -284,6 +377,8 @@ namespace shade {
             return;
         }
 
+        //this refuses the types that are not supported yet
+        type_translator::get_storage(type);
         const auto address = p_context.places.emit_storage(target);
         replace_object(assignment.get_child_node(1), type, address, get_owner_place(target, type), function_context::get_position(*assignment.token));
     }

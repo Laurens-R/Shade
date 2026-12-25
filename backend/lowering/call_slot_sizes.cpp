@@ -22,10 +22,9 @@ namespace shade {
         for (const auto &block : function.blocks) {
             for (const auto &instruction : block.instructions) {
                 if (instruction.operation == opcode::call) {
-                    sizes.memory_arguments = std::max(sizes.memory_arguments, parameter_passing::get_slot_size(instruction.operand_count));
+                    sizes.memory_arguments = std::max(sizes.memory_arguments, parameter_passing::get_slot_size(program.program.functions[instruction.reference].signature));
                 } else if (instruction.operation == opcode::call_address) {
-                    //the first operand is the address
-                    sizes.memory_arguments = std::max(sizes.memory_arguments, parameter_passing::get_slot_size(instruction.operand_count - 1));
+                    sizes.memory_arguments = std::max(sizes.memory_arguments, parameter_passing::get_slot_size(program.program.signatures[instruction.reference]));
                 } else if (instruction.operation == opcode::call_external && std::holds_alternative<c_target>(program.targets[instruction.reference])) {
                     const auto c_call = c_call_operations::get_slot_sizes(c_call_lowering::create_signature(program.program, function, instruction));
                     sizes.c_calls.arguments = std::max(sizes.c_calls.arguments, c_call.arguments);

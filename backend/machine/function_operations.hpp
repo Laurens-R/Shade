@@ -39,6 +39,8 @@ namespace shade {
 
             void call(const machine_function &function, const std::vector<machine_register> &arguments, const std::vector<machine_register> &results) const;
             void call_address(machine_register address, const machine_signature &signature, const std::vector<machine_register> &arguments, const std::vector<machine_register> &results) const;
+            /// The address to which the current function returns. The function then keeps the frame pointer.
+            void return_address(machine_register result) const;
             void return_values(const std::vector<machine_register> &values) const;
             /// Ends the program: `enter` returns to C++. Both are an `i64`.
             void leave(machine_register reason, machine_register detail) const;

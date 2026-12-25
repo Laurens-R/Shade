@@ -7,4 +7,5 @@ This folder contains the design of the runtime: the environment in which the mac
 | [Host interface](host-interface.md) | how a C++ program loads and runs a Shade program, supplies functions with `@external_host`, and uses Shade values |
 | [Loading and running](loading-and-running.md) | how the runtime loads and runs a program, reports errors, and what the `shade` command does |
 | [Memory manager](memory.md) | how objects and dynamic arrays get memory, how they are released, and what the host can see of it |
+| [Strings](strings.md) | the functions for text, and strings in the host |
 | [External functions in the runtime](external-functions.md) | how the runtime finds functions of the host and of C, how errors pass through them, and how the host calls Shade |

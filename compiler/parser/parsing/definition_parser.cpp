@@ -9,8 +9,11 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <span>
+#include <string>
 #include <string_view>
+#include <tuple>
 
 #include <shared/utils/cstring.hpp>
 
@@ -436,9 +439,7 @@ namespace shade {
         const size_t name_index = variable.type_declaration.token_index_to;
         const auto full_path = get_full_path(module.full_path, variable.name);
         //a constant is registered before the variables around it, so only an earlier declaration has the conflict
-        const bool is_name_of_variable = std::ranges::any_of(module.variables, [&variable, name_index](const variable_definition &other) {
-            return !other.is_in_block && other.name == variable.name && other.type_declaration.token_index_to < name_index;
-        });
+        const bool is_name_of_variable = module.has_variable_before(variable.name, name_index);
 
         if (is_name_of_variable) {
             context.log_error(name_token.line, name_token.column, "A variable with this name already exists in this module.");
@@ -477,7 +478,7 @@ namespace shade {
             const auto &name_token = tokens[*name_index];
 
             //see /docs/compiler/parser/constants.md#constants-of-a-module
-            if (auto *const registered_variable = module.find_variable_at(*name_index)) {
+            if (auto *const registered_variable = module.find_variable_at(name_token.text, *name_index)) {
                 if (registered_variable->constant_state == layout_state::unknown) {
                     constant_expression_parser::parse_constant_type(tokens, *registered_variable, context);
                 }
@@ -536,15 +537,19 @@ namespace shade {
 
     /// Reports functions that cannot be told apart from an earlier one. Must be called when the signatures of all functions are known.
     static void report_same_functions(const std::vector<registered_function> &functions, const std::vector<language_token> &tokens, compile_context &context) {
-        for (const auto &[ranges, definition] : functions) {
-            const auto same_path = context.get_program_structure().get_function_definitions(definition->full_path);
-            const auto earlier_functions = std::ranges::subrange(same_path.begin(), std::ranges::find(same_path, definition));
-            const bool is_same = std::ranges::any_of(earlier_functions, [definition](const function_definition *earlier_function) {
-                //structs with the same name can have the same path for their methods
-                return earlier_function->related_type == definition->related_type && earlier_function->is_signature_valid && type_checker::has_same_parameters(*earlier_function, *definition);
-            });
+        //structs with the same name can have the same path for their methods, so the struct is a part of the key as well
+        std::set<std::tuple<const type_definition *, std::string, std::string>> earlier_functions;
 
-            if (is_same && definition->is_signature_valid) {
+        for (const auto &[ranges, definition] : functions) {
+            const bool is_only_one = context.get_program_structure().get_function_definitions(definition->full_path).size() == 1;
+
+            if (is_only_one || !definition->is_signature_valid) {
+                continue;
+            }
+
+            const bool is_new = earlier_functions.emplace(definition->related_type, definition->full_path.to_std_string(), type_checker::get_parameter_key(*definition)).second;
+
+            if (!is_new) {
                 const auto &name_token = tokens[ranges->get_captured_range(function_parser::get_name_key(definition->kind))->from_token_index];
                 context.log_error(name_token.line, name_token.column, get_message_for_same_function(definition->kind));
             }

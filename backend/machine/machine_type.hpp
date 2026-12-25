@@ -5,6 +5,7 @@
 #ifndef SHADE_MACHINE_TYPE_HPP
 #define SHADE_MACHINE_TYPE_HPP
 
+#include <cstddef>
 #include <cstdint>
 
 namespace shade {
@@ -17,6 +18,8 @@ namespace shade {
         f32,
         f64
     };
+
+    constexpr size_t machine_type_count = static_cast<size_t>(machine_type::f64) + 1;
 
     constexpr bool is_floating_point(const machine_type type) {
         return type == machine_type::f32 || type == machine_type::f64;

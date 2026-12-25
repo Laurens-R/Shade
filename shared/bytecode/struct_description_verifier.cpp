@@ -9,8 +9,13 @@
 #include <utility>
 
 #include "bytecode_type.hpp"
+#include "host_function_verifier.hpp"
 
 namespace shade {
+    namespace {
+        const function_signature step_signature = {.parameters = {bytecode_type::address, bytecode_type::i64}};
+    }
+
     std::optional<std::string> struct_description_verifier::check_function(const bytecode_program &program, const function_number function, const function_signature &signature, const std::string_view name) {
         if (get_index(function) >= program.functions.size()) {
             return std::format("The {} does not exist.", name);
@@ -49,7 +54,7 @@ namespace shade {
         }
 
         if (type.step_function) {
-            if (auto error = check_function(program, *type.step_function, {.parameters = {bytecode_type::address, bytecode_type::i64}}, "step function")) {
+            if (auto error = check_function(program, *type.step_function, step_signature, "step function")) {
                 return error;
             }
         }
@@ -82,6 +87,24 @@ namespace shade {
             if (auto error = check_function(program, *function, {.parameters = {bytecode_type::address, bytecode_type::address, bytecode_type::i64}}, name)) {
                 return error;
             }
+        }
+
+        if (!program.release_object_function && (!program.function_types.empty() || host_function_verifier::uses_function_value(program))) {
+            return "The function that releases an object is missing.";
+        }
+
+        if (program.release_function_value_function) {
+            if (auto error = check_function(program, *program.release_function_value_function, {.parameters = {bytecode_type::address}}, "function that releases a function value")) {
+                return error;
+            }
+        }
+
+        if (program.release_host_value_function) {
+            return check_function(program, *program.release_host_value_function, step_signature, "function that releases a value of the host");
+        }
+
+        if (!program.function_types.empty()) {
+            return "The function that releases a value of the host is missing.";
         }
 
         return std::nullopt;

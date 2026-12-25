@@ -46,6 +46,23 @@ TEST(external_function_verifier, correct_functions) {
     EXPECT_EQ(find_error(function), "");
 }
 
+TEST(external_function_verifier, object_parameter) {
+    auto function = create_c_function();
+    function.signature.has_object = true;
+    EXPECT_EQ(find_error(function), "An external function cannot have an object parameter.");
+    EXPECT_EQ(find_error({.declaration = {.path = "draw"}, .signature = {.has_object = true}}), "An external function cannot have an object parameter.");
+}
+
+TEST(external_function_verifier, value_of_the_host) {
+    //it can have any signature with the object, which `host_function_verifier` checks
+    EXPECT_EQ(find_error({.kind = external_function_kind::host_value_call, .declaration = {.path = "call"}, .signature = {.parameters = {bytecode_type::address, bytecode_type::i32}, .results = {bytecode_type::i32}}}), "");
+    EXPECT_EQ(find_error({.kind = external_function_kind::host_value_release, .declaration = {.path = "release"}, .signature = {.parameters = {bytecode_type::address}}}), "");
+    const std::string text = "The function that releases a value of the host must have one address as its parameter, and no results.";
+    EXPECT_EQ(find_error({.kind = external_function_kind::host_value_release, .declaration = {.path = "release"}}), text);
+    EXPECT_EQ(find_error({.kind = external_function_kind::host_value_release, .declaration = {.path = "release"}, .signature = {.parameters = {bytecode_type::i64}}}), text);
+    EXPECT_EQ(find_error({.kind = external_function_kind::host_value_release, .declaration = {.path = "release"}, .signature = {.parameters = {bytecode_type::address}, .results = {bytecode_type::i32}}}), text);
+}
+
 TEST(external_function_verifier, signature) {
     auto function = create_c_function();
     function.c_signature.parameters.pop_back();

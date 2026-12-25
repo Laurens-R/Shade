@@ -55,12 +55,16 @@ namespace shade {
                 return cstring(std::format("`{0}` owns an array, which cannot be copied. Write `ref {0}`.", type));
             case type_error_reason::captured_owner:
                 return cstring(std::format("`{0}` owns a lambda, which cannot be copied. Write `ref {0}`.", type));
+            case type_error_reason::character_of_text_referenced:
+                return cstring(std::format("A string stores bytes, so a `{}` cannot refer to one of its characters. Copy it to a `char` instead.", type));
             case type_error_reason::conflicting_generic_arguments:
                 return cstring(std::format("A generic argument cannot be both `{}` and `{}`.", type, other_type));
             case type_error_reason::constant_reference:
                 return cstring(std::format("This is `const`, or a part of something that is, and it could be changed through a `{}`. Use a type with `const`.", type));
             case type_error_reason::constant_target:
                 return "This is `const`, or a part of something that is, so it cannot be changed.";
+            case type_error_reason::constant_text_too_long:
+                return cstring(std::format("This text is known during compilation, and is longer than the maximum of {} bytes.", limits::maximum_constant_text_length));
             case type_error_reason::conversion_not_possible:
                 return cstring(std::format("A value of the type `{}` cannot be converted to `{}` automatically.", type, other_type));
             case type_error_reason::division_by_zero:
@@ -75,6 +79,8 @@ namespace shade {
                 return "A C function cannot return an array. Use a `ptr` to the first element.";
             case type_error_reason::external_elements:
                 return cstring(std::format("C cannot use the elements of a `{}`, because each of them consists of two parts. Use an array of `ptr`.", type));
+            case type_error_reason::external_fixed_array:
+                return cstring(std::format("`{}` has a parameter with a fixed array, and C would only change a copy of it in a call through a value. Declare the parameter as a `{}`, which is the same for C.", type, other_type));
             case type_error_reason::external_string:
                 return "A C function cannot return a string. Use a `ptr u8`, and copy the text with `string(...)`.";
             case type_error_reason::fixed_address:
@@ -119,6 +125,8 @@ namespace shade {
                 return cstring(std::format("A declaration with the type `{}` needs an address. Use `:=` instead of `=`.", type));
             case type_error_reason::negative_size:
                 return "The size of an array cannot be negative.";
+            case type_error_reason::new_lambda_in_update:
+                return "This lambda exists until the end of the loop, so each pass would leave one behind. The update of a `for` cannot refer to a new lambda: use an `owned ref func`.";
             case type_error_reason::new_value_in_condition:
                 return "This value exists until the end of the block, so each pass would leave one behind. The condition of a loop cannot make a stored reference refer to a new value: create the value before the loop, or pass it directly to a `ref` parameter.";
             case type_error_reason::new_value_in_default_of_field:
@@ -130,7 +138,9 @@ namespace shade {
             case type_error_reason::new_without_owner:
                 return "An object that is created with `new` needs an owner, so it can only go to an `owned ref`, with `:=` or `<-`.";
             case type_error_reason::no_array:
-                return "A `foreach` can only go through the elements of an array.";
+                return "A `foreach` can only go through the elements of an array or the characters of a string.";
+            case type_error_reason::no_byte_length:
+                return "`byte_length` can only be used for a string.";
             case type_error_reason::no_common_type:
                 return cstring(std::format("`{}` and `{}` cannot be converted to the same type.", type, other_type));
             case type_error_reason::no_constructor:
@@ -149,6 +159,8 @@ namespace shade {
                 return "`length` can only be used for an array or a string.";
             case type_error_reason::no_members:
                 return "This value has no members. Only structs have them.";
+            case type_error_reason::no_substring:
+                return "`substring` can only be used for a string.";
             case type_error_reason::no_value:
                 return "This function does not return a value, so its result cannot be used.";
             case type_error_reason::no_zero_value:
@@ -193,6 +205,8 @@ namespace shade {
                 return cstring(std::format("The address of a `{}` cannot change. Use `=` to change the value.", type));
             case type_error_reason::temporary_reference:
                 return cstring(std::format("A `{}` cannot refer to a temporary value. Store it in a variable first.", type));
+            case type_error_reason::text_changed:
+                return "The text of a string never changes, so a character cannot be replaced. Create a new string instead.";
             case type_error_reason::text_without_conversion:
                 return "A `ptr u8` is not converted to a `string` automatically. Use `string(...)` to copy a text of C, or an index for a single byte.";
             case type_error_reason::too_many_c_values:
@@ -205,6 +219,8 @@ namespace shade {
                 return cstring(std::format("The value of `{}` is not known during compilation.", type));
             case type_error_reason::released_capture:
                 return cstring(std::format("This lambda refers to `{}`, which is released when the function ends. Capture a copy of it instead.", type));
+            case type_error_reason::released_lambda:
+                return "This lambda only exists until the end of its block, so it cannot be returned as a `ref func`. Return an `owned ref func` instead.";
             case type_error_reason::released_owned_capture:
                 return cstring(std::format("This lambda refers to the object or array that `{}` owns, which is released when the function ends.", type));
             case type_error_reason::released_value:
