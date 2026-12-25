@@ -65,7 +65,15 @@ A size after the first one is fixed if it is constant, see [New arrays](expressi
 
 ## Generic code
 
-A constant with a type that is or contains a generic parameter is not a constant. A local constant of which the value depends on a generic parameter, as in `const u64 s = sizeof(T);`, is not one either: the body of a generic function is parsed once, and `constant_value` is not a part of the calculation that [`array_part::fill_in_generics`](type-expressions.md#sizes-with-a-generic-parameter) fills in. See [implementation-gaps.md](../../../agent/implementation-gaps.md).
+A `const` with a type that is a generic parameter, as in `const T c = 5;`, is not a constant. This also holds in an instance, where `T` is an ordinary type: the parser looks up the written name with `generic_scope::find_parameter`. A lambda captures it like any other variable, and its value is not calculated.
+
+A local constant of which the value depends on a generic parameter, as in `const u64 s = sizeof(T);`, is a constant of which the value is not known yet:
+
+- `variable_definition::is_generic_constant` is `true` for it. A lambda does not have to capture it.
+- A `variable_reference` to it has its `constant_value`, and `depends_on_generic` is `true`. `constant_evaluator::is_constant` is then `false`, and `is_generic_constant` is `true`. This holds for a constant of every type, such as `const string s = "a" + sizeof(T);`.
+- Only an integer can be a size, which `is_generic_size` checks. The size `u8[s * 2]` keeps its calculation, as [every size with a generic parameter](type-expressions.md#sizes-with-a-generic-parameter). `create_generic_calculation` replaces each such reference by the value of the constant, converted to its type. The calculation is therefore `sizeof(T) * 2`, and does not depend on a variable of the function.
+
+In an instance, the body is parsed again, so it is an ordinary constant there.
 
 ## Errors
 

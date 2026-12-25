@@ -396,6 +396,22 @@ TEST(function_parser, invalid_signatures) {
     }
 }
 
+//see /docs/language/modules.md#program-start
+TEST(function_parser, signature_of_main) {
+    for (const std::string_view function : {
+        "func main(i32 a) { }", "func main(i32 a = 1) { }", "func main() -> i32 { return 1; }", "func main<T>() { }", "private func main(string a) { }", "func main() { } func main(i32 a) { }"
+    }) {
+        SCOPED_TRACE(function);
+        const auto column = std::string_view(function).rfind("main") + 1;
+        expect_errors(function, "1:" + std::to_string(column) + " The function `main` in the global module cannot have parameters or a return type. Write `func main() { }`, and use `exit` for an exit code.\n");
+    }
+
+    //only the one in the global module is called at the start
+    expect_errors("func main() { } module m { func main(i32 a) -> i32 { return a; } } struct s { func main<T>(T a) -> T { return a; } }", "");
+    //what is wrong with a type is reported as well, and nothing else
+    expect_errors("func main(unknown a) { }", "1:11 Expected a type and a name, but this is not a known type.\n");
+}
+
 static void expect_signatures(const std::vector<std::pair<std::string_view, std::string_view>> &functions) {
     for (const auto &[function, expected] : functions) {
         SCOPED_TRACE(function);

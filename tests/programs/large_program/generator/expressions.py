@@ -249,7 +249,7 @@ class ExpressionWriter:
                     12
                 )
             a = self.gen(t, d - 1)
-            return Expression('~' + a.at(12), 'W(%r,~%s)' % (t, a.python), t, 12)
+            return Expression('~' + a.at(12), 'W(%r,~%s)' % (t, a.python), t, 12, is_constant=a.is_constant)
         if k < 0.76:
             o = rng.choice([x for x in INTS if x != t])
             a = self.gen(o, d - 1)
@@ -278,7 +278,7 @@ class ExpressionWriter:
             )
         if k < 0.93 and t != 'u64':
             a = self.gen('char', d - 1)
-            return Expression('%s(%s)' % (t, a.shade), 'W(%r,ord(%s))' % (t, a.python), t)
+            return Expression('%s(%s)' % (t, a.shade), 'W(%r,ord(%s))' % (t, a.python), t, is_constant=a.is_constant)
         if k < 0.96:
             f = pick('largest', 'smallest')
             (a, b) = (self.gen(t, d - 1), self.gen(t, d - 1))
@@ -392,7 +392,7 @@ class ExpressionWriter:
             )
         if k < 0.7:
             a = self.gen('u8', d - 1)
-            return Expression("char('a' + %s %% 26)" % a.at(11), 'chr(97+%s%%26)' % a.python, 'char')
+            return Expression("char('a' + %s %% 26)" % a.at(11), 'chr(97+%s%%26)' % a.python, 'char', is_constant=a.is_constant)
         a = self.literal('string')
         i = self.gen('u8', d - 1)
         if len(a.python) < 4:

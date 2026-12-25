@@ -100,15 +100,6 @@ TEST(command, file_that_cannot_be_read) {
     expect_output({directory}, 1, directory + ": error: The file cannot be read.\n");
 }
 
-//the parser does not find this error yet, see /agent/implementation-gaps.md
-TEST(command, part_of_the_language_that_is_not_supported_yet) {
-    const source_file file("f64 a = 1e400;\n");
-    std::ostringstream errors;
-
-    EXPECT_EQ(command::run(std::vector<std::string_view>{file.get_path()}, errors), 3);
-    EXPECT_FALSE(errors.str().empty());
-}
-
 TEST(command, wrong_use) {
     expect_output({}, 2, usage);
     expect_output({"--debug"}, 2, usage);

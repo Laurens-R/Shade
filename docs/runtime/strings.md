@@ -32,7 +32,7 @@ A text that is made while the program runs has a [block](memory.md#blocks) of it
 - Only `equal_texts` and the second parameter of `create_text_of_c` can be null. For all others, `check_null` comes first. An empty text is never null: it has a block with only the null character.
 - If there is no memory, `create_text_of_c` stores null in the place.
 - `join_texts` trusts the two totals. They cannot become too large for 64 bits: a text is smaller than 2<sup>47</sup> bytes, and a [function](../compiler/code-generation/limits.md) has at most 2<sup>15</sup> operands.
-- 32 bytes is `loose_text_size` in `shared/limits.hpp`. The longest number takes 25 bytes, such as `-1234567890123456774144.0`.
+- 32 bytes is `loose_text_size` in `shared/limits.hpp`. The longest number takes 24 bytes, such as `-1.7976931348623157e+308`.
 - `free_block` gives back a text, with the address of its block.
 - `get_character` and `get_character_bytes` go through at least 8 bytes at a time, by counting the bytes that start a character.
 - These two and `read_character` never read more than the bytes that are left, also if C has written an invalid text. `write_character` writes � for a number that is no character.

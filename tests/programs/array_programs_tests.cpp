@@ -306,3 +306,17 @@ i32[6] a = { 1, 2, 3, 4, 5, 6 };
 u8[~u8(250)] b;
 exit a[~u8(250)] * 10 + i32(length(b));)", 65);
 }
+
+//see /docs/language/generics/using-parameters.md#sizes-that-depend-on-a-generic-parameter
+TEST(array_programs, constant_size_that_depends_on_a_generic_parameter) {
+    expect_exit_code(R"(
+func count<T>(T x) -> i32 {
+    const u64 size = sizeof(T);
+    const u64 last = size * 2 - 1;
+    u8[size * 2] bytes;
+    bytes[last] = 7;
+    return i32(length(bytes)) * 10 + bytes[last];
+}
+i16 a; f64 b;
+exit count(a) * 1000 + count(b);)", 47167);
+}

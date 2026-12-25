@@ -4,6 +4,7 @@
 
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -14,6 +15,7 @@
 #include <compiler/meta/type_expression.hpp>
 #include <shared/utils/cstring.hpp>
 
+#include "../analysis/analyzed_source.hpp"
 #include "parsed_source.hpp"
 
 static constexpr std::string_view definitions = R"(
@@ -406,6 +408,68 @@ TEST(expression_types, literals_next_to_a_bool) {
         {"a + i64(t) * 10", "(+ i64(a) (* i64(t) 10)) : i64"}, {"a + t * b", "(+ i64(a) (* i64(t) b)) : i64"}, {"a + (t << b)", "(+ i64(a) (<< i64(t) b)) : i64"}
     });
     expect_error_in_each_expression(does_not_fit("i32"), {"a + t * 4294967296"});
+}
+
+//see /docs/language/expressions.md#overflow
+TEST(expression_types, overflow_that_the_compiler_can_calculate) {
+    for (const auto &[code, position, type] : std::vector<std::tuple<std::string_view, std::string_view, std::string_view>>{
+        {"const i32 m = 2147483647; i32 x = m + 1;", "1:37", "i32"},
+        {"const u8 m = 200; const u8 n = 100; u8 x = m + n;", "1:46", "u8"},
+        {"const u32 m = 1; var x = m - 2;", "1:28", "u32"},
+        {"const i32 m = 2147483647; const i32 n = m + 1; i32 x = n + 1;", "1:43", "i32"},
+        {"func f() -> i32 { const i32 m = 2147483647; return m * 2; }", "1:54", "i32"},
+        {"const i32 m = -2147483648; var x = -m;", "1:36", "i32"},
+        {"const i32 m = 1073741824; i32 x = m << 1;", "1:37", "i32"},
+        {"const i32 m = 1; i32 x = m << -1;", "1:28", "i32"},
+        {"const i32 m = 1; u8 x = 128 << m;", "1:29", "u8"},
+        {"const u8 m = 255; func f(u8 x = m + 1) { }", "1:35", "u8"},
+        {"const u8 m = 255; struct s { u8 x = m + 1; }", "1:39", "u8"},
+        {"i32 x = i32(2147483647) + 1;", "1:25", "i32"},
+        {"u8 x = u8(255) + u8(1);", "1:16", "u8"},
+        {"i32 p; u64 x = sizeof(p) - 100;", "1:26", "u64"},
+        {"i32 n = 5; const i32 m = 2147483647; i32 x = n * (m + 1);", "1:53", "i32"},
+        {"const i32 m = 2147483647; i32 x = (m + 1) * 0;", "1:38", "i32"}
+    }) {
+        expect_analysis_errors(code, std::string(position) + " " + result_does_not_fit(std::string(type)) + "\n");
+    }
+
+    for (const std::string_view code : {
+        //the value is only known when the program runs
+        "i32 m = 2147483647; i32 x = m + 1;", "func f(const i32 m) -> i32 { return m + 2147483647; }", "const i32 m = 2147483647; i32 n = 1; i32 x = m + n;",
+        "const i32 m = 2147483647; i32 n = 1; n += m;",
+        //every step fits
+        "const i32 m = 2147483647; i64 n = i64(m) + 1; i32 k = m - 1; i32 l = m + -1; i64 o = 1; o = m + o;", "const i32 m = 1; i32 x = m << 32; i32 y = m << -31;", "u8 x = u8(300);",
+        //a calculation with floating-point numbers has infinity, and a remainder always fits
+        "const f32 m = 3e38; f32 x = m * 10;", "const i32 m = -2147483648; i32 n = -1; i32 x = m % n; i32 y = m % -1;",
+        //only a division by the literal 0 is an error
+        "const i32 z = 0; i32 x = 5; i32 y = x / z; i32 w = 1 << (x / z); const i32 m = 1; i32 v = m / z; i32 u = 1 << (m / z);"
+    }) {
+        expect_analysis_errors(code, "");
+    }
+
+    expect_analysis_errors("func f<T>(T x) -> u64 { return sizeof(T) - 4; }\ni64 a = 1; i8 b = 1;\nf(a);", "");
+}
+
+//see /docs/language/expressions.md#division-by-zero
+TEST(expression_types, division_by_the_literal_zero) {
+    constexpr std::string_view function = "const i32 m = 1; func f(i32 a, u8 u, bool t, ref i32 r) { ";
+
+    for (const std::string_view statement : {
+        "a / 0;", "a % 0;", "a / 0x0;", "a / (0);", "a /= 0;", "a %= 0;", "u /= 0;", "r / 0;", "i32(1) / 0;", "1 / 0 + a;", "m / 0;",
+        "i32 x = t / 0;", "i32 x = (1 << a) / 0;", "i32 x = (t ? 1 : 2) / 0;", "var x = (1 << a) / 0;"
+    }) {
+        const size_t column = function.length() + statement.find_first_of("/%") + 1;
+        expect_analysis_errors(std::string(function) + std::string(statement) + " }", "1:" + std::to_string(column) + " Division by zero.\n");
+    }
+
+    for (const std::string_view statement : {
+        "d / 0;", "d / 0.0;", "d % 0;", "d /= 0;", "a / 0.0;", "f64 x = 1 / 0;", "f64 x = t / 0;", "s = s + d / 0;", "i32 z; a / z;", "a / (3 - 3);"
+    }) {
+        expect_analysis_errors("func f(i32 a, f64 d, bool t, string s) { " + std::string(statement) + " }", "");
+    }
+
+    expect_analysis_errors("func f<T>(T x) { x / 0; }\nf64 a = 1; f(a);", "");
+    expect_analysis_errors("func f<T>(T x) { x / 0; }\ni32 a = 1;\nf(a);", "3:1 `f<i32>` cannot be used: Division by zero (1:20).\n");
 }
 
 //see /docs/language/types/references.md#raw-addresses

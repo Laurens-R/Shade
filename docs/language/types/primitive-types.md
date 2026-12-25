@@ -121,12 +121,23 @@ u8 c = 'b';
 "a" + char(c);      // "ab"
 ```
 
-A floating-point number is written with the fewest digits that give exactly the same value when read back. It always has a decimal point or an exponent. Infinity is written as `inf` or `-inf`, and not a number as `nan`:
+A floating-point number is written with the fewest digits that give exactly the same value when read back. If more than one number with that many digits does, it is the one that is closest to the value. A number that is typed with at most 15 digits, or 6 for an `f32`, is therefore always written as that same number.
+
+- From 0.0001 up to 10,000,000,000,000,000 (`1e16`), without a sign, the number is written in full, with a decimal point and at least one digit after it. The places between the digits and the point are filled with zeros.
+- A number of 1e16 or more, or below 0.0001, is written with an exponent of at least two digits, as in `1e+16`. The digits have a decimal point if there is more than one.
+- Zero is written as `0.0`, or `-0.0` if it is negative. Infinity is written as `inf` or `-inf`, and not a number as `nan`.
 
 ```shade
 "" + 0.1;           // "0.1"
 "" + 2.0;           // "2.0"
 "" + 1.0 / 3;       // "0.3333333333333333"
+"" + 100000.0;      // "100000.0"
+"" + 0.0001;        // "0.0001"
+"" + 0.00001;       // "1e-05"
+"" + 1.5e20;        // "1.5e+20"
+
+f32 a = 123456789;
+"" + a;             // "123456790.0": an f32 does not have enough digits
 ```
 
 ## Errors

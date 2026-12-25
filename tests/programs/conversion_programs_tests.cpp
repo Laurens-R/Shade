@@ -249,3 +249,29 @@ TEST(conversion_programs, f64_that_is_too_large_for_an_f32) {
     expect_exit_code_of_statements("f64 big = -1e300; f32 small = big; f32 zero = 0; exit small == -1 / zero;", 1);
     expect_exit_code_of_statements("f64 big = 1e300; f32 small = f32(big); f64 back = small; exit back > 1e308;", 1);
 }
+
+//a literal that does not fit gets its default type first
+TEST(conversion_programs, literal_that_is_too_large_for_an_f32) {
+    expect_exit_code_of_statements("f32 a = f32(1e300); f32 zero = 0; exit a == 1 / zero;", 1);
+    expect_exit_code_of_statements("f32 a = f32(1e300 * 1e-300); exit a == 1;", 1);
+    expect_exit_code("func f(f32 a) -> i32 { return 1; }\nfunc f(f64 a) -> i32 { return 2; }\nexit f(1e300);", 2);
+}
+
+//see /docs/language/types/conversions.md#types-of-literals
+TEST(conversion_programs, literals_in_a_calculation_with_a_condition) {
+    expect_exit_code_of_statements("bool c = true; i32 a = (c ? 10 : 20) * 2; c = false; a += (c ? 1 : 2) + 1; exit a;", 23);
+    expect_exit_code_of_statements("bool c = true; f64 a = (c ? 1 : 2) / 4; exit a == 0.25;", 1);
+    expect_exit_code_of_statements("bool c = false; u8 n = 3; u8 a = n + (c ? 1 : 2) * 100; exit a;", 203);
+    expect_exit_code("func f(i32 a) -> i32 { return a; }\nbool c = true;\nexit f(-(c ? 1 : 2) + 8);", 7);
+}
+
+//see /docs/language/variables.md#constants
+TEST(conversion_programs, generic_constants_in_a_lambda) {
+    expect_exit_code(R"(
+func text<T>(T v) -> string { const string s = "a" + sizeof(T) * 0.5; var h := []() -> string { return s + s; }; return h(); }
+func half<T>(T v) -> f64 { const f64 s = sizeof(T) * 0.5; var h := []() -> f64 { return s; }; return h(); }
+func letter<T>(T v) -> char { const char s = char(sizeof(T) + 97); var h := []() -> char { return s; }; return h(); }
+func copy<T>(T v) -> T { const T s = 5; var h := [s]() -> T { return s + s; }; return h(); }
+i16 a; f64 b;
+exit text(a) == "a1.0a1.0" && text(b) == "a4.0a4.0" && half(a) == 1 && half(b) == 4 && letter(a) == 'c' && letter(b) == 'i' && copy(a) == 10 && copy(b) == 10;)", 1);
+}

@@ -383,7 +383,7 @@ A conditional expression is a value like the result of an operator, with these e
 | `new`, or `new` and `null` | a `new` object. `:=` then gives an `owned ref` its value. |
 | both a new value | a new value, to which a `ref` can refer if it is a struct |
 
-A literal that is a part of a larger calculation, such as `(c ? 1 : 2) * 2`, gets its default type if no other operand has one.
+A conditional expression that counts as a literal does so in a larger calculation as well. `(c ? 1 : 2) * 2` therefore takes another type as a whole, and gets its default type if nothing around it requires one.
 
 ## Conversions
 
@@ -433,17 +433,32 @@ A `char` follows the rules of an [enum](#enums) for operators and explicit conve
 | `evaluate_conversion` | The value after an explicit conversion to an integer type, as the bits of that type: the value is calculated in its own type, or in `i64` for a literal without one, and keeps its lowest bits. An `enum_value` gives the value of its name, and a `char` its code point. A conversion to a `char` looks at all bits of the number, and gives U+FFFD if it is no character. |
 | `get_next_value`, `get_integer_type` | The value after another one in an integer type, for the names of an enum without a value. The integer type in which a type is calculated: its own, or that of an enum. |
 | `evaluate_bits` | The value of an integer constant in a given integer type, as a `uint64_t` with the bits of that type. Used for the values of an [enum](parser/enums.md#names-and-values), because a `u64` does not fit in an `i64`. |
-| `is_generic_constant` | The same, but a `sizeof` can depend on a generic parameter: the value is known as soon as the generic arguments are |
+| `is_generic_constant` | The same, but a `sizeof` can depend on a generic parameter: the value is known as soon as the generic arguments are. Both use one function, so they always have the same rules. |
+| `is_generic_size` | Whether `is_generic_constant` is true and `is_constant` is not, for an integer. Only such a value can be kept as the [size of an array](parser/type-expressions.md#sizes-with-a-generic-parameter). |
 | `for_each_size` | Calls a function for every `sizeof` in a constant expression |
 | `evaluate_integer` | The value as an `i64`, or an error, such as an overflow or a division by zero. A calculation is calculated in its own type, or in `i64` for a literal without one, so `~u8(250)` is 5. An `enum_value` gives the value of its name, and a conversion keeps the lowest bits of the target type, as in [Explicit conversions](../language/types/conversions.md#explicit-conversions). A `variable_reference` gives the value of its constant, or `value_not_constant` if it has none. |
 | `evaluate_string` | The text of a constant `string`, see [Constant strings](#constant-strings) |
 | `calculate_text_length` | The number of bytes of the text of a `+`, without making it, see [Constant strings](#constant-strings) |
 | `evaluate_text` | The value of any constant as text, for an argument of an [attribute](parser/attributes.md#what-is-stored) |
-| `check_fits` | Whether every step of the calculation fits in a given integer type |
+| `check_fits` | Whether every step of the calculation fits in a given integer type, or every literal in a given floating-point type |
+| `create_generic_calculation` | A copy of a calculation that depends on a generic parameter, in which the constants that do so too are replaced by their values, see [Generic code](parser/constants.md#generic-code) |
 
 A `sizeof` is a constant with the fixed type `u64`. In `sizeof(p) * 2`, the 2 therefore becomes a `u64`, and every step must fit in a `u64`: `sizeof(p) - 100` is an overflow if `p` is smaller. An index and the size of an array are checked with `is_constant`, so `items[sizeof(p)]` is checked against the bounds.
 
-It does not log either. The parser also uses it for the size of an array. `constant_expression_parser` only parses constant expressions.
+### Calculations that do not fit
+
+An integer calculation of which the compiler knows the result must [fit in its type](../language/expressions.md#overflow). There are two moments at which this is checked:
+
+- **The type is final**: `type_checker::calculate_integer` is called for every operator with one or two operands and every compound assignment, after the operands have been converted. It gives `calculation_overflow` for the operator itself, as for `m + 1` with a constant `m`, `u8(255) + u8(1)` and `sizeof(p) - 100`. The value goes into `integer_bits` of the node, so that constants that each use the one before them are not calculated again. A mistake in an operand has already been reported at that operand.
+- **The type can still change**: a calculation that counts as a literal is checked by `check_literal_fits`, where it takes a type. That includes a step with a known value next to one without, as in `(1 << n) + (200 << m)`.
+
+`division_by_zero` is given at the same two moments, if the right operand of a `/` or `%` between integers is the literal `0`, also for `/=` and `%=`. Any other divisor that is 0 is a [runtime error](../language/expressions.md#division-by-zero), also if it is a constant.
+
+A generic function is checked again for each instance, so `sizeof(T) - 4` is an error for a type that is too small.
+
+A floating-point result is never too large, because it becomes infinity. A literal is: one that does not fit in an `f64` is an error in every place, and the parser reports it where it makes the node. For an `f32`, `check_literal_fits` looks at every literal of the calculation. `f32 a = 1e300;` is therefore an error, and `1e38 * 10` is infinity. A literal that does not fit in an `f32` does not match a parameter of that type, and `f32(1e300)` converts an `f64`.
+
+`constant_evaluator` does not log either. The parser also uses it for the size of an array. `constant_expression_parser` only parses constant expressions.
 
 ### Constant strings
 

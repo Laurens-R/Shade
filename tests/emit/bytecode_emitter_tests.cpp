@@ -152,11 +152,12 @@ TEST(bytecode_emitter, functions_with_the_same_name) {
 )");
 }
 
-//the parser does not find this error yet, see /agent/implementation-gaps.md
+//the parser never makes this AST, so this would be a mistake in the compiler itself
 TEST(bytecode_emitter, unsupported_value_is_reported) {
-    analyzed_source source("f64 a = 1e400;");
-
+    analyzed_source source("func test() -> f64 { return 1.5; }");
     ASSERT_EQ(source.describe_errors(), "");
+
+    source.get_function("test")->ast->front().get_child_node(1).value = "1e400";
     EXPECT_THROW(shade::bytecode_emitter::emit(source.context.get_program_structure()), compiler_exception);
 }
 

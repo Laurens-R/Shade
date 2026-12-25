@@ -152,9 +152,79 @@ TEST(constants, enum_constants) {
 
 //see /docs/compiler/parser/constants.md#generic-code
 TEST(constants, generic_code) {
-    expect_errors("func g<T>() { const u64 s = sizeof(T); u8[s] a; }", not_known("1:43", "s"));
+    //the size can depend on a generic parameter through a constant, see /docs/language/types/arrays.md#arrays
+    expect_errors("func g<T>() { const u64 s = sizeof(T); u8[s] a; }", "");
     expect_errors("func g<T>(T v) { const T c = v; u8[c] a; }", not_known("1:36", "c"));
     expect_errors("func g<T>() { const u64 s = sizeof(ref T); u8[s] a; }", "");
+}
+
+//see /docs/compiler/parser/constants.md#generic-code
+TEST(constants, constants_that_depend_on_a_generic_parameter) {
+    parsed_source source(R"(
+        func g<T>(T x, i32 n) {
+            const u64 s = sizeof(T) * 2;
+            const u64 t = s + 1;
+            u8[s] a;
+            u8[t * 2] b;
+            const i32 k = i32(s);
+            const i64 w = k;
+            u8[w] c;
+            i32[n][s];
+        }
+        func f(i16 v) { g(v, 1); }
+    )");
+    ASSERT_EQ(source.describe_errors(), "");
+
+    const auto describe_arrays = [](const shade::function_definition &function) {
+        std::string types;
+
+        for (const auto &variable : function.variables) {
+            if (variable.type_declaration.is_array()) {
+                types += describe_type(variable.type_declaration) + ";";
+            }
+        }
+
+        return types + describe_type_of(function.ast->back());
+    };
+
+    //the calculation itself is written, so it does not matter which constants it was divided over
+    EXPECT_EQ(describe_arrays(*source.get_function("g")), "u8[(sizeof(T) * 2)];u8[(((sizeof(T) * 2) + 1) * 2)];u8[i64(i32((sizeof(T) * 2)))];owned i32[][(sizeof(T) * 2)]");
+    EXPECT_EQ(describe_arrays(*source.get_function("f")->ast->back().related_function_definition), "u8[4];u8[10];u8[4];owned i32[][4]");
+
+    expect_errors("func g<T>() { const u64 s = sizeof(T); u8[s - 4] a; }\nfunc f() {\ng<i64>();\ng<i32>(); }", "4:1 `g<i32>` cannot be used: The size of an array must be at least 1 (1:43).\n");
+    expect_errors("func g<T>() { const f64 s = sizeof(T); u8[s] a; }", not_known("1:43", "s"));
+    //the size of another type is an error in the generic code itself
+    expect_errors("func g<T>() { const char c = char(sizeof(T)); u8[c] a; }", not_known("1:50", "c"));
+    expect_errors("enum color { red } func g<T>() { const color c = color(sizeof(T)); u8[i32(c)] a; }", "");
+    //a local constant does not have to be captured
+    expect_errors("func g<T>() { const u64 s = sizeof(T); var h := []() -> u64 { u8[s] a; return s; }; }\nfunc f() { g<i32>(); }", "");
+}
+
+//see /docs/language/functions.md#capturing-variables: a constant is never captured
+TEST(constants, generic_constants_in_a_lambda) {
+    for (const std::string_view declaration : {
+        "const u64 s = sizeof(T);", "const string s = \"a\" + sizeof(T);", "const string s = \"\" + sizeof(T) * 0.5 + true;", "const f64 s = sizeof(T);", "const f64 s = sizeof(T) * 0.5;", "const f32 s = sizeof(T) / 2;",
+        "const char s = char(sizeof(T) + 97);", "const string s = \"\" + char(sizeof(T) + 97);", "const color s = color(sizeof(T) / 8);", "const i32 s = i32(sizeof(T)) + 1;",
+        "const f64 r = sizeof(T); const f64 s = r * 2;", "const string r = \"a\" + sizeof(T); const string s = r + r;", "const bool r = true; const string s = \"\" + r + sizeof(T);"
+    }) {
+        const std::string start = "enum color { red, green } func g<T>(T v) { " + std::string(declaration) + " var h := [";
+        expect_errors(start + "]() { var a = s; }; }\nfunc f(i32 n) { g(n); }", "");
+        expect_errors(start + "s]() { var a = s; }; }\nfunc f(i32 n) { g(n); }", error("1:" + std::to_string(start.length() + 1), "`s` is a constant, so it can be used without capturing it."));
+    }
+}
+
+//see /docs/language/variables.md#constants: a `const` with a generic type is not a constant, also if the type is known in an instance
+TEST(constants, constant_with_a_generic_type) {
+    for (const std::string_view value : {"5", "v"}) {
+        const std::string start = "func g<T>(T v) { const T s = " + std::string(value) + "; var h := [";
+        expect_errors(start + "s]() -> T { return s; }; }\nfunc f(i32 n) { g(n); }", "");
+        const std::string without_capture = start + "]() -> T { return s; }; }\nfunc f(i32 n) { g(n); }";
+        expect_errors(without_capture, error("1:" + std::to_string(without_capture.find("return s") + 8), "`s` is not in the capture list."));
+    }
+
+    expect_errors("struct box<T> { T x; func g() { const T s = 5; var h := [s]() -> T { return s; }; } } func f(box<i32> b) { b.g(); }", "");
+    //its value is not calculated either, so an overflow is only seen when the program runs
+    expect_errors("func g<T>(T v) { const T s = 127; var a = s + s; }\nfunc f(i8 n) { g(n); }", "");
 }
 
 //see /docs/compiler/parser/constants.md#constants-of-a-module

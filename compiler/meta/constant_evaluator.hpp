@@ -30,8 +30,13 @@ namespace shade {
             static bool is_constant(const ast_node &node);
 
             /// Whether the value is known as soon as the generic arguments are: the same as `is_constant`, but a `sizeof` can depend on a generic parameter, or have a type that is only known then.
-            /// The conversion to a `string` does not count, because this is only asked for a size.
             static bool is_generic_constant(const ast_node &node);
+
+            /// Whether the node is an integer of which the value is only known when the generic arguments are, so that the size of an array keeps it as a calculation.
+            static bool is_generic_size(const ast_node &node);
+
+            /// A copy of a calculation that depends on a generic parameter, in which every constant that does so too is replaced by its value. The arguments can then be filled in.
+            static ast_node create_generic_calculation(const ast_node &node);
 
             /// Calls the action for every `sizeof` in a constant expression. An action that can only change a node is not called for those in the value of a constant.
             static void for_each_size(auto &node, const auto &action) {
@@ -55,8 +60,8 @@ namespace shade {
             /// The value as an i64. An error refers to the part of the expression that cannot be calculated.
             static std::expected<int64_t, type_error> evaluate_integer(const ast_node &node);
 
-            /// Checks whether every step of the calculation fits in an integer type.
-            static std::expected<void, type_error> check_fits(const ast_node &node, primitive_types integer_type);
+            /// Checks whether every step of the calculation fits in an integer type, or every literal in a floating-point type.
+            static std::expected<void, type_error> check_fits(const ast_node &node, primitive_types number_type);
 
             /// The value in an integer type, as the bits of that type: a signed value is extended to 64 bits. An error refers to the part that cannot be calculated, or that does not fit in that type.
             static std::expected<uint64_t, type_error> evaluate_bits(const ast_node &node, primitive_types integer_type);

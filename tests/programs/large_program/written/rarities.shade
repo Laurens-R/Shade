@@ -56,7 +56,7 @@ module rarities {
         report::same(1_000.5 + 1e3 + 2.5E-1 + 1E+2 + 0.000_5e3, 2101.25, #);
         report::same(1_2.3_4e0_1, 123.4, #);
         report::same(f64(1e308) * 10.0 == f64(1e308) * 100.0, true, #);
-        report::same("" + 1e-7 + ' ' + 1.0e21 + ' ' + 1e5 + ' ' + 123456.0, "1e-07 1e+21 1e+05 123456.0", #);
+        report::same("" + 1e-7 + ' ' + 1.0e21 + ' ' + 1e5 + ' ' + 123456.0, "1e-07 1e+21 100000.0 123456.0", #);
         report::same(0xFF_FF - 0b1111_0000 + 1_0, 65305, #);
         report::same(i32(tone::middle) + i32(tone::high) + i32(tone::highest) + i32(tone::low), 200 + 201 + 32768 + 31, #);
         report::same(tone(201) == tone::high && tone::low < tone::middle, True, #);

@@ -50,6 +50,24 @@ TEST(value_type_check, literals) {
     expect_statement_errors("u8 a = 10; f32 e = 1.5; f64 x = 1; u64 y = 0xFFFFFFFFFFFFFFFF; i32 z = i32(1.5); u8 v = b ? 1 : 2; u8 w = 'b'; string q = 'b';", "");
 }
 
+//see /docs/language/types/conversions.md#types-of-literals
+TEST(value_type_check, floating_point_literals_that_are_too_large) {
+    //no type contains these
+    for (const std::string_view statement : {"var a = 1e400;", "f64 a = 1e400;", "f32 a = 1e400;", "bool a = 1e400;", "i32 a = i32(1e400);", "f64 a = f64(1e400);", "string a = \"\" + 1e400;", "if (1e400) { }", "f64 a = d * 1e400;"}) {
+        const auto column = std::to_string(statement.find("1e400") + 1);
+        expect_statement_errors(statement, "3:" + column + " This number does not fit in the type `f64`.\n");
+    }
+
+    for (const std::string_view statement : {"f32 a = 1e39;", "f32 a = -1e39;", "f32 a = 1 + 1e39;", "f32 a = b ? 1 : 1e39;", "f32 a = 1; a = 1e39;", "f32 a = 1; a += 1e39;", "f32 a = 1; f64 e = a * 1e39;", "f32[2] a = { 1, 1e39 };"}) {
+        const auto column = std::to_string(statement.find("1e39") + 1);
+        expect_statement_errors(statement, "3:" + column + " This number does not fit in the type `f32`.\n");
+    }
+
+    expect_statement_errors("f32 a = 3.4028235e38; f64 e = 1.7976931348623157e308; f32 x = 1e-60; f64 y = 1e-400; f32 z = f32(1e300); f32 w = 1e38 * 10; f64 v = 99999999999999999999; i32 q = i32(1e300);", "");
+    expect_analysis_errors("func f(f32 a) { }\nf(1e39);", "2:3 This number does not fit in the type `f32`.\n");
+    expect_analysis_errors("func f(f32 a) { } func f(f64 a) { } f(1e39);", "");
+}
+
 TEST(value_type_check, valid_conversions) {
     expect_statement_errors("i64 a = i; f64 e = i; f32 x = d; i32 y = d; string z = i; string v = b; bool w = i; i32 q = b; bool k = s; bool m = h; bool n = r; i32 o = i * d;", "");
     expect_statement_errors("show(i); show(\"x\"); number(d); number(b); ref i32 a := i; i64 e = a; a = u8(1); point x = r; point y = c == color::red ? p : r;", "");

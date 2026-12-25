@@ -20,7 +20,7 @@ namespace shade {
     }
 
     bool found_variable::is_constant() const {
-        return definition != nullptr && definition->is_constant();
+        return definition != nullptr && (definition->is_constant() || definition->is_generic_constant());
     }
 
     bool found_variable::is_in_module() const {

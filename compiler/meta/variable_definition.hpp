@@ -52,6 +52,9 @@ namespace shade {
         /// Whether the value is known during compilation. See /docs/language/variables.md#constants.
         [[nodiscard]] bool is_constant() const;
 
+        /// Whether the value is known as soon as the generic arguments are. See /docs/compiler/parser/constants.md#generic-code.
+        [[nodiscard]] bool is_generic_constant() const;
+
         /// The first offset after this variable at which a variable of the given type can be placed.
         [[nodiscard]] size_t get_offset_for_next(const type_expression &next_type) const;
 

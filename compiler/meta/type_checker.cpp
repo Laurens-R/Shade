@@ -20,8 +20,10 @@
 #include "../../shared/utils/cstring.hpp"
 #include "../ast/ast_node.hpp"
 #include "../compiler_exception.hpp"
+#include "../lang/ops_and_actions.hpp"
 #include "../lang/path_utils.hpp"
 #include "../lang/spelling.hpp"
+#include "../lang/symbol_utils.hpp"
 #include "../lexer/language_token.hpp"
 #include "../lexer/token_kind.hpp"
 
@@ -514,12 +516,13 @@ namespace shade {
 
         /// Whether the type of a calculation is only determined by literals. A shift has the type of its left operand, so its right one does not count.
         bool has_type_of_literals(const ast_node &value) {
-            if (constant_evaluator::is_literal(value)) {
-                return true;
+            if (value.type == ast_node_types::conditional_expression) {
+                return is_true_for_branches(value, has_type_of_literals);
             }
 
+            //the operands of a number calculation are checked one by one, because `is_literal` would go through all of them again at each step
             if (value.type != ast_node_types::operation || value.related_type_expression == nullptr || !is_number(*value.related_type_expression)) {
-                return false;
+                return constant_evaluator::is_literal(value);
             }
 
             const auto &right = value.get_child_node(1);
@@ -552,34 +555,86 @@ namespace shade {
             return value.type == ast_node_types::conditional_expression ? is_true_for_branches(value, has_only_literals) : constant_evaluator::is_literal(value);
         }
 
-        /// Checks whether a number calculation fits in an integer type. If it has a variable, only its literals are checked.
-        std::expected<void, type_error> check_literal_fits(const ast_node &value, const primitive_types integer_type) {
+        /// Whether the operation divides by the literal 0. Any other divisor with that value is a runtime error, also if it is a constant.
+        bool is_division_by_literal_zero(const ast_node &operation) {
+            const auto written_operation = get_operation_from_spelling(operation.value);
+            const auto calculation = operation.type == ast_node_types::assignment ? get_assigned_operation(written_operation) : written_operation;
+
+            if (calculation != ops_and_actions::divide && calculation != ops_and_actions::modulo) {
+                return false;
+            }
+
+            const auto &divisor = operation.get_child_node(1);
+
+            return divisor.type == ast_node_types::constant_value && divisor.token->kind == token_kind::number && symbol_utils::get_integer_value(divisor.value) == 0;
+        }
+
+        /// The value of an integer calculation in this type, as its bits. Empty if it is not known. The steps before the last one must have been checked.
+        std::expected<std::optional<uint64_t>, type_error> calculate_last_step(const ast_node &operation, const primitive_types integer_type) {
+            if (is_division_by_literal_zero(operation)) {
+                return fail(type_error_reason::division_by_zero, &operation);
+            }
+
+            if (!constant_evaluator::is_constant(operation)) {
+                return std::nullopt;
+            }
+
+            const auto bits = constant_evaluator::evaluate_bits(operation, integer_type);
+
+            if (bits) {
+                return *bits;
+            }
+
+            const auto &error = bits.error();
+
+            //every other error is a runtime error, such as a division by a constant that is 0, or is reported where the constant is declared
+            if (error.reason == type_error_reason::calculation_overflow && error.node == &operation) {
+                return std::unexpected(error);
+            }
+
+            return std::nullopt;
+        }
+
+        /// Checks whether a number calculation fits in a number type. If it has a variable, only its literals and the steps with a known value are checked. For a floating-point type, that is every literal, because a result that is too large is infinity.
+        std::expected<void, type_error> check_literal_fits(const ast_node &value, const primitive_types number_type) {
             //0 and 1 fit in every type
             if (is_converted_bool(value)) {
                 return {};
             }
 
-            if (value.type != ast_node_types::conditional_expression && constant_evaluator::is_literal(value)) {
-                return constant_evaluator::check_fits(value, integer_type);
-            }
+            const bool is_floating_point_type = number_type == primitive_types::f32 || number_type == primitive_types::f64;
 
-            if (value.type == ast_node_types::operation) {
-                if (!value.is_unary_operation) {
-                    if (const auto result = check_literal_fits(value.get_child_node(0), integer_type); !result) {
+            if (value.type == ast_node_types::conditional_expression) {
+                for (const auto *branch : get_branches(value)) {
+                    if (const auto result = check_literal_fits(*branch, number_type); !result) {
                         return result;
                     }
                 }
 
-                return is_shift(value) ? std::expected<void, type_error>{} : check_literal_fits(value.get_child_node(1), integer_type);
+                return {};
             }
 
-            for (const auto *branch : get_branches(value)) {
-                if (const auto result = check_literal_fits(*branch, integer_type); !result) {
+            if (value.type != ast_node_types::operation || (!is_floating_point_type && constant_evaluator::is_literal(value))) {
+                return constant_evaluator::check_fits(value, number_type);
+            }
+
+            if (!value.is_unary_operation) {
+                if (const auto result = check_literal_fits(value.get_child_node(0), number_type); !result) {
                     return result;
                 }
             }
 
-            return {};
+            if (!is_shift(value)) {
+                if (const auto result = check_literal_fits(value.get_child_node(1), number_type); !result) {
+                    return result;
+                }
+            }
+
+            if (is_floating_point_type) {
+                return {};
+            }
+
+            return calculate_last_step(value, number_type).transform([](const std::optional<uint64_t> &) {});
         }
 
         /// Checks whether the value is a string, and gives the reason if it is not.
@@ -595,6 +650,10 @@ namespace shade {
 
         /// Whether the calculation has the same meaning for floating-point numbers.
         bool has_only_arithmetic(const ast_node &value) {
+            if (value.type == ast_node_types::conditional_expression) {
+                return is_true_for_branches(value, has_only_arithmetic);
+            }
+
             if (value.type != ast_node_types::operation) {
                 return true;
             }
@@ -604,6 +663,13 @@ namespace shade {
                                        || value.value == spelling::operators::operator_mod;
 
             return is_arithmetic && (value.is_unary_operation || has_only_arithmetic(value.get_child_node(0))) && has_only_arithmetic(value.get_child_node(1));
+        }
+
+        /// Checks whether a number calculation can be used as this type. One with an operator that only exists for integers is calculated in its default type, and then converted to a floating-point type.
+        std::expected<void, type_error> check_used_literal(const ast_node &value, const type_definition &number_type) {
+            const bool is_calculated_first = number_type.is_floating_point() && !has_only_arithmetic(value);
+
+            return check_literal_fits(value, is_calculated_first ? primitive_types::i64 : number_type.primitive_type);
         }
 
         /// Whether the value is an integer literal that a `ptr` takes as a raw address. A character literal never is.
@@ -1093,12 +1159,12 @@ namespace shade {
                 return std::unexpected(value_type.error());
             }
 
-            if ((is_number_calculation(value) || type_checker::is_character_literal(value)) && is_integer(target)) {
-                if (is_floating_point(*value_type)) {
+            if ((is_number_calculation(value) || type_checker::is_character_literal(value)) && is_number(target)) {
+                if (is_floating_point(*value_type) && is_integer(target)) {
                     return fail(type_error_reason::literal_with_fraction, &value, target.get_name());
                 }
 
-                if (const auto result = check_literal_fits(value, target.type->primitive_type); !result) {
+                if (const auto result = check_used_literal(value, *target.type); !result) {
                     const auto &error = result.error();
                     return fail(error.reason, error.node != nullptr ? error.node : &value, error.type_name, error.other_type_name);
                 }
@@ -1450,7 +1516,7 @@ namespace shade {
         const bool is_value_integer = is_character_value || is_integer(*value.related_type_expression);
 
         if (is_floating_point(target)) {
-            return !is_value_integer || has_only_arithmetic(value);
+            return (!is_value_integer || has_only_arithmetic(value)) && check_literal_fits(value, target.type->primitive_type).has_value();
         }
 
         return is_value_integer && check_literal_fits(value, target.type->primitive_type).has_value();
@@ -1640,8 +1706,12 @@ namespace shade {
             return is_number_calculation(value) ? takes_type(value, target_type) : always_fits(*value_type, target_type);
         }
 
-        //a literal with a fraction is never rounded
-        return is_number(*value_type) && !(is_floating_point(*value_type) && is_integer(target_type) && is_number_calculation(value));
+        if (!is_number(*value_type)) {
+            return false;
+        }
+
+        //a literal with a fraction is never rounded, and one that is too large never becomes infinity
+        return !is_number_calculation(value) || (is_floating_point(target_type) && check_used_literal(value, *target_type.type).has_value());
     }
 
     std::expected<type_expression, type_error> type_checker::get_common_type(const std::vector<const ast_node *> &values, const bool is_calculation) const {
@@ -1704,13 +1774,23 @@ namespace shade {
             }
         }
 
+        const auto check_literals = [&literals](const type_expression &type) -> std::expected<type_expression, type_error> {
+            for (const auto *literal : literals) {
+                if (const auto result = check_used_literal(*literal, *type.type); !result) {
+                    return std::unexpected(result.error());
+                }
+            }
+
+            return type;
+        };
+
         const auto floating_point_type = std::ranges::find_if(types, is_floating_point);
 
         if (floating_point_type != types.end()) {
             const bool is_only_one = std::ranges::all_of(types, [&floating_point_type](const type_expression &type) {
                 return is_integer(type) || is_same_type(type, *floating_point_type);
             });
-            return is_only_one ? *floating_point_type : get_primitive_type(spelling::types::float_64);
+            return check_literals(is_only_one ? *floating_point_type : get_primitive_type(spelling::types::float_64));
         }
 
         const bool has_floating_point_literal = std::ranges::any_of(literals, [](const ast_node *literal) {
@@ -1718,7 +1798,7 @@ namespace shade {
         });
 
         if (has_floating_point_literal) {
-            return get_primitive_type(spelling::types::float_64);
+            return check_literals(get_primitive_type(spelling::types::float_64));
         }
 
         if (types.empty()) {
@@ -1739,13 +1819,7 @@ namespace shade {
             return fail(type_error_reason::no_common_type, nullptr, types.front().get_name(), second_type.get_name());
         }
 
-        for (const auto *literal : literals) {
-            if (const auto result = check_literal_fits(*literal, common_type->type->primitive_type); !result) {
-                return std::unexpected(result.error());
-            }
-        }
-
-        return *common_type;
+        return check_literals(*common_type);
     }
 
     std::expected<type_expression, type_error> type_checker::get_increment_type(const ast_node &operand) {
@@ -2129,6 +2203,17 @@ namespace shade {
             default:
                 throw compiler_exception("get_operation_type: this is not an operator that gives a value.");
         }
+    }
+
+    std::expected<std::optional<uint64_t>, type_error> type_checker::calculate_integer(const ast_node &operation) {
+        const auto *const type = operation.related_type_expression;
+
+        //a calculation with only literals can still take another type, and is checked where that is known
+        if (type == nullptr || !is_integer(*type) || has_type_of_literals(operation)) {
+            return std::nullopt;
+        }
+
+        return calculate_last_step(operation, type->type->primitive_type);
     }
 
     std::expected<std::vector<type_expression>, type_error> type_checker::derive_generic_arguments(

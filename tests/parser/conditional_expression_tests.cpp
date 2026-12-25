@@ -276,6 +276,36 @@ TEST(conditional_expressions, literal_branches) {
     EXPECT_EQ(describe_signature(chosen.get_function("f")->ast->at(0).related_function_definition), "(string v)");
 }
 
+//see /docs/language/types/conversions.md#types-of-literals
+TEST(conditional_expressions, literals_in_a_calculation) {
+    for (const auto &[body, nodes, type] : std::vector<std::tuple<std::string_view, std::string_view, std::string_view>>{
+        {"(c ? 1 : 2) * 2;", "(* (? c 1 2) 2)", "i64"},
+        {"a + (c ? 1 : 2) * 2;", "(+ a (* (? c 1 2) 2))", "i32"},
+        {"d * ((c ? 1 : 2) / 4);", "(* d (/ (? c 1 2) 4))", "f32"},
+        {"a + -(c ? 1 : 2);", "(+ a (- (? c 1 2)))", "i32"},
+        {"a + ((c ? 1 : 2) << b);", "(+ a (<< (? c 1 2) b))", "i32"},
+        {"a == (c ? 1 : 2) + 1;", "(== a (+ (? c 1 2) 1))", "bool"},
+        //another number next to a branch determines the type
+        {"a + (c ? l : 2) * 2;", "(+ i64(a) (* (? c l 2) 2))", "i64"}
+    }) {
+        SCOPED_TRACE(body);
+        EXPECT_EQ(describe(body), nodes);
+        EXPECT_EQ(describe_result_type(body), type);
+    }
+
+    parsed_source source("func f(bool c, u8 a) { a + (c ? 1 : 2) * 3; }");
+    ASSERT_EQ(source.describe_errors(), "");
+    const auto &value = source.get_function("f")->ast->at(0).get_child_node(1);
+    EXPECT_EQ(describe_type_of(value), "u8");
+    EXPECT_EQ(describe_type_of(value.get_child_node(1)), "u8");
+    EXPECT_EQ(describe_type_of(value.get_child_node(0)), "u8");
+    EXPECT_EQ(describe_type_of(value.get_child_node(0).get_argument_node(1)), "u8");
+    EXPECT_EQ(describe_type_of(value.get_child_node(0).get_argument_node(2)), "u8");
+
+    expect_errors("func f(bool c, u8 a) { a + (c ? 1 : 300) * 2; }", "1:37 This number does not fit in the type `u8`.\n");
+    expect_errors("func f(bool c) { var a = (c ? 1 : 0xFFFFFFFFFFFFFFFF) * 2; }", "1:35 This number does not fit in the type `i64`.\n");
+}
+
 TEST(conditional_expressions, list_branches) {
     for (const auto &[body, expected] : std::vector<std::pair<std::string_view, std::string>>{
         {"point x = c ? { x = 1 } : p;", "(define x (= x (? c point{(= x 1)} p)))"},

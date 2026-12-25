@@ -255,11 +255,8 @@ namespace shade {
             return std::nullopt;
         }
 
-        //a `char` is no size, whatever the generic arguments are
-        const bool is_character = value.related_type != nullptr && value.related_type->primitive_type == primitive_types::character;
-
-        if (!is_character && !constant_evaluator::is_constant(value) && constant_evaluator::is_generic_constant(value)) {
-            return array_part{.calculation = std::make_shared<const ast_node>(value)};
+        if (constant_evaluator::is_generic_size(value)) {
+            return array_part{.calculation = std::make_shared<const ast_node>(constant_evaluator::create_generic_calculation(value))};
         }
 
         const auto size = calculate_array_size(tokens, value, tokens[expression.from_token_index], context);

@@ -275,6 +275,15 @@ namespace shade {
             operation_node.text_length = *text_length;
         }
 
+        const auto integer_bits = type_checker::calculate_integer(operation_node);
+
+        if (!integer_bits) {
+            log_type_error(integer_bits.error(), *operation_node.token, context);
+            return false;
+        }
+
+        operation_node.integer_bits = *integer_bits;
+
         if (!is_assignment) {
             return true;
         }
@@ -900,7 +909,13 @@ namespace shade {
             node.related_type = variable.type->type;
         }
 
-        if (variable.definition != nullptr && variable.definition->is_constant()) {
+        if (variable.definition == nullptr) {
+            return;
+        }
+
+        node.depends_on_generic = variable.definition->is_generic_constant();
+
+        if (node.depends_on_generic || variable.definition->is_constant()) {
             node.constant_value = variable.definition->variable_expression;
         }
     }
@@ -1622,13 +1637,13 @@ namespace shade {
             }
 
             const bool has_fixed_size = place != array_size_place::first && constant_evaluator::is_constant(size_node);
-            const bool has_calculation = place != array_size_place::first && !has_fixed_size && constant_evaluator::is_generic_constant(size_node);
+            const bool has_calculation = place != array_size_place::first && !has_fixed_size && constant_evaluator::is_generic_size(size_node);
 
             if (has_fixed_size) {
                 parts.push_back({.size = static_cast<uint64_t>(*constant_evaluator::evaluate_integer(size_node))});
             } else {
                 //in generic code, the size of an element can depend on a generic parameter
-                parts.push_back(has_calculation ? array_part{.calculation = std::make_shared<const ast_node>(size_node)} : array_part{.is_dynamic = true});
+                parts.push_back(has_calculation ? array_part{.calculation = std::make_shared<const ast_node>(constant_evaluator::create_generic_calculation(size_node))} : array_part{.is_dynamic = true});
             }
 
             if (place != array_size_place::after_null) {
@@ -2616,6 +2631,15 @@ namespace shade {
 
                 node.type = ast_node_types::constant_value;
                 set_type(node, type_expression{.type = context.get_program_structure().get_type_definition(get_type_name())});
+
+                //this is the largest type, so a number that does not fit in it cannot be used anywhere
+                if (node.related_type != nullptr && node.related_type->primitive_type == primitive_types::f64) {
+                    if (const auto result = constant_evaluator::check_fits(node, primitive_types::f64); !result) {
+                        log_type_error(result.error(), current_token, context);
+                        return false;
+                    }
+                }
+
                 nodes.push_back(std::move(node));
                 current_token_index++;
                 continue;
@@ -3388,8 +3412,10 @@ namespace shade {
         const auto &value = assignment_tree.get_child_node(1);
         const bool is_local = declared_variable->related_module == nullptr || declared_variable->is_in_block;
         const bool is_constant_declaration = get_operation_from_spelling(assignment_tree.value) == ops_and_actions::assignment && type_checker::can_be_constant_type(declared_variable->type_declaration);
+        //the type `T` is an ordinary one in an instance, but the generic code decides what is a constant
+        const bool has_generic_type = get_generic_scope(scope).find_parameter(tokens[declared_variable->type_declaration.token_index_to - 1].text) != nullptr;
 
-        if (is_local && is_constant_declaration && constant_evaluator::is_constant(value)) {
+        if (is_local && is_constant_declaration && !has_generic_type && (constant_evaluator::is_constant(value) || constant_evaluator::is_generic_constant(value))) {
             declared_variable->variable_expression = std::make_shared<ast_node>(value);
         }
 

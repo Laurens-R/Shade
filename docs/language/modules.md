@@ -211,6 +211,6 @@ For a program of several files, the order in the [big source](#importing-files) 
 | Variable has no value yet | A module-level statement uses or assigns to a variable of a module whose declaration runs later, or that variable is used in its own initial value | compile |
 | Function uses a variable without a value | A function is called that uses a module variable before its declaration has run. A compile error if the compiler can see it for certain, and otherwise a runtime error if the type has no zero value, or if a constructor is needed for it. A variable of any other type then has its zero value. | compile, runtime |
 | Too many variables | The variables of all modules take more than 1 GiB together. Reported at the first one that does not fit. | compile |
-| Invalid `main` | The function `main` in the global module has parameters or a return type | compile |
+| Invalid `main` | The function `main` in the global module has parameters, generic parameters or a return type | compile |
 
 Not an error: importing a file more than once, or files that import each other.

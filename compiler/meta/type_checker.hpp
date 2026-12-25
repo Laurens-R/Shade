@@ -6,6 +6,7 @@
 #define SHADE_TYPE_CHECKER_HPP
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <optional>
@@ -79,6 +80,9 @@ namespace shade {
 
             /// The types of an operator with two operands, or with one if the left operand is nullptr.
             [[nodiscard]] std::expected<operation_types, type_error> get_operation_type(ops_and_actions operation, const ast_node *left, const ast_node &right) const;
+
+            /// Checks an operator with two operands or one, or a compound assignment, after its operands have been converted. Gives the bits of its value if that is known during compilation and its type is an integer that no longer changes.
+            static std::expected<std::optional<uint64_t>, type_error> calculate_integer(const ast_node &operation);
 
             /// The type to which all values can be converted if they must have the same one. There must be at least one value. In a calculation, a character literal is always a number.
             [[nodiscard]] std::expected<type_expression, type_error> get_common_type(const std::vector<const ast_node *> &values, bool is_calculation = false) const;

@@ -28,6 +28,7 @@
 #include "type_checker.hpp"
 #include "type_definition.hpp"
 #include "type_expression.hpp"
+#include "value_converter.hpp"
 
 namespace shade {
     namespace {
@@ -165,7 +166,34 @@ namespace shade {
 
         /// Whether the node uses a constant, of which the value is known.
         bool has_constant_value(const ast_node &node) {
-            return node.type == ast_node_types::variable_reference && node.constant_value != nullptr;
+            return node.type == ast_node_types::variable_reference && node.constant_value != nullptr && !node.depends_on_generic;
+        }
+
+        /// Whether the node uses a constant of which the value is known as soon as the generic arguments are.
+        bool has_generic_constant_value(const ast_node &node) {
+            return node.type == ast_node_types::variable_reference && node.constant_value != nullptr && node.depends_on_generic;
+        }
+
+        /// The moment at which a value must be known: now, or as soon as the generic arguments are.
+        enum class known_moment {
+            now,
+            with_generic_arguments
+        };
+
+        /// Whether the value of the node is known at this moment. See `constant_evaluator::is_constant`.
+        bool is_known(const ast_node &node, known_moment moment);
+
+        void replace_generic_constants(ast_node &node) {
+            if (has_generic_constant_value(node)) {
+                auto value = node.constant_value->create_deep_copy();
+                replace_generic_constants(value);
+                node = value_converter::convert_to_type(value, node.related_type_expression->get_underlying_type());
+                return;
+            }
+
+            for (size_t index = 0; index < node.get_child_node_count(); ++index) {
+                replace_generic_constants(node.get_child_node(index));
+            }
         }
 
         /// Whether the condition is true for every value in a calculation, or for the node itself if it is not a calculation.
@@ -178,8 +206,8 @@ namespace shade {
         }
 
         /// Whether the node is an integer of which the value is known. An enum value is not an integer.
-        bool is_integer_constant(const ast_node &node) {
-            return constant_evaluator::get_integer_type(node.related_type) && !node.related_type->is_enum && constant_evaluator::is_constant(node);
+        bool is_integer_constant(const ast_node &node, const known_moment moment = known_moment::now) {
+            return constant_evaluator::get_integer_type(node.related_type) && !node.related_type->is_enum && is_known(node, moment);
         }
 
         /// Whether the parser has added the conversion. It then has the token of its value, and an explicit conversion has that of the type.
@@ -192,28 +220,37 @@ namespace shade {
         }
 
         /// Whether the node is a number or `bool` of which the value is known. An enum value is not a number.
-        bool is_number_or_bool_constant(const ast_node &node) {
+        bool is_number_or_bool_constant(const ast_node &node, const known_moment moment) {
             if (has_primitive_type(node, primitive_types::boolean)) {
-                return node.type == ast_node_types::constant_value || has_constant_value(node);
+                return node.type == ast_node_types::constant_value || (node.type == ast_node_types::variable_reference && is_known(node, moment));
             }
 
-            return is_integer_constant(node) || (has_floating_point_type(node) && constant_evaluator::is_constant(node));
+            return is_integer_constant(node, moment) || (has_floating_point_type(node) && is_known(node, moment));
         }
 
         /// Whether the node is the automatic conversion to `string` of an operand with a value that is known.
-        bool is_constant_text(const ast_node &node) {
+        bool is_constant_text(const ast_node &node, const known_moment moment) {
             if (!is_automatic_conversion(node) || !has_primitive_type(node, primitive_types::string)) {
                 return false;
             }
 
             const auto &value = node.get_child_node(0);
 
-            return is_number_or_bool_constant(value) || (has_primitive_type(value, primitive_types::character) && constant_evaluator::is_constant(value));
+            return is_number_or_bool_constant(value, moment) || (has_primitive_type(value, primitive_types::character) && is_known(value, moment));
         }
 
         /// Whether the node is the automatic conversion of a number or `bool` with a value that is known to a floating-point type, as in `n * 0.5`.
-        bool is_constant_floating_point_conversion(const ast_node &node) {
-            return is_automatic_conversion(node) && has_floating_point_type(node) && is_number_or_bool_constant(node.get_child_node(0));
+        bool is_constant_floating_point_conversion(const ast_node &node, const known_moment moment = known_moment::now) {
+            return is_automatic_conversion(node) && has_floating_point_type(node) && is_number_or_bool_constant(node.get_child_node(0), moment);
+        }
+
+        bool is_known(const ast_node &node, const known_moment moment) {
+            return is_true_for_operands(node, [moment](const ast_node &operand) {
+                const bool is_known_later = moment == known_moment::with_generic_arguments && (operand.type == ast_node_types::sizeof_statement || has_generic_constant_value(operand));
+
+                return constant_evaluator::is_literal(operand) || has_known_size(operand) || is_known_later || operand.type == ast_node_types::enum_value || has_constant_value(operand) || is_constant_text(operand, moment)
+                       || is_constant_floating_point_conversion(operand, moment) || (is_integer_conversion(operand) && is_known(operand.get_child_node(0), moment));
+            });
         }
 
         /// The value of an integer constant. Empty if the node is something else, such as an enum value.
@@ -451,16 +488,24 @@ namespace shade {
     }
 
     bool constant_evaluator::is_constant(const ast_node &node) {
-        return is_true_for_operands(node, [](const ast_node &operand) {
-            return is_literal(operand) || has_known_size(operand) || operand.type == ast_node_types::enum_value || has_constant_value(operand) || is_constant_text(operand) || is_constant_floating_point_conversion(operand) || (is_integer_conversion(operand) && is_constant(operand.get_child_node(0)));
-        });
+        return is_known(node, known_moment::now);
     }
 
     bool constant_evaluator::is_generic_constant(const ast_node &node) {
-        return is_true_for_operands(node, [](const ast_node &operand) {
-            const bool is_known_later = operand.type == ast_node_types::sizeof_statement || operand.type == ast_node_types::enum_value;
-            return is_literal(operand) || is_known_later || has_constant_value(operand) || (is_integer_conversion(operand) && is_generic_constant(operand.get_child_node(0)));
-        });
+        return is_known(node, known_moment::with_generic_arguments);
+    }
+
+    bool constant_evaluator::is_generic_size(const ast_node &node) {
+        const bool is_integer = get_integer_type(node.related_type) && !node.related_type->is_enum;
+
+        return is_integer && !is_constant(node) && is_generic_constant(node);
+    }
+
+    ast_node constant_evaluator::create_generic_calculation(const ast_node &node) {
+        auto calculation = node.create_deep_copy();
+        replace_generic_constants(calculation);
+
+        return calculation;
     }
 
     template <std::integral integer>
@@ -468,6 +513,10 @@ namespace shade {
         const auto fail = [&node, type_name](const type_error_reason reason) {
             return std::unexpected(type_error{reason, &node, type_name});
         };
+
+        if (node.integer_bits) {
+            return from_bits(node, *node.integer_bits, node.related_type->primitive_type, type_name);
+        }
 
         if (is_number_literal(node)) {
             if (!symbol_utils::is_integer_number(node.value)) {
@@ -494,7 +543,7 @@ namespace shade {
         }
 
         if (node.type == ast_node_types::variable_reference) {
-            if (node.constant_value == nullptr) {
+            if (!has_constant_value(node)) {
                 return std::unexpected(type_error{type_error_reason::value_not_constant, &node, node.value});
             }
 
@@ -674,14 +723,18 @@ namespace shade {
         return static_cast<int64_t>(*value);
     }
 
-    std::expected<void, type_error> constant_evaluator::check_fits(const ast_node &node, const primitive_types integer_type) {
-        const auto value = evaluate_bits(node, integer_type);
+    std::expected<void, type_error> constant_evaluator::check_fits(const ast_node &node, const primitive_types number_type) {
+        const auto ignore_value = [](auto) {};
 
-        if (!value) {
-            return std::unexpected(value.error());
+        if (number_type == primitive_types::f32) {
+            return floating_point_calculator<float>::evaluate(node).transform(ignore_value);
         }
 
-        return {};
+        if (number_type == primitive_types::f64) {
+            return floating_point_calculator<double>::evaluate(node).transform(ignore_value);
+        }
+
+        return evaluate_bits(node, number_type).transform(ignore_value);
     }
 
     std::expected<uint64_t, type_error> constant_evaluator::evaluate_bits(const ast_node &node, const primitive_types integer_type) {

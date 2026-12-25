@@ -255,8 +255,23 @@ namespace shade {
         }
 
         func.is_signature_valid = check_c_value_count(tokens, context, func) && func.is_signature_valid;
+        func.is_signature_valid = func.is_signature_valid && check_main(tokens, ranges, context, func);
 
         return true;
+    }
+
+    bool function_parser::check_main(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, const function_definition &func) {
+        const bool is_main = func.name == spelling::functions::main_function && func.parent_path.is_empty() && !func.is_external;
+        const bool has_values = !func.arguments.empty() || !func.generic_parameters.empty() || func.has_return_type;
+
+        if (!is_main || !has_values) {
+            return true;
+        }
+
+        const auto &name_token = tokens[ranges.get_captured_range(range_keys::function_name)->from_token_index];
+        context.log_error(name_token.line, name_token.column, "The function `main` in the global module cannot have parameters or a return type. Write `func main() { }`, and use `exit` for an exit code.");
+
+        return false;
     }
 
     bool function_parser::check_c_value_count(const std::vector<language_token> &tokens, compile_context &context, const function_definition &func) {

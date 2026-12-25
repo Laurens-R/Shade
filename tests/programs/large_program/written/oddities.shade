@@ -35,8 +35,10 @@ module oddities {
         report::same(u32(star) + 'a' + ('b' - 'a'), 140, #);
         report::same(char(0xD800), '\u{FFFD}', #);
         report::same(count, 5, #);
-        report::same(0xFFFF_FFFF_FFFF_FFFF, u64(0) - 1, #);
-        report::same(i64(far::near) - 1 == i64(far::away), true, #);
+        u64 zero = 0;
+        i64 nearest = i64(far::near);
+        report::same(0xFFFF_FFFF_FFFF_FFFF, zero - 1, #);
+        report::same(nearest - 1 == i64(far::away), true, #);
         report::same(far::near < far::middle && !(far::away <= far::middle), true, #);
         report::same(u8(shade::darker) + u8(shade::darkest), 126, #);
         report::same(shade(u8(0)) == shade::light, true, #);

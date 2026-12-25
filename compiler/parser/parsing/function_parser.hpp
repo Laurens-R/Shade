@@ -42,6 +42,9 @@ namespace shade {
             /// Checks that every platform can pass the values of a function of C. Returns false after logging an error.
             static bool check_c_value_count(const std::vector<language_token> &tokens, compile_context &context, const function_definition &func);
 
+            /// Checks that `main` in the global module has nothing that the start of the program cannot give it. Returns false after logging an error.
+            static bool check_main(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, const function_definition &func);
+
             /// The key of the range with the name. For a constructor or destructor, that is its keyword.
             static std::string_view get_name_key(function_kind kind);
 

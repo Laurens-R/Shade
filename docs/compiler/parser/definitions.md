@@ -203,6 +203,7 @@ An error in the signature is logged once, and `is_signature_valid` becomes `fals
 - A wrong type of a parameter, or a wrong return type, becomes unknown, as for a [field](#fields). A wrong default value is an invalid node.
 - Every parameter keeps its position, also without a valid name. Its name is then empty.
 - The other parameters, the return type and the body are still parsed.
+- `check_main` reports a `main` in the global module that has parameters, generic parameters or a return type, at its name. See [Program start](../../language/modules.md#program-start). A `main` elsewhere is an ordinary function.
 - Only an invalid function name or an error in the generic parameters ends the function: it has no parameters and no body then, and a written return type is unknown. `parse_signature` returns `false` in that case. Without the generic parameters, every use of them would be an error as well.
 
 How a call to such a function is handled is described in [Choosing a function](../type-checker.md#choosing-a-function). The body is not parsed again for [instances](struct-instances.md#method-bodies).

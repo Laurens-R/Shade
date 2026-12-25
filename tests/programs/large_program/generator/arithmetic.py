@@ -120,8 +120,6 @@ def FT(v, single=False):
     m = m.lstrip('-')
     d = m.replace('.', '').rstrip('0') or '0'
     e = int(e)
-    if abs(e) > 14:
-        raise Rejected()
     sci = d[0] + ('.' + d[1:] if len(d) > 1 else '') + 'e' + ('-' if e < 0 else '+') + '%02d' % abs(e)
     if e < 0:
         fix = '0.' + '0' * (-e - 1) + d
@@ -129,7 +127,8 @@ def FT(v, single=False):
         fix = d + '0' * (e + 1 - len(d))
     else:
         fix = d[:e + 1] + '.' + d[e + 1:]
-    r = fix if len(fix) <= len(sci) else sci
+    # written in full from 0.0001 up to 1e16
+    r = fix if v == 0 or -4 <= e < 16 else sci
     if '.' not in r and 'e' not in r:
         r += '.0'
     return ('-' if neg or (v == 0 and math.copysign(1, v) < 0) else '') + r

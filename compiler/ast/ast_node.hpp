@@ -6,6 +6,7 @@
 #define SHADE_AST_NODE_H
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -102,6 +103,8 @@ namespace shade {
             std::shared_ptr<const ast_node> constant_value;
             /// Only for a `+` that joins constants: the number of bytes of the text. It is stored, because constants that each use the one before them twice would take too long to calculate again.
             std::optional<size_t> text_length;
+            /// Only for an integer calculation with a value that is known: the bits of that value in its own type. It is stored for the same reason.
+            std::optional<uint64_t> integer_bits;
             function_definition *related_function_definition = nullptr;
             cstring value;
             /// Only for a `variable_reference`, `variable_definition` or `member_access`.
@@ -110,6 +113,8 @@ namespace shade {
             /// For a `function_call`: the function itself is the value, as in `apply(twice, 5)`, so it is not called.
             bool is_function_value = false;
             bool is_binary_node = false;
+            /// For a `variable_reference` with a `constant_value`: that value is only known when the generic arguments are.
+            bool depends_on_generic = false;
             /// For an `increment`: the operator comes after the operand, so the value of the node is the old one.
             bool is_postfix = false;
             ast_node_state node_state = ast_node_state::ok;
