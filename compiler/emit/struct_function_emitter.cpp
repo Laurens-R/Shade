@@ -4,6 +4,7 @@
 
 #include "struct_function_emitter.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <format>
 
@@ -44,6 +45,14 @@ namespace shade {
         return true;
     }
 
+    bool struct_function_emitter::can_emit_zero_value(const type_expression &type) const {
+        const auto constructors = p_context.zeros.get_constructors(type);
+
+        return constructors && std::ranges::all_of(*constructors, [this](const function_definition *constructor) {
+            return p_context.numbers.has_function(*constructor);
+        });
+    }
+
     function_number struct_function_emitter::get_zero_value_function(const type_expression &type) {
         if (!type.type->find_constructors().empty()) {
             if (const auto &constructor = p_context.zeros.get_constructor(type); constructor.arguments.empty()) {
@@ -79,10 +88,15 @@ namespace shade {
         }
 
         for (const auto *const constructor : type.find_constructors()) {
+            //only the used constructors of an instance are checked for its type, so another one has no code
+            if (!p_context.numbers.has_function(*constructor)) {
+                continue;
+            }
+
             description.constructors.push_back({.parameter_types = function_declarations::create(*constructor).parameter_types, .function = p_context.numbers.get_function(*constructor)});
         }
 
-        if (p_context.zeros.has_zero_value(expression)) {
+        if (can_emit_zero_value(expression)) {
             description.zero_value_function = get_zero_value_function(expression);
         }
     }

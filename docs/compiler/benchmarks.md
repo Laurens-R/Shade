@@ -25,7 +25,7 @@ There is one `.cpp` and `.hpp` for each domain. `main.cpp` contains the list of 
 | `emit_benchmarks` | making the [bytecode](code-generation/translation.md), for each [kind of program](#kinds-of-programs) |
 | `bytecode_benchmarks` | the [verifier](code-generation/bytecode.md) of the bytecode, for each kind of program |
 | `backend_benchmarks` | making [machine code](code-generation/backend.md) out of the bytecode, for each kind of program, for functions of other sizes, and for nested loops |
-| `runtime_benchmarks` | [loading](../runtime/loading-and-running.md) a program: the checks, and the checks with the machine code |
+| `runtime_benchmarks` | [loading](../runtime/loading-and-running.md) a program: the checks, and the checks with the machine code. And running the [large program](#the-large-program). |
 | `compiler_benchmarks` | the steps together: up to the code analysis, up to the bytecode, and up to a program that can run. For the complete source, for one of a tenth of its size, and for each kind of program. |
 | `source_generator` | nothing: it writes the source code for the others |
 | `program_kinds` | nothing: it contains the text of each kind of program |
@@ -68,9 +68,15 @@ The time for each line must not depend on the size of the program. `parser_bench
 
 A line of the larger program may take at most 1.5 times as long as one of the smaller. If it takes longer, find the cause, as for [every other limit](#when-a-limit-is-exceeded). These programs only have to pass the parser, because some of them are too large for the [limits of the generated code](code-generation/limits.md).
 
+### The large program
+
+`runtime_benchmarks` measures how long `tests/programs/large_program.shade` runs, from the first statement until its variables are released. Compiling and loading it is not part of the time. Use it to compare the generated code before and after a change to the emitter, the backend or an optimizer.
+
+A different version of the script is a different program, so only compare results of the same version. `large_program_tests` checks that its results are correct.
+
 ### Requirements
 
-The sources must not have errors, because the code analysis skips code with errors. It must also be possible to load and run them. Tests in `tests/benchmark` check this for each kind of program.
+The generated sources must not have errors, because the code analysis skips code with errors. It must also be possible to load and run them. Tests in `tests/benchmark` check this for each kind of program.
 
 ## Rules
 

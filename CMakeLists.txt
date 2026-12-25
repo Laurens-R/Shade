@@ -864,6 +864,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/lambda_checks.hpp
         tests/programs/lambda_programs_tests.cpp
         tests/programs/moved_capture_programs_tests.cpp
+        tests/programs/large_program_tests.cpp
         tests/programs/large_value_programs_tests.cpp
         tests/programs/lifetime_programs_tests.cpp
         tests/programs/lost_target_programs_tests.cpp
@@ -1059,6 +1060,7 @@ target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(tests PRIVATE lib_shade_command lib_shade_compiler lib_shade_runtime lib_shade_backend lib_shade_shared asmjit::asmjit)
 target_link_libraries(tests PRIVATE shade_test_library GTest::gtest_main )
 target_compile_definitions(tests PRIVATE SHADE_TEST_LIBRARY_FOLDER="$<TARGET_FILE_DIR:shade_test_library>")
+target_compile_definitions(tests PRIVATE SHADE_TEST_PROGRAMS_FOLDER="${CMAKE_SOURCE_DIR}/tests/programs")
 
 include(GoogleTest)
 gtest_discover_tests(tests)
@@ -1097,3 +1099,4 @@ add_executable(benchmark benchmark/main.cpp
         benchmark/source_generator.hpp)
 target_include_directories(benchmark PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(benchmark PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_backend lib_shade_shared asmjit::asmjit)
+target_compile_definitions(benchmark PRIVATE SHADE_TEST_PROGRAMS_FOLDER="${CMAKE_SOURCE_DIR}/tests/programs")

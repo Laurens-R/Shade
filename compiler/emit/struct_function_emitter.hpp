@@ -29,6 +29,9 @@ namespace shade {
             /// False if the struct contains something that a later part of the compiler adds. The host has no type for that either.
             static bool is_supported(const type_expression &type);
 
+            /// Also false if the zero value needs a constructor of an instance that the program never uses, because that one has no code.
+            [[nodiscard]] bool can_emit_zero_value(const type_expression &type) const;
+
             /// A constructor without parameters does the same, so it is used if there is one.
             function_number get_zero_value_function(const type_expression &type);
 

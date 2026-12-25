@@ -658,18 +658,16 @@ namespace shade {
     }
 
     std::expected<int64_t, type_error> constant_evaluator::evaluate_integer(const ast_node &node) {
-        //a `sizeof` cannot take another type, so no step of the calculation can be negative
-        if (is_literal(node) || get_integer_type(node.related_type) != primitive_types::u64) {
-            return calculator<int64_t>::evaluate(node, spelling::types::signed_int_64);
-        }
-
-        const auto value = calculator<uint64_t>::evaluate(node, spelling::types::unsigned_int_64);
+        //a literal still has no type of its own, and an enum value is not a number
+        const bool has_own_type = !is_literal(node) && node.related_type != nullptr && !node.related_type->is_enum;
+        const auto integer_type = has_own_type ? get_integer_type(node.related_type).value_or(primitive_types::i64) : primitive_types::i64;
+        const auto value = evaluate_bits(node, integer_type);
 
         if (!value) {
             return std::unexpected(value.error());
         }
 
-        if (*value > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+        if (integer_type == primitive_types::u64 && *value > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
             return std::unexpected(type_error{type_error_reason::number_overflow, &node, spelling::types::signed_int_64});
         }
 

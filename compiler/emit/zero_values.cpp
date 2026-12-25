@@ -53,6 +53,12 @@ namespace shade {
         return !needs_constructor(type) && !release_rules::has_destructor(type);
     }
 
+    std::optional<std::vector<function_definition *>> zero_values::get_constructors(const type_expression &type) const {
+        const auto constructors = p_checker.get_zero_value_constructors(type);
+
+        return constructors ? std::optional(*constructors) : std::nullopt;
+    }
+
     const function_definition &zero_values::get_constructor(const type_expression &type) const {
         const auto constructors = p_checker.get_zero_value_constructors(type);
 

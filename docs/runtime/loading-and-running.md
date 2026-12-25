@@ -147,4 +147,4 @@ The size of a function is counted by a class `bytecode_size` in `shared/bytecode
 | `tests/programs` | Complete programs in Shade, for everything in part 1: compiled, loaded and run. The exit code shows the result, as in `exit total;`. Runtime errors are compared with their line. |
 | `tests/command` | The output and the exit code |
 
-`tests/programs` is the first place where all subsystems work together. Its programs run in a debug and a release build, and must give the same result.
+`tests/programs` is the first place where all subsystems work together. Its programs run in a debug and a release build, and must give the same result. `large_program.shade` is one program of more than 60,000 lines that combines all parts of the language. It checks its own results, and prints the number of each check that is wrong. It is put together by the generator in `tests/programs/large_program`: change that instead of the file itself, and add new parts of the language there, see its `readme.md`.

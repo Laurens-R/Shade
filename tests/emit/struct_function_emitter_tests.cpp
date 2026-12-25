@@ -82,6 +82,19 @@ TEST(struct_function_emitter, only_instances_of_a_template) {
     EXPECT_EQ(describe_functions(source, "box<i32>"), "zero value of box<i32>\n");
 }
 
+TEST(struct_function_emitter, unused_constructors_of_an_instance) {
+    constexpr std::string_view box = "struct box<T> { T value; constructor() { } constructor(T v) { value <- v; } } struct holder { box<i32> inner; }";
+
+    const emitted_source only_value(std::string(box) + "func test() { box<i32> a = box<i32>(i32(5)); }");
+    EXPECT_EQ(describe_functions(only_value, "box<i32>"), "constructor(i32;)\n");
+    //its zero value needs the constructor that has no code
+    EXPECT_EQ(describe_functions(only_value, "holder"), "");
+
+    const emitted_source only_zero(std::string(box) + "func test() { holder a; }");
+    EXPECT_EQ(describe_functions(only_zero, "box<i32>"), "constructor()\nbox<i32>::constructor\n");
+    EXPECT_EQ(describe_functions(only_zero, "holder"), "zero value of holder\n");
+}
+
 TEST(struct_function_emitter, zero_value_of_an_enum) {
     const emitted_source source("enum color { red = 7, green }");
 

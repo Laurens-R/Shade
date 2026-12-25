@@ -167,6 +167,26 @@ TEST_F(constant_evaluator_tests, constants) {
     EXPECT_STREQ(unknown.error().get_message().to_c_string(), "The value of `c` is not known during compilation.");
 }
 
+//see /docs/language/expressions.md#operands-of-different-types
+TEST_F(constant_evaluator_tests, calculation_uses_its_own_type) {
+    auto u8_type = shade::type_definition::get_for_primitive_type(shade::primitive_types::u8);
+    const auto value = create_literal("250");
+    auto constant = create_literal("c", token_kind::name);
+    constant.type = ast_node_types::variable_reference;
+    constant.related_type = &u8_type;
+    constant.constant_value = std::make_shared<const ast_node>(value);
+
+    auto inverted = create_unary_operation("~", constant);
+    inverted.related_type = &u8_type;
+    EXPECT_EQ(constant_evaluator::evaluate_integer(inverted), 5);
+
+    auto sum = create_operation("+", constant, create_literal("6"));
+    sum.related_type = &u8_type;
+    const auto overflow = constant_evaluator::evaluate_integer(sum);
+    ASSERT_FALSE(overflow.has_value());
+    EXPECT_EQ(overflow.error().reason, type_error_reason::calculation_overflow);
+}
+
 TEST_F(constant_evaluator_tests, limits_of_every_integer_type) {
     using shade::primitive_types;
 

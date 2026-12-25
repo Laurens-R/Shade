@@ -17,7 +17,7 @@ The type rules of Q283 to Q301 are built since 2026-12-23, and `create_function`
 
 | Gap | Location | Source |
 |---|---|---|
-| A floating-point literal that is too large, such as `f64 a = 1e400;` or `f32 b = 1e300;`, gives no error in the source, although `conversions.md` requires one. The emitter then throws a `compiler_exception`. | `type_checker::takes_type` | tested |
+| A floating-point literal that is too large, such as `f64 a = 1e400;` or `f32 b = 1e300;`, gives no error in the source, although `conversions.md` requires one. The emitter then throws a `compiler_exception`. The valid `f32(1e300)` does the same, although the literal must then get its default type first, and be converted to `inf`. Found on 2026-12-25. | `type_checker::takes_type` | tested |
 | An array moved into a small list (at most 4 KiB) is copied through a temporary place, and a `? :` that chooses between two `T[n]` for a `T[]` parameter copies the chosen one. Both are only slower than needed. | `compiler/emit` | read |
 | If C++ itself has no memory left while a runtime error is made, the exception ends the process of the host. | `host_call_guard`, `runtime::execute` | read |
 | Compiling a function with very many parameters is slow: `split_arguments` looks at all earlier ones again for each parameter. A function with 8000 parameters takes about 15 seconds. Found on 2026-12-25. | `compiler/parser/parsing/function_parser.cpp` | run |

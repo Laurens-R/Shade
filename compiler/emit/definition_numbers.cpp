@@ -23,6 +23,10 @@ namespace shade {
         p_variables.emplace(&variable, number);
     }
 
+    bool definition_numbers::has_function(const function_definition &function) const {
+        return p_functions.contains(&function);
+    }
+
     function_number definition_numbers::get_function(const function_definition &function) const {
         const auto result = p_functions.find(&function);
 

@@ -299,3 +299,10 @@ TEST(array_programs, large_local_arrays) {
 
     expect_all_released("struct file { i32 id; } struct box { owned ref file f; i32 id; } func test() -> i32 { box[20000] list; list[19999].f := new { id = 5 }; list[19999].id = 6; list[0].id = 7; i32 n = 0; foreach (ref box b in list) { n += b.id; } return n + list[19999].f.id; } i32 result = test(); func main() { if (result != 18) { exit 1; } }", 0);
 }
+
+TEST(array_programs, constant_index_and_size_are_calculated_in_their_own_type) {
+    expect_exit_code_of_statements(R"(
+i32[6] a = { 1, 2, 3, 4, 5, 6 };
+u8[~u8(250)] b;
+exit a[~u8(250)] * 10 + i32(length(b));)", 65);
+}

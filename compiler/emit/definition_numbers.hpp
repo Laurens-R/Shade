@@ -25,6 +25,8 @@ namespace shade {
             void add_external_function(const function_definition &function, external_function_number number);
             void add_variable(const variable_definition &variable, variable_number number);
 
+            [[nodiscard]] bool has_function(const function_definition &function) const;
+
             /// Throws if the function or variable is not in the bytecode.
             [[nodiscard]] function_number get_function(const function_definition &function) const;
             [[nodiscard]] external_function_number get_external_function(const function_definition &function) const;

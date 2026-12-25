@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <functional>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -22,6 +23,8 @@ struct run_options {
     size_t memory_limit = std::numeric_limits<size_t>::max();
     /// Whether no block may be left after `exit` with a code either, because it is only used where nothing is owned.
     bool is_all_released_before_exit = false;
+    /// Adds what the program needs from the host.
+    std::function<void(shade::runtime &)> add_host_functions = nullptr;
 };
 
 /// Compiles, loads and runs a program, and describes how it ended: `exit code 5`, or the errors of the step that failed. It never throws, so every mistake shows up in the text.
@@ -43,6 +46,10 @@ inline std::string describe_run(const std::string_view source, const bool is_deb
         shade::runtime runtime;
         runtime.set_memory_limit(options.memory_limit);
         runtime.add_library_folder(SHADE_TEST_LIBRARY_FOLDER);
+
+        if (options.add_host_functions) {
+            options.add_host_functions(runtime);
+        }
 
         if (const auto loaded = runtime.load(*program); !loaded) {
             std::string errors = "load errors:";

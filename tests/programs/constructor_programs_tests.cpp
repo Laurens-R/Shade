@@ -2,6 +2,9 @@
 // Created by Laurens Ruijtenberg on 23/12/2026.
 //
 
+#include <string>
+#include <string_view>
+
 #include <gtest/gtest.h>
 
 #include "run_source.hpp"
@@ -161,4 +164,12 @@ TEST(constructor_programs, many_parameters) {
 struct s { i64 a; i64 b; i64 c; }
 func f(s a, i32 b, ref i32 c, s d, f64 e, i8 g, s h, ref s i, i32 j, f32 k) -> s { return { a = a.a + b + c + d.b, b = i64(e) + g + h.c, c = i.a + j + i64(k) }; }
 func main() { i32 n = 4; s v = { a = 1, b = 2, c = 3 }; s r = f(v, 5, n, v, 6.0, 7, v, v, 8, 9.0); exit i32(r.a * 10000 + r.b * 100 + r.c); })", 121618);
+}
+
+//only the constructors that are used are compiled for an instance
+TEST(constructor_programs, generic_struct_with_an_unused_constructor) {
+    constexpr std::string_view option = "struct option<T> { T value; i32 n; constructor() { n = 7; } constructor(T v) { value <- v; n = 1; } } ";
+    expect_exit_code(std::string(option) + "func main() { option<string> o = option<string>(\"x\"); exit o.n; }", 1);
+    expect_exit_code(std::string(option) + "func main() { option<string> o; exit o.n; }", 7);
+    expect_exit_code(std::string(option) + "struct holder { option<i32> o; } func main() { owned ref option<i32> o := new option(i32(5)); exit o.value + o.n; }", 6);
 }
