@@ -88,6 +88,7 @@ The user wants independent work done by subagents where possible.
 - Keep all type rules in `compiler/meta`. The parser only asks the type checker.
 - Do not call an existing test invalid because new code rejects it. Compare it with the text of the specification. If the specification does not state the rule, ask the user before changing the test.
 - Change the documentation before the code. Discuss design choices with the user first.
+- The user builds the starting point on the Mac first. Keep x64 in the design documents and in [platform-testing.md](platform-testing.md), but do not mention in reports or proposals that it has not been run, unless the user asks (2026-12-26). Do make every change to the machine layer for x64 as well, in the same change as ARM64, so that the two stay the same.
 - Test through unit tests only. Check the resulting AST and the exact error message, not only that there is an error.
 
 ## Build and test

@@ -148,7 +148,7 @@ A call is replaced if all of these are true:
 
 - It is a `call`, and the function is not part of a circle of calls.
 - The function is small, or this is its only call and it is removed by [pass 7](#7-functions-without-a-use) afterwards.
-- The stack slots that it still has are small. Otherwise a function that calls itself needs that room each time, also if it does not reach this call.
+- The stack slots that it still has fit in the 64 bytes that the caller may get for all of its replaced calls together. The calls get that room in the order of the code. One without slots needs none, so it can always be replaced. Without this limit, a function with many calls that also calls itself would need the room of all of them each time, also if it does not reach them.
 - It does not [report at the caller](code-generation/functions-as-values.md#position-of-an-error).
 - It is not one of the two functions that [count texts](code-generation/strings.md#sharing-and-releasing), because pass 5 must recognize their calls.
 
@@ -307,6 +307,9 @@ Each step is complete with its tests and a measurement before the next one start
 |---|---|
 | `tests/optimize` | One file for each class, in the same folders. Bytecode is made with the `function_builder`, and the text of the result is compared. Each pass also has tests for what it must *not* change. |
 | `tests/programs` | Every program already runs in a [debug and a release build](../runtime/loading-and-running.md#tests), which must give the same result. That compares each of them with and without the optimizer. |
+| `random_programs` in `tests/programs` | Programs that `random_program` makes from a number, so that a failure can be repeated. They record values through the host, and must record the same ones with and without the optimizer, with the same number of blocks in use. A few hundred are part of every test run. |
+
+After a change to the optimizer, also run the 60,000 programs of the test that is normally disabled: `--gtest_also_run_disabled_tests --gtest_filter=*random_programs*`. A mistake that they find gets a test of its own for the pass.
 
 The [verifier](code-generation/bytecode.md#verification) runs after each pass, in the tests and in a debug build of the compiler.
 

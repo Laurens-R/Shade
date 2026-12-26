@@ -3,8 +3,10 @@
 //
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <string_view>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -14,6 +16,7 @@
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>
 #include <shared/bytecode/function_signature.hpp>
+#include <shared/bytecode/opcode.hpp>
 #include <shared/limits.hpp>
 #include <tests/bytecode/built_function.hpp>
 #include <tests/optimize/optimized_function.hpp>
@@ -231,6 +234,41 @@ TEST(call_replacer, functions_that_stay) {
 
     EXPECT_FALSE(function_with_call(add_negate).is_replaced(1));
     EXPECT_TRUE(function_with_call(add_negate).is_replaced(4));
+}
+
+//a function that calls itself would otherwise need the slots of all calls each time
+TEST(call_replacer, slots_of_all_calls_are_limited_together) {
+    built_function test;
+    test.set_position();
+    test.program.functions.resize(3);
+
+    function_builder with_slot(test.program, function_number{1});
+    with_slot.add_slot(shade::limits::maximum_replacing_slots_size / 2, 1);
+    with_slot.block_ends.return_values();
+    function_builder without_slot(test.program, function_number{2});
+    without_slot.block_ends.return_values();
+
+    for (const uint32_t called : {1, 1, 1, 2, 1}) {
+        test.builder.calls.call(function_number{called}, {});
+    }
+
+    test.builder.block_ends.return_values();
+
+    const shade::call_order order(test.program);
+    shade::call_replacer(test.program, order).run(function_number{0}, shade::limits::maximum_function_size);
+
+    //the first two calls fill the room, and the function without a slot does not need any
+    EXPECT_EQ(test.function().slots.size(), 2);
+
+    std::vector<uint32_t> remaining_calls;
+
+    for (const auto &instruction : test.function().blocks[0].instructions) {
+        if (instruction.operation == shade::opcode::call) {
+            remaining_calls.push_back(instruction.reference);
+        }
+    }
+
+    EXPECT_EQ(remaining_calls, (std::vector<uint32_t>{1, 1}));
 }
 
 //the function that was called twice has a third use in the copy

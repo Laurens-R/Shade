@@ -251,6 +251,7 @@ namespace shade {
         }
 
         extended_function extended(function);
+        size_t slots_room = limits::maximum_replacing_slots_size;
 
         for (size_t index = 0; index < function.blocks.size(); ++index) {
             extended.start_block(index);
@@ -263,13 +264,15 @@ namespace shade {
 
                 auto &called = p_program.functions[instruction.reference];
                 const size_t size = bytecode_size::get_size(called);
+                const size_t slots_size = get_slots_size(called);
 
-                if (size > room) {
+                if (size > room || slots_size > slots_room) {
                     extended.add_instruction(instruction);
                     continue;
                 }
 
                 room -= size;
+                slots_room -= slots_size;
                 extended.replace_call(instruction, called);
 
                 //the function itself still exists, so everything that it calls now has another use

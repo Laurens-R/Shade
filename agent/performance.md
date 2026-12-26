@@ -307,7 +307,7 @@ Passes 2, 6 and 7 were not measured this way.
 ### Chosen limits
 
 - `maximum_replacing_function_size` is 16. Up to there, replacing calls costs no compile time, because the backend has less to do. With 48, a build takes 12% longer, and only owned objects become faster, by 5%.
-- `maximum_replacing_slots_size` is 64 bytes. With 0 and 256, there is no measurable difference.
+- `maximum_replacing_slots_size` is 64 bytes, for all replaced calls in one function together. With 0 and 256, there is no measurable difference.
 
 ### Faster optimizer
 

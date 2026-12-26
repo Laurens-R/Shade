@@ -80,7 +80,7 @@ namespace shade::limits {
 
     /// The number of instructions and operands of a function that is put at the place of all of its calls. A larger one is only moved to its call if there is no other.
     inline constexpr size_t maximum_replacing_function_size = 16;
-    /// The stack slots of a function that is put at the place of a call, in bytes. The caller always needs that room, also if it does not reach the call.
+    /// The stack slots that a function can get from all calls together that are replaced in it, in bytes. It always needs that room, also if it does not reach the calls.
     inline constexpr size_t maximum_replacing_slots_size = 64;
     /// The number of values in memory that the optimizer remembers at the same time, to leave out a `load`.
     inline constexpr size_t maximum_remembered_values = 32;

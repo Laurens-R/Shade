@@ -964,6 +964,9 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/host_function_value_programs_tests.cpp
         tests/programs/host_made_function_programs_tests.cpp
         tests/programs/host_struct_programs_tests.cpp
+        tests/programs/random_program.cpp
+        tests/programs/random_program.hpp
+        tests/programs/random_programs_tests.cpp
         tests/programs/reference_programs_tests.cpp
         tests/programs/string_container_programs_tests.cpp
         tests/programs/string_programs_tests.cpp
