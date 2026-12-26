@@ -12,6 +12,7 @@
 
 #include "../bytecode_number.hpp"
 #include "../bytecode_type.hpp"
+#include "../instruction_effect.hpp"
 #include "../instruction_writer.hpp"
 #include "../opcode.hpp"
 #include "../opcode_properties.hpp"
@@ -30,10 +31,10 @@ namespace shade {
 
         public:
             static constexpr std::array properties = {
-                opcode_properties{.operation = opcode::load, .name = "load", .operand_count = 1, .results = result_rule::one, .fixed_value_index = 1, .has_type = true, .has_effect = true},
-                opcode_properties{.operation = opcode::store, .name = "store", .operand_count = 2, .fixed_value_index = 1, .has_type = true, .has_effect = true},
-                opcode_properties{.operation = opcode::copy_memory, .name = "copy_memory", .operand_count = 3, .has_effect = true},
-                opcode_properties{.operation = opcode::clear_memory, .name = "clear_memory", .operand_count = 2, .has_effect = true}
+                opcode_properties{.operation = opcode::load, .name = "load", .operand_count = 1, .results = result_rule::one, .fixed_value_index = 1, .has_type = true, .effect = instruction_effect::reads_memory},
+                opcode_properties{.operation = opcode::store, .name = "store", .operand_count = 2, .fixed_value_index = 1, .has_type = true, .effect = instruction_effect::writes_memory},
+                opcode_properties{.operation = opcode::copy_memory, .name = "copy_memory", .operand_count = 3, .effect = instruction_effect::writes_memory},
+                opcode_properties{.operation = opcode::clear_memory, .name = "clear_memory", .operand_count = 2, .effect = instruction_effect::writes_memory}
             };
 
             explicit memory_instructions(instruction_writer &writer);

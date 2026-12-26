@@ -11,7 +11,7 @@
 
 namespace shade {
     struct compile_options {
-        /// Skips the optimizer, which does not exist yet, and adds the checks that the runtime only does in a debug build.
+        /// Skips the optimizer, and adds the checks that the runtime only does in a debug build.
         bool is_debug_build = false;
         /// The name of the source for errors. It can be empty. `compile_from_path` uses the path instead.
         cstring source_name = cstring::empty();

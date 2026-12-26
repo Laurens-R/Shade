@@ -18,6 +18,7 @@
 #include "emit_benchmarks.hpp"
 #include "lexer_benchmarks.hpp"
 #include "meta_benchmarks.hpp"
+#include "optimize_benchmarks.hpp"
 #include "parser_benchmarks.hpp"
 #include "runtime_benchmarks.hpp"
 
@@ -34,6 +35,7 @@ namespace {
         benchmark_domain{"meta", shade::benchmarks::run_meta_benchmarks},
         benchmark_domain{"analysis", shade::benchmarks::run_analysis_benchmarks},
         benchmark_domain{"emit", shade::benchmarks::run_emit_benchmarks},
+        benchmark_domain{"optimize", shade::benchmarks::run_optimize_benchmarks},
         benchmark_domain{"bytecode", shade::benchmarks::run_bytecode_benchmarks},
         benchmark_domain{"backend", shade::benchmarks::run_backend_benchmarks},
         benchmark_domain{"runtime", shade::benchmarks::run_runtime_benchmarks},

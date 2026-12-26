@@ -14,11 +14,11 @@ namespace shade::benchmarks {
     /// Source code of which the bytecode has been made.
     struct emitted_program {
         bytecode_program bytecode;
-        /// The instructions of all functions together.
+        /// The instructions of all functions together, always before the optimizer. The time for each of them can therefore be compared with and without it.
         size_t instruction_count = 0;
 
         /// The source must have no errors.
-        explicit emitted_program(std::string_view source);
+        explicit emitted_program(std::string_view source, bool is_optimized = false);
     };
 } // shade::benchmarks
 

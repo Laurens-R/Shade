@@ -9,7 +9,6 @@
 
 #include <shared/bytecode/bytecode_number.hpp>
 
-#include "../programs/compiled_source.hpp"
 #include "emitted_source.hpp"
 
 namespace {
@@ -21,8 +20,9 @@ namespace {
     };
 
     start_function_size get_size(const std::string &source) {
-        const auto program = compile_source(source);
-        const auto &function = program.functions[shade::get_index(*program.start_function)];
+        //the bytecode of the emitter itself, because the optimizer can combine constants that are equal by accident
+        const emitted_source emitted(source);
+        const auto &function = emitted.program.functions[shade::get_index(*emitted.program.start_function)];
         start_function_size size;
 
         for (const auto &slot : function.slots) {

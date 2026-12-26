@@ -71,6 +71,7 @@ SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/utils/cstring.cpp
         shared/utils/dense_enum_map.hpp
         shared/utils/flagutils.hpp
+        shared/utils/grouped_values.hpp
         shared/utils/number_text.hpp
         shared/utils/text_header.hpp
         shared/utils/unicode.hpp
@@ -114,6 +115,7 @@ SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/bytecode/host_function_verifier.cpp
         shared/bytecode/host_function_verifier.hpp
         shared/bytecode/instruction.hpp
+        shared/bytecode/instruction_effect.hpp
         shared/bytecode/instruction_verifier.cpp
         shared/bytecode/instruction_verifier.hpp
         shared/bytecode/instruction_writer.cpp
@@ -506,6 +508,75 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/definition_parser.hpp
         compiler/parser/parsing/error_marker.cpp
         compiler/parser/parsing/error_marker.hpp
+        compiler/optimize/added_constants.cpp
+        compiler/optimize/added_constants.hpp
+        compiler/optimize/branches/block_joiner.cpp
+        compiler/optimize/branches/block_joiner.hpp
+        compiler/optimize/branches/incoming_targets.hpp
+        compiler/optimize/branches/jump_shortener.cpp
+        compiler/optimize/branches/jump_shortener.hpp
+        compiler/optimize/branches/known_branch_remover.cpp
+        compiler/optimize/branches/known_branch_remover.hpp
+        compiler/optimize/branches/unreachable_block_remover.cpp
+        compiler/optimize/branches/unreachable_block_remover.hpp
+        compiler/optimize/bytecode_optimizer.cpp
+        compiler/optimize/bytecode_optimizer.hpp
+        compiler/optimize/calls/call_order.cpp
+        compiler/optimize/calls/call_order.hpp
+        compiler/optimize/calls/call_replacer.cpp
+        compiler/optimize/calls/call_replacer.hpp
+        compiler/optimize/function_references.hpp
+        compiler/optimize/function_rewriter.cpp
+        compiler/optimize/function_rewriter.hpp
+        compiler/optimize/instruction_effects.hpp
+        compiler/optimize/instruction_removals.cpp
+        compiler/optimize/instruction_removals.hpp
+        compiler/optimize/register_definitions.cpp
+        compiler/optimize/register_definitions.hpp
+        compiler/optimize/register_replacements.cpp
+        compiler/optimize/register_replacements.hpp
+        compiler/optimize/repeated/calculation_reuser.cpp
+        compiler/optimize/repeated/calculation_reuser.hpp
+        compiler/optimize/repeated/equal_instructions.cpp
+        compiler/optimize/repeated/equal_instructions.hpp
+        compiler/optimize/repeated/known_check_remover.cpp
+        compiler/optimize/repeated/known_check_remover.hpp
+        compiler/optimize/repeated/load_reuser.cpp
+        compiler/optimize/repeated/load_reuser.hpp
+        compiler/optimize/repeated/repeated_check_remover.cpp
+        compiler/optimize/repeated/repeated_check_remover.hpp
+        compiler/optimize/repeated/repetition_remover.cpp
+        compiler/optimize/repeated/repetition_remover.hpp
+        compiler/optimize/texts/text_count_remover.cpp
+        compiler/optimize/texts/text_count_remover.hpp
+        compiler/optimize/unused/unused_code_remover.cpp
+        compiler/optimize/unused/unused_code_remover.hpp
+        compiler/optimize/unused/unused_data_remover.cpp
+        compiler/optimize/unused/unused_data_remover.hpp
+        compiler/optimize/unused/unused_function_remover.cpp
+        compiler/optimize/unused/unused_function_remover.hpp
+        compiler/optimize/unused/unused_slot_remover.cpp
+        compiler/optimize/unused/unused_slot_remover.hpp
+        compiler/optimize/values/address_simplifier.cpp
+        compiler/optimize/values/address_simplifier.hpp
+        compiler/optimize/values/constant_calculator.cpp
+        compiler/optimize/values/constant_calculator.hpp
+        compiler/optimize/values/known_call_simplifier.cpp
+        compiler/optimize/values/known_call_simplifier.hpp
+        compiler/optimize/values/neutral_operand_remover.cpp
+        compiler/optimize/values/neutral_operand_remover.hpp
+        compiler/optimize/values/power_of_two_simplifier.cpp
+        compiler/optimize/values/power_of_two_simplifier.hpp
+        compiler/optimize/values/value_context.cpp
+        compiler/optimize/values/value_context.hpp
+        compiler/optimize/values/value_simplifier.cpp
+        compiler/optimize/values/value_simplifier.hpp
+        compiler/optimize/variables/joined_parts.cpp
+        compiler/optimize/variables/joined_parts.hpp
+        compiler/optimize/variables/slot_remover.cpp
+        compiler/optimize/variables/slot_remover.hpp
+        compiler/optimize/variables/slot_uses.cpp
+        compiler/optimize/variables/slot_uses.hpp
         compiler/lexer/language_token.hpp
         compiler/lexer/token_kind.hpp
 )
@@ -816,6 +887,39 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/source/source_loader_tests.cpp
         tests/source/source_table_tests.cpp
         tests/bytecode/bytecode_size_tests.cpp
+        tests/optimize/added_constants_tests.cpp
+        tests/optimize/branches/block_joiner_tests.cpp
+        tests/optimize/branches/jump_shortener_tests.cpp
+        tests/optimize/branches/known_branch_remover_tests.cpp
+        tests/optimize/branches/unreachable_block_remover_tests.cpp
+        tests/optimize/bytecode_optimizer_tests.cpp
+        tests/optimize/calls/call_order_tests.cpp
+        tests/optimize/calls/call_replacer_tests.cpp
+        tests/optimize/function_rewriter_tests.cpp
+        tests/optimize/instruction_removals_tests.cpp
+        tests/optimize/optimized_function.hpp
+        tests/optimize/register_definitions_tests.cpp
+        tests/optimize/register_replacements_tests.cpp
+        tests/optimize/repeated/calculation_reuser_tests.cpp
+        tests/optimize/repeated/equal_instructions_tests.cpp
+        tests/optimize/repeated/known_check_remover_tests.cpp
+        tests/optimize/repeated/load_reuser_tests.cpp
+        tests/optimize/repeated/repeated_check_remover_tests.cpp
+        tests/optimize/repeated/repeated_code.hpp
+        tests/optimize/texts/text_count_remover_tests.cpp
+        tests/optimize/unused/unused_code_remover_tests.cpp
+        tests/optimize/unused/unused_data_remover_tests.cpp
+        tests/optimize/unused/unused_function_remover_tests.cpp
+        tests/optimize/unused/unused_slot_remover_tests.cpp
+        tests/optimize/values/address_simplifier_tests.cpp
+        tests/optimize/values/constant_calculator_tests.cpp
+        tests/optimize/values/known_call_simplifier_tests.cpp
+        tests/optimize/values/neutral_operand_remover_tests.cpp
+        tests/optimize/values/power_of_two_simplifier_tests.cpp
+        tests/optimize/values/simplified_value.hpp
+        tests/optimize/variables/joined_parts_tests.cpp
+        tests/optimize/variables/slot_remover_tests.cpp
+        tests/optimize/variables/slot_uses_tests.cpp
         tests/emit/array_copy_emitter_tests.cpp
         tests/emit/array_reference_emitter_tests.cpp
         tests/emit/bytecode_limit_check_tests.cpp
@@ -894,6 +998,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/runtime_error_programs_tests.cpp
         tests/ast/ast_node_tests.cpp
         tests/shared/cstring_tests.cpp
+        tests/shared/grouped_values_tests.cpp
         tests/shared/number_text_tests.cpp
         tests/shared/text_header_tests.cpp
         tests/shared/unicode_tests.cpp
@@ -1066,6 +1171,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/analysis/specification_example_tests.cpp
         tests/analysis/value_copy_check_tests.cpp
         tests/analysis/value_type_check_tests.cpp
+        tests/benchmark/repeated_programs_tests.cpp
         tests/benchmark/source_generator_tests.cpp
         tests/parser/variable_identity_tests.cpp
         tests/parser/expression_parser_tests.cpp
@@ -1073,6 +1179,8 @@ add_executable(tests tests/lang/namespace_tests.cpp
         benchmark/large_definitions.hpp
         benchmark/program_kinds.cpp
         benchmark/program_kinds.hpp
+        benchmark/repeated_programs.cpp
+        benchmark/repeated_programs.hpp
         benchmark/source_generator.cpp
         benchmark/source_generator.hpp)
 target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})
@@ -1107,12 +1215,16 @@ add_executable(benchmark benchmark/main.cpp
         benchmark/lexer_benchmarks.hpp
         benchmark/meta_benchmarks.cpp
         benchmark/meta_benchmarks.hpp
+        benchmark/optimize_benchmarks.cpp
+        benchmark/optimize_benchmarks.hpp
         benchmark/parser_benchmarks.cpp
         benchmark/parser_benchmarks.hpp
         benchmark/parsed_program.cpp
         benchmark/parsed_program.hpp
         benchmark/program_kinds.cpp
         benchmark/program_kinds.hpp
+        benchmark/repeated_programs.cpp
+        benchmark/repeated_programs.hpp
         benchmark/runtime_benchmarks.cpp
         benchmark/runtime_benchmarks.hpp
         benchmark/source_generator.cpp

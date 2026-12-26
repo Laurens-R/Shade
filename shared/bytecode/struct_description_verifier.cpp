@@ -99,6 +99,16 @@ namespace shade {
             }
         }
 
+        for (const auto &[function, name] : {std::pair{program.share_text_function, "function that shares a text"}, std::pair{program.release_text_function, "function that releases a text"}}) {
+            if (!function) {
+                continue;
+            }
+
+            if (auto error = check_function(program, *function, {.parameters = {bytecode_type::address}}, name)) {
+                return error;
+            }
+        }
+
         if (program.release_host_value_function) {
             return check_function(program, *program.release_host_value_function, step_signature, "function that releases a value of the host");
         }

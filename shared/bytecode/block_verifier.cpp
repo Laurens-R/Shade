@@ -56,12 +56,12 @@ namespace shade {
         }
 
         for (size_t index = 0; index < instructions.size() - 1; ++index) {
-            if (get_properties(instructions[index].operation).ends_block) {
+            if (ends_block(instructions[index].operation)) {
                 return verification_error{.message = "Only the last instruction can end the block.", .block = block, .instruction_index = index};
             }
         }
 
-        if (!get_properties(instructions.back().operation).ends_block) {
+        if (!ends_block(instructions.back().operation)) {
             return verification_error{.message = "The last instruction does not end the block.", .block = block};
         }
 

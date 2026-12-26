@@ -10,6 +10,7 @@
 #include "emit/bytecode_emitter.hpp"
 #include "emit/bytecode_limit_check.hpp"
 #include "lexer/language_token.hpp"
+#include "optimize/bytecode_optimizer.hpp"
 #include "parser/parser.hpp"
 #include "source/source_loader.hpp"
 
@@ -34,12 +35,15 @@ namespace shade {
                 return std::unexpected(context.get_errors());
             }
 
-            //todo optimize the bytecode, unless this is a debug build.
             auto program = bytecode_emitter::emit(context, options);
             bytecode_limit_check::check(context, program);
 
             if (!context.get_errors().empty()) {
                 return std::unexpected(context.get_errors());
+            }
+
+            if (!options.is_debug_build) {
+                bytecode_optimizer::optimize(program);
             }
 
             return program;

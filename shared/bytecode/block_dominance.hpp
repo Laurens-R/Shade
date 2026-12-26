@@ -6,9 +6,12 @@
 #define SHADE_BLOCK_DOMINANCE_HPP
 
 #include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <span>
 #include <vector>
 
+#include "../utils/grouped_values.hpp"
 #include "bytecode_function.hpp"
 #include "bytecode_number.hpp"
 
@@ -27,20 +30,36 @@ namespace shade {
 
             /// The place of each block, without a number if the block cannot be reached.
             std::vector<tree_place> p_tree_places;
-
-            /// The blocks that can be reached, in reverse postorder: each block comes before the ones that it dominates.
-            static std::vector<block_number> get_ordered_blocks(const bytecode_function &function);
+            std::vector<block_number> p_ordered_blocks;
+            grouped_values p_predecessors;
+            /// For each of the ordered blocks the closest other one that dominates it, as its index in the ordered blocks. The first block has itself.
+            std::vector<size_t> p_immediate_dominators;
 
             /// For each block the ones that continue with it. Every block is written as its index in the ordered blocks.
-            static std::vector<std::vector<size_t>> get_predecessors(const bytecode_function &function, const std::vector<block_number> &ordered_blocks);
+            static grouped_values find_predecessors(const bytecode_function &function, const std::vector<block_number> &ordered_blocks);
 
             /// For each block the closest other one that dominates it. Every block is written as its index in the ordered blocks.
-            static std::vector<size_t> get_immediate_dominators(const std::vector<std::vector<size_t>> &predecessors);
+            static std::vector<size_t> find_immediate_dominators(const grouped_values &predecessors);
 
-            void fill_tree_places(const std::vector<block_number> &ordered_blocks, const std::vector<size_t> &immediate_dominators);
+            void fill_tree_places();
 
         public:
             explicit block_dominance(const bytecode_function &function);
+
+            /// Only what `get_ordered_blocks` gives, for code that does not need the rest.
+            static std::vector<block_number> find_ordered_blocks(const bytecode_function &function);
+
+            /// The blocks that can be reached, in reverse postorder: each block comes before the ones that it dominates.
+            [[nodiscard]] std::span<const block_number> get_ordered_blocks() const;
+
+            /// The same blocks in another order: directly after a block come all blocks that it dominates.
+            [[nodiscard]] std::vector<block_number> get_tree_ordered_blocks() const;
+
+            /// For each of the ordered blocks the closest other one that dominates it, as its index in the ordered blocks. The first block has itself.
+            [[nodiscard]] std::span<const size_t> get_immediate_dominators() const;
+
+            /// The blocks that continue with one of the ordered blocks. Every block is written as its index in the ordered blocks.
+            [[nodiscard]] std::span<const uint32_t> get_predecessors(size_t ordered_index) const;
 
             /// Whether there is a path from the start of the function to the block.
             [[nodiscard]] bool is_reachable(block_number block) const;

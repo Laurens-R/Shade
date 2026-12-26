@@ -1,0 +1,130 @@
+//
+// Created by Laurens Ruijtenberg on 26/12/2026.
+//
+
+#include "repeated_programs.hpp"
+
+namespace shade::benchmarks {
+    const std::array<repeated_program, 7> repeated_programs = {{
+        {"calculations", R"(
+            func calculate(i32 count) -> i32 {
+                i32 total = 0;
+                f64 number = 1.0;
+                for (i32 i = 1; i <= count; ++i) {
+                    for (i32 j = 0; j < 100; ++j) {
+                        total += (i * j) % 7 + (total >> 3);
+                        number = number * 0.5 + f64(j);
+                    }
+                }
+                return total + i32(number);
+            }
+            i32 result = calculate(10000);
+        )"},
+        {"small functions", R"(
+            struct point {
+                i32 x; i32 y;
+                func get_x() -> i32 { return x; }
+                func get_y() -> i32 { return y; }
+                func add(i32 value) { x += value; y -= value; }
+            }
+            func smallest(i32 a, i32 b) -> i32 { return a < b ? a : b; }
+            func is_even(i32 value) -> bool { return value % 2 == 0; }
+            func run(i32 count) -> i32 {
+                point p;
+                i32 total = 0;
+                for (i32 i = 0; i < count; ++i) {
+                    p.add(smallest(i, 100));
+                    if (is_even(i) && p.get_x() > p.get_y()) { total += p.get_x() - p.get_y(); }
+                }
+                return total;
+            }
+            i32 result = run(1000000);
+        )"},
+        {"arrays and structs", R"(
+            struct item { i32 key; i64 value; }
+            func run(i32 count) -> i64 {
+                item[64] items;
+                i64[64] sums;
+                for (i32 round = 0; round < count; ++round) {
+                    for (i32 i = 0; i < 64; ++i) {
+                        items[i].key = i * round;
+                        items[i].value = items[i].value + i64(items[i].key);
+                        sums[i] = sums[i] + items[i].value;
+                    }
+                }
+                i64 total = 0;
+                foreach (i64 sum in sums) { total += sum; }
+                return total;
+            }
+            i64 result = run(10000);
+        )"},
+        {"sorting", R"(
+            func run(i32[] values, i32 rounds) -> i32 {
+                i32 total = 0;
+                i32 count = i32(length(values));
+                for (i32 round = 0; round < rounds; ++round) {
+                    for (i32 i = 0; i < count; ++i) { values[i] = (i * 7919 + round) % 1009; }
+                    for (i32 i = 1; i < count; ++i) {
+                        i32 value = values[i];
+                        i32 place = i - 1;
+                        while (place >= 0 && values[place] > value) {
+                            values[place + 1] = values[place];
+                            place--;
+                        }
+                        values[place + 1] = value;
+                    }
+                    total += values[round % 100];
+                }
+                return total;
+            }
+            owned i32[] numbers := i32[200];
+            i32 result = run(numbers, 100);
+        )"},
+        {"strings", R"(
+            func run(i32 count) -> i32 {
+                string text = "";
+                i32 total = 0;
+                for (i32 i = 0; i < count; ++i) {
+                    string part = "number " + string(i % 100);
+                    string other = part;
+                    if (other == "number 42") { total++; }
+                    text = i % 50 == 0 ? part : text + ",";
+                    total += i32(length(text));
+                }
+                return total;
+            }
+            i32 result = run(50000);
+        )"},
+        {"lambdas", R"(
+            func apply(ref func(i32) -> i32 change, i32 count) -> i32 {
+                i32 total = 0;
+                for (i32 i = 0; i < count; ++i) { total += change(i); }
+                return total;
+            }
+            func run(i32 count) -> i32 {
+                i32 step = 3;
+                return apply((i32 x) -> i32 { return x * step + 1; }, count);
+            }
+            i32 result = run(1000000);
+        )"},
+        {"owned objects", R"(
+            struct node { i32 value; owned ref node next; }
+            func run(i32 count) -> i32 {
+                i32 total = 0;
+                for (i32 round = 0; round < count; ++round) {
+                    owned ref node first := null;
+                    for (i32 i = 0; i < 10; ++i) {
+                        owned ref node added := new node();
+                        added.value = i;
+                        added.next <- first;
+                        first <- added;
+                    }
+                    ref node current := first;
+                    while (current !== null) { total += current.value; current := current.next; }
+                }
+                return total;
+            }
+            i32 result = run(20000);
+        )"}
+    }};
+} // shade::benchmarks

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../bytecode_number.hpp"
+#include "../instruction_effect.hpp"
 #include "../instruction_writer.hpp"
 #include "../opcode.hpp"
 #include "../opcode_properties.hpp"
@@ -26,10 +27,10 @@ namespace shade {
 
         public:
             static constexpr std::array properties = {
-                opcode_properties{.operation = opcode::jump, .name = "jump", .operand_count = 0, .target_count = 1, .ends_block = true, .has_effect = true},
-                opcode_properties{.operation = opcode::branch, .name = "branch", .operand_count = 1, .target_count = 2, .ends_block = true, .has_effect = true},
-                opcode_properties{.operation = opcode::return_values, .name = "return", .operand_count = std::nullopt, .ends_block = true, .has_effect = true},
-                opcode_properties{.operation = opcode::exit, .name = "exit", .operand_count = 1, .ends_block = true, .has_effect = true}
+                opcode_properties{.operation = opcode::jump, .name = "jump", .operand_count = 0, .target_count = 1, .effect = instruction_effect::ends_block},
+                opcode_properties{.operation = opcode::branch, .name = "branch", .operand_count = 1, .target_count = 2, .effect = instruction_effect::ends_block},
+                opcode_properties{.operation = opcode::return_values, .name = "return", .operand_count = std::nullopt, .effect = instruction_effect::ends_block},
+                opcode_properties{.operation = opcode::exit, .name = "exit", .operand_count = 1, .effect = instruction_effect::ends_block}
             };
 
             explicit block_end_instructions(instruction_writer &writer);

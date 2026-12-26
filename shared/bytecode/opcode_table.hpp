@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 
+#include "instruction_effect.hpp"
 #include "instructions/block_end_instructions.hpp"
 #include "instructions/call_instructions.hpp"
 #include "instructions/check_instructions.hpp"
@@ -58,6 +59,11 @@ namespace shade {
 
     constexpr const opcode_properties &get_properties(const opcode operation) {
         return opcode_table::all_properties[static_cast<size_t>(operation)];
+    }
+
+    /// Whether the instruction is the last one of its block.
+    constexpr bool ends_block(const opcode operation) {
+        return get_properties(operation).effect == instruction_effect::ends_block;
     }
 } // shade
 

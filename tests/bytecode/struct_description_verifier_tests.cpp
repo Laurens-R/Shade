@@ -117,3 +117,23 @@ TEST(struct_description_verifier, release_of_a_value_of_the_host) {
     program.release_host_value_function = missing;
     EXPECT_EQ(find_program_error(), "The function that releases a value of the host does not exist.");
 }
+
+TEST(struct_description_verifier, functions_that_count_texts) {
+    shade::bytecode_program program = {
+        .functions = {
+            {.name = "step", .signature = {.parameters = {bytecode_type::address, bytecode_type::i64}}},
+            {.name = "share", .signature = {.parameters = {bytecode_type::address}}}
+        }
+    };
+    const auto find_program_error = [&program] { return shade::struct_description_verifier::find_error(program).value_or(""); };
+    const auto share = shade::create_number<shade::function_number>(1);
+
+    program.share_text_function = share;
+    program.release_text_function = share;
+    EXPECT_EQ(find_program_error(), "");
+    program.share_text_function = step;
+    EXPECT_EQ(find_program_error(), "The function that shares a text has the wrong parameters or results.");
+    program.share_text_function = share;
+    program.release_text_function = missing;
+    EXPECT_EQ(find_program_error(), "The function that releases a text does not exist.");
+}

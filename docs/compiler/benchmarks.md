@@ -23,12 +23,14 @@ There is one `.cpp` and `.hpp` for each domain. `main.cpp` contains the list of 
 | `meta_benchmarks` | finding definitions by their path |
 | `analysis_benchmarks` | the code analysis, each check, the flow tracker and nested loops. See [Performance](code-analysis.md#performance). |
 | `emit_benchmarks` | making the [bytecode](code-generation/translation.md), for each [kind of program](#kinds-of-programs) |
+| `optimize_benchmarks` | the [optimizer](optimizer.md), for each kind of program |
 | `bytecode_benchmarks` | the [verifier](code-generation/bytecode.md) of the bytecode, for each kind of program |
-| `backend_benchmarks` | making [machine code](code-generation/backend.md) out of the bytecode, for each kind of program, for functions of other sizes, and for nested loops |
-| `runtime_benchmarks` | [loading](../runtime/loading-and-running.md) a program: the checks, and the checks with the machine code. And running the [large program](#the-large-program). |
-| `compiler_benchmarks` | the steps together: up to the code analysis, up to the bytecode, and up to a program that can run. For the complete source, for one of a tenth of its size, and for each kind of program. |
+| `backend_benchmarks` | making [machine code](code-generation/backend.md) out of the bytecode, for each kind of program, for functions of other sizes, and for nested loops. With and without the optimizer. |
+| `runtime_benchmarks` | [loading](../runtime/loading-and-running.md) a program: the checks, and the checks with the machine code. And running the [large program](#the-large-program) and the [repeated programs](#repeated-programs), with and without the optimizer. |
+| `compiler_benchmarks` | the steps together: up to the code analysis, up to the bytecode, and up to a program that can run. For the complete source, for one of a tenth of its size, and for each kind of program. The last one with and without the optimizer. |
 | `source_generator` | nothing: it writes the source code for the others |
 | `program_kinds` | nothing: it contains the text of each kind of program |
+| `repeated_programs` | nothing: it contains the text of each [repeated program](#repeated-programs) |
 | `large_definitions` | nothing: it contains the text of each [large definition](#large-definitions) |
 | `parsed_program` | nothing: it is a source that has been through the parser, for the others |
 | `emitted_program` | nothing: it is a source of which the bytecode has been made, for the others |
@@ -70,13 +72,17 @@ A line of the larger program may take at most 1.5 times as long as one of the sm
 
 ### The large program
 
-`runtime_benchmarks` measures how long `tests/programs/large_program.shade` runs, from the first statement until its variables are released. Compiling and loading it is not part of the time. Use it to compare the generated code before and after a change to the emitter, the backend or an optimizer.
+`runtime_benchmarks` measures how long `tests/programs/large_program.shade` runs, from the first statement until its variables are released. Compiling and loading it is not part of the time. Use it to compare the generated code before and after a change to the emitter, the backend or the optimizer.
 
 A different version of the script is a different program, so only compare results of the same version. `large_program_tests` checks that its results are correct.
 
+### Repeated programs
+
+Most code of the large program runs once, so a large part of its time is not the generated code. `repeated_programs` therefore contains small programs that spend their time in a loop, each with one kind of code, such as calculations, small functions, sorting, strings and lambdas. They show how fast the generated code is.
+
 ### Requirements
 
-The generated sources must not have errors, because the code analysis skips code with errors. It must also be possible to load and run them. Tests in `tests/benchmark` check this for each kind of program.
+The generated sources must not have errors, because the code analysis skips code with errors. It must also be possible to load and run them. Tests in `tests/benchmark` check this for each kind of program. For the repeated programs, they also check that the result is the same with and without the optimizer.
 
 ## Rules
 
@@ -87,5 +93,6 @@ The generated sources must not have errors, because the code analysis skips code
 ## When a limit is exceeded
 
 - Run the `analysis` and `compiler` benchmarks when a change to `compiler/analysis` is complete, and compare the results with the [limits](code-analysis.md#performance). The benchmark does not do this itself.
+- Do the same for a change to `compiler/optimize`, with the `compiler` and `runtime` benchmarks and the [limit of the optimizer](optimizer.md#measuring).
 - If a limit is exceeded, find the cause and report it to the user with a proposal. The user decides whether to optimize, to raise the limit, or to leave it for now.
 - Do not optimize the code analysis while it is within its limits.

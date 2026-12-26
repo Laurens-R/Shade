@@ -51,6 +51,9 @@ namespace shade {
         std::optional<function_number> release_function_value_function;
         /// The step function of every function value that the host makes. Only if there are function types.
         std::optional<function_number> release_host_value_function;
+        /// The functions that add 1 to the count of a text, and that subtract 1 and release it. Only if they are used.
+        std::optional<function_number> share_text_function;
+        std::optional<function_number> release_text_function;
         /// The signatures of the calls to an address.
         std::vector<function_signature> signatures;
         /// The names of the source files, for the positions.

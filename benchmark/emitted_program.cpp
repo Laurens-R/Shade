@@ -4,15 +4,26 @@
 
 #include "emitted_program.hpp"
 
-#include <compiler/compiler.hpp>
-#include <shared/utils/cstring.hpp>
+#include <compiler/analysis/code_analyzer.hpp>
+#include <compiler/emit/bytecode_emitter.hpp>
+#include <compiler/optimize/bytecode_optimizer.hpp>
+
+#include "parsed_program.hpp"
 
 namespace shade::benchmarks {
-    emitted_program::emitted_program(const std::string_view source) : bytecode(compiler().compile_from_source(cstring(source)).value()) {
+    emitted_program::emitted_program(const std::string_view source, const bool is_optimized) {
+        parsed_program program(source);
+        code_analyzer(program.context).analyze();
+        bytecode = bytecode_emitter::emit(program.context);
+
         for (const auto &function : bytecode.functions) {
             for (const auto &block : function.blocks) {
                 instruction_count += block.instructions.size();
             }
+        }
+
+        if (is_optimized) {
+            bytecode_optimizer::optimize(bytecode);
         }
     }
 } // shade::benchmarks

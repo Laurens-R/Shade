@@ -261,3 +261,54 @@ Written on 2026-12-25, see [faster-parser-build.md](faster-parser-build.md). App
 ### Found on the way: solved
 
 `external_function_value_programs.release_that_is_too_deep` failed in a release build. The runtime calculated the limit of the stack from the address of a variable of one byte, which the C++ compiler can place anywhere. The stack pointer is always a multiple of 16. How many calls just fit therefore depended on the build of the runtime, and in some builds a release was never the first call without room. The limit is now a multiple of 16, with `limits::stack_alignment`, see [Stack](../docs/compiler/code-generation/limits.md#stack). The test did not change. All 3194 tests pass in debug and in release.
+
+## Result of the optimizer
+
+Measured on 2026-12-26 on the Mac (ARM64, release), with and without the [optimizer](../docs/compiler/optimizer.md).
+
+### Programs
+
+The [repeated programs](../docs/compiler/benchmarks.md#repeated-programs) and the large program, in ms:
+
+| Program | Without | With | Speed |
+|---|---|---|---|
+| small functions | 6.77 | 1.76 | 3.8 times |
+| arrays and structs | 1.86 | 0.64 | 2.9 times |
+| sorting | 2.72 | 1.07 | 2.5 times |
+| calculations | 4.72 | 2.66 | 1.8 times |
+| large program | 9.67 | 9.27 | 1.04 times |
+| strings | 4.51 | 4.53 | the same |
+| owned objects | 14.34 | 14.33 | the same |
+| lambdas | 2.13 | 2.33 | 0.91 times, see Q455 |
+
+The numbers differ by about 2% between two measurements. Most time of strings and owned objects is in the runtime.
+
+### Compile time
+
+| Mixed program of 50,000 lines, ns for each line | Without | With |
+|---|---|---|
+| from source to bytecode | 2,388 | 3,379 |
+| from source to a program that can run | 4,098 | 4,636 (13% more) |
+
+The optimizer takes about 990 ns for each line, and the steps after it take about 450 ns less. For each kind of program, the total is 5% more (structs and arrays) to 17% more (small functions, strings). Large functions take 6% less.
+
+### Without one of the passes
+
+| Without | Programs that become slower | Time for each line |
+|---|---|---|
+| calls replaced by the function | small functions: 1.1 instead of 3.8 times | 4,685 |
+| `value_simplifier` | none | 4,571 |
+| the classes in `branches` | small functions 3.1, sorting 2.0, lambdas 0.70 times | 4,578 |
+| the classes in `repeated` | arrays and structs 1.2, sorting 2.0, lambdas 0.70 times | 4,476 |
+| `text_count_remover` | none | 4,581 |
+
+Passes 2, 6 and 7 were not measured this way.
+
+### Chosen limits
+
+- `maximum_replacing_function_size` is 16. Up to there, replacing calls costs no compile time, because the backend has less to do. With 48, a build takes 12% longer, and only owned objects become faster, by 5%.
+- `maximum_replacing_slots_size` is 64 bytes. With 0 and 256, there is no measurable difference.
+
+### Faster optimizer
+
+Lists of lists became one list (`grouped_values`), the size of a function is counted less often, and the passes for branches skip functions with one block. This saved 13% for the mixed program, from 185 to 162 ns for each instruction.

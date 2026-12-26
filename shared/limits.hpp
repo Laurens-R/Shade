@@ -76,6 +76,15 @@ namespace shade::limits {
     /// The number of bytes of a text that the compiler calculates from constants. Constants that each join the one before them twice would use all memory after a few lines.
     inline constexpr size_t maximum_constant_text_length = 16 * mebibyte;
 
+    //the optimizer, see /docs/compiler/optimizer.md#limits
+
+    /// The number of instructions and operands of a function that is put at the place of all of its calls. A larger one is only moved to its call if there is no other.
+    inline constexpr size_t maximum_replacing_function_size = 16;
+    /// The stack slots of a function that is put at the place of a call, in bytes. The caller always needs that room, also if it does not reach the call.
+    inline constexpr size_t maximum_replacing_slots_size = 64;
+    /// The number of values in memory that the optimizer remembers at the same time, to leave out a `load`.
+    inline constexpr size_t maximum_remembered_values = 32;
+
     //what the platforms can do, which the limits above must respect
 
     /// The machine code for one instruction or operand, in bytes. The largest one that was measured is 32: a host call with a result, in a function with large stack slots. It is an estimate for the checks below. No limit follows from it for the user.

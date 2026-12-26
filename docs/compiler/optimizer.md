@@ -1,0 +1,321 @@
+# Optimizer
+
+This document describes step 2 of the [code generation](code-generation.md#steps): from bytecode to better bytecode. For the instructions themselves, see [Bytecode](code-generation/bytecode.md).
+
+## Where code is optimized
+
+Only the bytecode is optimized, before the compiler returns it. The AST is not, and neither is anything in the backend.
+
+| Part | What it may do |
+|---|---|
+| parser and type checker | Calculate the [constant expressions](parser/constants.md) that the language needs, such as the size of an array. That is a rule of the language, and not an optimization. |
+| emitter | Choose a good translation, such as [one request for memory](code-generation/strings.md) for a complete `a + b + c`. It never changes the AST, and never looks back at the bytecode that it has made. |
+| optimizer | Everything that can be written as a change from bytecode to bytecode |
+| backend | Choose the machine instructions and registers for the bytecode that it gets |
+
+The last two rows are the boundary: **if a change can be expressed in the bytecode, it belongs in the optimizer.** The backend never removes or moves a check, a call or an access to memory, and never puts a function at the place of its call.
+
+What the backend already does is on the right side of this boundary, because the bytecode cannot express it:
+
+- a constant or a distance [inside an instruction](code-generation/backend.md#known-values)
+- a comparison and a `branch` that become [one jump](code-generation/backend.md#blocks)
+- [using a register again](code-generation/backend.md#using-a-register-again)
+- leaving out a jump to the next block, and blocks without a path to them
+
+It does this in debug and release builds.
+
+### Why not the AST
+
+- The bytecode has basic blocks and registers that get a value once. The AST would first need all of that.
+- Checks, flags, step functions and the counting of texts only exist in the bytecode.
+- The AST describes the source, for the type checker, the code analysis and the errors.
+- With both, each rule about overflow or NaN would exist twice.
+
+If the optimizer needs something that only the AST knows, the emitter writes it in the bytecode, see [Changes to the bytecode](#changes-to-the-bytecode).
+
+## Place in the compiler
+
+All code of the optimizer is in the folder `compiler/optimize`, as a part of `lib_shade_compiler`.
+
+`compiler` calls it after the emitter and the check of the [limits](code-generation/limits.md#size-of-a-function-and-a-program), if there is no error and it is not a debug build:
+
+```cpp
+class bytecode_optimizer {
+    public:
+        /// The program must be correct. It is still correct afterwards, and does the same.
+        static void optimize(bytecode_program &program);
+};
+```
+
+- It only uses `shared`. It does not know the AST or any other part of the compiler, and the backend does not know the optimizer.
+- No other folder contains a pass, or code that only the optimizer needs. In `shared` are the bytecode itself, what others use as well, such as `block_dominance`, and the numbers in [`limits.hpp`](#limits).
+- It never reports an error about the source. An overflow or a division by zero that only becomes visible here keeps its behaviour at runtime. Otherwise a release build would refuse a program that a debug build accepts.
+- It is the same for every platform.
+
+## Rules for every pass
+
+A *pass* is one kind of change to a function. The result of the program must be [the same without it](code-generation.md#steps). The only exception is [how deep calls can go](#1-calls-replaced-by-the-function).
+
+### What a program can notice
+
+- **Runtime errors.** The first error stays the same, with the same file and line. A check never moves to a place before another effect, and never to a path that did not have it.
+- **Memory.** A `store` keeps its place relative to checks, calls and `exit`, because the host can see that memory after an error. The only exception is a [slot that nothing else can reach](#2-variables-in-registers).
+- **Calls.** The host can do anything in a call, also call Shade again. After it, all memory that can be reached can have changed.
+- **Memory of the runtime.** Requests for blocks are not removed, added or moved: the host can [see and limit](../runtime/memory.md#showing-and-limiting-memory) them.
+- **Loops without an end.** A loop is not removed because it has no effect. It could run forever.
+
+### What a pass may assume
+
+- A pass only uses what follows from the bytecode. It never concludes that code cannot run because it would otherwise do something that is [not checked](../language/structs.md#using-a-released-object), as C compilers do.
+- Two addresses can refer to the same memory, unless it is certain that they do not: they come from two different slots, variables of modules or texts, they are parts of the same address that do not overlap, or one of them comes from a [slot that nothing else can reach](#2-variables-in-registers).
+- An element with an index that is not known counts as its complete slot or variable.
+
+### Calculations
+
+- An integer calculation wraps around, as in the [bytecode](code-generation/bytecode.md#integers).
+- A floating-point calculation is only done during compilation if the result is not NaN, because the bits of a NaN differ for each processor.
+- There are no rules such as `x + 0.0 = x` for floating point. That one is wrong for -0.
+
+### Limits
+
+- A function stays below the [largest size](code-generation/limits.md) after each pass, and so does the program. A pass that would exceed it leaves the function as it is.
+- Every number that a pass uses to decide, such as the largest size of a function that is put at the place of its call, is a constant in `shared/limits.hpp`. It is chosen with a measurement.
+- A comparison that is only used by the `branch` directly after it stays there. The backend can then make one jump of them.
+
+## Order
+
+The functions are optimized in the order of their calls: a function comes after the ones that it calls. What is put at the place of a call has then been optimized already, so each pass runs once for each function. If functions call each other in a circle, the one with the lowest number comes first.
+
+| # | Pass | Folder in `compiler/optimize` |
+|---|---|---|
+| 1 | [Calls replaced by the function](#1-calls-replaced-by-the-function) | `calls` |
+| 2 | [Variables in registers](#2-variables-in-registers) | `variables` |
+| 3 | [Known values and branches](#3-known-values-and-branches) | `values`, `branches` |
+| 4 | [Equal calculations and checks](#4-equal-calculations-and-checks) | `repeated` |
+| 5 | [Counting of texts](#5-counting-of-texts) | `texts` |
+| 6 | [Code without a use](#6-code-without-a-use) | `unused` |
+| 7 | [Functions without a use](#7-functions-without-a-use), once for the program | `unused` |
+
+## Files
+
+**Each optimization has a class of its own, in its own `.cpp` and `.hpp` file.** A pass that consists of several optimizations has a file pair for each of them. No file contains two optimizations, and a new one never goes in the file of another.
+
+| Folder | Class | Responsibility |
+|---|---|---|
+| | `bytecode_optimizer` | The entry point: runs the passes in their order, and does nothing else |
+| | `function_rewriter` | Shared by all passes: replaces registers, and gives the registers, blocks, slots, operands and positions that are left new numbers without gaps |
+| | `instruction_effects`, `function_references` | What an instruction does, and which functions something refers to |
+| | `register_definitions`, `register_replacements` | The instruction that gives a register, and which register is used instead of another one |
+| | `instruction_removals`, `added_constants` | Instructions that a pass removes, and constants that it adds |
+| `calls` | `call_order` | The order of the functions, and which ones call each other in a circle |
+| | `call_replacer` | Puts a function at the place of its call |
+| `variables` | `slot_uses` | Whether something else can reach a slot, and its parts |
+| | `joined_parts` | The blocks where a part needs a parameter |
+| | `slot_remover` | Puts the parts of a slot in registers |
+| `values` | `value_simplifier` | Chooses the class for an instruction, and does nothing else |
+| | `value_context` | What the classes below know about the function, such as the constants |
+| | `constant_calculator` | Calculations with only constants |
+| | `neutral_operand_remover` | Calculations that give their own operand, such as `x + 0` |
+| | `power_of_two_simplifier` | Multiplications and divisions that become a shift or `bitwise_and` |
+| | `address_simplifier` | `offset_address` and `element_address` |
+| | `known_call_simplifier` | `call_address` of a known function |
+| `branches` | `known_branch_remover` | A `branch` of which the target is known |
+| | `jump_shortener` | A target that passes a constant to a block that only does a `branch` on it |
+| | `incoming_targets` | How many targets each block has |
+| | `block_joiner` | Two blocks that become one |
+| | `unreachable_block_remover` | Blocks without a path to them |
+| `repeated` | `repetition_remover` | Chooses the class for an instruction, and does nothing else |
+| | `equal_instructions` | Finds an equal instruction that has always run before |
+| | `calculation_reuser` | Equal calculations |
+| | `load_reuser` | Equal `load`s, and a `load` after a `store` |
+| | `repeated_check_remover` | A check that has already been done |
+| | `known_check_remover` | A check that can never fail because of its operands |
+| `texts` | `text_count_remover` | Pairs of "share a text" and "release a text" |
+| `unused` | `unused_code_remover` | Instructions and block parameters |
+| | `unused_slot_remover` | Slots that nothing reads, with their `store`s |
+| | `unused_function_remover` | Functions |
+| | `unused_data_remover` | Texts and signatures |
+
+The classes in `values` and `repeated` look at one instruction at a time. `value_simplifier` and `repetition_remover` go through the function once and ask each of them, so that separate files do not mean separate walks.
+
+## Passes
+
+### 1. Calls replaced by the function
+
+The instructions of a small function are put at the place of its `call`. This also shows the values of the arguments to the passes after it.
+
+A call is replaced if all of these are true:
+
+- It is a `call`, and the function is not part of a circle of calls.
+- The function is small, or this is its only call and it is removed by [pass 7](#7-functions-without-a-use) afterwards.
+- The stack slots that it still has are small. Otherwise a function that calls itself needs that room each time, also if it does not reach this call.
+- It does not [report at the caller](code-generation/functions-as-values.md#position-of-an-error).
+- It is not one of the two functions that [count texts](code-generation/strings.md#sharing-and-releasing), because pass 5 must recognize their calls.
+
+| In the function | At the place of the call |
+|---|---|
+| parameters, and the object parameter | the arguments |
+| `return` | a `jump` to the code after the call, with the results as arguments |
+| slots | new slots of the caller |
+| positions of checks and calls | the same file and line |
+
+The [check of the stack](code-generation/backend.md#stack) of that function disappears with the call. A program can therefore get the error for [calls that are too deep](../language/functions.md#calling-a-function) at another depth than in a debug build, or not at all. The same is true when pass [2](#2-variables-in-registers) or [6](#6-code-without-a-use) removes a slot, because the function then needs less of the stack. That is allowed: the depth already [differs for each processor](code-generation/limits.md#stack).
+
+### 2. Variables in registers
+
+A slot is removed if nothing else can reach it: every use of its address is, directly or through `offset_address`, the address of a `load` or `store`, or of a `clear_memory` with a constant size. If the address is stored, passed to a call or given to `copy_memory`, the slot stays. So does a slot with an `element_address`, unless its index is a constant.
+
+- The slot is divided into parts, each with one distance and one type. A `ref`, `string` or dynamic array has two parts, and a struct one for each field that is used. If two uses overlap without being the same part, the slot stays.
+- Each part becomes a register. Where several paths with different values join, the block gets a parameter, but only if the value is still read after that. This matters: the backend never [shares the register](code-generation/backend.md#using-a-register-again) of a block parameter.
+- A part that is read on a path without a `store` gets 0. Its contents were undefined.
+
+The [flag](code-generation/objects-and-ownership.md#flags) of a moved variable is a slot as well. Pass 3 then removes its `branch` if the value is known.
+
+### 3. Known values and branches
+
+| Bytecode | Becomes |
+|---|---|
+| a calculation, comparison or conversion with only constants | a `constant` |
+| `x + 0`, `x * 1`, `x \| 0` and so on, with integers | `x` |
+| a multiplication or `divide_unsigned` by a power of two | a shift. A `remainder_unsigned` becomes a `bitwise_and`. |
+| `offset_address` of an `offset_address`, or `element_address` with a constant index | one `offset_address` |
+| `call_address` with a `function_address` | a `call`. The object is only passed if the function has an [object parameter](code-generation/functions-as-values.md#the-object-parameter). |
+| `branch` with a constant, or with two equal targets | a `jump` |
+| a `jump` or `branch` that passes a constant to a block that only does a `branch` on it, as for `if (a && b)` | the same with the right target |
+| a block with one `jump` to it, from a block that ends with that `jump` | one block |
+| a block without a path to it | nothing |
+
+A division or remainder by a constant 0 is not calculated. The `check_divisor` in front of it always fails, and stays.
+
+### 4. Equal calculations and checks
+
+An instruction that only gives a result is replaced by the result of an equal one that has always run before it: in the same block, or in one that [dominates](code-generation/code-organisation.md#the-bytecode) it. Equal means the same instruction, type, fixed value and operands.
+
+A `load` gets the value of an equal `load`, or of a `store` with the same type to the same place, if that is in the same block and nothing in between can write there.
+
+A check is removed if it can never fail:
+
+| Check | Removed if |
+|---|---|
+| every check | the same check with the same operands has always run before it. The first one reports the error, so the position does not change. |
+| `check_null` | the address comes from a slot, a variable of a module, a text or a function |
+| `check_bounds` | the index and length are constants, and the index fits |
+| `check_divisor` | the divisor is a constant other than 0 |
+| `check` | the value is the constant `true` |
+
+### 5. Counting of texts
+
+"Share a text" followed by "release a text" with the same register has no effect if the text is not released in between. Both calls are removed if they are in the same block, and only these are between them:
+
+- instructions that are not a call
+- calls of the runtime other than `free_block`, `add_released` and `take_step`
+- other calls of "share a text"
+
+The text still has the count that it had before the pair, so it exists until after it.
+
+### 6. Code without a use
+
+The pass starts with every instruction that a program can notice, and marks everything that these need. The rest is removed: instructions, block parameters with their arguments, and slots. Two variables of a loop that only need each other are therefore removed as well.
+
+- A `load` without a use is removed, and so is a call of a runtime function that [only reads](#changes-to-the-bytecode).
+- A `store` in a slot is removed if nothing reads that slot, and nothing else can reach it. This is done first, because the stored value can then be without a use as well.
+
+### 7. Functions without a use
+
+A function stays if it can be reached from one of these, through a `call` or `function_address`:
+
+- the start function and the end function
+- every function that the [host can call](../runtime/host-interface.md#calling-shade)
+- every function that another part of the [program](code-generation/bytecode.md#parts-of-a-program) refers to, such as a constructor in the description of a struct
+
+The others are removed, and the functions that are left get new numbers. Texts and signatures without a use are removed in the same way. External functions and variables of modules stay, because the host supplies the first and they are both part of what the program declares.
+
+## Example
+
+This is the result for `sum` in [Translation](code-generation/translation.md#example):
+
+```text
+function 0 "sum" (i32) -> i32
+
+  block 0 (%0: i32):
+    %1 = constant i32 0
+    jump block 1(%0, %1)
+
+  block 1 (%2: i32, %3: i32):
+    %4 = less_signed i32 %1, %2
+    branch %4, block 2, block 3
+
+  block 2:
+    %5 = add i32 %3, %2
+    %6 = constant i32 1
+    %7 = subtract i32 %2, %6
+    jump block 1(%7, %5)
+
+  block 3:
+    return %3
+```
+
+## Changes to the bytecode
+
+The optimizer has no instructions of its own. It needs two things that the bytecode tells it:
+
+- **Which functions count texts.** `bytecode_program` has their numbers, as it has for "release an object". The verifier checks their signatures.
+- **What an instruction does.** Each instruction has an `effect` in its [properties](code-generation/code-organisation.md#properties-of-an-instruction):
+
+| `effect` | Instructions |
+|---|---|
+| `none` | everything that only gives a result |
+| `reads_memory` | `load` |
+| `writes_memory` | `store` `copy_memory` `clear_memory` |
+| `can_fail` | the checks |
+| `calls` | the calls |
+| `ends_block` | the end of a block |
+
+For `call_runtime`, the effect depends on the function. `runtime_function` therefore has the same property: `reads_memory` for `equal_texts`, `compare_texts`, `get_character`, `get_character_bytes` and `read_character`, and `calls` for the others.
+
+`block_dominance` also gives the closest block that dominates another one, the blocks that continue with a block, and the order of the blocks, which pass 2, 3 and 4 need.
+
+## Measuring
+
+The optimizer makes the program faster, but also takes time before it starts. Fewer instructions make the backend faster, while values that live longer make the choice of registers in `asmjit` slower. Only a measurement shows the sum.
+
+- `optimize_benchmarks` measures the optimizer for each [kind of program](benchmarks.md#kinds-of-programs).
+- `compiler_benchmarks` measures from source to a program that can run, with and without the optimizer.
+- `emitted_program` gives the bytecode with and without the optimizer, so that `backend_benchmarks` shows what it means for the backend.
+- `runtime_benchmarks` measures the [large program](benchmarks.md#the-large-program) and the [repeated programs](benchmarks.md#repeated-programs), with and without the optimizer.
+
+A release build may take at most 15% longer because of the optimizer. This is the time from source to a program that can run, for the mixed program of 50,000 lines. The time that the backend saves counts as well.
+
+If it takes longer, first try to make the optimizer itself faster. If that is not enough, report it, as for [every other limit](benchmarks.md#when-a-limit-is-exceeded).
+
+A pass that does not make programs measurably faster is reported to the user, who decides whether it stays. `value_simplifier` and `text_count_remover` stay: the measured programs have little of the code that they work on.
+
+## Order of building
+
+Each step is complete with its tests and a measurement before the next one starts.
+
+1. `bytecode_optimizer`, `function_rewriter`, the changes to the bytecode, the benchmarks, and pass 6.
+2. Pass 2, which most of the others need.
+3. Pass 3.
+4. Pass 4.
+5. Pass 1 and 7, which make functions larger and need the others to clean up after them.
+6. Pass 5, which finds most of its pairs after pass 1.
+
+## Tests
+
+| Folder | Tests |
+|---|---|
+| `tests/optimize` | One file for each class, in the same folders. Bytecode is made with the `function_builder`, and the text of the result is compared. Each pass also has tests for what it must *not* change. |
+| `tests/programs` | Every program already runs in a [debug and a release build](../runtime/loading-and-running.md#tests), which must give the same result. That compares each of them with and without the optimizer. |
+
+The [verifier](code-generation/bytecode.md#verification) runs after each pass, in the tests and in a debug build of the compiler.
+
+## Later
+
+These are not part of the first version. Each one needs a measurement that shows its use, and its own design:
+
+- moving calculations and checks out of a loop, and removing the checks of an index that a loop keeps within its bounds
+- dividing a slot that is used by `copy_memory`, so that small structs are in registers as well
+- equal `load`s in different blocks
+- pairs of text counts in different blocks or around a call
+- a division by another constant as a multiplication, which needs a new instruction

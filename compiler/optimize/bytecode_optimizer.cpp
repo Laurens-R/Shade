@@ -1,0 +1,102 @@
+//
+// Created by Laurens Ruijtenberg on 26/12/2026.
+//
+
+#include "bytecode_optimizer.hpp"
+
+#include <algorithm>
+#include <format>
+#include <string_view>
+
+#include <shared/bytecode/bytecode_size.hpp>
+#include <shared/bytecode/bytecode_verifier.hpp>
+#include <shared/limits.hpp>
+
+#include "../compiler_exception.hpp"
+#include "branches/block_joiner.hpp"
+#include "branches/jump_shortener.hpp"
+#include "branches/known_branch_remover.hpp"
+#include "branches/unreachable_block_remover.hpp"
+#include "function_rewriter.hpp"
+#include "repeated/repetition_remover.hpp"
+#include "texts/text_count_remover.hpp"
+#include "unused/unused_code_remover.hpp"
+#include "unused/unused_data_remover.hpp"
+#include "unused/unused_function_remover.hpp"
+#include "unused/unused_slot_remover.hpp"
+#include "values/value_simplifier.hpp"
+#include "variables/slot_remover.hpp"
+
+namespace shade {
+    namespace {
+        /// Only in a debug build of the compiler: checks the function as it would be if this were the last pass.
+        void check_pass([[maybe_unused]] const bytecode_program &program, [[maybe_unused]] const bytecode_function &function, [[maybe_unused]] const std::string_view name) {
+#ifdef BUILD_DEBUG
+            auto copy = function;
+            function_rewriter::renumber(copy);
+
+            if (const auto error = bytecode_verifier::find_error(program, copy)) {
+                throw compiler_exception(std::format("bytecode_optimizer: the pass `{}` made a mistake in the function `{}`. {}", name, function.name, *error));
+            }
+#endif
+        }
+    }
+
+    bytecode_optimizer::bytecode_optimizer(bytecode_program &program) : p_program(program), p_program_size(bytecode_size::get_size(program)), p_call_order(program), p_call_replacer(program, p_call_order) {
+    }
+
+    void bytecode_optimizer::update_size(const bytecode_function &function) {
+        const size_t size = bytecode_size::get_size(function);
+        p_program_size = p_program_size - p_function_size + size;
+        p_function_size = size;
+    }
+
+    size_t bytecode_optimizer::get_room() const {
+        return std::min(limits::maximum_function_size - p_function_size, limits::maximum_program_size - p_program_size);
+    }
+
+    void bytecode_optimizer::optimize_function(const function_number number) {
+        auto &function = p_program.functions[get_index(number)];
+        p_function_size = bytecode_size::get_size(function);
+
+        p_call_replacer.run(number, get_room());
+        check_pass(p_program, function, "call_replacer");
+        update_size(function);
+        slot_remover::run(function, get_room());
+        check_pass(p_program, function, "slot_remover");
+        update_size(function);
+        value_simplifier::run(p_program, function, get_room());
+        check_pass(p_program, function, "value_simplifier");
+        update_size(function);
+        known_branch_remover::run(function);
+        check_pass(p_program, function, "known_branch_remover");
+        jump_shortener::run(function, get_room());
+        check_pass(p_program, function, "jump_shortener");
+        unreachable_block_remover::run(function);
+        check_pass(p_program, function, "unreachable_block_remover");
+        block_joiner::run(function);
+        check_pass(p_program, function, "block_joiner");
+        repetition_remover::run(function);
+        check_pass(p_program, function, "repetition_remover");
+        text_count_remover::run(p_program, function);
+        check_pass(p_program, function, "text_count_remover");
+        unused_slot_remover::run(function);
+        check_pass(p_program, function, "unused_slot_remover");
+        unused_code_remover::run(function);
+        check_pass(p_program, function, "unused_code_remover");
+
+        function_rewriter::renumber(function);
+        update_size(function);
+    }
+
+    void bytecode_optimizer::optimize(bytecode_program &program) {
+        bytecode_optimizer optimizer(program);
+
+        for (const auto function : optimizer.p_call_order.get_functions()) {
+            optimizer.optimize_function(function);
+        }
+
+        unused_function_remover::run(program);
+        unused_data_remover::run(program);
+    }
+} // shade

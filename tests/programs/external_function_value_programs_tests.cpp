@@ -503,11 +503,12 @@ TEST(external_function_value_programs, calls_that_are_too_deep) {
 }
 
 //a release in the function around `strlen` calls another function. There is only a small part of the stack for which that is the first call without room, so the size of the first function differs.
+//its array is read after the call, with an index that is not known, because the optimizer removes an array that nobody reads
 TEST(external_function_value_programs, release_that_is_too_deep) {
     std::set<std::string> descriptions;
 
     for (size_t size = 0; size < 512; size += 16) {
-        descriptions.insert(describe_run(std::format("@external_c(library = \"libc\", platform = \"macos\")\n@external_c(library = \"ucrtbase\", platform = \"windows\")\nref func strlen(string text) -> u64;\nfunc deep(ref func(string) -> u64 f) {{\nf(\"a\");\ndeep(f); }}\nfunc start() {{ u8[{}] space; space[0] = 1; deep(strlen); }}\nstart();", size + 1), false));
+        descriptions.insert(describe_run(std::format("@external_c(library = \"libc\", platform = \"macos\")\n@external_c(library = \"ucrtbase\", platform = \"windows\")\nref func strlen(string text) -> u64;\nfunc deep(ref func(string) -> u64 f) {{\nf(\"a\");\ndeep(f); }}\nu64 index = 0; func start() {{ u8[{}] space; space[index] = 1; deep(strlen); index = space[index]; }}\nstart();", size + 1), false));
     }
 
     const std::string error = "There is no room left for another call.";
@@ -517,7 +518,7 @@ TEST(external_function_value_programs, release_that_is_too_deep) {
     std::set<std::string> host_descriptions;
 
     for (size_t size = 0; size < 512; size += 16) {
-        host_descriptions.insert(describe_host_run(std::format("func deep(ref func(owned ref file) -> owned ref file f) {{\nf(null);\ndeep(f); }}\nfunc start() {{ u8[{}] space; space[0] = 1; deep(give_back_object); }}\nstart();", size + 1), false));
+        host_descriptions.insert(describe_host_run(std::format("func deep(ref func(owned ref file) -> owned ref file f) {{\nf(null);\ndeep(f); }}\nu64 index = 0; func start() {{ u8[{}] space; space[index] = 1; deep(give_back_object); index = space[index]; }}\nstart();", size + 1), false));
     }
 
     EXPECT_EQ(host_descriptions, (std::set<std::string>{at_line(1, error), at_line(4, error)}));

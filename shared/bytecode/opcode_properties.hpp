@@ -9,6 +9,7 @@
 #include <optional>
 #include <string_view>
 
+#include "instruction_effect.hpp"
 #include "opcode.hpp"
 
 namespace shade {
@@ -47,10 +48,9 @@ namespace shade {
         uint8_t target_count = 0;
         /// Whether the field `type` of the instruction is used.
         bool has_type = false;
-        bool ends_block = false;
         bool needs_position = false;
-        /// Whether a program can notice the instruction in another way than through its result.
-        bool has_effect = false;
+        /// That of a `call_runtime` depends on the function.
+        instruction_effect effect = instruction_effect::none;
     };
 } // shade
 

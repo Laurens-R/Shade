@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "function_signature.hpp"
+#include "instruction_effect.hpp"
 
 namespace shade {
     /// The functions of the runtime that `call_runtime` can call. See /docs/runtime/memory.md#functions-for-the-generated-code and /docs/runtime/strings.md#functions-for-the-generated-code.
@@ -69,6 +70,20 @@ namespace shade {
                 return true;
             default:
                 return false;
+        }
+    }
+
+    /// The effect of a call of the function. One that only reads can be left out if its result is not used, because it never gives a runtime error.
+    constexpr instruction_effect get_effect(const runtime_function function) {
+        switch (function) {
+            case runtime_function::equal_texts:
+            case runtime_function::compare_texts:
+            case runtime_function::get_character:
+            case runtime_function::get_character_bytes:
+            case runtime_function::read_character:
+                return instruction_effect::reads_memory;
+            default:
+                return instruction_effect::calls;
         }
     }
 } // shade

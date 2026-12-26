@@ -15,6 +15,7 @@
 #include "../bytecode_program.hpp"
 #include "../function_signature.hpp"
 #include "../instruction.hpp"
+#include "../instruction_effect.hpp"
 #include "../instruction_writer.hpp"
 #include "../opcode.hpp"
 #include "../opcode_properties.hpp"
@@ -39,10 +40,10 @@ namespace shade {
 
         public:
             static constexpr std::array properties = {
-                opcode_properties{.operation = opcode::call, .name = "call", .operand_count = std::nullopt, .results = result_rule::by_signature, .reference = reference_kind::function, .needs_position = true, .has_effect = true},
-                opcode_properties{.operation = opcode::call_address, .name = "call_address", .operand_count = std::nullopt, .results = result_rule::by_signature, .reference = reference_kind::signature, .needs_position = true, .has_effect = true},
-                opcode_properties{.operation = opcode::call_external, .name = "call_external", .operand_count = std::nullopt, .results = result_rule::by_signature, .reference = reference_kind::external_function, .needs_position = true, .has_effect = true},
-                opcode_properties{.operation = opcode::call_runtime, .name = "call_runtime", .operand_count = std::nullopt, .results = result_rule::by_signature, .reference = reference_kind::runtime_function, .needs_position = true, .has_effect = true}
+                opcode_properties{.operation = opcode::call, .name = "call", .operand_count = std::nullopt, .results = result_rule::by_signature, .reference = reference_kind::function, .needs_position = true, .effect = instruction_effect::calls},
+                opcode_properties{.operation = opcode::call_address, .name = "call_address", .operand_count = std::nullopt, .results = result_rule::by_signature, .reference = reference_kind::signature, .needs_position = true, .effect = instruction_effect::calls},
+                opcode_properties{.operation = opcode::call_external, .name = "call_external", .operand_count = std::nullopt, .results = result_rule::by_signature, .reference = reference_kind::external_function, .needs_position = true, .effect = instruction_effect::calls},
+                opcode_properties{.operation = opcode::call_runtime, .name = "call_runtime", .operand_count = std::nullopt, .results = result_rule::by_signature, .reference = reference_kind::runtime_function, .needs_position = true, .effect = instruction_effect::calls}
             };
 
             explicit call_instructions(instruction_writer &writer);

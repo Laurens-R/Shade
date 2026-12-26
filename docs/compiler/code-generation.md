@@ -11,6 +11,7 @@ This document describes how a program that has been checked by the [code analysi
 | [Objects and ownership](code-generation/objects-and-ownership.md) | the same for part 4: `new`, destructors, moving and dynamic arrays |
 | [Strings](code-generation/strings.md) | the same for part 5 |
 | [Functions as values](code-generation/functions-as-values.md) | the same for part 6: function values and lambdas |
+| [Optimizer](optimizer.md) | step 2: how the bytecode becomes better bytecode |
 | [Backend](code-generation/backend.md) | how bytecode becomes machine code that can be run |
 | [Machine layer](code-generation/machine-layer.md) | the basic operations, and how each processor does them |
 | [Limits](code-generation/limits.md) | the largest sizes, which are the same on every platform |
@@ -29,7 +30,7 @@ Shade is always compiled to machine code, and never interpreted. The compiler do
 
 No code is generated if the program has an error, and templates of generic code are skipped.
 
-Step 2 is optional. A debug build skips it. The program must give the same results with and without it.
+Step 2 is optional. A debug build skips it. The program must give the same results with and without it. Only [how deep calls can go](optimizer.md#1-calls-replaced-by-the-function) may differ.
 
 ## Bytecode
 

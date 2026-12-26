@@ -41,19 +41,19 @@ namespace shade {
     }
 
     function_number text_count_emitter::get_share_function() {
-        if (!p_share_function) {
-            p_share_function = add_function("share a text", [](function_builder &builder, const register_number header) {
+        if (!p_program.share_text_function) {
+            p_program.share_text_function = add_function("share a text", [](function_builder &builder, const register_number header) {
                 const auto count = builder.memory.load(bytecode_type::i64, header, offsetof(text_header, use_count));
                 builder.memory.store(header, builder.integers.add(count, builder.constants.integer(bytecode_type::i64, 1)), offsetof(text_header, use_count));
             });
         }
 
-        return *p_share_function;
+        return *p_program.share_text_function;
     }
 
     function_number text_count_emitter::get_release_function() {
-        if (!p_release_function) {
-            p_release_function = add_function("release a text", [](function_builder &builder, const register_number header) {
+        if (!p_program.release_text_function) {
+            p_program.release_text_function = add_function("release a text", [](function_builder &builder, const register_number header) {
                 const auto count = builder.memory.load(bytecode_type::i64, header, offsetof(text_header, use_count));
                 const auto remaining_count = builder.integers.subtract(count, builder.constants.integer(bytecode_type::i64, 1));
                 builder.memory.store(header, remaining_count, offsetof(text_header, use_count));
@@ -70,7 +70,7 @@ namespace shade {
             });
         }
 
-        return *p_release_function;
+        return *p_program.release_text_function;
     }
 
     register_number text_count_emitter::load_character_count(function_builder &builder, const register_number text) {

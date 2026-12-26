@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -90,6 +91,37 @@ TEST(block_dominance, both_targets_are_the_same_block) {
 
 TEST(block_dominance, order_of_the_blocks_does_not_matter) {
     expect_dominators({{fourth}, {}, {second}, {third}}, {{first}, {first, second, third, fourth}, {first, third, fourth}, {first, fourth}});
+}
+
+TEST(block_dominance, tree_order_has_dominated_blocks_directly_after_their_dominator) {
+    //the if with else in a loop, and a block without a path to it
+    function_with_blocks blocks({{second}, {third, fourth}, {fifth}, {fifth}, {second}, {second}});
+    const auto ordered_blocks = block_dominance(blocks.test.function()).get_tree_ordered_blocks();
+
+    ASSERT_EQ(ordered_blocks.size(), 5);
+    EXPECT_EQ(ordered_blocks[0], first);
+    EXPECT_EQ(ordered_blocks[1], second);
+
+    function_with_blocks nested({{second, fifth}, {third, fourth}, {fourth}, {fifth}, {}});
+    const block_dominance dominance(nested.test.function());
+    const auto nested_blocks = dominance.get_tree_ordered_blocks();
+    const auto start = std::ranges::find(nested_blocks, second);
+
+    //the second block dominates two others
+    ASSERT_GE(std::ranges::distance(start, nested_blocks.end()), 3);
+    EXPECT_TRUE(dominance.dominates(second, *std::next(start, 1)));
+    EXPECT_TRUE(dominance.dominates(second, *std::next(start, 2)));
+}
+
+TEST(block_dominance, closest_dominators) {
+    function_with_blocks blocks({{second}, {third, fourth}, {fifth}, {fifth}, {}});
+    const block_dominance dominance(blocks.test.function());
+    const auto ordered_blocks = dominance.get_ordered_blocks();
+    const auto dominators = dominance.get_immediate_dominators();
+
+    for (size_t index = 1; index < ordered_blocks.size(); ++index) {
+        EXPECT_EQ(ordered_blocks[dominators[index]], ordered_blocks[index] == second ? first : second);
+    }
 }
 
 TEST(block_dominance, unreachable_blocks) {

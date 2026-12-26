@@ -8,7 +8,7 @@ This document describes how the code of the [code generation](../code-generation
 |---|---|---|---|
 | `shared/bytecode` | `lib_shade_shared` | the bytecode as a data structure, with everything to make, check and print it | |
 | `compiler/emit` | `lib_shade_compiler` | step 1: from the AST to bytecode | `shared` |
-| `compiler/optimize` | `lib_shade_compiler` | step 2, built last | `shared` |
+| `compiler/optimize` | `lib_shade_compiler` | step 2: from bytecode to better bytecode, see [Optimizer](../optimizer.md). | `shared` |
 | `backend` | `lib_shade_backend` | steps 3 and 4: from bytecode to machine code | `shared`, `asmjit` |
 | `runtime` | `lib_shade_runtime` | loading and running a program, memory, strings, the host | `shared`, `backend` |
 | `command` | `lib_shade_command` | the `shade` command | `shared`, `compiler`, `runtime` |
@@ -76,7 +76,7 @@ Everything is in `shared/bytecode`, with one class or struct for each file:
 | `verification_error` | A mistake that the verifier found, with the block and the instruction |
 | `block_targets` | Gives the blocks that an instruction can continue with |
 | `reachable_blocks` | Tells to which blocks there is a path from the start of the function. Used by the backend. |
-| `block_dominance` | Tells which blocks always run before another one. Used by `register_verifier`, and later by the optimizer. |
+| `block_dominance` | Tells which blocks always run before another one, and which ones continue with it. Used by `register_verifier` and the optimizer. |
 | `bytecode_printer` | Writes a function as [text](bytecode.md#notation) |
 | `runtime_error_kind` | The errors that the instruction `check` can cause |
 | `runtime_function` | The list of the functions of the runtime that `call_runtime` can call, with their signatures. |
@@ -107,7 +107,7 @@ builder.block_ends.branch(is_less, body, end);
 
 ### Properties of an instruction
 
-The table of a domain contains the name, the number of operands, whether it has a result, whether it ends a block, whether it needs a position, and whether it has an effect other than its result. The builder, verifier, printer and later the optimizer all use this table. A new instruction is therefore added to `opcode` and to the class of its domain, together with its translation in the backend.
+The table of a domain contains the name, the number of operands, whether it has a result, whether it needs a position, and its [effect](../optimizer.md#changes-to-the-bytecode), such as writing memory or ending a block. The builder, verifier, printer and optimizer all use this table. A new instruction is therefore added to `opcode` and to the class of its domain, together with its translation in the backend.
 
 ### Storage
 

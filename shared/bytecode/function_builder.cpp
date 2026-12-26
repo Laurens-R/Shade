@@ -75,7 +75,7 @@ namespace shade {
     bool function_builder::is_block_ended() const {
         const auto &instructions = p_writer.get_function().blocks[get_index(get_block())].instructions;
 
-        return !instructions.empty() && get_properties(instructions.back().operation).ends_block;
+        return !instructions.empty() && ends_block(instructions.back().operation);
     }
 
     code_place function_builder::get_place() const {

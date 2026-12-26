@@ -6,7 +6,6 @@
 #define SHADE_TEXT_COUNT_EMITTER_HPP
 
 #include <functional>
-#include <optional>
 #include <string>
 
 #include <shared/bytecode/bytecode_number.hpp>
@@ -19,8 +18,6 @@ namespace shade {
     class text_count_emitter {
         private:
             bytecode_program &p_program;
-            std::optional<function_number> p_share_function;
-            std::optional<function_number> p_release_function;
 
             /// Adds a function with the address of a text as its parameter. The code receives the address of the header, and does not run for null.
             function_number add_function(const std::string &name, const std::function<void(function_builder &, register_number)> &emit_code);

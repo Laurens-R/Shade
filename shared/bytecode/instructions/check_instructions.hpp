@@ -10,6 +10,7 @@
 #include <string>
 
 #include "../bytecode_number.hpp"
+#include "../instruction_effect.hpp"
 #include "../instruction_writer.hpp"
 #include "../opcode.hpp"
 #include "../opcode_properties.hpp"
@@ -24,10 +25,10 @@ namespace shade {
 
         public:
             static constexpr std::array properties = {
-                opcode_properties{.operation = opcode::check_null, .name = "check_null", .operand_count = 1, .needs_position = true, .has_effect = true},
-                opcode_properties{.operation = opcode::check_bounds, .name = "check_bounds", .operand_count = 2, .needs_position = true, .has_effect = true},
-                opcode_properties{.operation = opcode::check_divisor, .name = "check_divisor", .operand_count = 1, .has_type = true, .needs_position = true, .has_effect = true},
-                opcode_properties{.operation = opcode::check, .name = "check", .operand_count = 1, .reference = reference_kind::error, .needs_position = true, .has_effect = true}
+                opcode_properties{.operation = opcode::check_null, .name = "check_null", .operand_count = 1, .needs_position = true, .effect = instruction_effect::can_fail},
+                opcode_properties{.operation = opcode::check_bounds, .name = "check_bounds", .operand_count = 2, .needs_position = true, .effect = instruction_effect::can_fail},
+                opcode_properties{.operation = opcode::check_divisor, .name = "check_divisor", .operand_count = 1, .has_type = true, .needs_position = true, .effect = instruction_effect::can_fail},
+                opcode_properties{.operation = opcode::check, .name = "check", .operand_count = 1, .reference = reference_kind::error, .needs_position = true, .effect = instruction_effect::can_fail}
             };
 
             explicit check_instructions(instruction_writer &writer);
