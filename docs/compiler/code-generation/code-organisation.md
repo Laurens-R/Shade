@@ -24,7 +24,8 @@ This document describes how the code of the [code generation](../code-generation
 - `compiler/frontend` and `compiler/backend` do not know each other. The bytecode is all that they share, so each can change and be tested without the other.
 - `runtime.load` gives the bytecode to the backend. The frontend has no part in that, so a file with bytecode can be loaded in the same way later.
 - The names of the libraries `lib_shade_compiler`, for the frontend, `lib_shade_backend` and `lib_shade_command` do not follow the folders.
-- Only `lib_shade_backend` is linked with `asmjit`.
+- Only `lib_shade_backend` uses `asmjit`.
+- The libraries in the table are object libraries, which only group the sources. `shade_runtime` is a static library that contains everything needed to load and run bytecode: `lib_shade_shared`, `lib_shade_backend` and `lib_shade_runtime`. It brings `asmjit` with it, and contains nothing of the frontend or of `cli`. Every program links this library and never its parts: `shade`, the tests, the benchmarks, and any other C++ program that is a [host](../../runtime/host-interface.md).
 - All [limits](limits.md) are constants in `shared/limits.hpp`, so that every project uses the same ones.
 
 ## Division into files
