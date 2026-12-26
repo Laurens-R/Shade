@@ -7,8 +7,8 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compiler.hpp>
-#include <compiler/optimize/bytecode_optimizer.hpp>
+#include <compiler/frontend/compiler.hpp>
+#include <compiler/frontend/optimize/bytecode_optimizer.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_printer.hpp>
 #include <shared/bytecode/bytecode_program.hpp>

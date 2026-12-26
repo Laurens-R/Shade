@@ -7,7 +7,7 @@ Instructions for an agent that builds or tests this project on macOS or on Windo
 | Processor | ARM64 | x64 |
 | C++ compiler | Clang of Apple | MSVC |
 | Role | all development | building and testing the code for x64, and repairing it |
-| Code of the machine layer | `backend/machine/arm64` | `backend/machine/x64` |
+| Code of the machine layer | `compiler/backend/targets/native/machine/arm64` | `compiler/backend/targets/native/machine/x64` |
 
 The two machines share the project through git. The user commits and pushes: only do that yourself if the user asks for it. Always ask if there are changes on the other machine that are not pushed yet, before you change anything.
 
@@ -28,6 +28,7 @@ Update this table in the same change as the code or the test run. It is how one 
 | part 6: function values and lambdas, also for C and the host | all 3172 tests passed on 2026-12-25, not committed yet | never built. On the Mac, compiled only, without `runtime/platform/windows`. If MSVC refuses something, look first at the templates in `runtime/host/function_creator.hpp` and `runtime/host/host_type.hpp`. |
 | `import` | all 3286 tests passed on 2026-12-25, not committed yet | never built. On the Mac, compiled only, without `command/platform/windows`. |
 | the optimizer | all 3411 tests passed on 2026-12-26, in debug and release | never built. On the Mac, compiled only. The passes are the same for every platform, but the backend gets other bytecode in a release build. If a test fails only in release, run `bytecode_optimizer.*` first. |
+| the new folders `compiler/frontend` and `compiler/backend` | all 3494 tests passed on 2026-12-26, in debug and release, not committed yet | never built. On the Mac, compiled only. Only files, includes and `CMakeLists.txt` changed. |
 | `backend`, steps 1 to 5 of the [order of building](../docs/compiler/code-generation/backend.md#order-of-building) | 132 tests passed on 2026-12-23 | never built. On the Mac, the code and the tests are compiled only. |
 
 Write in a cell: the result, the date and the commit. For x64 code that has only been compiled, write `compiled only`. Never write that x64 works because the tests on macOS pass.
@@ -49,7 +50,7 @@ See [Build and test](next-steps.md#build-and-test).
 
 ### Compile the code for x64
 
-The Mac cannot run x64 code, because Rosetta is not installed. It can compile and link it, which finds most mistakes early. Do this after each change to `backend/machine/x64`. It uses a build folder of its own:
+The Mac cannot run x64 code, because Rosetta is not installed. It can compile and link it, which finds most mistakes early. Do this after each change to `compiler/backend/targets/native/machine/x64`. It uses a build folder of its own:
 
 ```bash
 /Applications/CLion.app/Contents/plugins/cmake/bin/cmake/mac/aarch64/bin/cmake -S . -B cmake-build-x64 -G Ninja -DCMAKE_MAKE_PROGRAM=/Applications/CLion.app/Contents/bin/ninja/mac/aarch64/ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST
@@ -135,7 +136,7 @@ These parts are only checked by reading, and are the least certain:
 - Structs for C, in `x64/c_struct_passing.cpp` and `x64/c_call_operations.cpp`. The tests `c_struct_calls.*` compare them with the C compiler. A struct that is passed by its address is copied to a multiple of 16 bytes: no test notices if that is wrong, so check it in the debugger.
 - `runtime/platform/windows/type_name.cpp` has never been compiled. The tests `host_types.*` use it.
 - `tests/c_library` must also be built by MSVC. It uses only a macro for its many structs, and nothing of Clang.
-- Shared stack slots for calls, in `backend/machine/x64/c_call_operations.cpp`. The tests `tests/backend/machine/shared_slots_tests.cpp` check that the copies of several structs in one call do not overlap. Run these before `c_struct_calls.*`.
+- Shared stack slots for calls, in `compiler/backend/targets/native/machine/x64/c_call_operations.cpp`. The tests `tests/backend/machine/shared_slots_tests.cpp` check that the copies of several structs in one call do not overlap. Run these before `c_struct_calls.*`.
 - The adapters for host and runtime functions, `host_call_adapter` and `runtime_call_adapter`. Nearly every program of part 4 uses the second one, so run `tests/backend` before `tests/programs`.
 - The order in which a host function releases its own owned parameters. The C++ compiler decides that, and MSVC can do it in another order than Clang. That is not a mistake in Shade.
 - The types for the host, such as `shade::value` with its `union`, and the constraints of `create_array`: MSVC has never compiled them.

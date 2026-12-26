@@ -6,8 +6,8 @@
 
 #include <vendor/nanobench/nanobench.hpp>
 
-#include <compiler/analysis/code_analyzer.hpp>
-#include <compiler/emit/bytecode_emitter.hpp>
+#include <compiler/frontend/analysis/code_analyzer.hpp>
+#include <compiler/frontend/emit/bytecode_emitter.hpp>
 
 #include "emit_benchmarks.hpp"
 #include "emitted_program.hpp"

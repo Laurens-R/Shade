@@ -12,7 +12,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/values/constant_calculator.hpp>
+#include <compiler/frontend/optimize/values/constant_calculator.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>

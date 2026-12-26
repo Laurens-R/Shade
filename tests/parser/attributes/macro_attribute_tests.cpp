@@ -9,10 +9,10 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/function_kind.hpp>
-#include <compiler/meta/program_structure.hpp>
-#include <compiler/meta/type_definition.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/function_kind.hpp>
+#include <compiler/frontend/meta/program_structure.hpp>
+#include <compiler/frontend/meta/type_definition.hpp>
 
 #include "../parsed_source.hpp"
 

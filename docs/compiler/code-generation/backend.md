@@ -1,6 +1,6 @@
 # Backend
 
-The backend turns [bytecode](bytecode.md) into machine code that can be run. It uses the [machine layer](machine-layer.md) for everything that differs for each processor. Its place between the other projects is in [Organisation of the code](code-organisation.md#projects).
+The backend turns [bytecode](bytecode.md) into machine code that can be run. This document describes its only [target](code-organisation.md#targets), `native`, and the parts that do not depend on a target. It uses the [machine layer](machine-layer.md) for everything that differs for each processor. Its place between the other projects is in [Organisation of the code](code-organisation.md#projects).
 
 ## Interface
 
@@ -170,13 +170,13 @@ The runtime determines the limit, because that depends on the operating system. 
 
 | Folder | Class | Responsibility |
 |---|---|---|
-| `backend` | `machine_code_generator` | The entry point: lowers all functions, and puts the parts of the `machine_program` together |
-| | `machine_program` | Owns the code and its memory, and runs functions |
-| | `program_memory` | The memory of the module variables and constant data, with the address of each |
+| `compiler/backend` | `program_memory` | The memory of the module variables and constant data, with the address of each |
 | | `execution_result`, `execution_error` | Only data |
+| `compiler/backend/targets/native` | `machine_code_generator` | The entry point: lowers all functions, and puts the parts of the `machine_program` together |
+| | `machine_program` | Owns the code and its memory, and runs functions |
 | | `leave_reason` | The meaning of the two values of `leave` |
 | | `call_positions` | The table with the position of each call |
-| `backend/lowering` | `function_lowering` | One function: its registers, slots and blocks |
+| `compiler/backend/targets/native/lowering` | `function_lowering` | One function: its registers, slots and blocks |
 | | `lowering_context`, `program_lowering_context` | What all parts share for one function, and for the program |
 | | `parameter_passing` | Puts parameters in memory if there are more than 31, and passes the object of a function value |
 | | `call_slot_sizes` | How much of the stack the calls of a function need, which counts in the check of the stack |
@@ -189,7 +189,7 @@ The runtime determines the limit, because that depends on the operating system. 
 | | `argument_copier` | The copies for the parameters of a block |
 | | `failure_exits` | The pieces of code at the end of a function that call `leave` |
 | | `entry_lowering` | The small function for each signature that C++ calls |
-| `backend/machine` | `machine_code` | The access to all operations, and the `CodeHolder` |
+| `compiler/backend/targets/native/machine` | `machine_code` | The access to all operations, and the `CodeHolder` |
 | | `machine_type`, `machine_register`, `machine_constant`, `machine_label`, `machine_slot`, `machine_signature`, `machine_function`, `comparison_kind`, `stack_check`, `execution_state` | Only data |
 | | `executable_code` | Owns the finished code, and starts it through `enter` |
 | | `machine_state`, `code_memory`, `processor_registers` | The connection with `asmjit`. Only the machine layer includes these. |

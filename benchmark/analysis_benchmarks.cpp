@@ -13,16 +13,16 @@
 
 #include <vendor/nanobench/nanobench.hpp>
 
-#include <compiler/analysis/all_checks.hpp>
-#include <compiler/analysis/analysis_context.hpp>
-#include <compiler/analysis/code_analyzer.hpp>
-#include <compiler/analysis/code_walker.hpp>
-#include <compiler/analysis/flow_tracker.hpp>
-#include <compiler/ast/ast_node.hpp>
-#include <compiler/compile_context.hpp>
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/module_definition.hpp>
-#include <compiler/meta/program_structure.hpp>
+#include <compiler/frontend/analysis/all_checks.hpp>
+#include <compiler/frontend/analysis/analysis_context.hpp>
+#include <compiler/frontend/analysis/code_analyzer.hpp>
+#include <compiler/frontend/analysis/code_walker.hpp>
+#include <compiler/frontend/analysis/flow_tracker.hpp>
+#include <compiler/frontend/ast/ast_node.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/module_definition.hpp>
+#include <compiler/frontend/meta/program_structure.hpp>
 
 #include "analysis_benchmarks.hpp"
 #include "parsed_program.hpp"

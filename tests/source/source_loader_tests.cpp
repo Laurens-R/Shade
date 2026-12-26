@@ -13,10 +13,10 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compile_context.hpp>
-#include <compiler/compile_options.hpp>
-#include <compiler/lexer/language_token.hpp>
-#include <compiler/source/source_loader.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/compile_options.hpp>
+#include <compiler/frontend/lexer/language_token.hpp>
+#include <compiler/frontend/source/source_loader.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "source_folder.hpp"

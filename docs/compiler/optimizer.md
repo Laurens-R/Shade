@@ -35,7 +35,7 @@ If the optimizer needs something that only the AST knows, the emitter writes it 
 
 ## Place in the compiler
 
-All code of the optimizer is in the folder `compiler/optimize`, as a part of `lib_shade_compiler`.
+All code of the optimizer is in the folder `compiler/frontend/optimize`, as a part of `lib_shade_compiler`.
 
 `compiler` calls it after the emitter and the check of the [limits](code-generation/limits.md#size-of-a-function-and-a-program), if there is no error and it is not a debug build:
 
@@ -86,7 +86,7 @@ A *pass* is one kind of change to a function. The result of the program must be 
 
 The functions are optimized in the order of their calls: a function comes after the ones that it calls. What is put at the place of a call has then been optimized already, so each pass runs once for each function. If functions call each other in a circle, the one with the lowest number comes first.
 
-| # | Pass | Folder in `compiler/optimize` |
+| # | Pass | Folder in `compiler/frontend/optimize` |
 |---|---|---|
 | 1 | [Calls replaced by the function](#1-calls-replaced-by-the-function) | `calls` |
 | 2 | [Variables in registers](#2-variables-in-registers) | `variables` |

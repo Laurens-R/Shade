@@ -12,8 +12,8 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/machine/conversion_operations.hpp>
-#include <backend/machine/machine_register.hpp>
+#include <compiler/backend/targets/native/machine/conversion_operations.hpp>
+#include <compiler/backend/targets/native/machine/machine_register.hpp>
 
 #include "generated_code.hpp"
 

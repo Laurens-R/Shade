@@ -7,7 +7,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compiler.hpp>
+#include <compiler/frontend/compiler.hpp>
 #include <runtime/runtime.hpp>
 
 #include "run_source.hpp"

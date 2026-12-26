@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/branches/block_joiner.hpp>
+#include <compiler/frontend/optimize/branches/block_joiner.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <tests/bytecode/built_function.hpp>
 #include <tests/optimize/optimized_function.hpp>

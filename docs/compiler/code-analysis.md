@@ -161,7 +161,7 @@ The checks for a value are in the order in which they run.
 
 1. Verify that the error state is in the specification.
 2. If it needs a new type rule, add that to the type checker, with its tests.
-3. Add the class to `compiler/analysis/checks`, with a comment that refers to the rule.
+3. Add the class to `compiler/frontend/analysis/checks`, with a comment that refers to the rule.
 4. Add it to the list in `code_analyzer.cpp`, and the files to `CMakeLists.txt`.
 5. Add its tests to `tests/analysis`.
 
@@ -352,8 +352,8 @@ If a value needs an automatic conversion, the AST must get a `conversion` node, 
 | `ast_node` | `variable`: the kind of variable and its index in the list of its owner, for a `variable_reference`, `variable_definition` and `member_access`. See [AST nodes](parser/ast.md#ast-nodes). | A node only had the name of its variable. An index can be used as a fact directly, without a lookup. |
 | `function_definition` | `first_use`, for a function in an instance or an instance itself | An error is reported there. The queue of the instances had this position before, but is empty after the parser. |
 | `function_definition` | `end_of_body`: the position of the closing `}` | A missing `return` is reported there. A generated function has no `related_token_capture`. |
-| `generic_use_scope` | From `compiler/parser/parsing` to `compiler`. Its `create_use` also accepts a function. | The code analysis must not depend on the parser |
-| `expression_parser` | Adding a conversion moved to `value_converter` in `compiler/meta` | The code analysis adds conversions too, and must not depend on the parser |
+| `generic_use_scope` | From `compiler/frontend/parser/parsing` to `compiler/frontend`. Its `create_use` also accepts a function. | The code analysis must not depend on the parser |
+| `expression_parser` | Adding a conversion moved to `value_converter` in `compiler/frontend/meta` | The code analysis adds conversions too, and must not depend on the parser |
 | `ast_node` | `set_type`: gives a node a type of its own | Used by the parser and by `value_converter` |
 | `function_definition` | `get_source_function`: the function in the source, or its instance, that a generated function belongs to | An error in a lambda in an instance is reported where that instance is used |
 | `variable_definition` | `name_position`, for a field in the source | A constructor that runs for the zero value of a field is reported there |
@@ -361,7 +361,7 @@ If a value needs an automatic conversion, the AST must get a `conversion` node, 
 
 ## Source files
 
-| File in `compiler/analysis` | Contents |
+| File in `compiler/frontend/analysis` | Contents |
 |---|---|
 | `code_analyzer` | The list of checks, and the order of the definitions |
 | `code_walker.hpp` | The walk. A template, so it has no `.cpp` file. |
@@ -374,7 +374,7 @@ If a value needs an automatic conversion, the AST must get a `conversion` node, 
 | `all_checks.hpp` | The list of checks, in the order in which they run |
 | `checks/` | One `.cpp` and `.hpp` for each check, with the name of its class |
 
-`compiler/analysis` uses `ast`, `lang` and `meta`. Nothing in those folders, or in `parser`, uses `compiler/analysis`.
+`compiler/frontend/analysis` uses `ast`, `lang` and `meta`. Nothing in those folders, or in `parser`, uses `compiler/frontend/analysis`.
 
 ## Performance
 

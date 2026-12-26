@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/unused/unused_code_remover.hpp>
+#include <compiler/frontend/optimize/unused/unused_code_remover.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/runtime_function.hpp>
 #include <tests/bytecode/built_function.hpp>

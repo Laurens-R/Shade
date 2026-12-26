@@ -11,8 +11,8 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/function_rewriter.hpp>
-#include <compiler/optimize/repeated/repetition_remover.hpp>
+#include <compiler/frontend/optimize/function_rewriter.hpp>
+#include <compiler/frontend/optimize/repeated/repetition_remover.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_printer.hpp>
 #include <shared/bytecode/function_signature.hpp>

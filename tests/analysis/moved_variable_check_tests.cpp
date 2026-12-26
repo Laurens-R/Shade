@@ -9,7 +9,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/meta/module_definition.hpp>
+#include <compiler/frontend/meta/module_definition.hpp>
 
 #include "analyzed_source.hpp"
 

@@ -9,15 +9,15 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/ast/ast_node.hpp>
-#include <compiler/compile_context.hpp>
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/program_structure.hpp>
-#include <compiler/meta/type_definition.hpp>
-#include <compiler/parser/parser.hpp>
-#include <compiler/parser/parsing/expression_parser.hpp>
-#include <compiler/parser/parsing/function_parser.hpp>
-#include <compiler/parser/parsing/host_type.hpp>
+#include <compiler/frontend/ast/ast_node.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/program_structure.hpp>
+#include <compiler/frontend/meta/type_definition.hpp>
+#include <compiler/frontend/parser/parser.hpp>
+#include <compiler/frontend/parser/parsing/expression_parser.hpp>
+#include <compiler/frontend/parser/parsing/function_parser.hpp>
+#include <compiler/frontend/parser/parsing/host_type.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../lexer/tokenize.hpp"

@@ -14,12 +14,12 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/execution_error.hpp>
-#include <backend/execution_result.hpp>
-#include <backend/external_target.hpp>
-#include <backend/machine_code_generator.hpp>
-#include <backend/machine_program.hpp>
-#include <backend/runtime_function_table.hpp>
+#include <compiler/backend/execution_error.hpp>
+#include <compiler/backend/execution_result.hpp>
+#include <compiler/backend/external_target.hpp>
+#include <compiler/backend/runtime_function_table.hpp>
+#include <compiler/backend/targets/native/machine_code_generator.hpp>
+#include <compiler/backend/targets/native/machine_program.hpp>
 #include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_program.hpp>

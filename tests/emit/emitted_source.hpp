@@ -12,7 +12,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/emit/bytecode_emitter.hpp>
+#include <compiler/frontend/emit/bytecode_emitter.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_printer.hpp>
 #include <shared/bytecode/bytecode_program.hpp>

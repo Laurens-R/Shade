@@ -10,7 +10,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compiler.hpp>
+#include <compiler/frontend/compiler.hpp>
 #include <shared/bytecode/bytecode_program.hpp>
 #include <shared/utils/cstring.hpp>
 

@@ -10,13 +10,13 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compile_context.hpp>
-#include <compiler/lexer/language_token.hpp>
-#include <compiler/lexer/token_kind.hpp>
-#include <compiler/meta/module_definition.hpp>
-#include <compiler/meta/program_structure.hpp>
-#include <compiler/parser/parser.hpp>
-#include <compiler/parser/scanning/range_keys.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/lexer/language_token.hpp>
+#include <compiler/frontend/lexer/token_kind.hpp>
+#include <compiler/frontend/meta/module_definition.hpp>
+#include <compiler/frontend/meta/program_structure.hpp>
+#include <compiler/frontend/parser/parser.hpp>
+#include <compiler/frontend/parser/scanning/range_keys.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../lexer/tokenize.hpp"

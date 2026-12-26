@@ -6,7 +6,7 @@
 
 #include <string>
 
-#include <backend/execution_error.hpp>
+#include <compiler/backend/execution_error.hpp>
 
 #include "../error_texts.hpp"
 #include "../runtime_error.hpp"

@@ -9,8 +9,8 @@
 #include <format>
 #include <iostream>
 
-#include <compiler/compile_options.hpp>
-#include <compiler/compiler.hpp>
+#include <compiler/frontend/compile_options.hpp>
+#include <compiler/frontend/compiler.hpp>
 #include <runtime/memory/memory_origin.hpp>
 #include <runtime/runtime.hpp>
 #include <runtime/runtime_error.hpp>

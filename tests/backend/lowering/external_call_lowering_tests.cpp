@@ -9,9 +9,9 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/backend_exception.hpp>
-#include <backend/external_target.hpp>
-#include <backend/function_origin.hpp>
+#include <compiler/backend/backend_exception.hpp>
+#include <compiler/backend/external_target.hpp>
+#include <compiler/backend/targets/native/function_origin.hpp>
 #include <shared/bytecode/function_builder.hpp>
 
 #include "../../c_library/test_library.h"

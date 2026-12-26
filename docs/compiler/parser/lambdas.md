@@ -191,7 +191,7 @@ A lambda is not a constant expression, so it is an error in a default value, the
 
 | Code | Change |
 |---|---|
-| `lambda_parser` in `compiler/parser/parsing` | New: the steps, the capture list, and `capture` |
+| `lambda_parser` in `compiler/frontend/parser/parsing` | New: the steps, the capture list, and `capture` |
 | `parse_methods`, `range_keys` | The rule `lambdas`, with its keys |
 | `range_scanner` | `scan_body` |
 | `function_parser` | The functions for parameters and the return type can be used for a signature without a construct in the code map |

@@ -296,7 +296,7 @@ test:
 
 ## Classes
 
-| Folder in `compiler/emit` | Class | Responsibility |
+| Folder in `compiler/frontend/emit` | Class | Responsibility |
 |---|---|---|
 | `lifetimes` | `release_rules` | Whether a type needs a release, and its number of steps |
 | | `step_function_emitter` | The step function of a type |
@@ -315,11 +315,11 @@ test:
 | | `moved_array_replacer` | `<-` for a type that contains a `T[n]`, element by element |
 | | `zero_value_replacer` | The zero value of a [variable of a module](#variables-of-modules) that a function uses, without a copy of it |
 | `expressions` | `moved_value_emitter` | The value after `<-`, and what is left behind |
-| `compiler/emit` itself | `array_reference_emitter`, `emitted_array` | The address and the length of an array |
+| `compiler/frontend/emit` itself | `array_reference_emitter`, `emitted_array` | The address and the length of an array |
 | | `struct_function_emitter` | The functions with which the host creates and releases a struct |
 | | `temporary_places` | The [temporary places](#large-temporary-places) for one replacement or list, on the stack or in blocks |
 
-In `backend/lowering`, `runtime_call_lowering` is added for `call_runtime`.
+In `compiler/backend/targets/native/lowering`, `runtime_call_lowering` is added for `call_runtime`.
 
 ## Order of building
 

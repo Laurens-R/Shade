@@ -7,7 +7,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/texts/text_count_remover.hpp>
+#include <compiler/frontend/optimize/texts/text_count_remover.hpp>
 #include <shared/bytecode/bytecode_printer.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/runtime_function.hpp>

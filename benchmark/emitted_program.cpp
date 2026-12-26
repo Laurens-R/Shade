@@ -4,9 +4,9 @@
 
 #include "emitted_program.hpp"
 
-#include <compiler/analysis/code_analyzer.hpp>
-#include <compiler/emit/bytecode_emitter.hpp>
-#include <compiler/optimize/bytecode_optimizer.hpp>
+#include <compiler/frontend/analysis/code_analyzer.hpp>
+#include <compiler/frontend/emit/bytecode_emitter.hpp>
+#include <compiler/frontend/optimize/bytecode_optimizer.hpp>
 
 #include "parsed_program.hpp"
 

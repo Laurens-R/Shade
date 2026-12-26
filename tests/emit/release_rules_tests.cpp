@@ -10,10 +10,10 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/emit/lifetimes/release_rules.hpp>
-#include <compiler/meta/type_checker.hpp>
-#include <compiler/meta/type_definition.hpp>
-#include <compiler/meta/type_expression.hpp>
+#include <compiler/frontend/emit/lifetimes/release_rules.hpp>
+#include <compiler/frontend/meta/type_checker.hpp>
+#include <compiler/frontend/meta/type_definition.hpp>
+#include <compiler/frontend/meta/type_expression.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../analysis/analyzed_source.hpp"

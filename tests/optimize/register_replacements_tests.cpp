@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/register_replacements.hpp>
+#include <compiler/frontend/optimize/register_replacements.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <tests/bytecode/built_function.hpp>
 

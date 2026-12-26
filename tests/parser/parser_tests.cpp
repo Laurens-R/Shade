@@ -6,9 +6,9 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compile_context.hpp>
-#include <compiler/parser/parser.hpp>
-#include <compiler/parser/scanning/range_keys.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/parser/parser.hpp>
+#include <compiler/frontend/parser/scanning/range_keys.hpp>
 
 #include "../lexer/tokenize.hpp"
 

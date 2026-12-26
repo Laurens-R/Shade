@@ -10,9 +10,9 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compile_context.hpp>
-#include <compiler/lexer/language_token.hpp>
-#include <compiler/lexer/lexer.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/lexer/language_token.hpp>
+#include <compiler/frontend/lexer/lexer.hpp>
 #include <shared/utils/cstring.hpp>
 
 /// The tokens of a source without imports.

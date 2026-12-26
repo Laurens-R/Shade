@@ -4,8 +4,8 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/analysis/analysis_context.hpp>
-#include <compiler/meta/function_definition.hpp>
+#include <compiler/frontend/analysis/analysis_context.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
 
 #include "../parser/parsed_source.hpp"
 

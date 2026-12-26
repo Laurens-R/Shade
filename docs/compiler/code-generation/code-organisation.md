@@ -7,22 +7,23 @@ This document describes how the code of the [code generation](../code-generation
 | Folder | Library | Contents | Uses |
 |---|---|---|---|
 | `shared/bytecode` | `lib_shade_shared` | the bytecode as a data structure, with everything to make, check and print it | |
-| `compiler/emit` | `lib_shade_compiler` | step 1: from the AST to bytecode | `shared` |
-| `compiler/optimize` | `lib_shade_compiler` | step 2: from bytecode to better bytecode, see [Optimizer](../optimizer.md). | `shared` |
-| `backend` | `lib_shade_backend` | steps 3 and 4: from bytecode to machine code | `shared`, `asmjit` |
+| `compiler/frontend/emit` | `lib_shade_compiler` | step 1: from the AST to bytecode | `shared` |
+| `compiler/frontend/optimize` | `lib_shade_compiler` | step 2: from bytecode to better bytecode, see [Optimizer](../optimizer.md). | `shared` |
+| `compiler/backend` | `lib_shade_backend` | steps 3 and 4: from bytecode to machine code | `shared`, `asmjit` |
 | `runtime` | `lib_shade_runtime` | loading and running a program, memory, strings, the host | `shared`, `backend` |
 | `command` | `lib_shade_command` | the `shade` command | `shared`, `compiler`, `runtime` |
 
 ```text
              shared/bytecode
             /       |       \
-     compiler    backend     |
+     frontend    backend     |
                     |        |
                     runtime -+
 ```
 
-- The compiler and the backend do not know each other. The bytecode is all that they share, so each can change and be tested without the other.
-- `runtime.load` gives the bytecode to the backend. The compiler has no part in that, so a file with bytecode can be loaded in the same way later.
+- `compiler/frontend` and `compiler/backend` do not know each other. The bytecode is all that they share, so each can change and be tested without the other.
+- `runtime.load` gives the bytecode to the backend. The frontend has no part in that, so a file with bytecode can be loaded in the same way later.
+- The names of the libraries `lib_shade_compiler`, for the frontend, and `lib_shade_backend` do not follow the folders.
 - Only `lib_shade_backend` is linked with `asmjit`.
 - All [limits](limits.md) are constants in `shared/limits.hpp`, so that every project uses the same ones.
 
@@ -148,7 +149,7 @@ How long the lists of a function become is not known before it is complete. A li
 
 ## From the AST to bytecode
 
-Everything is in `compiler/emit`:
+Everything is in `compiler/frontend/emit`:
 
 | Part | Responsibility |
 |---|---|
@@ -182,13 +183,33 @@ A small struct goes between them: `emitted_value`, the result of an expression. 
 - The emitter has no type rules of its own. It asks the [type checker](../type-checker.md), as the code analysis does.
 - The emitter does not change the AST or the definitions. The numbers are therefore in `definition_numbers`, and not in the definitions.
 - It never logs an error about the source. All of these have been reported before. Something that it does not expect is a mistake in the compiler, and gives a `compiler_exception`.
-- The order of the module-level statements comes from `get_module_statements`, which the code analysis uses too. It is in `compiler/meta`, so that the emitter does not depend on the analysis.
+- The order of the module-level statements comes from `get_module_statements`, which the code analysis uses too. It is in `compiler/frontend/meta`, so that the emitter does not depend on the analysis.
 - It does not optimize. The code can contain more loads, stores and checks than needed.
 - It walks through the AST itself, and does not use the `code_walker` of the [code analysis](../code-analysis.md#overview). That one tells many checks what happens, but an expression here must give a value back to the code around it.
 
 ## The backend
 
-The backend gets the same division. `backend/lowering` has a class for each domain, such as `integer_lowering`, and one for each instruction that takes several steps, such as `division_lowering`. The classes are in [Backend](backend.md#classes).
+### Targets
+
+A target is what the backend turns the bytecode into. Each one has its own folder in `compiler/backend/targets`. It can be a processor, but also something else, such as another code generator or the bytecode of a virtual machine.
+
+```text
+compiler/backend/                     what does not depend on a target
+compiler/backend/targets/native/      machine code in memory, made with asmjit
+    lowering/                         from bytecode to the operations of the machine layer
+    machine/                          the machine layer
+        arm64/                        what differs for each processor
+        x64/
+```
+
+- `native` is the only target now.
+- A file belongs in `compiler/backend` itself only if it knows nothing about how a target works, such as the result of a call or the memory of the module variables. Everything else is in the folder of the target.
+- The files in `compiler/backend` do not include those of a target, and a target does not include those of another one.
+- A new processor for machine code is a folder in `native/machine`, and not a new target.
+
+### Division of the native target
+
+The native target gets the same division as the emitter. `compiler/backend/targets/native/lowering` has a class for each domain, such as `integer_lowering`, and one for each instruction that takes several steps, such as `division_lowering`. The classes are in [Backend](backend.md#classes).
 
 The [machine layer](machine-layer.md#processors) has a class for each group of operations, with one `.cpp` file for each processor.
 

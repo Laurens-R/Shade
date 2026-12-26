@@ -172,20 +172,21 @@ The functions for the tests are added to `tests/c_library`: structs of 1, 2, 3, 
 | `shared` | `platform` | The platforms and `current_platform` |
 | `shared/bytecode` | `external_function`, `external_library`, `function_declaration`, `callable_function`, `c_type`, `c_struct`, `c_value_type`, `c_signature` | Only data. A `callable_function` is a function that the host can call. |
 | | `external_function_verifier`, `c_type_verifier` | The rules of [Verification](#verification) |
-| `compiler/emit/calls` | `argument_emitter` | Also the arguments for C, which only gets the address of a `ref`, array or [text](strings.md#c) |
-| `compiler/emit` | `external_function_emitter` | The list of external functions, from the attributes |
+| `compiler/frontend/emit/calls` | `argument_emitter` | Also the arguments for C, which only gets the address of a `ref`, array or [text](strings.md#c) |
+| `compiler/frontend/emit` | `external_function_emitter` | The list of external functions, from the attributes |
 | | `c_type_translator` | What C receives for a type |
 | | `function_declarations` | The declaration of a function |
-| `backend` | `external_target`, `function_origin` | Only data |
-| `backend/lowering` | `host_call_lowering`, `c_call_lowering` | The two kinds of calls. `call_lowering` only chooses. |
+| `compiler/backend` | `external_target` | Only data |
+| `compiler/backend/targets/native` | `function_origin` | Only data |
+| `compiler/backend/targets/native/lowering` | `host_call_lowering`, `c_call_lowering` | The two kinds of calls. `call_lowering` only chooses. |
 | | `host_call_adapter` | The adapter of each host function |
-| `backend/machine` | `c_call_signature` | Only data |
+| `compiler/backend/targets/native/machine` | `c_call_signature` | Only data |
 | | `c_call_operations` | `call_c`, with a `.cpp` file for each processor |
 | | `c_struct_operations` | Reads and writes the parts of a struct |
 | | `shared_slot`, `c_call_slot_sizes` | Only data: the uses of the stack that all calls of a function share, and how much a call to C needs of them |
-| `backend/machine/arm64` | `c_call_layout` | The places of the arguments on macOS |
+| `compiler/backend/targets/native/machine/arm64` | `c_call_layout` | The places of the arguments on macOS |
 | | `c_struct_passing` | In which registers a struct is passed on macOS |
-| `backend/machine/x64` | `c_struct_passing` | How a struct is passed on Windows |
+| `compiler/backend/targets/native/machine/x64` | `c_struct_passing` | How a struct is passed on Windows |
 
 ## Order of building
 

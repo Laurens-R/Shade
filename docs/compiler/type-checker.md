@@ -1,6 +1,6 @@
 # Type checker
 
-The type checker is the only place in the compiler that contains type rules. It is the class `type_checker` in `compiler/meta`. The parser asks it, and has no type rules of its own.
+The type checker is the only place in the compiler that contains type rules. It is the class `type_checker` in `compiler/frontend/meta`. The parser asks it, and has no type rules of its own.
 
 The rules themselves are in the language specification. This document describes how the compiler applies them.
 
@@ -75,7 +75,7 @@ The type checker keeps no state, and never changes an AST or a definition. It do
 
 ## Input and results
 
-A question about a value receives its `ast_node`, because some rules depend on what the value is: a literal takes another type more easily than a variable, and `null` has no type. Its type is read from `related_type_expression`. Operators are passed as `ops_and_actions`, from `compiler/lang`.
+A question about a value receives its `ast_node`, because some rules depend on what the value is: a literal takes another type more easily than a variable, and `null` has no type. Its type is read from `related_type_expression`. Operators are passed as `ops_and_actions`, from `compiler/frontend/lang`.
 
 Every question that can fail gives a `std::expected` with the answer or a `type_error`:
 
@@ -545,7 +545,7 @@ The expression parser asks for the type of a node as soon as that node is comple
 
 ## Source files
 
-| File in `compiler/meta` | Contents |
+| File in `compiler/frontend/meta` | Contents |
 |---|---|
 | `type_checker` | All type rules |
 | `type_error` | The reason and the node of an error |

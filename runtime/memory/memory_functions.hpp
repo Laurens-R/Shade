@@ -5,7 +5,7 @@
 #ifndef SHADE_MEMORY_FUNCTIONS_HPP
 #define SHADE_MEMORY_FUNCTIONS_HPP
 
-#include <backend/runtime_function_table.hpp>
+#include <compiler/backend/runtime_function_table.hpp>
 
 #include "memory_manager.hpp"
 

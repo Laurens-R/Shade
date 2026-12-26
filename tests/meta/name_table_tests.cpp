@@ -10,11 +10,11 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/module_definition.hpp>
-#include <compiler/meta/name_table.hpp>
-#include <compiler/meta/type_definition.hpp>
-#include <compiler/meta/variable_definition.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/module_definition.hpp>
+#include <compiler/frontend/meta/name_table.hpp>
+#include <compiler/frontend/meta/type_definition.hpp>
+#include <compiler/frontend/meta/variable_definition.hpp>
 #include <shared/limits.hpp>
 #include <shared/utils/cstring.hpp>
 

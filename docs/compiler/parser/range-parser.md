@@ -47,7 +47,7 @@ Because of the last case, `matched` does not guarantee that every required part 
 
 `parse_methods` contains all rules. There is one instance, available through `parse_methods::get_instance()`. Do not create another one.
 
-Rules always use the constants in `compiler/lang/spelling.hpp`, never string literals. Changing a keyword then only requires changing one constant.
+Rules always use the constants in `compiler/frontend/lang/spelling.hpp`, never string literals. Changing a keyword then only requires changing one constant.
 
 The keys are the constants in `range_keys`. A result only refers to the text of a key and does not copy it, so a key must never be a text that is made while the program runs.
 

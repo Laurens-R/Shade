@@ -7,7 +7,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/unused/unused_data_remover.hpp>
+#include <compiler/frontend/optimize/unused/unused_data_remover.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <tests/bytecode/built_function.hpp>
 

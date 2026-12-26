@@ -5,7 +5,7 @@
 #ifndef SHADE_TEXT_FUNCTIONS_HPP
 #define SHADE_TEXT_FUNCTIONS_HPP
 
-#include <backend/runtime_function_table.hpp>
+#include <compiler/backend/runtime_function_table.hpp>
 
 namespace shade {
     /// What the generated code calls for text. No exception can leave these functions. See /docs/runtime/strings.md#functions-for-the-generated-code.

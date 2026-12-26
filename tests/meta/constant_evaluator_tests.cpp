@@ -13,13 +13,13 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/ast/ast_node.hpp>
-#include <compiler/lexer/language_token.hpp>
-#include <compiler/lexer/token_kind.hpp>
-#include <compiler/meta/constant_evaluator.hpp>
-#include <compiler/meta/source_position.hpp>
-#include <compiler/meta/type_definition.hpp>
-#include <compiler/meta/type_error.hpp>
+#include <compiler/frontend/ast/ast_node.hpp>
+#include <compiler/frontend/lexer/language_token.hpp>
+#include <compiler/frontend/lexer/token_kind.hpp>
+#include <compiler/frontend/meta/constant_evaluator.hpp>
+#include <compiler/frontend/meta/source_position.hpp>
+#include <compiler/frontend/meta/type_definition.hpp>
+#include <compiler/frontend/meta/type_error.hpp>
 
 using shade::ast_node;
 using shade::ast_node_types;

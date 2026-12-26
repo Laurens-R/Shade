@@ -9,7 +9,7 @@
 
 #include <vendor/nanobench/nanobench.hpp>
 
-#include <compiler/analysis/code_analyzer.hpp>
+#include <compiler/frontend/analysis/code_analyzer.hpp>
 #include <runtime/runtime.hpp>
 
 #include "compiler_benchmarks.hpp"

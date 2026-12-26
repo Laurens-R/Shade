@@ -12,17 +12,17 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compiler_exception.hpp>
-#include <compiler/meta/definition_builder.hpp>
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/generated_origin.hpp>
-#include <compiler/meta/generic_scope.hpp>
-#include <compiler/meta/layout_state.hpp>
-#include <compiler/meta/module_definition.hpp>
-#include <compiler/meta/program_structure.hpp>
-#include <compiler/meta/type_checker.hpp>
-#include <compiler/meta/type_definition.hpp>
-#include <compiler/meta/type_expression.hpp>
+#include <compiler/frontend/compiler_exception.hpp>
+#include <compiler/frontend/meta/definition_builder.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/generated_origin.hpp>
+#include <compiler/frontend/meta/generic_scope.hpp>
+#include <compiler/frontend/meta/layout_state.hpp>
+#include <compiler/frontend/meta/module_definition.hpp>
+#include <compiler/frontend/meta/program_structure.hpp>
+#include <compiler/frontend/meta/type_checker.hpp>
+#include <compiler/frontend/meta/type_definition.hpp>
+#include <compiler/frontend/meta/type_expression.hpp>
 
 using shade::definition_builder;
 using shade::function_definition;

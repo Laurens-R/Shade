@@ -11,9 +11,9 @@
 
 #include <vendor/nanobench/nanobench.hpp>
 
-#include <backend/external_target.hpp>
-#include <backend/machine_code_generator.hpp>
-#include <backend/runtime_function_table.hpp>
+#include <compiler/backend/external_target.hpp>
+#include <compiler/backend/runtime_function_table.hpp>
+#include <compiler/backend/targets/native/machine_code_generator.hpp>
 #include <runtime/memory/memory_functions.hpp>
 #include <runtime/memory/memory_manager.hpp>
 #include <runtime/text/text_functions.hpp>

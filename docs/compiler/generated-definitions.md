@@ -15,9 +15,9 @@ It follows the same path as an [instance](parser/struct-instances.md): register 
 
 | Part | Location | Responsibility |
 |---|---|---|
-| `generated_origin` | `compiler/meta` | Data: why a definition exists |
-| `definition_builder` | `compiler/meta` | Creates, fills in and completes a generated definition |
-| The parser of a construct | `compiler/parser/parsing` | Decides which fields and functions are needed, and parses a body from the source |
+| `generated_origin` | `compiler/frontend/meta` | Data: why a definition exists |
+| `definition_builder` | `compiler/frontend/meta` | Creates, fills in and completes a generated definition |
+| The parser of a construct | `compiler/frontend/parser/parsing` | Decides which fields and functions are needed, and parses a body from the source |
 
 `definition_builder` does not use the parser. It can therefore be tested by itself.
 

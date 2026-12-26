@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/branches/jump_shortener.hpp>
+#include <compiler/frontend/optimize/branches/jump_shortener.hpp>
 #include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/limits.hpp>

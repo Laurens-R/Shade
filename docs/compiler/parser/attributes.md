@@ -35,7 +35,7 @@ That a declaration has an attribute says nothing by itself. In particular, it do
 
 ## The attributes that exist
 
-| Attribute | Class in `compiler/parser/parsing/attributes` | Can be used for | Where its meaning is used |
+| Attribute | Class in `compiler/frontend/parser/parsing/attributes` | Can be used for | Where its meaning is used |
 |---|---|---|---|
 | `@external_host` | `external_host_attribute` | `function` | `external_function_emitter` |
 | `@external_c` | `external_c_attribute` | `function` | `function_parser` and `type_checker` for the types of C, and `external_function_emitter` |
@@ -51,7 +51,7 @@ That a declaration has an attribute says nothing by itself. In particular, it do
 
 The `excluded_kinds` of `macro_attribute` are `external_host` and `external_c`. Its `check_declaration` reports `main` in the global module, because no call in the source could be replaced by its code. The parser never puts the body of a macro anywhere else: that is done by the [optimizer](../optimizer.md#macros).
 
-`attribute_kind` is in `compiler/meta/attribute_kind.hpp`, because it is stored and later steps need it. The classes are only used by the parser.
+`attribute_kind` is in `compiler/frontend/meta/attribute_kind.hpp`, because it is stored and later steps need it. The classes are only used by the parser.
 
 ### Properties
 
@@ -103,7 +103,7 @@ Each target also has its text for the errors, such as `a function in a module`. 
 1. **Specification**: describe it in [Attributes](../../language/attributes.md), with its errors.
 2. **Name**: add it, and the names of its arguments, to `spelling::attributes`.
 3. **Kind**: add it to `attribute_kind`.
-4. **Class**: add its own `.cpp` and `.hpp` file in `compiler/parser/parsing/attributes`, with its `properties` and the functions that it needs, and add the class to `all_attributes`. If it has no functions, the `.hpp` file is enough, as for every struct that only holds data.
+4. **Class**: add its own `.cpp` and `.hpp` file in `compiler/frontend/parser/parsing/attributes`, with its `properties` and the functions that it needs, and add the class to `all_attributes`. If it has no functions, the `.hpp` file is enough, as for every struct that only holds data.
 5. **Meaning**: the step that uses the attribute asks for its `kind`. A rule that needs the bodies of functions belongs in the [code analysis](../code-analysis.md), in a check of its own.
 6. **Tests**: add its own file in `tests/parser/attributes`.
 

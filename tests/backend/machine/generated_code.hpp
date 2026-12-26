@@ -13,11 +13,11 @@
 #include <type_traits>
 #include <vector>
 
-#include <backend/machine/executable_code.hpp>
-#include <backend/machine/execution_state.hpp>
-#include <backend/machine/machine_code.hpp>
-#include <backend/machine/machine_register.hpp>
-#include <backend/machine/machine_type.hpp>
+#include <compiler/backend/targets/native/machine/executable_code.hpp>
+#include <compiler/backend/targets/native/machine/execution_state.hpp>
+#include <compiler/backend/targets/native/machine/machine_code.hpp>
+#include <compiler/backend/targets/native/machine/machine_register.hpp>
+#include <compiler/backend/targets/native/machine/machine_type.hpp>
 
 /// Code that a test makes and runs. The function gets the address of its arguments as its first parameter, and that of its results as its second one. Both are lists of 64 bits.
 class generated_code {

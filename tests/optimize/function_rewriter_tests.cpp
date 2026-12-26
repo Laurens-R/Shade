@@ -6,7 +6,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/function_rewriter.hpp>
+#include <compiler/frontend/optimize/function_rewriter.hpp>
 #include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/runtime_function.hpp>

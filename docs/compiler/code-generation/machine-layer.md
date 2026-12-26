@@ -14,9 +14,9 @@ The machine layer generates machine code for the processor that the program runs
 There is one header for each group of operations, and one `.cpp` file for each processor:
 
 ```text
-backend/machine/integer_operations.hpp           the operations, the same for every processor
-backend/machine/arm64/integer_operations.cpp     how ARM64 does them
-backend/machine/x64/integer_operations.cpp       how x64 does them
+compiler/backend/targets/native/machine/integer_operations.hpp           the operations, the same for every processor
+compiler/backend/targets/native/machine/arm64/integer_operations.cpp     how ARM64 does them
+compiler/backend/targets/native/machine/x64/integer_operations.cpp       how x64 does them
 ```
 
 | Processor | Operating system | Tested |
@@ -26,7 +26,7 @@ backend/machine/x64/integer_operations.cpp       how x64 does them
 
 The code for both processors is written at the same time. An operation is only finished for x64 when its tests have run on Windows.
 
-An operation that is the same with `asmjit` on both processors, such as a call, has one `.cpp` file in `backend/machine`.
+An operation that is the same with `asmjit` on both processors, such as a call, has one `.cpp` file in `compiler/backend/targets/native/machine`.
 
 CMake adds only the folder of the processor that it builds for. There are therefore no virtual functions, no `#if` for a processor, and no second code path outside these two folders. An operation that is missing for a processor is an error of the linker.
 

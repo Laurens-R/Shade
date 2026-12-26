@@ -7,7 +7,7 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/backend_exception.hpp>
+#include <compiler/backend/backend_exception.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>
 

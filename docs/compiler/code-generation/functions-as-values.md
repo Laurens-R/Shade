@@ -254,17 +254,17 @@ test ():
 
 | Folder | Class | Responsibility |
 |---|---|---|
-| `compiler/emit` | `emitted_function` | Only data: a call address and an object address |
+| `compiler/frontend/emit` | `emitted_function` | Only data: a call address and an object address |
 | | `host_value_emitter` | The functions for the function types of the host, and the list of them |
-| `compiler/emit/expressions` | `function_value_emitter` | An expression with a function type: a name, a variable, a call, a `? :` or null |
+| `compiler/frontend/emit/expressions` | `function_value_emitter` | An expression with a function type: a name, a variable, a call, a `? :` or null |
 | | `lambda_emitter` | Creates a lambda: its struct, its place and its release address |
 | | `reference_comparison_emitter` | Also `:==` and `!==` for function values |
-| `compiler/emit/conversions` | `reference_conversion_emitter` | Also a function value as a `bool` |
-| `compiler/emit/calls` | `function_value_call_emitter` | The call of a value |
-| `compiler/emit/lifetimes` | `release_function_emitter` | Also *release a function value* |
+| `compiler/frontend/emit/conversions` | `reference_conversion_emitter` | Also a function value as a `bool` |
+| `compiler/frontend/emit/calls` | `function_value_call_emitter` | The call of a value |
+| `compiler/frontend/emit/lifetimes` | `release_function_emitter` | Also *release a function value* |
 | | `step_function_emitter` | Also the step function of a lambda |
-| `compiler/emit/places` | `this_emitter` | Also `this` in a lambda |
-| `compiler/parser/parsing` | `function_value_builder` | The function around an external one |
+| `compiler/frontend/emit/places` | `this_emitter` | Also `this` in a lambda |
+| `compiler/frontend/parser/parsing` | `function_value_builder` | The function around an external one |
 | `shared/bytecode` | `function_type_description` | Only data: a function type for the host |
 | | `function_builder` | Also keeps each signature for `call_address` once |
 | | `host_function_verifier` | Also knows the names of function types |

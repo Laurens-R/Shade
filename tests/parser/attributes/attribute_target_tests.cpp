@@ -6,7 +6,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/parser/parsing/attributes/attribute_target.hpp>
+#include <compiler/frontend/parser/parsing/attributes/attribute_target.hpp>
 
 using shade::attribute_target;
 

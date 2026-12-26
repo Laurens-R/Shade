@@ -8,8 +8,8 @@
 #include <string_view>
 #include <vector>
 
-#include <compiler/compile_context.hpp>
-#include <compiler/lexer/language_token.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/lexer/language_token.hpp>
 
 namespace shade::benchmarks {
     /// Source code that has been through the lexer and both passes of the parser.

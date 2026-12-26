@@ -11,10 +11,10 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/module_definition.hpp>
-#include <compiler/meta/program_structure.hpp>
-#include <compiler/meta/variable_definition.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/module_definition.hpp>
+#include <compiler/frontend/meta/program_structure.hpp>
+#include <compiler/frontend/meta/variable_definition.hpp>
 
 #include "parsed_source.hpp"
 

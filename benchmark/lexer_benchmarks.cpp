@@ -9,9 +9,9 @@
 
 #include <vendor/nanobench/nanobench.hpp>
 
-#include <compiler/compile_context.hpp>
-#include <compiler/compile_options.hpp>
-#include <compiler/source/source_loader.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/compile_options.hpp>
+#include <compiler/frontend/source/source_loader.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "lexer_benchmarks.hpp"

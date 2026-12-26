@@ -9,7 +9,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compiler.hpp>
+#include <compiler/frontend/compiler.hpp>
 
 #include "../source/source_folder.hpp"
 #include "run_source.hpp"

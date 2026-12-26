@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/repeated/repetition_remover.hpp>
+#include <compiler/frontend/optimize/repeated/repetition_remover.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <tests/bytecode/built_function.hpp>
 #include <tests/optimize/optimized_function.hpp>

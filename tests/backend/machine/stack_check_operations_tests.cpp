@@ -7,7 +7,7 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/machine/machine_code.hpp>
+#include <compiler/backend/targets/native/machine/machine_code.hpp>
 
 using shade::machine_type;
 

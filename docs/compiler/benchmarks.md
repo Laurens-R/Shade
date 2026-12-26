@@ -92,7 +92,7 @@ The generated sources must not have errors, because the code analysis skips code
 
 ## When a limit is exceeded
 
-- Run the `analysis` and `compiler` benchmarks when a change to `compiler/analysis` is complete, and compare the results with the [limits](code-analysis.md#performance). The benchmark does not do this itself.
-- Do the same for a change to `compiler/optimize`, with the `compiler` and `runtime` benchmarks and the [limit of the optimizer](optimizer.md#measuring).
+- Run the `analysis` and `compiler` benchmarks when a change to `compiler/frontend/analysis` is complete, and compare the results with the [limits](code-analysis.md#performance). The benchmark does not do this itself.
+- Do the same for a change to `compiler/frontend/optimize`, with the `compiler` and `runtime` benchmarks and the [limit of the optimizer](optimizer.md#measuring).
 - If a limit is exceeded, find the cause and report it to the user with a proposal. The user decides whether to optimize, to raise the limit, or to leave it for now.
 - Do not optimize the code analysis while it is within its limits.

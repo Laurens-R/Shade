@@ -7,7 +7,7 @@
 
 #include <string_view>
 
-#include <backend/execution_error.hpp>
+#include <compiler/backend/execution_error.hpp>
 
 namespace shade {
     /// The texts of the errors that the generated code can cause.

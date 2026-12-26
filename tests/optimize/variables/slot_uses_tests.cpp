@@ -7,8 +7,8 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/register_definitions.hpp>
-#include <compiler/optimize/variables/slot_uses.hpp>
+#include <compiler/frontend/optimize/register_definitions.hpp>
+#include <compiler/frontend/optimize/variables/slot_uses.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>

@@ -9,7 +9,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/ast/ast_node.hpp>
+#include <compiler/frontend/ast/ast_node.hpp>
 
 namespace {
     shade::ast_node create_node(const std::string_view value) {

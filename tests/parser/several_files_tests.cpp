@@ -7,11 +7,11 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compile_context.hpp>
-#include <compiler/compile_options.hpp>
-#include <compiler/lexer/language_token.hpp>
-#include <compiler/meta/module_statement.hpp>
-#include <compiler/source/source_loader.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/compile_options.hpp>
+#include <compiler/frontend/lexer/language_token.hpp>
+#include <compiler/frontend/meta/module_statement.hpp>
+#include <compiler/frontend/source/source_loader.hpp>
 
 #include "../source/source_folder.hpp"
 #include "parsed_source.hpp"

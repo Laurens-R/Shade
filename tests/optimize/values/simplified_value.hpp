@@ -11,9 +11,9 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/function_rewriter.hpp>
-#include <compiler/optimize/unused/unused_code_remover.hpp>
-#include <compiler/optimize/values/value_simplifier.hpp>
+#include <compiler/frontend/optimize/function_rewriter.hpp>
+#include <compiler/frontend/optimize/unused/unused_code_remover.hpp>
+#include <compiler/frontend/optimize/values/value_simplifier.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_printer.hpp>
 #include <shared/bytecode/bytecode_type.hpp>

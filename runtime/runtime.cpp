@@ -11,8 +11,8 @@
 #include <stdexcept>
 #include <utility>
 
-#include <backend/execution_error.hpp>
-#include <backend/machine_code_generator.hpp>
+#include <compiler/backend/execution_error.hpp>
+#include <compiler/backend/targets/native/machine_code_generator.hpp>
 #include <shared/bytecode/external_function.hpp>
 #include <shared/bytecode/module_variable_layout.hpp>
 #include <shared/limits.hpp>

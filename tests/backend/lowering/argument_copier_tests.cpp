@@ -8,8 +8,8 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/lowering/argument_copier.hpp>
-#include <backend/machine/machine_register.hpp>
+#include <compiler/backend/targets/native/lowering/argument_copier.hpp>
+#include <compiler/backend/targets/native/machine/machine_register.hpp>
 
 #include "../machine/generated_code.hpp"
 

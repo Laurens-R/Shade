@@ -12,8 +12,8 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/backend_exception.hpp>
-#include <backend/machine_code_generator.hpp>
+#include <compiler/backend/backend_exception.hpp>
+#include <compiler/backend/targets/native/machine_code_generator.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>
 #include <shared/utils/text_header.hpp>

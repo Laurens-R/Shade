@@ -9,9 +9,9 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compile_context.hpp>
-#include <compiler/lexer/language_token.hpp>
-#include <compiler/lexer/token_kind.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/lexer/language_token.hpp>
+#include <compiler/frontend/lexer/token_kind.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "tokenize.hpp"

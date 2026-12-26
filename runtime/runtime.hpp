@@ -24,8 +24,8 @@
 #include <utility>
 #include <vector>
 
-#include <backend/execution_result.hpp>
-#include <backend/machine_program.hpp>
+#include <compiler/backend/execution_result.hpp>
+#include <compiler/backend/targets/native/machine_program.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_program.hpp>
 #include <shared/bytecode/callable_function.hpp>

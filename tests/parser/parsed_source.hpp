@@ -14,17 +14,17 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/ast/ast_node.hpp>
-#include <compiler/compile_context.hpp>
-#include <compiler/lexer/language_token.hpp>
-#include <compiler/lexer/token_kind.hpp>
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/function_type.hpp>
-#include <compiler/meta/module_definition.hpp>
-#include <compiler/meta/program_structure.hpp>
-#include <compiler/meta/type_definition.hpp>
-#include <compiler/meta/type_expression.hpp>
-#include <compiler/parser/parser.hpp>
+#include <compiler/frontend/ast/ast_node.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/lexer/language_token.hpp>
+#include <compiler/frontend/lexer/token_kind.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/function_type.hpp>
+#include <compiler/frontend/meta/module_definition.hpp>
+#include <compiler/frontend/meta/program_structure.hpp>
+#include <compiler/frontend/meta/type_definition.hpp>
+#include <compiler/frontend/meta/type_expression.hpp>
+#include <compiler/frontend/parser/parser.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../lexer/tokenize.hpp"

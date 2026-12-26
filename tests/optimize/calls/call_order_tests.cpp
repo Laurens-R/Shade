@@ -7,7 +7,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/calls/call_order.hpp>
+#include <compiler/frontend/optimize/calls/call_order.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_program.hpp>
 #include <shared/bytecode/function_builder.hpp>

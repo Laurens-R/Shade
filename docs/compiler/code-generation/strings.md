@@ -177,7 +177,7 @@ Without this limit, a list of constants that each double the previous one could 
 
 ## Classes
 
-| Folder in `compiler/emit` | Class | Responsibility |
+| Folder in `compiler/frontend/emit` | Class | Responsibility |
 |---|---|---|
 | `texts` | `emitted_text` | Only data: an address and a length, the number of characters of a loose text, and whether it can be null |
 | | `text_emitter` | An expression with the type `string`: only read, or for a place that keeps it |

@@ -9,10 +9,10 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/ast/ast_node.hpp>
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/generated_origin.hpp>
-#include <compiler/meta/program_structure.hpp>
+#include <compiler/frontend/ast/ast_node.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/generated_origin.hpp>
+#include <compiler/frontend/meta/program_structure.hpp>
 
 #include "../analysis/analyzed_source.hpp"
 

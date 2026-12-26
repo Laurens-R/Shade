@@ -11,7 +11,7 @@
 #include <filesystem>
 #include <string>
 
-#include <backend/external_target.hpp>
+#include <compiler/backend/external_target.hpp>
 #include <shared/bytecode/external_function.hpp>
 #include <shared/bytecode/external_library.hpp>
 

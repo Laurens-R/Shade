@@ -9,8 +9,8 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compile_options.hpp>
-#include <compiler/source/source_finder.hpp>
+#include <compiler/frontend/compile_options.hpp>
+#include <compiler/frontend/source/source_finder.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "source_folder.hpp"

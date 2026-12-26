@@ -6,9 +6,9 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compiler_exception.hpp>
-#include <compiler/meta/source_position.hpp>
-#include <compiler/source/source_table.hpp>
+#include <compiler/frontend/compiler_exception.hpp>
+#include <compiler/frontend/meta/source_position.hpp>
+#include <compiler/frontend/source/source_table.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/utils/cstring.hpp>
 

@@ -6,14 +6,14 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/ast/ast_node.hpp>
-#include <compiler/meta/definition_builder.hpp>
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/generated_origin.hpp>
-#include <compiler/meta/program_structure.hpp>
-#include <compiler/meta/type_definition.hpp>
-#include <compiler/parser/parsing/error_marker.hpp>
-#include <compiler/parser/parsing/function_parser.hpp>
+#include <compiler/frontend/ast/ast_node.hpp>
+#include <compiler/frontend/meta/definition_builder.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/generated_origin.hpp>
+#include <compiler/frontend/meta/program_structure.hpp>
+#include <compiler/frontend/meta/type_definition.hpp>
+#include <compiler/frontend/parser/parsing/error_marker.hpp>
+#include <compiler/frontend/parser/parsing/function_parser.hpp>
 
 #include "parsed_source.hpp"
 

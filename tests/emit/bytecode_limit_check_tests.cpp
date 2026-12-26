@@ -7,9 +7,9 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compile_context.hpp>
-#include <compiler/compiler.hpp>
-#include <compiler/emit/bytecode_limit_check.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/compiler.hpp>
+#include <compiler/frontend/emit/bytecode_limit_check.hpp>
 #include <shared/bytecode/bytecode_program.hpp>
 
 #include "../bytecode/built_function.hpp"

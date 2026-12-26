@@ -9,10 +9,10 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/machine/integer_operations.hpp>
-#include <backend/machine/machine_code.hpp>
-#include <backend/machine/machine_constant.hpp>
-#include <backend/machine/machine_register.hpp>
+#include <compiler/backend/targets/native/machine/integer_operations.hpp>
+#include <compiler/backend/targets/native/machine/machine_code.hpp>
+#include <compiler/backend/targets/native/machine/machine_constant.hpp>
+#include <compiler/backend/targets/native/machine/machine_register.hpp>
 
 #include "generated_code.hpp"
 

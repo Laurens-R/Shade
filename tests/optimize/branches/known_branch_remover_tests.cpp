@@ -6,7 +6,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/branches/known_branch_remover.hpp>
+#include <compiler/frontend/optimize/branches/known_branch_remover.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <tests/bytecode/built_function.hpp>
 #include <tests/optimize/optimized_function.hpp>

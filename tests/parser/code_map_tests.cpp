@@ -5,13 +5,13 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compile_context.hpp>
-#include <compiler/lang/symbol_utils.hpp>
-#include <compiler/lexer/language_token.hpp>
-#include <compiler/parser/parser.hpp>
-#include <compiler/parser/scanning/parsed_ranges.hpp>
-#include <compiler/parser/scanning/range_keys.hpp>
-#include <compiler/parser/scanning/range_scanner.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/lang/symbol_utils.hpp>
+#include <compiler/frontend/lexer/language_token.hpp>
+#include <compiler/frontend/parser/parser.hpp>
+#include <compiler/frontend/parser/scanning/parsed_ranges.hpp>
+#include <compiler/frontend/parser/scanning/range_keys.hpp>
+#include <compiler/frontend/parser/scanning/range_scanner.hpp>
 
 #include "../lexer/tokenize.hpp"
 

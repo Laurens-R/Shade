@@ -7,8 +7,8 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/unused/unused_code_remover.hpp>
-#include <compiler/optimize/variables/slot_remover.hpp>
+#include <compiler/frontend/optimize/unused/unused_code_remover.hpp>
+#include <compiler/frontend/optimize/variables/slot_remover.hpp>
 #include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_printer.hpp>
 #include <shared/bytecode/bytecode_type.hpp>

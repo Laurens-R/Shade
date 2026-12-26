@@ -4,9 +4,9 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/lowering/known_values.hpp>
-#include <backend/lowering/register_uses.hpp>
-#include <backend/program_memory.hpp>
+#include <compiler/backend/program_memory.hpp>
+#include <compiler/backend/targets/native/lowering/known_values.hpp>
+#include <compiler/backend/targets/native/lowering/register_uses.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>

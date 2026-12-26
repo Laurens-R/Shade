@@ -12,7 +12,7 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/lowering/parameter_passing.hpp>
+#include <compiler/backend/targets/native/lowering/parameter_passing.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>

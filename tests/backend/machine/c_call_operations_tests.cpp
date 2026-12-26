@@ -11,8 +11,8 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/backend_exception.hpp>
-#include <backend/machine/c_call_signature.hpp>
+#include <compiler/backend/backend_exception.hpp>
+#include <compiler/backend/targets/native/machine/c_call_signature.hpp>
 #include <shared/limits.hpp>
 #include <tests/c_library/test_library.h>
 

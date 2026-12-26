@@ -11,10 +11,10 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/calls/call_order.hpp>
-#include <compiler/optimize/calls/call_replacer.hpp>
-#include <compiler/optimize/calls/code_room.hpp>
-#include <compiler/optimize/calls/remaining_macro_call.hpp>
+#include <compiler/frontend/optimize/calls/call_order.hpp>
+#include <compiler/frontend/optimize/calls/call_replacer.hpp>
+#include <compiler/frontend/optimize/calls/code_room.hpp>
+#include <compiler/frontend/optimize/calls/remaining_macro_call.hpp>
 #include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>

@@ -10,8 +10,8 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compile_context.hpp>
-#include <compiler/compiler.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/compiler.hpp>
 #include <shared/limits.hpp>
 #include <shared/utils/cstring.hpp>
 

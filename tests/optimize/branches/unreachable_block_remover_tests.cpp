@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/branches/unreachable_block_remover.hpp>
+#include <compiler/frontend/optimize/branches/unreachable_block_remover.hpp>
 #include <tests/bytecode/built_function.hpp>
 #include <tests/optimize/optimized_function.hpp>
 

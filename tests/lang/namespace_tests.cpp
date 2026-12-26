@@ -7,7 +7,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/lang/path_utils.hpp>
+#include <compiler/frontend/lang/path_utils.hpp>
 #include <shared/utils/cstring.hpp>
 
 TEST(namespaces, global_path) {

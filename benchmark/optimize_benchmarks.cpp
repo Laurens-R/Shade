@@ -8,7 +8,7 @@
 
 #include <vendor/nanobench/nanobench.hpp>
 
-#include <compiler/optimize/bytecode_optimizer.hpp>
+#include <compiler/frontend/optimize/bytecode_optimizer.hpp>
 #include <shared/bytecode/bytecode_program.hpp>
 
 #include "emitted_program.hpp"

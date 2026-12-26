@@ -7,9 +7,9 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/backend_exception.hpp>
-#include <backend/machine_code_generator.hpp>
-#include <backend/runtime_function_table.hpp>
+#include <compiler/backend/backend_exception.hpp>
+#include <compiler/backend/runtime_function_table.hpp>
+#include <compiler/backend/targets/native/machine_code_generator.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>
 #include <shared/bytecode/runtime_function.hpp>

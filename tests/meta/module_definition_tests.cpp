@@ -5,10 +5,10 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/module_definition.hpp>
-#include <compiler/meta/type_definition.hpp>
-#include <compiler/meta/variable_definition.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/module_definition.hpp>
+#include <compiler/frontend/meta/type_definition.hpp>
+#include <compiler/frontend/meta/variable_definition.hpp>
 
 TEST(module_definition, modules) {
     shade::module_definition global_module("a", "a");

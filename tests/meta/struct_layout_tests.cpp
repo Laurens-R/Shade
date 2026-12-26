@@ -17,8 +17,8 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/meta/type_definition.hpp>
-#include <compiler/meta/type_expression.hpp>
+#include <compiler/frontend/meta/type_definition.hpp>
+#include <compiler/frontend/meta/type_expression.hpp>
 
 using shade::primitive_types;
 using shade::type_definition;

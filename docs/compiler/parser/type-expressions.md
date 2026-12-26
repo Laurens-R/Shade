@@ -75,7 +75,7 @@ In generic code, the outer array can have an owner while its rows do not, as for
 
 ## Constant expressions
 
-`constant_expression_parser::parse` parses an expression of which the compiler must be able to calculate the value, with the [expression parser](expressions.md#expressions), and gives its AST node. `constant_evaluator` in `compiler/meta` calculates the value of such a node, see [Literals and constants](../type-checker.md#literals-and-constants). The size of an array is calculated as an `i64`.
+`constant_expression_parser::parse` parses an expression of which the compiler must be able to calculate the value, with the [expression parser](expressions.md#expressions), and gives its AST node. `constant_evaluator` in `compiler/frontend/meta` calculates the value of such a node, see [Literals and constants](../type-checker.md#literals-and-constants). The size of an array is calculated as an `i64`.
 
 Every name is an error, except in a [default value with a list](definitions.md#default-values-with-a-list), between the parentheses of a `sizeof`, and the two names that can be part of a constant through an enum. `find_end_of_enum_name` looks them up from the module of the host:
 

@@ -5,7 +5,7 @@
 #ifndef SHADE_HOST_FUNCTION_HPP
 #define SHADE_HOST_FUNCTION_HPP
 
-#include <backend/external_target.hpp>
+#include <compiler/backend/external_target.hpp>
 #include <shared/bytecode/function_declaration.hpp>
 
 #include "host_declaration.hpp"

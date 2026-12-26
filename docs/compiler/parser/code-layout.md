@@ -2,13 +2,13 @@
 
 ## Source files
 
-Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use the rules and results in `scanning`, never the other way around.
+Each pass has its own subfolder in `compiler/frontend/parser`. The files in `parsing` use the rules and results in `scanning`, never the other way around.
 
-| File in `compiler/parser` | Responsibility |
+| File in `compiler/frontend/parser` | Responsibility |
 |---|---|
 | `parser` | Runs both passes, and owns the code map |
 
-| File in `compiler/parser/scanning` | Responsibility |
+| File in `compiler/frontend/parser/scanning` | Responsibility |
 |---|---|
 | `range_scanner` | Pass 1: builds the code map |
 | `range_parser` | Generic engine that matches a list of tokens against a rule and captures ranges |
@@ -16,7 +16,7 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `range_keys.hpp` | The names (keys) of constructs and captured ranges |
 | `parsedranges` | The result of a rule: `parsed_ranges`, which contains `parsed_range` items |
 
-| File in `compiler/parser/parsing` | Responsibility |
+| File in `compiler/frontend/parser/parsing` | Responsibility |
 |---|---|
 | `definition_parser` | Pass 2: walks through the code map to register definitions, and has the functions parsed |
 | `functionparser` | Function name, parameters, return type and body |
@@ -43,19 +43,19 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 
 | Other files | Responsibility |
 |---|---|
-| `compiler/lang/spelling.hpp` | All keywords and symbols of the language |
-| `compiler/lang/symbol_utils` | Classifies a single token: identifier, literal or operator |
-| `compiler/ast/ast_node` | The AST node |
-| `compiler/ast/variable_identity.hpp` | Which variable a node refers to |
-| `compiler/lang/path_utils` | Divides and combines paths, see [Dividing a path](definitions.md#dividing-a-path) |
-| `compiler/meta` | The program structure and its definitions, and the [type checker](../type-checker.md) |
-| `compiler/meta/attribute_kind.hpp` | Which attributes exist, for the parser and all later steps |
-| `compiler/meta/name_table` | Finds the definitions with a name in a list, see [Finding a name](definitions.md#finding-a-name) |
+| `compiler/frontend/lang/spelling.hpp` | All keywords and symbols of the language |
+| `compiler/frontend/lang/symbol_utils` | Classifies a single token: identifier, literal or operator |
+| `compiler/frontend/ast/ast_node` | The AST node |
+| `compiler/frontend/ast/variable_identity.hpp` | Which variable a node refers to |
+| `compiler/frontend/lang/path_utils` | Divides and combines paths, see [Dividing a path](definitions.md#dividing-a-path) |
+| `compiler/frontend/meta` | The program structure and its definitions, and the [type checker](../type-checker.md) |
+| `compiler/frontend/meta/attribute_kind.hpp` | Which attributes exist, for the parser and all later steps |
+| `compiler/frontend/meta/name_table` | Finds the definitions with a name in a list, see [Finding a name](definitions.md#finding-a-name) |
 
 ## Adding a language construct
 
 1. **Specification**: describe the construct in `/docs/language`, including the [grammar](../../language/grammar.md). Do not start building before that is complete.
-2. **Spelling**: add each new keyword and symbol to `compiler/lang/spelling.hpp`.
+2. **Spelling**: add each new keyword and symbol to `compiler/frontend/lang/spelling.hpp`.
 3. **Reserved words**: add each new keyword to `symbol_utils::is_valid_identifier`, so that it cannot be used as a name.
 4. **Keys**: add a type key and a key for each part to `range_keys`.
 5. **Rule**: add a `range_parser` to `parse_methods`, and define it in `init`. Do not write your own loops over tokens if a rule can do the work.

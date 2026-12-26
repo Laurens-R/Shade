@@ -9,8 +9,8 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/execution_error.hpp>
-#include <backend/external_target.hpp>
+#include <compiler/backend/execution_error.hpp>
+#include <compiler/backend/external_target.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>

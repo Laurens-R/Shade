@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/instruction_removals.hpp>
+#include <compiler/frontend/optimize/instruction_removals.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <tests/bytecode/built_function.hpp>
 

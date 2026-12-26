@@ -9,7 +9,7 @@
 #include <optional>
 #include <stdexcept>
 
-#include <backend/execution_error.hpp>
+#include <compiler/backend/execution_error.hpp>
 #include <shared/bytecode/struct_description.hpp>
 
 #include "../error_texts.hpp"

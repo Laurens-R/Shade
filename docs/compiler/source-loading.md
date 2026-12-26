@@ -160,7 +160,7 @@ A warning about the bytecode, such as for a [macro of which a call stays](optimi
 
 ## Source files
 
-| File in `compiler/source` | Responsibility |
+| File in `compiler/frontend/source` | Responsibility |
 |---|---|
 | `source_loader` | The steps above |
 | `source_finder` | Finds the path of an imported file, and reads a file. The only class that uses the file system. |

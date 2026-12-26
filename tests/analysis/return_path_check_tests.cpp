@@ -8,7 +8,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/meta/function_definition.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
 
 #include "analyzed_source.hpp"
 

@@ -7,9 +7,9 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/analysis/flow_tracker.hpp>
-#include <compiler/ast/ast_node.hpp>
-#include <compiler/compiler_exception.hpp>
+#include <compiler/frontend/analysis/flow_tracker.hpp>
+#include <compiler/frontend/ast/ast_node.hpp>
+#include <compiler/frontend/compiler_exception.hpp>
 
 using shade::flow_tracker;
 using shade::remembered_use;

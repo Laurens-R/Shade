@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/repeated/equal_instructions.hpp>
+#include <compiler/frontend/optimize/repeated/equal_instructions.hpp>
 #include <shared/bytecode/block_dominance.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <tests/bytecode/built_function.hpp>

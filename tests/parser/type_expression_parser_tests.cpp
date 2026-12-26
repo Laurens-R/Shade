@@ -11,15 +11,15 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compile_context.hpp>
-#include <compiler/lexer/language_token.hpp>
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/generic_scope.hpp>
-#include <compiler/meta/program_structure.hpp>
-#include <compiler/meta/type_definition.hpp>
-#include <compiler/meta/type_expression.hpp>
-#include <compiler/parser/parser.hpp>
-#include <compiler/parser/parsing/type_expression_parser.hpp>
+#include <compiler/frontend/compile_context.hpp>
+#include <compiler/frontend/lexer/language_token.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/generic_scope.hpp>
+#include <compiler/frontend/meta/program_structure.hpp>
+#include <compiler/frontend/meta/type_definition.hpp>
+#include <compiler/frontend/meta/type_expression.hpp>
+#include <compiler/frontend/parser/parser.hpp>
+#include <compiler/frontend/parser/parsing/type_expression_parser.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../lexer/tokenize.hpp"

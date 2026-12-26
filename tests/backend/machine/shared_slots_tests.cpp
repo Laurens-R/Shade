@@ -10,8 +10,8 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/machine/c_call_signature.hpp>
-#include <backend/machine/shared_slot.hpp>
+#include <compiler/backend/targets/native/machine/c_call_signature.hpp>
+#include <compiler/backend/targets/native/machine/shared_slot.hpp>
 #include <tests/c_library/test_library.h>
 
 #include "generated_code.hpp"

@@ -4,7 +4,7 @@
 
 #include "function_call.hpp"
 
-#include <backend/function_origin.hpp>
+#include <compiler/backend/targets/native/function_origin.hpp>
 
 #include "host/null_reference.hpp"
 #include "runtime.hpp"

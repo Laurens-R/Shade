@@ -10,11 +10,11 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compiler_exception.hpp>
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/module_definition.hpp>
-#include <compiler/meta/program_structure.hpp>
-#include <compiler/meta/type_definition.hpp>
+#include <compiler/frontend/compiler_exception.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/module_definition.hpp>
+#include <compiler/frontend/meta/program_structure.hpp>
+#include <compiler/frontend/meta/type_definition.hpp>
 #include <shared/utils/cstring.hpp>
 
 using shade::function_definition;

@@ -7,11 +7,11 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/ast/ast_node.hpp>
-#include <compiler/ast/variable_identity.hpp>
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/module_definition.hpp>
-#include <compiler/meta/source_position.hpp>
+#include <compiler/frontend/ast/ast_node.hpp>
+#include <compiler/frontend/ast/variable_identity.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/module_definition.hpp>
+#include <compiler/frontend/meta/source_position.hpp>
 
 #include "parsed_source.hpp"
 

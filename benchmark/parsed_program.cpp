@@ -4,9 +4,9 @@
 
 #include <string_view>
 
-#include <compiler/compile_options.hpp>
-#include <compiler/parser/parser.hpp>
-#include <compiler/source/source_loader.hpp>
+#include <compiler/frontend/compile_options.hpp>
+#include <compiler/frontend/parser/parser.hpp>
+#include <compiler/frontend/source/source_loader.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "parsed_program.hpp"

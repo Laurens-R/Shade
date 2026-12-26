@@ -39,4 +39,4 @@ An error is listed in the chapter that contains the rule. Below the table, a cha
 
 The specification is leading. Where the compiler currently behaves differently, the specification describes the intended language and the difference is listed in [implementation-gaps.md](../../agent/implementation-gaps.md).
 
-All keywords and symbols in this specification are defined as constants in `compiler/lang/spelling.hpp`. A spelling change must be made in both places.
+All keywords and symbols in this specification are defined as constants in `compiler/frontend/lang/spelling.hpp`. A spelling change must be made in both places.

@@ -12,7 +12,7 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/runtime_function_table.hpp>
+#include <compiler/backend/runtime_function_table.hpp>
 #include <runtime/memory/memory_functions.hpp>
 #include <runtime/memory/memory_manager.hpp>
 #include <runtime/text/stored_string.hpp>

@@ -6,9 +6,9 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/optimize/register_definitions.hpp>
-#include <compiler/optimize/variables/joined_parts.hpp>
-#include <compiler/optimize/variables/slot_uses.hpp>
+#include <compiler/frontend/optimize/register_definitions.hpp>
+#include <compiler/frontend/optimize/variables/joined_parts.hpp>
+#include <compiler/frontend/optimize/variables/slot_uses.hpp>
 #include <shared/bytecode/block_dominance.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_type.hpp>

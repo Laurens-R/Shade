@@ -5,9 +5,9 @@
 
 #include <vendor/nanobench/nanobench.hpp>
 
-#include <compiler/ast/ast_node.hpp>
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/program_structure.hpp>
+#include <compiler/frontend/ast/ast_node.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/program_structure.hpp>
 
 #include "ast_benchmarks.hpp"
 #include "parsed_program.hpp"

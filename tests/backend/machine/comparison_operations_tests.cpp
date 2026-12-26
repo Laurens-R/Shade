@@ -8,8 +8,8 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/machine/comparison_kind.hpp>
-#include <backend/machine/machine_constant.hpp>
+#include <compiler/backend/targets/native/machine/comparison_kind.hpp>
+#include <compiler/backend/targets/native/machine/machine_constant.hpp>
 
 #include "generated_code.hpp"
 

@@ -10,9 +10,9 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/ast/ast_node.hpp>
-#include <compiler/meta/function_definition.hpp>
-#include <compiler/meta/variable_definition.hpp>
+#include <compiler/frontend/ast/ast_node.hpp>
+#include <compiler/frontend/meta/function_definition.hpp>
+#include <compiler/frontend/meta/variable_definition.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../analysis/analyzed_source.hpp"

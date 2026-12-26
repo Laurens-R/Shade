@@ -4,8 +4,8 @@
 
 #include <gtest/gtest.h>
 
-#include <compiler/compiler.hpp>
-#include <compiler/compiler_exception.hpp>
+#include <compiler/frontend/compiler.hpp>
+#include <compiler/frontend/compiler_exception.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_verifier.hpp>
 

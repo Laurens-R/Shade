@@ -8,7 +8,7 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/machine/machine_code.hpp>
+#include <compiler/backend/targets/native/machine/machine_code.hpp>
 
 #include "generated_code.hpp"
 

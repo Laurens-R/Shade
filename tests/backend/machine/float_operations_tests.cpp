@@ -11,9 +11,9 @@
 
 #include <gtest/gtest.h>
 
-#include <backend/machine/float_operations.hpp>
-#include <backend/machine/machine_register.hpp>
-#include <backend/machine/machine_type.hpp>
+#include <compiler/backend/targets/native/machine/float_operations.hpp>
+#include <compiler/backend/targets/native/machine/machine_register.hpp>
+#include <compiler/backend/targets/native/machine/machine_type.hpp>
 
 #include "generated_code.hpp"
 

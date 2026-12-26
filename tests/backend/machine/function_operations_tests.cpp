@@ -14,8 +14,8 @@
 
 #include <shared/limits.hpp>
 
-#include <backend/backend_exception.hpp>
-#include <backend/machine/machine_code.hpp>
+#include <compiler/backend/backend_exception.hpp>
+#include <compiler/backend/targets/native/machine/machine_code.hpp>
 
 using shade::machine_type;
 
