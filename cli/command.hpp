@@ -5,6 +5,7 @@
 #ifndef SHADE_COMMAND_HPP
 #define SHADE_COMMAND_HPP
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <ostream>
@@ -19,21 +20,26 @@
 namespace shade {
     class compiler;
 
-    /// The `shade` command: compiles, loads and runs one file. See /docs/runtime/loading-and-running.md#the-command.
+    /// The `shade` command: compiles, loads and runs one file, or stores it to run it later. See /docs/runtime/loading-and-running.md#the-command.
     class command {
         private:
             std::ostream &p_errors;
 
             explicit command(std::ostream &errors);
 
-            /// Writes a dump to a file, or the error if that is not possible. Returns whether it is written.
-            [[nodiscard]] bool write_dump(const std::string &path, std::string_view text) const;
+            void write_error(const std::string &path, std::string_view text) const;
+
+            /// Writes a dump or the bytecode to a file, or the error if that is not possible. Returns whether it is written.
+            [[nodiscard]] bool write_file(const std::string &path, std::string_view contents) const;
+
+            /// The same for a standalone executable.
+            [[nodiscard]] bool write_executable(const std::string &path, std::span<const std::byte> bytecode) const;
 
             /// Writes the errors and warnings. The compiler keeps everything that is known about the source.
             [[nodiscard]] std::optional<bytecode_program> compile_file(const command_arguments &arguments, compiler &compiler) const;
 
             /// Only compiles the file, and writes what is asked for.
-            [[nodiscard]] int32_t dump_file(const command_arguments &arguments) const;
+            [[nodiscard]] int32_t write_output(const command_arguments &arguments) const;
 
             [[nodiscard]] int32_t run_file(const command_arguments &arguments) const;
 

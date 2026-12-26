@@ -63,6 +63,16 @@ TEST(external_function_verifier, value_of_the_host) {
     EXPECT_EQ(find_error({.kind = external_function_kind::host_value_release, .declaration = {.path = "release"}, .signature = {.parameters = {bytecode_type::address}, .results = {bytecode_type::i32}}}), text);
 }
 
+TEST(external_function_verifier, signature_for_c_of_another_function) {
+    const std::string text = "Only a function of C can have a signature for C.";
+
+    for (const auto &signature : std::vector<shade::c_signature>{{.has_variable_arguments = true}, {.parameters = {c_type::address}}, {.result = c_type::i32}}) {
+        EXPECT_EQ(find_error({.kind = external_function_kind::host, .declaration = {.path = "draw"}, .c_signature = signature}), text);
+        EXPECT_EQ(find_error({.kind = external_function_kind::host_value_call, .declaration = {.path = "call"}, .c_signature = signature}), text);
+        EXPECT_EQ(find_error({.kind = external_function_kind::host_value_release, .declaration = {.path = "release"}, .signature = {.parameters = {bytecode_type::address}}, .c_signature = signature}), text);
+    }
+}
+
 TEST(external_function_verifier, signature) {
     auto function = create_c_function();
     function.c_signature.parameters.pop_back();
@@ -111,6 +121,9 @@ TEST(external_function_verifier, structs) {
 
     function.c_signature.parameters[0].structure.floating_point_type = c_type::i32;
     EXPECT_EQ(find_error(function), "The type of the values in a struct for C must be f32 or f64.");
+
+    function.c_signature.parameters[0] = shade::c_struct{.size = 16, .alignment = 16};
+    EXPECT_EQ(find_error(function), "The alignment of a struct for C can be at most 8.");
 
     //7 structs, one as result and one value more than possible
     function.signature.parameters.assign(9, bytecode_type::address);

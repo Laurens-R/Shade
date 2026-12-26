@@ -23,6 +23,8 @@ namespace shade {
     struct stack_slot {
         size_t size = 0;
         size_t alignment = 1;
+
+        bool operator==(const stack_slot &) const = default;
     };
 
     /// A place in the source, for a runtime error.
@@ -52,6 +54,8 @@ namespace shade {
         bool reports_at_caller = false;
         /// Whether the function has the attribute `@macro`. Only the optimizer uses it, see /docs/compiler/optimizer.md#macros.
         bool is_macro = false;
+
+        bool operator==(const bytecode_function &) const = default;
 
         [[nodiscard]] std::span<const register_number> get_operands(const instruction &instruction) const {
             return std::span(operands).subspan(instruction.first_operand, instruction.operand_count);

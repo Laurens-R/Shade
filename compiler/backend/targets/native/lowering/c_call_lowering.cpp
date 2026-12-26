@@ -4,6 +4,7 @@
 
 #include "c_call_lowering.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -11,13 +12,16 @@
 
 #include <shared/bytecode/c_type.hpp>
 #include <shared/bytecode/c_value_type.hpp>
+#include <shared/limits.hpp>
 
 #include "register_types.hpp"
 
 namespace shade {
     namespace {
         c_call_struct create_struct(const c_struct &structure) {
-            c_call_struct result{.size = static_cast<uint32_t>(structure.size), .alignment = static_cast<uint32_t>(structure.alignment)};
+            //a larger struct never fits in registers or on the stack, so its exact size does not matter. This is still a multiple of every alignment.
+            constexpr size_t largest_size = limits::maximum_slots_size + limits::maximum_alignment;
+            c_call_struct result{.size = static_cast<uint32_t>(std::min<size_t>(structure.size, largest_size)), .alignment = static_cast<uint32_t>(structure.alignment)};
 
             if (structure.floating_point_type) {
                 result.floating_point_type = get_machine_type(get_register_type(*structure.floating_point_type));

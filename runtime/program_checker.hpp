@@ -7,6 +7,7 @@
 
 #include <vector>
 
+#include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_program.hpp>
 
 #include "load_error.hpp"
@@ -22,6 +23,9 @@ namespace shade {
 
             /// The alignments and the total size.
             void check_module_variables();
+            /// The alignments. The sizes can have any value, because a function with too much of them gives a runtime error when it is called.
+            void check_slots(const bytecode_function &function);
+            void check_constant_data();
             void check_functions();
 
         public:

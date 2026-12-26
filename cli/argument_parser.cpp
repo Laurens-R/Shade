@@ -4,6 +4,8 @@
 
 #include "argument_parser.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <format>
@@ -11,23 +13,28 @@
 #include <system_error>
 #include <utility>
 
-#include "command_path.hpp"
+#include <shared/runtime/command_path.hpp>
 
 namespace shade {
     namespace {
         constexpr std::string_view option_indicator = "--";
         constexpr std::string_view debug_option = "--debug";
-        constexpr std::string_view dump_ast_option = "--dump-ast";
-        constexpr std::string_view dump_bytecode_option = "--dump-bytecode";
+        constexpr std::string_view bytecode_file_extension = ".sbc";
 
-        /// Where the path of a dump option is stored. Returns nullptr if there is no such option.
-        std::optional<std::string> *find_dump_path(command_arguments &arguments, const std::string_view option) {
-            if (option == dump_ast_option) {
-                return &arguments.ast_path;
-            }
+        /// An option that is followed by the path of a file to write.
+        struct path_option {
+            std::string_view name;
+            /// Where its path is stored.
+            std::optional<std::string> command_arguments::*path;
+            bool is_dump = false;
+        };
 
-            return option == dump_bytecode_option ? &arguments.bytecode_path : nullptr;
-        }
+        constexpr std::array path_options = {
+            path_option{.name = "--dump-ast", .path = &command_arguments::ast_path, .is_dump = true},
+            path_option{.name = "--dump-bytecode", .path = &command_arguments::bytecode_path, .is_dump = true},
+            path_option{.name = argument_parser::out_option, .path = &command_arguments::bytecode_file_path},
+            path_option{.name = argument_parser::compile_option, .path = &command_arguments::executable_path}
+        };
 
         /// Whether both paths are the same file, also if they are written in another way. The files do not have to exist.
         bool is_same_file(const std::string_view first, const std::string_view second) {
@@ -52,18 +59,36 @@ namespace shade {
         }
 
         std::optional<std::string> find_conflict(const command_arguments &arguments) {
-            if (arguments.ast_path && arguments.bytecode_path && is_same_file(*arguments.ast_path, *arguments.bytecode_path)) {
-                return "The AST and the bytecode cannot be written to the same file.";
+            for (size_t index = 0; index < path_options.size(); ++index) {
+                const auto &first = path_options[index];
+
+                for (const auto &second : std::span(path_options).subspan(index + 1)) {
+                    if (!(arguments.*first.path) || !(arguments.*second.path) || !is_same_file(*(arguments.*first.path), *(arguments.*second.path))) {
+                        continue;
+                    }
+
+                    if (first.is_dump && second.is_dump) {
+                        return "The AST and the bytecode cannot be written to the same file.";
+                    }
+
+                    return argument_parser::describe_same_file(first.name, second.name);
+                }
             }
 
-            for (const auto &dump_path : {arguments.ast_path, arguments.bytecode_path}) {
-                if (dump_path && is_same_file(*dump_path, arguments.path)) {
-                    return std::format("The dump would replace the file `{}`.", arguments.path);
+            for (const auto &option : path_options) {
+                const auto &path = arguments.*option.path;
+
+                if (path && is_same_file(*path, arguments.path)) {
+                    return std::format("{} would replace the file `{}`.", option.is_dump ? "The dump" : std::format("The option `{}`", option.name), arguments.path);
                 }
             }
 
             return std::nullopt;
         }
+    }
+
+    std::string argument_parser::describe_same_file(const std::string_view first_option, const std::string_view second_option) {
+        return std::format("The options `{}` and `{}` cannot write to the same file.", first_option, second_option);
     }
 
     std::expected<command_arguments, std::string> argument_parser::parse(const std::span<const std::string_view> arguments) {
@@ -97,13 +122,15 @@ namespace shade {
                 continue;
             }
 
-            auto *const dump_path = find_dump_path(result, argument);
+            const auto option = std::ranges::find(path_options, argument, &path_option::name);
 
-            if (dump_path == nullptr) {
+            if (option == path_options.end()) {
                 return std::unexpected(std::format("The option `{}` does not exist.", argument));
             }
 
-            if (*dump_path) {
+            auto &path = result.*option->path;
+
+            if (path) {
                 return used_twice;
             }
 
@@ -114,7 +141,11 @@ namespace shade {
                 return std::unexpected(std::format("The option `{}` needs a path.", argument));
             }
 
-            *dump_path = arguments[index];
+            if (argument == out_option && !arguments[index].ends_with(bytecode_file_extension)) {
+                return std::unexpected(std::format("The path of `{}` must end with `{}`.", out_option, bytecode_file_extension));
+            }
+
+            path = arguments[index];
         }
 
         if (result.path.empty()) {

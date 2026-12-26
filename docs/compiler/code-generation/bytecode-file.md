@@ -40,7 +40,7 @@ A file can only be read by the same build of the Shade toolset that made it: the
 The header has two values for this, and both must be the same as those of the program that reads the file:
 
 - **The version** of the toolset, such as `0.1.0`. It is in one place, `project(shade VERSION ...)` in `CMakeLists.txt`, and all parts get it from there. It must be raised if the layout of the file or the meaning of an instruction changes.
-- **The fingerprint** notices a change for which the version was not raised, such as during development. It is an FNV-1a of 64 bits over the names of all instructions in the order of `opcode`, the names and signatures of all runtime functions, and the names of all runtime errors. The file contains the numbers of these, so a new instruction in the middle of the list would change what an older file does.
+- **The fingerprint** notices a change for which the version was not raised, such as during development. It is an FNV-1a of 64 bits over the names of all instructions in the order of `opcode`, the names and signatures of all runtime functions, and the names of all runtime errors. All of it is written as in the [contents](#layout), so each name has its length in front of it. The names `ab` and `c` therefore do not give the same as `a` and `bc`. The file contains the numbers of these, so a new instruction in the middle of the list would change what an older file does.
 
 A debug and a release build of the same source are the same toolset, and so are the builds for macOS and Windows.
 
@@ -50,9 +50,10 @@ The contents of a file can be anything, so reading never relies on them:
 
 1. The header is checked: the characters, the version, the fingerprint, the size and the checksum.
 2. No read goes past the end. The number of elements of a list cannot be larger than the number of bytes that are left, and that is checked before memory is requested for it.
-3. The number of an enum must exist. The verifier uses it as an index.
-4. Nothing can be left after the last field.
-5. [Loading](../../runtime/loading-and-running.md#loading) runs the verifier and checks the limits, as for every program.
+3. A number must fit in its type, and cannot have more bytes than it needs. Each value can therefore be written in only one way.
+4. The number of an enum must exist. The verifier uses it as an index.
+5. Nothing can be left after the last field.
+6. [Loading](../../runtime/loading-and-running.md#loading) runs the verifier and checks the limits, as for every program.
 
 These checks find mistakes and damage. They do not make it safe to run a file from someone who is not trusted: bytecode can use every address and call every C function, just like any other executable.
 
@@ -64,15 +65,22 @@ These checks find mistakes and damage. They do not make it safe to run a file fr
 | the same version, but another fingerprint | `The bytecode was made by another build of Shade.` |
 | everything else | `The bytecode is damaged.` |
 
+The errors are looked for in this order. A file of fewer than 8 bytes does not contain Shade bytecode. One that ends later in the header is damaged, unless its version or fingerprint is complete and different.
+
 ## Classes
 
-Everything is in `shared/bytecode/file`, because both the command and the runtime need it:
+Everything is in `shared/bytecode/file`, except for `toolset_version`, which is in `shared`. Both the command and the runtime need it:
 
 | Class | Responsibility |
 |---|---|
 | `byte_writer`, `byte_reader` | The values of the table in [Layout](#layout). `byte_reader` checks the end, and remembers that something was wrong. |
+| `number_encoding` | Only constants: how a number is divided over bytes, for both classes above |
+| `stored_enum` | The number of values of each enum that a file can contain, to check whether a number exists |
 | `bytecode_fields` | The fields of each struct in their order, once for writing and reading together. The two can therefore not differ. |
+| `checksum` | FNV-1a of 64 bits, for the checksum and the fingerprint |
 | `bytecode_fingerprint` | The fingerprint |
+| `toolset_version` | The [version](#versions), which it gets from CMake, and its text |
+| `bytecode_file_error` | Only data: the kind and the text of each error in [Reading](#reading) |
 | `bytecode_file` | The entry point: `write` makes the bytes of a program, and `read` gives the program or a `bytecode_file_error` |
 
 ## Tests

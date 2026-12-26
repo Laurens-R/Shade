@@ -5,6 +5,7 @@ This document describes how a program that has been checked by the [code analysi
 | Document | Contents |
 |---|---|
 | [Bytecode](code-generation/bytecode.md) | the parts of a program, the types and all instructions |
+| [Bytecode file](code-generation/bytecode-file.md) | how a program in bytecode is stored in a file |
 | [Organisation of the code](code-generation/code-organisation.md) | the folders, the classes and how they depend on each other |
 | [Translation](code-generation/translation.md) | how each part of the language becomes bytecode, and the order in which it is built |
 | [Structs, arrays and references](code-generation/structs-and-references.md) | the same for part 3: enums, structs, fixed arrays, `ref` and `ptr` |
@@ -17,7 +18,7 @@ This document describes how a program that has been checked by the [code analysi
 | [Limits](code-generation/limits.md) | the largest sizes, which are the same on every platform |
 | [External functions](code-generation/external-functions.md) | how functions of the host and of C are called |
 
-Shade is always compiled to machine code, and never interpreted. The compiler does not produce an executable file: the machine code is made in memory, and runs inside the [runtime](../runtime/readme.md). All code is generated before the first statement of the program runs.
+Shade is always compiled to machine code, and never interpreted. The machine code is only made in memory, and runs inside the [runtime](../runtime/readme.md). All code is generated before the first statement of the program runs. This is also the case for a [standalone program](../runtime/standalone-programs.md), which is stored as bytecode.
 
 ## Steps
 
@@ -38,7 +39,7 @@ The bytecode is an intermediate language. It exists to be optimized, and to be h
 
 - It contains everything that Shade prescribes, such as checks, moves and the release of values. The steps after it do not need to know the rules of the language.
 - It is the same for every platform.
-- It is a data structure in memory. A file format is designed later, separately from this structure.
+- It is a data structure in memory. It can be stored in a [file](code-generation/bytecode-file.md), of which the format is separate from this structure.
 
 ### Form
 

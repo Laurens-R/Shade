@@ -8,7 +8,7 @@
 #include <filesystem>
 
 namespace shade {
-    /// The folder of the program that runs now. Each operating system has its own implementation in `platform`. See /docs/compiler/source-loading.md#fixed-folders.
+    /// The folder of the program that runs now. See /docs/compiler/source-loading.md#fixed-folders.
     class command_folder {
         public:
             /// The folder of the real file, if the program was started through a symbolic link. Empty if it is not known.

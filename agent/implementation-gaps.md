@@ -72,8 +72,14 @@ Closed on 2026-12-19, with tests in `tests/parser/code_map_tests.cpp`.
 | Gap | Location |
 |---|---|
 | The largest function has only been generated on ARM64. The size of the code on x64 has not been measured. | `tests/runtime/runtime_tests.cpp` |
-| The verifier does not check values that only a damaged file could have, such as an opcode that does not exist or a wrong alignment. This is needed when bytecode can be read from a file. | `shared/bytecode/bytecode_verifier.cpp` |
 | The time to generate a very large function grows faster than its size: 4,000 checks take about 0.27 s, and 1,000 take 0.026 s (debug build, measured on 2026-12-23). The cause was not investigated. | `backend` |
+
+## Command
+
+| Gap | Location | Source |
+|---|---|---|
+| If `--compile` is stopped halfway, for example with Ctrl+C, a folder `.shade-…` stays next to the path. The path itself is not changed. Found on 2026-12-26. | `cli/temporary_folder.cpp` | run |
+| If the disk is full, `--out` and the dump options leave an existing file empty or incomplete, with an error. `--compile` keeps the old file. | `cli/dump_writer.cpp` | run |
 
 ## Tests
 

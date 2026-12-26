@@ -28,6 +28,8 @@ namespace shade {
         /// The type of the operands, or of the value in memory. For a conversion, the type of the result.
         bytecode_type type = bytecode_type::i8;
         uint8_t result_count = 0;
+
+        bool operator==(const instruction &) const = default;
     };
 
     static_assert(sizeof(instruction) == 32, "Two instructions must fit in a cache line.");

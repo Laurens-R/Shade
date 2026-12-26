@@ -43,9 +43,10 @@ The types of a `c_signature` are `i8` to `i64`, `u8` to `u64`, `f32`, `f64` and 
 
 ### Verification
 
+- Every function that is not a function of C has a completely empty `c_signature`. With variable arguments, a call could otherwise pass more than a function of the host has room for.
 - The parameters of the `c_signature` and of the `signature` have the same number and sizes.
 - `call_external` has an argument for each parameter. With variable arguments, it can have more. Each of these has a [type for C](#structs-and-addresses) that fits its register. That must be an `i32`, `i64`, `f64` or `address`, because the compiler has converted all others.
-- The size of a struct is a multiple of its alignment, and of its floating-point type if it has one.
+- The size of a struct is a multiple of its alignment, and of its floating-point type if it has one. The alignment is a power of two, and at most 8.
 - A C function has at most 32 values, see [Limits](limits.md). A struct counts as 4.
 - A C function has at most one library for each platform, and one without a platform.
 

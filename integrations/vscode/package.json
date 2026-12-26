@@ -1,0 +1,174 @@
+{
+    "name": "shade",
+    "displayName": "Shade",
+    "description": "Colours, errors, completion and more for the Shade programming language",
+    "version": "0.1.0",
+    "publisher": "shade",
+    "private": true,
+    "engines": {
+        "vscode": "^1.91.0"
+    },
+    "categories": [
+        "Programming Languages"
+    ],
+    "main": "./out/extension.js",
+    "capabilities": {
+        "untrustedWorkspaces": {
+            "supported": "limited",
+            "description": "A program can only run in a folder that you trust."
+        },
+        "virtualWorkspaces": false
+    },
+    "contributes": {
+        "languages": [
+            {
+                "id": "shade",
+                "aliases": [
+                    "Shade"
+                ],
+                "extensions": [
+                    ".shade"
+                ],
+                "configuration": "./language-configuration.json"
+            }
+        ],
+        "grammars": [
+            {
+                "language": "shade",
+                "scopeName": "source.shade",
+                "path": "./syntaxes/shade.tmLanguage.json"
+            }
+        ],
+        "configuration": {
+            "title": "Shade",
+            "properties": {
+                "shade.toolsetFolder": {
+                    "type": "string",
+                    "default": "",
+                    "scope": "machine",
+                    "markdownDescription": "The folder with the programs `shade` and `shade-lsp`. If it is empty, they are looked for in the folders of `PATH`."
+                }
+            }
+        },
+        "commands": [
+            {
+                "command": "shade.run",
+                "title": "Run",
+                "category": "Shade",
+                "icon": "$(play)",
+                "enablement": "isWorkspaceTrusted"
+            },
+            {
+                "command": "shade.runDebugBuild",
+                "title": "Run Debug Build",
+                "category": "Shade",
+                "icon": "$(debug-alt)",
+                "enablement": "isWorkspaceTrusted"
+            },
+            {
+                "command": "shade.dumpAst",
+                "title": "Dump AST",
+                "category": "Shade"
+            },
+            {
+                "command": "shade.dumpBytecodeDebug",
+                "title": "Dump Bytecode (Debug)",
+                "category": "Shade"
+            },
+            {
+                "command": "shade.dumpBytecodeRelease",
+                "title": "Dump Bytecode (Release)",
+                "category": "Shade"
+            },
+            {
+                "command": "shade.restartServer",
+                "title": "Restart Language Server",
+                "category": "Shade"
+            }
+        ],
+        "menus": {
+            "editor/title/run": [
+                {
+                    "command": "shade.run",
+                    "when": "resourceLangId == shade",
+                    "group": "navigation@1"
+                },
+                {
+                    "command": "shade.runDebugBuild",
+                    "when": "resourceLangId == shade",
+                    "group": "navigation@2"
+                }
+            ],
+            "editor/context": [
+                {
+                    "command": "shade.dumpAst",
+                    "when": "resourceLangId == shade",
+                    "group": "shade@1"
+                },
+                {
+                    "command": "shade.dumpBytecodeDebug",
+                    "when": "resourceLangId == shade",
+                    "group": "shade@2"
+                },
+                {
+                    "command": "shade.dumpBytecodeRelease",
+                    "when": "resourceLangId == shade",
+                    "group": "shade@3"
+                }
+            ],
+            "commandPalette": [
+                {
+                    "command": "shade.run",
+                    "when": "editorLangId == shade"
+                },
+                {
+                    "command": "shade.runDebugBuild",
+                    "when": "editorLangId == shade"
+                },
+                {
+                    "command": "shade.dumpAst",
+                    "when": "editorLangId == shade"
+                },
+                {
+                    "command": "shade.dumpBytecodeDebug",
+                    "when": "editorLangId == shade"
+                },
+                {
+                    "command": "shade.dumpBytecodeRelease",
+                    "when": "editorLangId == shade"
+                }
+            ]
+        },
+        "keybindings": [
+            {
+                "command": "shade.run",
+                "key": "ctrl+f5",
+                "when": "editorLangId == shade"
+            },
+            {
+                "command": "shade.runDebugBuild",
+                "key": "f5",
+                "when": "editorLangId == shade"
+            }
+        ]
+    },
+    "scripts": {
+        "check": "tsc --noEmit",
+        "build": "esbuild source/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --minify --outfile=out/extension.js",
+        "build:development": "npm run check && esbuild source/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --sourcemap --outfile=out/extension.js",
+        "test": "npm run check && npm run test:colours && npm run test:classes",
+        "test:colours": "vscode-tmgrammar-test \"tests/colours/*.shade\"",
+        "test:classes": "node --test \"tests/*.test.ts\"",
+        "package": "npm run check && npm run build && vsce package --no-dependencies --allow-missing-repository --skip-license",
+        "test:editor": "npm run build && esbuild tests/editor/editor_tests.ts --bundle --platform=node --format=cjs --external:vscode --outfile=out/editor_tests.js && node tests/editor/start_editor.ts"
+    },
+    "devDependencies": {
+        "@types/node": "^20.19.43",
+        "@types/vscode": "^1.91.0",
+        "@vscode/vsce": "^4.1.1",
+        "esbuild": "^0.28.2",
+        "typescript": "^7.1.2",
+        "vscode-languageclient": "^12.0.0",
+        "vscode-tmgrammar-test": "^0.1.3"
+    }
+}

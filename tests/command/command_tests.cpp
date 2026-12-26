@@ -53,7 +53,7 @@ namespace {
 
     /// The text of a mistake in the arguments, with the line after it.
     std::string with_usage(const std::string_view mistake) {
-        return std::string(mistake) + "\nUsage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] <file>\n";
+        return std::string(mistake) + "\nUsage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] [--out <path>] [--compile <path>] <file>\n";
     }
 }
 

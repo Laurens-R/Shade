@@ -1,0 +1,36 @@
+// SYNTAX TEST "source.shade" "comments and literals"
+
+/* a /* nested */ still a comment */ return
+// <------------------------------------ comment.block.shade
+//                                   ^^^^^^ keyword.control.shade - comment
+
+string a = "text // no comment \n \q \u{20AC}";
+//<------ support.type.shade
+//         ^^^^^^^^^^^^^^^^^^^^ string.quoted.double.shade - comment
+//                             ^^ constant.character.escape.shade
+//                                ^^ invalid.illegal.escape.shade
+//                                   ^^^^^^^^ constant.character.escape.shade
+//                                            ^ - string
+
+string b = "first line
+    return second line";
+//  ^^^^^^^^^^^^^^^^^^ string.quoted.double.shade - keyword.control.shade
+char c = '\''; char d = 'x';
+//       ^^^^ string.quoted.single.shade
+//        ^^ constant.character.escape.shade
+//                      ^^^ string.quoted.single.shade
+
+f(100, 1_000, 0xFF_ff, 0b1010, 3.5, 1.5e-3, 2e+8);
+//^^^ constant.numeric.integer.shade
+//     ^^^^^ constant.numeric.integer.shade
+//            ^^^^^^^ constant.numeric.hexadecimal.shade
+//                     ^^^^^^ constant.numeric.binary.shade
+//                             ^^^ constant.numeric.float.shade
+//                                  ^^^^^^ constant.numeric.float.shade
+//                                          ^^^^ constant.numeric.float.shade
+
+    x := null; y = TRUE; z = False;
+//    ^^ keyword.operator.shade
+//       ^^^^ constant.language.shade
+//                 ^^^^ constant.language.boolean.shade
+//                           ^^^^^ constant.language.boolean.shade

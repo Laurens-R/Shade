@@ -11,21 +11,28 @@ This document describes how the code of the [code generation](../code-generation
 | `compiler/frontend/optimize` | `lib_shade_compiler` | step 2: from bytecode to better bytecode, see [Optimizer](../optimizer.md). | `shared` |
 | `compiler/backend` | `lib_shade_backend` | steps 3 and 4: from bytecode to machine code | `shared`, `asmjit` |
 | `runtime` | `lib_shade_runtime` | loading and running a program, memory, strings, the host | `shared`, `backend` |
-| `cli` | `lib_shade_command` | the `shade` command | `shared`, `compiler`, `runtime` |
+| `shared/runtime` | `lib_shade_shared_runtime` | what `shade` and `shade-run` share, and the program `shade-run` itself, see [Standalone programs](../../runtime/standalone-programs.md#classes) | `shared`, `runtime` |
+| `cli` | `lib_shade_command` | the `shade` command | `shared`, `compiler`, `runtime`, `shared/runtime` |
+| `integrations/lsp` | `lib_shade_lsp` | the [language server](../../integrations/lsp.md) for editors | `shared`, `compiler/frontend` |
 
 ```text
              shared/bytecode
             /       |       \
      frontend    backend     |
-                    |        |
-                    runtime -+
+        |           |        |
+        |           runtime -+
+        |              |
+        |        shared/runtime
+        |         /         \
+        +------ cli      shade-run
 ```
 
 - `compiler/frontend` and `compiler/backend` do not know each other. The bytecode is all that they share, so each can change and be tested without the other.
-- `runtime.load` gives the bytecode to the backend. The frontend has no part in that, so a file with bytecode can be loaded in the same way later.
+- `runtime.load` gives the bytecode to the backend. The frontend has no part in that, so a [bytecode file](bytecode-file.md) is loaded in the same way.
 - The names of the libraries `lib_shade_compiler`, for the frontend, `lib_shade_backend` and `lib_shade_command` do not follow the folders.
+- `integrations/lsp` is not in the drawing. It uses only `shared` and the frontend, and nothing uses it.
 - Only `lib_shade_backend` uses `asmjit`.
-- The libraries in the table are object libraries, which only group the sources. `shade_runtime` is a static library that contains everything needed to load and run bytecode: `lib_shade_shared`, `lib_shade_backend` and `lib_shade_runtime`. It brings `asmjit` with it, and contains nothing of the frontend or of `cli`. Every program links this library and never its parts: `shade`, the tests, the benchmarks, and any other C++ program that is a [host](../../runtime/host-interface.md).
+- The libraries in the table are object libraries, which only group the sources. `shade_runtime` is a static library that contains everything needed to load and run bytecode: `lib_shade_shared`, `lib_shade_backend` and `lib_shade_runtime`. It brings `asmjit` with it, and contains nothing of the frontend, `cli` or `shared/runtime`. Every program links this library and never its parts: `shade`, `shade-run`, the tests, the benchmarks, and any other C++ program that is a [host](../../runtime/host-interface.md).
 - All [limits](limits.md) are constants in `shared/limits.hpp`, so that every project uses the same ones.
 
 ## Division into files
@@ -54,6 +61,10 @@ struct compile_options {
     std::filesystem::path project_folder;
     /// Keeps the AST as text for `get_ast_text`.
     bool keeps_ast_text = false;
+    /// Only finds the errors and fills the program structure. There is no bytecode then, also if the program is correct.
+    bool stops_after_analysis = false;
+    /// The texts that replace those on the disk, by the real path of the file. See /docs/compiler/source-loading.md#texts-of-the-host.
+    std::unordered_map<std::filesystem::path::string_type, cstring> open_files;
 };
 
 class compiler {
@@ -67,10 +78,16 @@ class compiler {
 
         /// The AST of the last program as text, also if it has errors. Empty without `keeps_ast_text`, or if a source file is missing.
         [[nodiscard]] const std::optional<std::string> &get_ast_text() const;
+
+        /// Of the last program that was compiled, also if it has errors. The AST in it can no longer be used.
+        [[nodiscard]] program_structure &get_program_structure();
+
+        /// Of the last program that was compiled.
+        [[nodiscard]] const source_table &get_source_table() const;
 };
 ```
 
-The `compile_context` stays inside `compiler`: only the parts of the compiler share it. `get_errors` and `get_warnings` give what is in it, and are the only way to get them. Each program gets a new context, so nothing of the previous one remains. A warning does not change the result.
+The `compile_context` stays inside `compiler`: only the parts of the compiler share it. `get_errors`, `get_warnings`, `get_program_structure` and `get_source_table` give what is in it, and are the only way to get them. Each program gets a new context, so nothing of the previous one remains. A warning does not change the result.
 
 `tests/compiler/compiler_tests.cpp` tests this, for `compile_from_source` and `compile_from_path`:
 
@@ -79,8 +96,11 @@ The `compile_context` stays inside `compiler`: only the parts of the compiler sh
 - a [macro of which a call stays](../optimizer.md#macros) gives a program and one warning, with the file and the line, and column 0. Also in an imported file, and in a file that continues after an import. A debug build gives no warning.
 - a second program with the same `compiler` has no errors, warnings or text of the AST of the first one
 - the text of the AST only exists if it is asked for, also after an error, but not if a file is missing
+- `stops_after_analysis` gives no program and no errors for a correct source, and the same errors as otherwise for a source that the code analysis rejects. The program structure and the source table are those of the last program.
 
 The text of the AST is made between the code analysis and the emitter, because the AST itself does not exist anymore after compiling. It is only made if it is asked for, so it costs nothing otherwise.
+
+The [language server](../../integrations/lsp.md) uses the program structure and the source table after compiling. The tokens, the code map and with them the AST are gone by then, so only the names, types, positions and marks of the definitions [stay valid](../../integrations/lsp.md#what-stays-valid). They exist until the next program is compiled.
 
 The `bytecode_program` does not refer to the tokens, the AST or the definitions. All of these can be released after compiling.
 
@@ -107,6 +127,8 @@ Everything is in `shared/bytecode`, with one class or struct for each file:
 | `bytecode_printer` | Writes a function or a [complete program](bytecode.md#a-complete-program) as [text](bytecode.md#notation) |
 | `runtime_error_kind` | The errors that the instruction `check` can cause |
 | `runtime_function` | The list of the functions of the runtime that `call_runtime` can call, with their signatures. |
+
+The folder `shared/bytecode/file` stores a program in a file and reads it back, see [Classes](bytecode-file.md#classes).
 
 ### Domains
 

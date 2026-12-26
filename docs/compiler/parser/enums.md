@@ -29,7 +29,7 @@ An enum is registered in step 1 of [pass 2](definitions.md#pass-2-program-struct
 
 ## Names and values
 
-`enum_parser::complete_entries` fills `enum_entries` of the `type_definition`. Each `enum_entry` has a `name` and a `value`: the bits of the value in `enum_type`, as a `uint64_t`, so that every value of a `u64` fits. `-1` in an `i8` is therefore stored as `0xFFFFFFFFFFFFFFFF`, as for every other signed integer.
+`enum_parser::complete_entries` fills `enum_entries` of the `type_definition`. Each `enum_entry` has a `name`, its [`name_position`](definitions.md#positions-of-definitions) and a `value`: the bits of the value in `enum_type`, as a `uint64_t`, so that every value of a `u64` fits. `-1` in an `i8` is therefore stored as `0xFFFFFFFFFFFFFFFF`, as for every other signed integer.
 
 Pass 2 calls `complete_entries` for every enum after the generic parameters of all structs, and before their fields. An enum value in the type of a field, as in `u8[i32(color::count)]`, can then be used. A value such as `a = sizeof(point)` can need the layout of a struct before its fields are parsed. That is handled by [`complete_layout`](definitions.md#sizes-that-are-needed-early), in the same way as for a field. `layout` of the enum is `in_progress` while its entries are parsed, and `known` afterwards. Two enums can need each other's values, as in `enum a { x = i32(b::y) }` and `enum b { y = i32(a::x) }`. The enum value of an enum that is `in_progress` then gives "The value of this name depends on itself." at that enum value.
 

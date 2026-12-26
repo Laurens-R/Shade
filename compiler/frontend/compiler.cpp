@@ -55,7 +55,7 @@ namespace shade {
             p_ast_text = ast_printer::print(context);
         }
 
-        if (!context.get_errors().empty()) {
+        if (options.stops_after_analysis || !context.get_errors().empty()) {
             return std::nullopt;
         }
 
@@ -97,5 +97,13 @@ namespace shade {
 
     const std::optional<std::string> &compiler::get_ast_text() const {
         return p_ast_text;
+    }
+
+    program_structure &compiler::get_program_structure() {
+        return p_context->get_program_structure();
+    }
+
+    const source_table &compiler::get_source_table() const {
+        return p_context->get_source_table();
     }
 } // shade

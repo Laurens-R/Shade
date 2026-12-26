@@ -5,6 +5,7 @@
 #include "c_type_verifier.hpp"
 
 #include <bit>
+#include <format>
 
 #include <shared/limits.hpp>
 
@@ -18,6 +19,10 @@ namespace shade {
 
         if (!std::has_single_bit(structure.alignment) || structure.size % structure.alignment != 0) {
             return "The size of a struct for C must be a multiple of its alignment, which must be a power of two.";
+        }
+
+        if (structure.alignment > limits::maximum_alignment) {
+            return std::format("The alignment of a struct for C can be at most {}.", limits::maximum_alignment);
         }
 
         if (!structure.floating_point_type) {

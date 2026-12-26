@@ -54,6 +54,8 @@ The type name can be a primitive type, or the [path](../modules.md#paths) of a s
 
 - The value cannot be changed.
 - For `const ref` and `const ptr`, this applies to both parts: the value cannot be changed through it, and it cannot be pointed at something else.
+- It holds for everything that is stored in the variable: also the fields of a struct and the elements of a fixed array. What a `ref`, `ptr` or dynamic array in it refers to is stored somewhere else. That can be changed, unless the type of that field or element is `const` itself.
+- A method that changes its struct cannot be called on it, see [Methods on a `const` value](../structs.md#methods-on-a-const-value).
 - Only a `const ref` or `const ptr` can refer to a `const` variable. This also holds for an argument that is passed to a `ref` or `ptr` parameter.
 - A `const` variable cannot be moved with `<-`, and neither can a field or element of it.
 - A `const` field gets its value where it is declared, in an [initializer list](../structs.md#creating-a-struct-value) or in a constructor, see [Fields in a constructor](../structs.md#fields-in-a-constructor).
@@ -63,6 +65,18 @@ const i32 c = 1;
 const ref i32 r := c;   // ok
 ref i32 s := c;         // error: c could be changed through s
 i32 d <- c;             // error: c cannot be moved
+
+struct shelf {
+    i32 id = 0;
+    i32[2] sizes = { 1, 2 };
+    owned i32[] items := i32[2];
+}
+
+const shelf e = { };
+e.id = 1;               // error
+e.sizes[0] = 1;         // error: a fixed array is a part of e
+e.items := null;        // error: the reference itself is a part of e
+e.items[0] = 1;         // ok: the elements are stored somewhere else
 ```
 
 **Valid combinations** are `const`, `ref`, `ptr`, `const ref`, `const ptr` and `owned ref`. Every other combination is a compile error, including `owned T`, `owned ptr T`, `owned const ref T` and `ref ptr T`. Only `ptr` can be written more than once, for a [pointer to a pointer](references.md#pointers-to-pointers). A dynamic array can also be `owned` or `owned const`, without `ref`.

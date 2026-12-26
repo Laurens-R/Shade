@@ -74,6 +74,70 @@ A function defined inside a struct is a method. It has the same syntax as any ot
 - A method can call other methods of its struct by name. These take precedence over functions in the module.
 - A method cannot have the same name as a field of the same struct.
 
+### Methods on a `const` value
+
+A method that *changes its struct* cannot be called on a value that is `const`, or through a `const ref` or `const ptr`. The declaration of a method does not tell whether it does: the compiler finds that out from its body.
+
+```shade
+struct point {
+    i32 x;
+
+    func get() -> i32 { return x; }
+    func move_by(i32 n) { x += n; }
+    func step() { move_by(1); }
+}
+
+func show(const ref point p) {
+    p.get();            // ok
+    p.move_by(1);       // error: move_by changes p
+    p.step();           // error: step changes p through move_by
+}
+```
+
+A method changes its struct if it does something with `this`, or with a part of it, that would be an error if `this` were a `const ref`. A part is a field, or an element of a fixed array, that is [stored in the struct itself](types/type-expressions.md#modifiers).
+
+| In the method | Changes its struct |
+|---|---|
+| A part gets a new value or address, as in `x = 1;`, `x += 1;`, `x++;`, `next := null;` and `this = other;` | yes |
+| A part is moved, as in `owned ref node n <- next;` | yes |
+| A `ref`, `ptr` or `T[]` that is not `const` refers to `this` or to a part: a variable, an argument, a field, or the result of the method. Also if nothing is changed through it. | yes |
+| A method that changes its struct is called on `this` or on a part | yes |
+| A lambda does one of these with `this`, also if it is never called | yes |
+| A lambda captures a field with `ref`, as in `[ref total]` | yes |
+| Only a copy is changed, such as a local variable or a field that a lambda captured as a copy | no |
+| Something changes that a `ref`, `ptr` or dynamic array in the struct refers to, as in `next.value = 1;` | no |
+
+- It does not matter whether the code is ever reached.
+- `var r := x;`, and `foreach (var a in sizes)` for a fixed array, give a `ref` that is not `const`. Use a copy or a `const ref` in a method that only reads.
+- A constructor or destructor can always change its struct, also that of a `const` variable. The rule does hold for a `const` field in it.
+
+A method that gives access to a part therefore returns a `const ref` if it must also work for a `const` value:
+
+```shade
+struct line {
+    point start;
+    point end;
+
+    func get_start() -> ref point { return start; }         // changes its struct
+    func get_end() -> const ref point { return end; }       // does not
+}
+
+func draw(const ref line l) {
+    l.get_start();      // error: l could be changed through the result
+    l.get_end().get();  // ok
+}
+```
+
+For a generic struct, this is determined for each type separately. `get` below changes a `box<i32>`, because the number is a part of it. It does not change a `box<owned ref node>`, because the node is stored somewhere else:
+
+```shade
+struct box<T> {
+    T value;
+
+    func get() -> ref T { return value; }
+}
+```
+
 ## Creating a struct value
 
 A value of a struct without a [constructor](#constructors-and-destructors) is created with an initializer list that names the fields.
@@ -345,6 +409,7 @@ Struct values cannot be compared with `==` or `!=`. This is a compile error; use
 | Target is released | `:=` or `<-` gives an `owned ref` or `owned T[]` a new value, and the object or array that contains this owner is released during the assignment, by the destructor of the old object, by the constructor of the new one, or because objects own each other in a circle | runtime |
 | Struct cannot be copied | `=` is used with an existing variable or field, or an `owned ref` that a call returns, of a struct that has a destructor or an `owned ref` field, directly or in a nested struct | compile |
 | Unknown member | The type of the value has no field or method with this name. Types other than structs have no members. | compile |
+| Method changes a `const` | A method that changes its struct is called on a value that is `const`, or a part of one, or through a `const ref` or `const ptr`. See [Methods on a `const` value](#methods-on-a-const-value). | compile |
 | Method without parentheses | A method is used as a value, as in `p.sum` | compile |
 | Comparison of structs | `==` or `!=` is used with struct values | compile |
 

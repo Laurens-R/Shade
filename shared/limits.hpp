@@ -76,6 +76,11 @@ namespace shade::limits {
     /// The number of bytes of a text that the compiler calculates from constants. Constants that each join the one before them twice would use all memory after a few lines.
     inline constexpr size_t maximum_constant_text_length = 16 * mebibyte;
 
+    //the language server, see /docs/integrations/lsp.md
+
+    /// The number of bytes of one message of an editor. A larger number in its header can only be a mistake, and is not used to ask for memory.
+    inline constexpr size_t maximum_message_size = 1024 * mebibyte;
+
     //the optimizer, see /docs/compiler/optimizer.md#limits
 
     /// The number of instructions and operands of a function that is put at the place of all of its calls. A larger one is only moved to its call if there is no other.

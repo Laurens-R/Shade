@@ -15,6 +15,8 @@
 
 #include "function_definition.hpp"
 #include "name_table.hpp"
+#include "source_position.hpp"
+#include "source_range.hpp"
 #include "type_definition.hpp"
 #include "variable_definition.hpp"
 
@@ -53,6 +55,10 @@ namespace shade {
             cstring name;
             cstring full_path;
             parsed_ranges *related_token_capture = nullptr;
+            /// The name in the first part of the module. Line 0 for the global module.
+            source_position name_position;
+            /// One for each part of the module, in the order of the source.
+            std::vector<source_range> ranges;
             /// Whether the module can only be used inside the module that contains it.
             bool is_private = false;
             /// Whether an error has been logged for the module itself or its statements. The types, functions and modules in it have their own marks.

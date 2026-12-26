@@ -14,6 +14,8 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <variant>
+#include <vector>
 
 #include <shared/utils/cstring.hpp>
 
@@ -27,6 +29,7 @@
 #include "../../meta/layout_state.hpp"
 #include "../../meta/module_definition.hpp"
 #include "../../meta/program_structure.hpp"
+#include "../../meta/source_range.hpp"
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_definition.hpp"
 #include "../../meta/variable_definition.hpp"
@@ -241,6 +244,7 @@ namespace shade {
 
         variable_definition variable;
         variable.name = tokens[*name_index].text;
+        variable.name_position = tokens[*name_index].position;
         variable.is_private = statement.contains_key(range_keys::private_keyword);
         variable.declaration_end_token_index = declaration.end_token_index;
         variable.type_declaration = type_expression::create_unknown(declaration.from_token_index, *name_index);
@@ -322,6 +326,7 @@ namespace shade {
                 enum_definition.is_private = construct.contains_key(range_keys::private_keyword);
                 auto *const added_type = program_structure.add_type_definition(enum_definition);
                 added_type->related_token_capture = &construct;
+                added_type->name_position = name_token->position;
                 enum_parser::parse_integer_type(tokens, construct, *added_type, context);
 
                 if (const auto generic_range = construct.get_captured_range(range_keys::generic_range)) {
@@ -351,6 +356,7 @@ namespace shade {
                     report_name_of_other_kind(construct, *name_token, full_path, context);
                     module = program_structure.add_module_definition(full_path);
                     module->related_token_capture = &construct;
+                    module->name_position = name_token->position;
                     module->is_private = is_private;
                 } else if (const bool is_first_part_private = module->related_token_capture->contains_key(range_keys::private_keyword); is_private != is_first_part_private) {
                     context.log_error(name_token->position, is_first_part_private
@@ -391,6 +397,7 @@ namespace shade {
                                                  ? program_structure.add_function_to_type(*parent_type, definition)
                                                  : program_structure.add_function_to_module(parent_path, definition);
                 added_function->related_token_capture = &construct;
+                added_function->name_position = name_token.position;
                 added_function->is_private = construct.contains_key(range_keys::private_keyword);
                 definitions.functions.push_back({&construct, added_function});
                 definitions.all.push_back({&construct, added_function, from_token_index});
@@ -414,6 +421,21 @@ namespace shade {
         //if there is something else, pass 1 has reported it, and it can be the declaration
         if (next_token_index == tokens.size() || tokens[next_token_index].has_spelling(spelling::scopes::end_body)) {
             attribute_parser::report_wrong_place(tokens, last_attributes, context);
+        }
+    }
+
+    /// Stores the place of each definition, because the program structure can exist longer than the tokens.
+    static void set_ranges(const std::vector<error_marker::located_definition> &definitions, const std::vector<language_token> &tokens) {
+        for (const auto &[ranges, definition, from_token_index] : definitions) {
+            const source_range range = {.start = tokens[from_token_index].position, .end = tokens[ranges->range_to_index - 1].position};
+
+            if (auto *const *const module = std::get_if<module_definition *>(&definition)) {
+                (*module)->ranges.push_back(range);
+            } else if (auto *const *const type = std::get_if<type_definition *>(&definition)) {
+                (*type)->range = range;
+            } else {
+                std::get<function_definition *>(definition)->range = range;
+            }
         }
     }
 
@@ -538,6 +560,7 @@ namespace shade {
             variable_definition variable;
             variable.is_type_inferred = is_type_inferred;
             variable.name = name_token.text;
+            variable.name_position = name_token.position;
             variable.is_private = statement.contains_key(range_keys::private_keyword);
             variable.declaration_end_token_index = declaration.end_token_index;
             //only a declaration that step 1 has added can be a constant
@@ -633,6 +656,7 @@ namespace shade {
         //declaration order does not matter in the language, so each step needs the complete result of the previous one.
         registered_definitions definitions;
         register_definitions(code_map, tokens, context, *context.get_program_structure().get_global_module(), nullptr, definitions);
+        set_ranges(definitions.all, tokens);
 
         for (const auto &type : definitions.types) {
             parse_generic_parameters(type, tokens, context);

@@ -22,6 +22,7 @@
 #include "layout_state.hpp"
 #include "name_table.hpp"
 #include "source_position.hpp"
+#include "source_range.hpp"
 #include "type_error.hpp"
 #include "type_expression.hpp"
 #include "variable_definition.hpp"
@@ -50,6 +51,8 @@ namespace shade {
     /// A name of an enum with its value. See /docs/compiler/parser/enums.md#names-and-values.
     struct enum_entry {
         cstring name = cstring::empty();
+        /// The name in the source.
+        source_position name_position;
         /// The bits of the value in the integer type of the enum. A signed value is extended, so -1 is 0xFFFFFFFFFFFFFFFF in every type.
         uint64_t value = 0;
     };
@@ -146,8 +149,10 @@ namespace shade {
             /// The module_definition to which this type belongs.
             module_definition *related_module = nullptr;
 
-            /// The name of a struct in the source. An instance has the name of its generic struct.
+            /// The name of a struct or enum in the source. An instance has the name of its generic struct.
             source_position name_position;
+            /// An instance has that of its generic struct.
+            source_range range;
 
             /// The parsed_ranges instance that represents the parsed tokens for this type.
             parsed_ranges *related_token_capture = nullptr;

@@ -85,6 +85,7 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `module_statement_tests.cpp` | Variables of modules, and module-level statements |
 | `private_declaration_tests.cpp` | Private modules, structs, functions and variables of modules |
 | `definition_error_tests.cpp` | Which definitions are marked after an error |
+| `definition_position_tests.cpp` | The place of the name and the range of each kind of definition |
 | `expression_parser_tests.cpp` | The AST of an expression |
 | `variable_identity_tests.cpp` | Which variable a node refers to, and the positions in a function that later steps need |
 | `attribute_tests.cpp` | Attributes in the source, and external functions |

@@ -5,6 +5,7 @@
 #ifndef SHADE_C_TYPE_HPP
 #define SHADE_C_TYPE_HPP
 
+#include <cstddef>
 #include <cstdint>
 #include <utility>
 
@@ -28,6 +29,8 @@ namespace shade {
         /// A struct itself. See `c_struct`.
         structure
     };
+
+    inline constexpr size_t c_type_count = static_cast<size_t>(c_type::structure) + 1;
 
     /// The type of the register that contains such a value.
     constexpr bytecode_type get_register_type(const c_type type) {

@@ -99,6 +99,10 @@ namespace shade {
 
             void check_thread() const;
             void check_is_created(std::string_view method) const;
+            /// Throws if something has been loaded before, also if that failed.
+            void check_is_not_loaded() const;
+            /// The result of a method that loads and has found one error.
+            std::unexpected<std::vector<load_error>> fail_to_load(load_error_kind kind, std::string_view text);
             /// Throws if the host cannot use the program now. If it has ended, that is what ended it.
             void check_is_callable() const;
             void set_stack_limit();
@@ -172,6 +176,12 @@ namespace shade {
 
             /// Returns all reasons why the program cannot be loaded. The bytecode is not needed afterwards. Throws a `std::logic_error` if `load` has been called before.
             [[nodiscard]] std::expected<void, std::vector<load_error>> load(const bytecode_program &program);
+
+            /// Loads a bytecode file. See /docs/runtime/standalone-programs.md#the-runtime-library.
+            [[nodiscard]] std::expected<void, std::vector<load_error>> load_file(const std::filesystem::path &path);
+
+            /// Loads the contents of a bytecode file, for a host that keeps them somewhere else, such as inside its own executable. They are not needed afterwards.
+            [[nodiscard]] std::expected<void, std::vector<load_error>> load_bytes(std::span<const std::byte> bytes);
 
             /// Runs the module-level statements and `main`, and returns the exit code. Throws a `std::logic_error` if no program is loaded, or if it has been run before.
             [[nodiscard]] std::expected<int32_t, runtime_error> run();

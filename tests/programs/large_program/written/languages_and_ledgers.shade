@@ -272,7 +272,7 @@ module script {
         compiler c;
         machine m = { find := find };
         report::same(m.run(c.compile(root).code), expected, id);
-        foreach (const ref node child in root.children) { report::same(child.root() :== root, true, id); }
+        foreach (ref node child in root.children) { report::same(child.root() :== root, true, id); }
     }
 
     func test() {

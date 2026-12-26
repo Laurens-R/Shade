@@ -34,8 +34,8 @@ Two tables in `compile_context` describe them:
 
 | Table | Contents of an entry |
 |---|---|
-| files | The [name](#names-of-files) of the file. The main file is number 0. |
-| parts | The number of the file |
+| files | The [name](#names-of-files) of the file, and its real path. The main file is number 0. |
+| parts | The number of the file, and the line and column in that file where the part starts |
 
 An import of a file that was already loaded adds nothing, and does not start a new part.
 
@@ -47,6 +47,7 @@ A `source_position` consists of the number of the part, the line and the column,
 - **The order of positions is the order of the big source.** The number of the file would not give that, because part 2 above belongs to the same file as part 0. The [order of module-level statements](parser/definitions.md#module-level-statements), the [marks for errors](parser/ast.md#definitions-with-an-error) and the order of the errors of the [code analysis](code-analysis.md#errors) all depend on it.
 - Two symbols at the end of one file and the start of another are not adjacent, so a `<` in both never becomes a `<<`. `are_adjacent_symbols` compares the part too.
 - Only text for the user, and the positions in the bytecode, need the file. They find it through the table of parts.
+- `find_position` of `source_table` goes the other way, for the [language server](../integrations/lsp.md#the-definition-around-the-cursor). It receives a real path, a line and a column, and gives the `source_position`: the last part of that file that starts at or before that place. It gives nothing for a file that is not in the table. The first part of a file starts at 1:1, and every next one at the keyword `import` before it.
 
 ## Steps
 
@@ -100,7 +101,7 @@ A cycle is not an error and gives no warning. It can have an effect on the order
 
 - The folder of a file is that of the path by which it was found, and not of its real path.
 - An absolute path replaces the folder, which `std::filesystem::path` already does when the two are joined.
-- `import_folder` of `compile_options` is the lib folder. The compiler does not know where it comes from. The command fills in the folder `lib` next to itself, which `command_folder` finds with `_NSGetExecutablePath` on macOS and `GetModuleFileNameW` on Windows.
+- `import_folder` of `compile_options` is the lib folder. The compiler does not know where it comes from. The command fills in the folder `lib` next to itself. `command_folder` takes the folder of `executable_path`, which finds the path of the command with `_NSGetExecutablePath` on macOS and `GetModuleFileNameW` on Windows.
 - This is not the folder for [libraries of C](../runtime/external-functions.md), which the host gives to the runtime with `add_library_folder`.
 - The unused `lookup_paths` of `compile_context` are removed.
 
@@ -120,6 +121,14 @@ A path that starts with a `$` begins with the name of a [fixed folder](../langua
 - The [name of the file](#names-of-files) contains the folder and not the `$`, so that it can be opened: `scripts/ui/circle.shade` for `"$project/ui/circle.shade"` after `shade scripts/main.shade`.
 - Only an import has these names. In every other string, `$lib` is ordinary text.
 
+### Texts of the host
+
+A host can have a newer text of a file than the disk, such as an editor with changes that are not saved. It gives these texts in `open_files` of `compile_options`, by the real path of the file.
+
+- `source_finder::read` first looks in `open_files`, and then on the disk. It receives the real path, which the loader already has to recognise a file that was [loaded before](#each-file-once).
+- Only the text is replaced. Finding a file still uses the disk, so an import of a file that has never been saved is an error.
+- The main file is registered before it is read, just as an imported file. If it does not exist on the disk, it can still be in `open_files`.
+
 ### Names of files
 
 The name of a file is used in every message:
@@ -131,6 +140,8 @@ The name of a file is used in every message:
 | imported file | the folder in which it was found, followed by the path in the import, without unnecessary `.` and `..` (`lexically_normal`) |
 
 With `shade scripts/main.shade`, an import of `"../shapes/circle.shade"` therefore has the name `shapes/circle.shade`. It is relative to the same folder as the path that the user has written, so an editor can open it. A file from the lib folder of the command has a complete path.
+
+`source_table` also has the real path of each file, and `get_path` gives that of a position. It is for a program that must find the file itself, and is never used in a message. It is empty for a main text.
 
 ## Errors
 
@@ -164,9 +175,9 @@ A warning about the bytecode, such as for a [macro of which a call stays](optimi
 |---|---|
 | `source_loader` | The steps above |
 | `source_finder` | Finds the path of an imported file, and reads a file. The only class that uses the file system. |
-| `source_table` | The files and parts, finding the file of a position, and making a position of one in the bytecode. `compile_context` owns it. |
+| `source_table` | The files and parts, finding the file of a position, and making a position of one in the bytecode or of a place in a file. `compile_context` owns it. |
 
-`command_folder` is in the folder `cli`, with a `.cpp` file for each operating system, as for [`thread_stack`](../runtime/loading-and-running.md#classes).
+`command_folder` is in the folder `cli`. `executable_path` is in [`shared/runtime`](../runtime/standalone-programs.md#classes), with a `.cpp` file for each operating system, as for [`thread_stack`](../runtime/loading-and-running.md#classes).
 
 ```cpp
 class source_loader {

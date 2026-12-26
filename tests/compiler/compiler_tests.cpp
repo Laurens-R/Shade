@@ -190,3 +190,30 @@ TEST(compiler, warnings_of_the_previous_program_are_gone) {
     EXPECT_TRUE(compiler.compile_from_source("i32 a = 1;"));
     EXPECT_TRUE(compiler.get_warnings().empty());
 }
+
+TEST(compiler, stops_after_the_analysis) {
+    compiler compiler;
+    EXPECT_FALSE(compiler.compile_from_source("func f() -> i32 { return 1; }", {.stops_after_analysis = true}));
+    EXPECT_EQ(describe(compiler.get_errors()), "");
+    EXPECT_NE(compiler.get_program_structure().get_function_definition("f"), nullptr);
+
+    //an error of the code analysis
+    EXPECT_FALSE(compiler.compile_from_source("func g() -> i32 { }", {.source_name = "main.shade", .stops_after_analysis = true}));
+    EXPECT_EQ(describe(compiler.get_errors()), "main.shade:1:19 This function has a return type, so every path must end with `return` or `exit`.\n");
+    EXPECT_NE(compiler.get_program_structure().get_function_definition("g"), nullptr);
+    EXPECT_EQ(compiler.get_program_structure().get_function_definition("f"), nullptr);
+}
+
+TEST(compiler, structure_and_files_of_the_last_program) {
+    const source_folder folder;
+    folder.add("main.shade", "import \"a.shade\"; func main() { f(); }");
+    folder.add("a.shade", "func f() { }");
+    compiler compiler;
+    EXPECT_TRUE(compiler.compile_from_path(folder.get_text("main.shade")));
+
+    auto &structure = compiler.get_program_structure();
+    const auto &sources = compiler.get_source_table();
+    ASSERT_NE(structure.get_function_definition("f"), nullptr);
+    EXPECT_EQ(sources.get_path(structure.get_function_definition("f")->name_position), folder.get("a.shade"));
+    EXPECT_EQ(sources.get_path(structure.get_function_definition("main")->name_position), folder.get("main.shade"));
+}

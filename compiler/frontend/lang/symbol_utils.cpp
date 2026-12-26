@@ -9,7 +9,6 @@
 #include <charconv>
 #include <concepts>
 #include <stdexcept>
-#include <string_view>
 #include <system_error>
 
 #include "spelling.hpp"
@@ -61,6 +60,10 @@ namespace shade {
         spelling::types::signed_int_32,
         spelling::types::signed_int_64
     });
+
+    std::span<const std::string_view> symbol_utils::get_reserved_words() {
+        return reserved_words;
+    }
 
     bool symbol_utils::is_valid_identifier(const cstring &symbol) {
         if (symbol.is_empty()) {

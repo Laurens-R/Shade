@@ -6,6 +6,7 @@
 #define SHADE_COMPILE_OPTIONS_HPP
 
 #include <filesystem>
+#include <unordered_map>
 
 #include <shared/utils/cstring.hpp>
 
@@ -21,6 +22,10 @@ namespace shade {
         std::filesystem::path project_folder;
         /// Keeps the AST as text for `compiler::get_ast_text`.
         bool keeps_ast_text = false;
+        /// Only finds the errors and fills the program structure. There is no bytecode then, also if the program is correct.
+        bool stops_after_analysis = false;
+        /// The texts that replace those on the disk, by the real path of the file. See /docs/compiler/source-loading.md#texts-of-the-host.
+        std::unordered_map<std::filesystem::path::string_type, cstring> open_files;
     };
 } // shade
 

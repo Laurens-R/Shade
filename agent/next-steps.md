@@ -6,13 +6,19 @@ Handover for a new session, last changed on 2026-12-25. Start here, and only ope
 
 The user said on 2026-12-25 that too many questions doubt a specification that already gives the answer. `/docs` is leading: follow it without asking. Only ask what it does not say, or contradicts itself on, after searching for it. Do not raise something again after it has been settled.
 
+## Use subagents
+
+The user asked on 2026-12-26 to use subagents for building a feature. Divide the work so that they do not change the same files, and let only one of them build at a time. While the user is still designing, do not build or change code: wait until they say that the design is complete.
+
 ## No sanitizers
 
 The user decided on 2026-12-25: do not build or run anything with a sanitizer (address, undefined behaviour or any other), unless the user says so. This also holds for subagents, so put it in their brief. It was used once, for the short texts of `cstring` in the [faster parser](faster-parser-build.md), and only that one time was allowed.
 
 ## Where things stand
 
-- **Built last, not committed yet**, on 2026-12-25: [`import`](../docs/compiler/source-loading.md), see the last entry in [progress.md](progress.md). The next subject is [sessions](sessions.md), which needs a design in `/docs` first.
+- **Built last, not committed yet**, on 2026-12-26: steps 1 to 4 of the [language server](../docs/integrations/lsp.md#order-of-building), see the last entry in [progress.md](progress.md).
+- **Built after that, not committed yet either**, on 2026-12-26: the [extension for Visual Studio Code](../docs/integrations/vscode.md), see the last entry in [progress.md](progress.md). It has not been tried on Windows.
+- Built on 2026-12-25: [`import`](../docs/compiler/source-loading.md), see the last entry in [progress.md](progress.md). The next subject is [sessions](sessions.md), which needs a design in `/docs` first.
 - The user committed all code up to `9f4cca7`, including generated definitions and lambdas.
 - Built on 2026-12-22: `exit`, constant strings, [attributes and external functions](../docs/compiler/parser/attributes.md), and [structs with the same name](../docs/compiler/parser/definitions.md#structs-with-the-same-name). See Q237 to Q254 and the last entry under "Parser" in [progress.md](progress.md). The full build has no warnings, and all 727 tests pass.
 - **Built after that, not committed yet either**, on 2026-12-22: a dynamic array is always a reference, and the modifiers of an array belong to its elements. See [Arrays](../docs/compiler/parser/type-expressions.md#arrays), Q104, Q106, Q255 to Q281, and the last entries under "Parser" in [progress.md](progress.md). Then the model for pointers, C and the host (Q283 to Q301), on 2026-12-23. All 747 tests pass. The [host interface](../docs/runtime/host-interface.md) is only designed: it needs designs for the bytecode, the virtual machine and the memory manager first.

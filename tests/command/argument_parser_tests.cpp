@@ -112,6 +112,64 @@ TEST(argument_parser, dumps_to_the_same_file) {
     expect_mistake({"main.shade", "--dump-ast", "a.txt", "--dump-bytecode", "./folder/../a.txt"}, mistake);
 }
 
+TEST(argument_parser, out_and_compile_in_every_order) {
+    std::vector<std::vector<std::string_view>> parts = {{"--debug"}, {"--out", "game.sbc"}, {"--compile", "game"}, {"--dump-ast", "ast.txt"}, {"main.shade"}};
+    std::ranges::sort(parts);
+
+    do {
+        std::vector<std::string_view> arguments;
+
+        for (const auto &part : parts) {
+            arguments.append_range(part);
+        }
+
+        const auto result = argument_parser::parse(arguments);
+        ASSERT_TRUE(result) << result.error();
+        EXPECT_EQ(result->path, "main.shade");
+        EXPECT_TRUE(result->is_debug_build);
+        EXPECT_EQ(result->bytecode_file_path, "game.sbc");
+        EXPECT_EQ(result->executable_path, "game");
+        EXPECT_EQ(result->ast_path, "ast.txt");
+        EXPECT_FALSE(result->bytecode_path);
+    } while (std::ranges::next_permutation(parts).found);
+}
+
+TEST(argument_parser, output) {
+    const auto none = argument_parser::parse(std::vector<std::string_view>{"main.shade", "--debug"});
+    ASSERT_TRUE(none);
+    EXPECT_FALSE(none->has_output());
+
+    for (const auto &option : {"--dump-ast", "--dump-bytecode", "--out", "--compile"}) {
+        const auto result = argument_parser::parse(std::vector<std::string_view>{"main.shade", option, "a.sbc"});
+        ASSERT_TRUE(result) << result.error();
+        EXPECT_TRUE(result->has_output()) << option;
+    }
+}
+
+TEST(argument_parser, out_and_compile_with_mistakes) {
+    expect_mistake({"main.shade", "--out"}, "The option `--out` needs a path.");
+    expect_mistake({"main.shade", "--compile", "--debug"}, "The option `--compile` needs a path.");
+    expect_mistake({"--out", "a.sbc", "--out", "b.sbc", "main.shade"}, "The option `--out` is used more than once.");
+    expect_mistake({"--compile", "a", "main.shade", "--compile"}, "The option `--compile` is used more than once.");
+
+    for (const std::string_view path : {"game", "game.sbc.txt", "sbc", "game.SBC", "game.sbc/"}) {
+        expect_mistake({"main.shade", "--out", path}, "The path of `--out` must end with `.sbc`.");
+    }
+}
+
+TEST(argument_parser, options_with_the_same_file) {
+    expect_mistake({"main.shade", "--compile", "a.sbc", "--out", "a.sbc"}, "The options `--out` and `--compile` cannot write to the same file.");
+    expect_mistake({"main.shade", "--out", "./a.sbc", "--dump-ast", "a.sbc"}, "The options `--dump-ast` and `--out` cannot write to the same file.");
+    expect_mistake({"main.shade", "--dump-bytecode", "b/../a.sbc", "--out", "a.sbc"}, "The options `--dump-bytecode` and `--out` cannot write to the same file.");
+    expect_mistake({"main.shade", "--dump-ast", "a", "--compile", "a"}, "The options `--dump-ast` and `--compile` cannot write to the same file.");
+    expect_mistake({"main.shade", "--dump-bytecode", "a", "--compile", "a"}, "The options `--dump-bytecode` and `--compile` cannot write to the same file.");
+}
+
+TEST(argument_parser, out_or_compile_that_would_replace_the_file) {
+    expect_mistake({"main.sbc", "--out", "./main.sbc"}, "The option `--out` would replace the file `main.sbc`.");
+    expect_mistake({"--compile", "main.shade", "main.shade"}, "The option `--compile` would replace the file `main.shade`.");
+}
+
 TEST(argument_parser, dump_that_would_replace_the_file) {
     expect_mistake({"main.shade", "--dump-ast", "main.shade"}, "The dump would replace the file `main.shade`.");
     expect_mistake({"main.shade", "--dump-bytecode", "./main.shade"}, "The dump would replace the file `main.shade`.");

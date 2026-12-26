@@ -24,11 +24,13 @@ namespace shade {
         std::string_view name;
         /// What the file name of a library ends with.
         std::string_view library_extension;
+        /// The same for an executable. Empty if it has no extension.
+        std::string_view executable_extension;
     };
 
     inline constexpr std::array platforms = {
-        platform_properties{.value = platform::macos, .name = "macos", .library_extension = ".dylib"},
-        platform_properties{.value = platform::windows, .name = "windows", .library_extension = ".dll"}
+        platform_properties{.value = platform::macos, .name = "macos", .library_extension = ".dylib", .executable_extension = ""},
+        platform_properties{.value = platform::windows, .name = "windows", .library_extension = ".dll", .executable_extension = ".exe"}
     };
 
 #if defined(__APPLE__)

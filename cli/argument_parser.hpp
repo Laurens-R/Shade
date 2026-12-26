@@ -17,7 +17,13 @@ namespace shade {
     class argument_parser {
         public:
             /// How the command must be used.
-            static constexpr std::string_view usage = "Usage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] <file>";
+            static constexpr std::string_view usage = "Usage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] [--out <path>] [--compile <path>] <file>";
+
+            static constexpr std::string_view out_option = "--out";
+            static constexpr std::string_view compile_option = "--compile";
+
+            /// The text of the mistake that two options have the same path.
+            static std::string describe_same_file(std::string_view first_option, std::string_view second_option);
 
             /// Returns the text of the first mistake if the command is used in a wrong way. The arguments do not contain the name of the command.
             static std::expected<command_arguments, std::string> parse(std::span<const std::string_view> arguments);

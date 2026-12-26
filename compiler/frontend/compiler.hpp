@@ -16,6 +16,8 @@
 #include "compile_context.hpp"
 #include "compile_options.hpp"
 #include "lexer/language_token.hpp"
+#include "meta/program_structure.hpp"
+#include "source/source_table.hpp"
 
 namespace shade {
     /// See /docs/compiler/code-generation/code-organisation.md#entry-point.
@@ -46,6 +48,12 @@ namespace shade {
 
             /// The AST of the last program as text, also if it has errors. Empty without `keeps_ast_text`, or if a source file is missing.
             [[nodiscard]] const std::optional<std::string> &get_ast_text() const;
+
+            /// Of the last program that was compiled, also if it has errors. Everything in it that refers to the AST, the tokens or the code map can no longer be used, see /docs/integrations/lsp.md#what-stays-valid.
+            [[nodiscard]] program_structure &get_program_structure();
+
+            /// Of the last program that was compiled.
+            [[nodiscard]] const source_table &get_source_table() const;
     };
 } // shade
 

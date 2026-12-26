@@ -9,6 +9,7 @@
 #include <shared/limits.hpp>
 
 #include "bytecode_type.hpp"
+#include "c_signature.hpp"
 #include "c_type.hpp"
 #include "c_type_verifier.hpp"
 #include "function_signature.hpp"
@@ -83,7 +84,8 @@ namespace shade {
 
         //the types of the other functions of the host are checked with everything that the host exchanges
         if (function.kind != external_function_kind::c_library) {
-            return std::nullopt;
+            //with variable arguments, a call could pass more than the function of the host has room for
+            return function.c_signature == c_signature{} ? std::nullopt : std::optional<std::string>("Only a function of C can have a signature for C.");
         }
 
         if (auto error = check_signature(function)) {

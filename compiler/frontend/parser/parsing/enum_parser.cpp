@@ -115,7 +115,7 @@ namespace shade {
 
         //a name with an error keeps the value that it would have had without one, so that using it gives no further errors
         const uint64_t entry_value = value.value_or(next_value.value_or(previous_value.value_or(0)));
-        type.enum_entries.push_back({.name = name_token.text, .value = entry_value});
+        type.enum_entries.push_back({.name = name_token.text, .name_position = name_token.position, .value = entry_value});
 
         return entry_value;
     }

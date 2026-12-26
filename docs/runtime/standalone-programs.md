@@ -4,8 +4,8 @@ This document describes how a program is compiled once and run later without the
 
 | Step | Made with | Run with |
 |---|---|---|
-| bytecode file | `shade --out game.sbc main.shade` | `shade-run game.sbc` |
-| standalone executable | `shade --compile game main.shade` | `./game` |
+| bytecode file | `shade --out my_program.sbc main.shade` | `shade-run my_program.sbc` |
+| standalone executable | `shade --compile my_program main.shade` | `./my_program` |
 
 ## Options of the command
 
@@ -18,7 +18,7 @@ This document describes how a program is compiled once and run later without the
 - With at least one of them, the program is compiled but not loaded and not run. Without them, and without a dump option, the command runs the program as before.
 - The bytecode is that of the program as it would run: after the [optimizer](../compiler/optimizer.md), or without it with `--debug`. The compiler stops before the bytecode goes to the backend.
 - Nothing is written if there are compile errors.
-- Load errors, such as a C library that does not exist, are only found when the program is started. The libraries can be different on that computer.
+- Load errors, such as a function of the host that does not exist, are only found when the program is started. A [C library](external-functions.md#finding-a-c-function) that is missing gives a runtime error at the first call, as with `shade`.
 - The exit code is 0, or 1 if there are compile errors or something cannot be written.
 
 | Mistake, with exit code 2 | Text |
@@ -54,9 +54,9 @@ The class `runtime` gets two more ways to load, next to the `bytecode_program` t
 
 ```cpp
 shade::runtime runtime;
-runtime.add_function<draw>("game::draw");
+runtime.add_function<read_line>("read_line");
 
-if (const auto loaded = runtime.load_file("scripts/game.sbc"); loaded) {
+if (const auto loaded = runtime.load_file("scripts/my_program.sbc"); loaded) {
     const auto exit_code = runtime.run();
 }
 ```
@@ -73,7 +73,7 @@ It first looks for [bytecode in its own file](#the-standalone-executable). That 
 
 | | Runs | Arguments |
 |---|---|---|
-| with bytecode: a standalone executable | always its own bytecode | all of them belong to the program. A `.sbc` file cannot be given: `./game other.sbc` runs `game`. |
+| with bytecode: a standalone executable | always its own bytecode | all of them belong to the program. A `.sbc` file cannot be given: `./my_program other.sbc` runs `my_program`. |
 | without bytecode: `shade-run` itself | the `.sbc` file | the first one is the file, and all others belong to the program |
 
 - `shade-run` without a file is wrong use: it writes `Usage: shade-run <file.sbc>`, with exit code 2.
@@ -89,19 +89,22 @@ It is a copy of `shade-run` that contains the complete [bytecode file](../compil
 Making one takes these steps:
 
 1. Find `shade-run` in the folder of the command, in the same way as `lib`. On Windows, it is `shade-run.exe`.
-2. Copy it to a new temporary file next to the path, and remove its signature if it has one.
+2. Make a new temporary folder next to the path. Copy `shade-run` to it under the name of the path, and remove its signature if it has one.
 3. Add the bytecode, as described for [macOS](#on-macos) and [Windows](#on-windows).
-4. Give the file the name of the path. This replaces a file that exists. That file is never changed itself, because macOS can refuse to start an executable that was changed in its place.
+4. Move the file to the path, and remove the temporary folder. This replaces a file that exists. That file is never changed itself, because macOS can refuse to start an executable that was changed in its place.
 
+- The file has its final name from the start, because Windows uses the extension, and on macOS the identifier in the signature is the name of the file.
+- If the path is a symbolic link, the link is replaced, and not the file that it leads to.
 - The path is used as it is written. On Windows, `.exe` is not added.
 - The executable is for the platform and processor of the `shade-run` that was copied.
-- After an error, the temporary file is removed, and a file that existed stays as it was.
+- After an error, the temporary folder is removed as well, and a file that existed stays as it was.
 
 | Error, with exit code 1 | Text |
 |---|---|
-| there is no `shade-run` | `game: error: The file shade-run is missing next to the command.` |
-| writing fails | `game: error: The file cannot be written.` |
-| `codesign` fails, on macOS | `game: error: The file cannot be signed.` |
+| there is no `shade-run` | `my_program: error: The file shade-run is missing next to the command.` |
+| writing fails | `my_program: error: The file cannot be written.` |
+| `codesign` fails, on macOS | `my_program: error: The file cannot be signed.` |
+| the path is that of `shade` or `shade-run` itself | `shade: error: The file is a part of Shade and cannot be replaced.` |
 
 ### On macOS
 
@@ -117,7 +120,9 @@ Making one takes these steps:
 
 - The size of `__LINKEDIT` is changed so that it contains parts 2 to 4.
 - The runtime finds part 4 directly before the signature. `LC_CODE_SIGNATURE` in the headers says where that is. Without a signature, it is at the end of the file.
-- The old signature is removed and a new one is made with `/usr/bin/codesign`, which is a part of macOS. The new one has no identity (ad hoc). It is needed because a processor with ARM64 does not start a file without a signature. The user can replace it with their own.
+- The old signature is removed and a new one is made with `/usr/bin/codesign`, which is a part of macOS. The new one has no identity (ad hoc), and gets the name of the file as its identifier with `--identifier`. `codesign` would otherwise add a number to it. It is needed because a processor with ARM64 does not start a file without a signature. The user can replace it with their own.
+- An executable for one processor can be joined with one for the other into a universal file, with `lipo`. The runtime then uses the part of the processor that it runs on. `shade-run` itself must be for one processor to make an executable of it.
+- If the last 8 characters of part 4 are damaged, the file looks like one without bytecode. The signature then no longer fits either.
 - For the notarization of Apple, a program needs the *hardened runtime*. It then also needs the entitlement `com.apple.security.cs.allow-jit`, because the machine code is made in memory.
 
 Tried by hand on ARM64 on 2026-12-26: the file is valid, runs, and can be signed again.
@@ -130,11 +135,11 @@ The bytecode is a resource of the type `RCDATA` with the name `SHADE_BYTECODE`, 
 |---|---|
 | remove an old signature | `ImageRemoveCertificate` |
 | add the bytecode | `BeginUpdateResourceW`, `UpdateResourceW`, `EndUpdateResourceW` |
-| find it while running | `FindResourceExW`, `LoadResource`, `LockResource`, `SizeofResource` |
+| find it while running | `LoadLibraryExW` as data, `FindResourceExW`, `LoadResource`, `LockResource`, `SizeofResource` |
 
 - A resource is in a section of the executable. A signature is placed behind all sections, so it does not matter for finding the bytecode whether there is one.
+- Windows cannot store a resource without contents. That is no problem, because bytecode always has a header.
 - An icon, a version or a manifest are resources too. They can be added to the executable before it is signed, without losing the bytecode.
-- The bytecode is in memory as soon as the program starts, so its file does not have to be read again.
 - No signature is needed to start the program, so `--compile` does not make one.
 - Bytes behind the last section could also be signed, but another tool that changes the resources can lose them.
 
@@ -148,11 +153,12 @@ This folder uses the runtime, while the rest of `shared` is used by it. It is th
 
 | Class in `shared/runtime` | Responsibility |
 |---|---|
-| `program_runner` | Loads and runs a `bytecode_program`, and writes load errors, the runtime error and blocks that were not released. Moved from `run_file` of `command`. |
+| `program_runner` | Loads a program with the function that it receives, because `shade` has a `bytecode_program` and `shade-run` has a file or bytes. Runs it, and writes load errors, the runtime error and blocks that were not released. Moved from `run_file` of `command`. |
 | `print_functions` | Moved from `cli` |
 | `executable_path` | The path of the program that runs now, with a `.cpp` file for each operating system. Moved from `command_folder`, which now only takes its folder. |
 | `embedded_program` | Adds bytecode to a copy of `shade-run`, and finds it in the program that runs now. It has a `.cpp` file for each operating system. |
 | `runtime_command` | Does the work of `shade-run`, so that it can be tested without starting a process. `shared/runtime/main.cpp` only calls it. |
+| `command_exit_code`, `command_path` | The exit codes, and the path in an argument. Moved from `cli`. |
 
 In `cli`, `executable_builder` makes the standalone executable.
 

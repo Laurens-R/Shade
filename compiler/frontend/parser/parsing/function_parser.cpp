@@ -185,7 +185,7 @@ namespace shade {
             context.log_error(name_token.position, "This argument needs a default value, because the one before it has one.");
         }
 
-        func.arguments.push_back({.name = argument.name, .type = argument.type, .default_value = argument.default_value, .declaration_end_token_index = argument_part.end_token_index});
+        func.arguments.push_back({.name = argument.name, .type = argument.type, .default_value = argument.default_value, .declaration_end_token_index = argument_part.end_token_index, .name_position = argument.name.is_empty() ? source_position() : name_token.position});
 
         return argument.is_valid && !is_name_in_use && !is_default_value_missing;
     }

@@ -14,8 +14,15 @@
 #include <shared/bytecode/host_function_verifier.hpp>
 #include <shared/bytecode/module_variable_layout.hpp>
 #include <shared/limits.hpp>
+#include <shared/utils/unicode.hpp>
 
 namespace shade {
+    namespace {
+        bool is_correct_alignment(const size_t alignment) {
+            return std::has_single_bit(alignment) && alignment <= limits::maximum_alignment;
+        }
+    }
+
     program_checker::program_checker(const bytecode_program &program) : p_program(program) {
     }
 
@@ -23,7 +30,7 @@ namespace shade {
         const size_t old_error_count = p_errors.size();
 
         for (const auto &variable : p_program.module_variables) {
-            if (!std::has_single_bit(variable.alignment) || variable.alignment > limits::maximum_alignment) {
+            if (!is_correct_alignment(variable.alignment)) {
                 p_errors.push_back({.kind = load_error_kind::invalid_bytecode, .text = std::format("The alignment of the variable is wrong. It must be a power of two, and at most {}.", limits::maximum_alignment), .path = variable.path});
             }
         }
@@ -35,6 +42,22 @@ namespace shade {
 
         if (const auto layout = module_variable_layout::create(p_program); layout.first_too_large) {
             p_errors.push_back({.kind = load_error_kind::invalid_bytecode, .text = std::format("The variables of the modules are too large. At most {} bytes are possible.", limits::maximum_module_variables_size), .path = p_program.module_variables[*layout.first_too_large].path});
+        }
+    }
+
+    void program_checker::check_slots(const bytecode_function &function) {
+        for (size_t index = 0; index < function.slots.size(); ++index) {
+            if (!is_correct_alignment(function.slots[index].alignment)) {
+                p_errors.push_back({.kind = load_error_kind::invalid_bytecode, .text = std::format("The alignment of stack slot {} is wrong. It must be a power of two, and at most {}.", index, limits::maximum_alignment), .path = function.name});
+            }
+        }
+    }
+
+    void program_checker::check_constant_data() {
+        for (size_t index = 0; index < p_program.constant_data.size(); ++index) {
+            if (!unicode::count_characters(p_program.constant_data[index])) {
+                p_errors.push_back({.kind = load_error_kind::invalid_bytecode, .text = std::format("Text {} of the constant data is not valid UTF-8.", index), .path = ""});
+            }
         }
     }
 
@@ -58,6 +81,8 @@ namespace shade {
                 continue;
             }
 
+            check_slots(function);
+
             const size_t size = bytecode_size::get_size(function);
             program_size += bytecode_size::get_size_in_program(function);
 
@@ -71,6 +96,7 @@ namespace shade {
         }
 
         check_module_variables();
+        check_constant_data();
 
         if (const auto error = bytecode_verifier::find_entry_function_error(p_program)) {
             p_errors.push_back({.kind = load_error_kind::invalid_bytecode, .text = *error, .path = ""});

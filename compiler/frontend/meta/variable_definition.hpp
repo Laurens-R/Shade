@@ -24,7 +24,7 @@ namespace shade {
     struct variable_definition {
         cstring name = cstring::empty();
         type_expression type_declaration;
-        /// The position of the name. Only set for a field that is in the source.
+        /// The position of the name. Line 0 for a field that is not in the source.
         source_position name_position;
         /// The attributes before the declaration, in the order of the source. Always empty for a local variable.
         std::vector<attribute_instance> attributes;

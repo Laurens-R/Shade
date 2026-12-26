@@ -154,6 +154,7 @@ A `variable_use` contains the action and the node. The node has the [identity](p
 | `released_object_check` | Use of a released object, only for the value after [`return`](../language/structs.md#using-a-released-object) | value |
 | `module_variable_check` | Function uses a variable without a value, if it is certain | flow, node, variable, program |
 | `macro_circle_check` | Macro calls itself | node, value, program |
+| `constant_method_check` | Method changes a `const` | node, value, variable, program |
 
 The checks for a value are in the order in which they run.
 
@@ -324,6 +325,50 @@ At `on_program_end`, if the program has a macro:
 | Generic code | A template and each instance are functions of their own. An instance is not reported if its template already is. A circle that only exists for some types is reported at the place of use. |
 | Function with errors | Has not been walked, so it has no calls |
 
+### Methods that change a `const`
+
+`constant_method_check` finds each call to a [method that changes its struct](../language/structs.md#methods-on-a-const-value) on a value that is `const`. The parser cannot do this: the body of the method may not have been parsed yet, and it can call other methods.
+
+While a function is walked, the check stores:
+
+- for a method: whether something in its own body changes the struct, and the methods that it calls on `this` or on a part of it
+- for all code: each call to a method on a value that is `const`, with the position of the name of the method
+
+No AST is read again. The type checker answers both questions about a value:
+
+| Question | Method of the type checker |
+|---|---|
+| Is this value `const`, or a part of something that is? | `is_constant_variable`, which `check_target` and `check_reference` use as well |
+| Is this value `this`, or a part of it? | `is_part_of_this`. It follows the same path as `is_constant_variable`: it stops at a `ref`, `ptr` or dynamic array, so both always have the same idea of a part. |
+
+A method changes its struct in its own body if one of these is `this` or a part of it:
+
+| Event | What is checked |
+|---|---|
+| `on_variable_use`: a field is assigned | The field. The first value of something new is not such a use, so a field in an initializer list does not count. |
+| `on_node`: an assignment, a compound operator, `++` or `--` | The target, if it is not only the name of a variable. For `:=` and `<-`, the reference itself is a part too, as in `check_target`: `is_stored_in_this` tells this. |
+| `on_value_use` with `<-` | The value that is moved, also in a branch of a `? :` |
+| `on_value_use` with a type that is a `ref`, `ptr` or `T[]` without `const` | The value, also in a branch of a `? :`, and the array in a `ptr(...)`. A string in a `ptr(...)` always gives a `const`. For a `ptr ptr`, a field with a `ptr` is a part as well. |
+| `on_node`: a `foreach` | An element of the array, in the same way, if the variable is a `ref` or `ptr` without `const`. The element in the `value_use` does not show what it belongs to. |
+| `on_value_use` for a captured variable | A field that is captured with `ref`. `this` itself does not count: what the lambda does with it does. |
+
+At `on_program_end`:
+
+1. "Changes its struct" is passed on from each method to the methods that call it on `this` or on a part. Each method gets it once, so recursion needs no special care. Each method remembers through which call it got it. The methods are handled in order of their distance to the change, so this is the shortest way.
+2. Each stored call on a `const` to a method that changes its struct is an error, at the call: ``The method `move_by` changes the value that it is called on, and this is `const`.`` If the change is in another method, the error also names those in between: ``It does so through `move_by`.``
+
+| Code | What the check does |
+|---|---|
+| Code that cannot be reached | Counts, because it is in the source |
+| Lambda | Everything that it does with `this` belongs to `get_source_function`, the method around it. In its body, `this` is a `this_reference` as well, see [Lambdas](parser/lambdas.md#this). |
+| Constructor or destructor | Is never called on a value, so it is not marked. Its own calls on a `const` field are checked. |
+| Call to a function value | Is not a method. A lambda that changes `this` has marked the method that creates it. |
+| `sizeof` | Is never executed, so nothing in it counts |
+| Generic code | A template and each instance are methods of their own. Something in a template with a type that is not known does not count there: the instance decides. An instance is not reported if its template already is. An error that only exists for some types is reported at the place of use. |
+| Method with errors | Counts as one that changes nothing, so that one mistake does not give a second error |
+
+The errors belong to a function or module-level statement that has already been walked, as those of `macro_circle_check`.
+
 ## Results
 
 ### Errors
@@ -404,6 +449,7 @@ The tests are in `tests/analysis`, with a file for each check, and `flow_tracker
 - An error in a template is reported once, also if there are several instances. An error that depends on `T` is reported at the place of use.
 - One problem gives one error, also if several checks could report it.
 - `macro_circle_check` is tested with each row of [its table](#macros-that-call-themselves), with a circle of one, two and three functions, with methods and constructors, with each kind of move that leaves a zero value behind and one that does not, with several macros in one circle, and with a circle without a macro, which is allowed. `circle_finder` has tests of its own.
+- `constant_method_check` is tested with each row of the table in [Methods on a `const` value](../language/structs.md#methods-on-a-const-value), and each row of [its own](#methods-that-change-a-const). The value is a `const` variable, a `const ref`, a `const ptr`, a field of a `const`, an element of a fixed and of a dynamic `const` array, and the result of a call. The change is in the method itself, and one, two and three methods away, also with methods that call each other in a circle.
 
 ## Order of building
 
@@ -415,3 +461,4 @@ Each step is complete and tested before the next one:
 4. The value checks and `call_argument_check`, and then the conversions.
 5. `module_variable_check` and `released_object_check`.
 6. The benchmark.
+7. `constant_method_check`: first `is_constant_variable` and `is_part_of_this` in the type checker with their tests, then the check. After that, the existing programs in `tests/programs` that call such a method on a `const` are corrected, because they are not valid anymore.

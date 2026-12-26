@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.3)
-project(shade)
+project(shade VERSION 0.1.0)
 
 set(CMAKE_CXX_STANDARD 26)
 
@@ -66,6 +66,8 @@ endfunction()
 
 SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/platform.hpp
+        shared/toolset_version.cpp
+        shared/toolset_version.hpp
         shared/utils/circle_finder.hpp
         shared/utils/circle_finder.cpp
         shared/utils/cstring.hpp
@@ -142,6 +144,20 @@ SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/bytecode/struct_description_verifier.hpp
         shared/bytecode/typed_instruction.hpp
         shared/bytecode/verification_error.hpp
+        shared/bytecode/file/byte_reader.cpp
+        shared/bytecode/file/byte_reader.hpp
+        shared/bytecode/file/byte_writer.cpp
+        shared/bytecode/file/byte_writer.hpp
+        shared/bytecode/file/bytecode_fields.hpp
+        shared/bytecode/file/bytecode_file.cpp
+        shared/bytecode/file/bytecode_file.hpp
+        shared/bytecode/file/bytecode_file_error.cpp
+        shared/bytecode/file/bytecode_file_error.hpp
+        shared/bytecode/file/bytecode_fingerprint.cpp
+        shared/bytecode/file/bytecode_fingerprint.hpp
+        shared/bytecode/file/checksum.hpp
+        shared/bytecode/file/number_encoding.hpp
+        shared/bytecode/file/stored_enum.hpp
         shared/bytecode/instructions/block_end_instructions.cpp
         shared/bytecode/instructions/block_end_instructions.hpp
         shared/bytecode/instructions/call_instructions.cpp
@@ -256,6 +272,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/analysis/checks/call_argument_check.hpp
         compiler/frontend/analysis/checks/constant_field_check.cpp
         compiler/frontend/analysis/checks/constant_field_check.hpp
+        compiler/frontend/analysis/checks/constant_method_check.cpp
+        compiler/frontend/analysis/checks/constant_method_check.hpp
         compiler/frontend/analysis/checks/constructor_field_check.cpp
         compiler/frontend/analysis/checks/constructor_field_check.hpp
         compiler/frontend/analysis/checks/macro_circle_check.cpp
@@ -502,6 +520,7 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/meta/instance_origin.hpp
         compiler/frontend/meta/instance_queue.hpp
         compiler/frontend/meta/source_position.hpp
+        compiler/frontend/meta/source_range.hpp
         compiler/frontend/meta/operation_types.hpp
         compiler/frontend/meta/type_checker.cpp
         compiler/frontend/meta/type_checker.hpp
@@ -871,31 +890,107 @@ set(ASMJIT_NO_UJIT ON)
 add_subdirectory(vendor/asmjit EXCLUDE_FROM_ALL SYSTEM)
 
 add_library(lib_shade_shared OBJECT ${LIB_SHADE_SHARED})
-target_include_directories(lib_shade_shared PUBLIC ${CMAKE_SOURCE_DIR})
+target_include_directories(lib_shade_shared PUBLIC ${PROJECT_SOURCE_DIR})
+#the version of `project` is the only one. The code gets it from shared/toolset_version.hpp
+target_compile_definitions(lib_shade_shared PRIVATE SHADE_VERSION_FIRST=${shade_VERSION_MAJOR} SHADE_VERSION_SECOND=${shade_VERSION_MINOR} SHADE_VERSION_THIRD=${shade_VERSION_PATCH})
 
 add_library(lib_shade_compiler OBJECT ${LIB_SHADE_COMPILER})
-target_include_directories(lib_shade_compiler PUBLIC ${CMAKE_SOURCE_DIR})
+target_include_directories(lib_shade_compiler PUBLIC ${PROJECT_SOURCE_DIR})
 
 add_library(lib_shade_backend OBJECT ${LIB_SHADE_BACKEND})
-target_include_directories(lib_shade_backend PUBLIC ${CMAKE_SOURCE_DIR})
+target_include_directories(lib_shade_backend PUBLIC ${PROJECT_SOURCE_DIR})
 target_link_libraries(lib_shade_backend PRIVATE asmjit::asmjit)
 
 add_library(lib_shade_runtime OBJECT ${LIB_SHADE_RUNTIME})
-target_include_directories(lib_shade_runtime PUBLIC ${CMAKE_SOURCE_DIR})
+target_include_directories(lib_shade_runtime PUBLIC ${PROJECT_SOURCE_DIR})
 
-add_library(lib_shade_command OBJECT cli/argument_parser.cpp cli/argument_parser.hpp cli/command.cpp cli/command.hpp cli/command_arguments.hpp cli/command_exit_code.hpp cli/command_folder.hpp cli/command_path.hpp cli/dump_writer.cpp cli/dump_writer.hpp cli/print_functions.cpp cli/print_functions.hpp)
+#everything that a host needs to load and run bytecode. Programs link this library and never its parts
+add_library(shade_runtime STATIC)
+target_include_directories(shade_runtime PUBLIC ${PROJECT_SOURCE_DIR})
+target_compile_features(shade_runtime PUBLIC cxx_std_26)
+target_link_libraries(shade_runtime PRIVATE lib_shade_runtime lib_shade_backend lib_shade_shared asmjit::asmjit)
+
+#what `shade` and `shade-run` share. It uses the runtime, so it is not a part of `lib_shade_shared`
+add_library(lib_shade_shared_runtime OBJECT shared/runtime/command_exit_code.hpp shared/runtime/command_path.hpp shared/runtime/embedded_program.hpp shared/runtime/executable_path.hpp shared/runtime/print_functions.cpp shared/runtime/print_functions.hpp shared/runtime/program_runner.cpp shared/runtime/program_runner.hpp shared/runtime/runtime_command.cpp shared/runtime/runtime_command.hpp)
+target_include_directories(lib_shade_shared_runtime PUBLIC ${PROJECT_SOURCE_DIR})
 
 if (APPLE)
-    target_sources(lib_shade_command PRIVATE cli/platform/macos/command_folder.cpp)
+    target_sources(lib_shade_shared_runtime PRIVATE shared/runtime/platform/macos/embedded_program.cpp shared/runtime/platform/macos/executable_path.cpp)
 elseif (WIN32)
-    target_sources(lib_shade_command PRIVATE cli/platform/windows/command_folder.cpp)
-endif()
+    target_sources(lib_shade_shared_runtime PRIVATE shared/runtime/platform/windows/embedded_program.cpp shared/runtime/platform/windows/executable_path.cpp)
+    target_link_libraries(lib_shade_shared_runtime PUBLIC imagehlp)
+endif ()
 
-target_include_directories(lib_shade_command PUBLIC ${CMAKE_SOURCE_DIR})
+add_library(lib_shade_command OBJECT cli/argument_parser.cpp cli/argument_parser.hpp cli/command.cpp cli/command.hpp cli/command_arguments.hpp cli/command_folder.cpp cli/command_folder.hpp cli/dump_writer.cpp cli/dump_writer.hpp cli/executable_builder.cpp cli/executable_builder.hpp cli/temporary_folder.cpp cli/temporary_folder.hpp)
+target_include_directories(lib_shade_command PUBLIC ${PROJECT_SOURCE_DIR})
+
+add_executable(shade-run shared/runtime/main.cpp)
+target_include_directories(shade-run PUBLIC ${PROJECT_SOURCE_DIR})
+target_link_libraries(shade-run PRIVATE lib_shade_shared_runtime shade_runtime)
 
 add_executable (shade cli/main.cpp)
-target_include_directories(shade PUBLIC ${CMAKE_SOURCE_DIR})
-target_link_libraries(shade PRIVATE lib_shade_command lib_shade_compiler lib_shade_runtime lib_shade_backend lib_shade_shared asmjit::asmjit)
+target_include_directories(shade PUBLIC ${PROJECT_SOURCE_DIR})
+target_link_libraries(shade PRIVATE lib_shade_command lib_shade_compiler lib_shade_shared_runtime shade_runtime)
+#`--compile` copies it from the folder of the command
+add_dependencies(shade shade-run)
+
+#the language server only needs the frontend. See /docs/integrations/lsp.md
+add_library(lib_shade_lsp OBJECT
+        integrations/lsp/declaration_text.cpp
+        integrations/lsp/declaration_text.hpp
+        integrations/lsp/definition_finder.cpp
+        integrations/lsp/definition_finder.hpp
+        integrations/lsp/document_uri.cpp
+        integrations/lsp/document_uri.hpp
+        integrations/lsp/editor_cursor.hpp
+        integrations/lsp/editor_types.hpp
+        integrations/lsp/features/completion_list.cpp
+        integrations/lsp/features/completion_list.hpp
+        integrations/lsp/features/definition_lookup.cpp
+        integrations/lsp/features/definition_lookup.hpp
+        integrations/lsp/features/diagnostic_reporter.cpp
+        integrations/lsp/features/diagnostic_reporter.hpp
+        integrations/lsp/features/document_outline.cpp
+        integrations/lsp/features/document_outline.hpp
+        integrations/lsp/features/hover_text.cpp
+        integrations/lsp/features/hover_text.hpp
+        integrations/lsp/features/signature_help.cpp
+        integrations/lsp/features/signature_help.hpp
+        integrations/lsp/language_server.cpp
+        integrations/lsp/language_server.hpp
+        integrations/lsp/message_connection.cpp
+        integrations/lsp/message_connection.hpp
+        integrations/lsp/message_queue.cpp
+        integrations/lsp/message_queue.hpp
+        integrations/lsp/name_reader.cpp
+        integrations/lsp/name_reader.hpp
+        integrations/lsp/open_documents.cpp
+        integrations/lsp/open_documents.hpp
+        integrations/lsp/program_analysis.cpp
+        integrations/lsp/program_analysis.hpp
+        integrations/lsp/program_list.cpp
+        integrations/lsp/program_list.hpp
+        integrations/lsp/protocol_conversion.cpp
+        integrations/lsp/protocol_conversion.hpp
+        integrations/lsp/source_text.cpp
+        integrations/lsp/source_text.hpp
+        vendor/nlohmann/json.hpp)
+target_include_directories(lib_shade_lsp PUBLIC ${PROJECT_SOURCE_DIR})
+
+add_executable(shade-lsp integrations/lsp/main.cpp integrations/lsp/standard_input.hpp)
+target_include_directories(shade-lsp PUBLIC ${PROJECT_SOURCE_DIR})
+target_link_libraries(shade-lsp PRIVATE lib_shade_lsp lib_shade_compiler lib_shade_shared)
+
+if (APPLE)
+    target_sources(shade-lsp PRIVATE integrations/lsp/platform/macos/standard_input.cpp runtime/platform/macos/standard_output.cpp shared/runtime/platform/macos/executable_path.cpp)
+elseif (WIN32)
+    target_sources(shade-lsp PRIVATE integrations/lsp/platform/windows/standard_input.cpp runtime/platform/windows/standard_output.cpp shared/runtime/platform/windows/executable_path.cpp)
+endif ()
+
+#another project that adds this one only needs the programs and the library
+if (NOT PROJECT_IS_TOP_LEVEL)
+    return()
+endif ()
 
 add_subdirectory(vendor/googletest)
 enable_testing()
@@ -909,6 +1004,10 @@ set_target_properties(shade_test_library PROPERTIES PREFIX "")
 if (NOT MSVC)
     target_compile_options(shade_test_library PRIVATE -O2)
 endif ()
+
+#a host of its own, to show that `shade_runtime` contains everything that it needs
+add_executable(shade_test_host tests/runtime/host_program/main.cpp)
+target_link_libraries(shade_test_host PRIVATE shade_runtime)
 
 add_executable(tests tests/lang/namespace_tests.cpp
         tests/source/source_finder_tests.cpp
@@ -960,6 +1059,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/runtime/host_characters_tests.cpp
         tests/runtime/host_types_tests.cpp
         tests/runtime/library_finder_tests.cpp
+        tests/runtime/load_file_tests.cpp
         tests/runtime/memory/memory_manager_tests.cpp
         tests/runtime/loaded_program.hpp
         tests/runtime/object_creator_tests.cpp
@@ -982,6 +1082,8 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/command/argument_parser_tests.cpp
         tests/command/command_dump_tests.cpp
         tests/command/command_folder_tests.cpp
+        tests/command/command_output_tests.cpp
+        tests/command/executable_builder_tests.cpp
         tests/command/command_tests.cpp
         tests/compiler/compiler_tests.cpp
         tests/programs/added_numbers.hpp
@@ -1031,6 +1133,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/owned_host_programs_tests.cpp
         tests/programs/owned_lambda_programs_tests.cpp
         tests/programs/runtime_error_programs_tests.cpp
+        tests/programs/stored_program.hpp
         tests/ast/ast_node_tests.cpp
         tests/ast/ast_printer_tests.cpp
         tests/shared/circle_finder_tests.cpp
@@ -1039,6 +1142,14 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/shared/number_text_tests.cpp
         tests/shared/quoted_text_tests.cpp
         tests/shared/text_header_tests.cpp
+        tests/shared/runtime/embedded_program_tests.cpp
+        tests/shared/runtime/executable_copy.hpp
+        tests/shared/runtime/executable_path_tests.cpp
+        tests/shared/runtime/program_runner_tests.cpp
+        tests/shared/runtime/run_process.hpp
+        tests/shared/runtime/runtime_command_tests.cpp
+        tests/shared/runtime/standalone_program_tests.cpp
+        tests/shared/toolset_version_tests.cpp
         tests/shared/unicode_tests.cpp
         tests/backend/executed_program.hpp
         tests/backend/machine_program_tests.cpp
@@ -1085,6 +1196,11 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/bytecode/reachable_blocks_tests.cpp
         tests/bytecode/register_verifier_tests.cpp
         tests/bytecode/struct_description_verifier_tests.cpp
+        tests/bytecode/file/byte_reader_tests.cpp
+        tests/bytecode/file/byte_writer_tests.cpp
+        tests/bytecode/file/bytecode_file_tests.cpp
+        tests/bytecode/file/checksum_tests.cpp
+        tests/bytecode/file/file_bytes.hpp
         tests/bytecode/instructions/block_end_instructions_tests.cpp
         tests/bytecode/instructions/call_instructions_tests.cpp
         tests/bytecode/instructions/check_instructions_tests.cpp
@@ -1178,6 +1294,22 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/expression_types_tests.cpp
         tests/parser/overload_tests.cpp
         tests/parser/generated_definition_tests.cpp
+        tests/lsp/definition_finder_tests.cpp
+        tests/lsp/document_uri_tests.cpp
+        tests/lsp/editor_session.hpp
+        tests/lsp/feature_tests.cpp
+        tests/lsp/language_server_tests.cpp
+        tests/lsp/half_typed_program_tests.cpp
+        tests/lsp/language_server_process_tests.cpp
+        tests/lsp/marked_program.hpp
+        tests/lsp/message_connection_tests.cpp
+        tests/lsp/message_queue_tests.cpp
+        tests/lsp/name_reader_tests.cpp
+        tests/lsp/program_list_tests.cpp
+        tests/lsp/protocol_conversion_tests.cpp
+        tests/lsp/source_text_tests.cpp
+        tests/parser/definition_position_tests.cpp
+        tests/vscode/extension_tests.cpp
         tests/parser/lambda_tests.cpp
         tests/parser/generic_arguments_tests.cpp
         tests/parser/function_instance_tests.cpp
@@ -1198,6 +1330,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/analysis/code_analyzer_tests.cpp
         tests/analysis/code_walker_tests.cpp
         tests/analysis/constant_field_check_tests.cpp
+        tests/analysis/constant_method_check_tests.cpp
         tests/analysis/constructor_field_check_tests.cpp
         tests/analysis/conversion_tests.cpp
         tests/analysis/flow_tracker_tests.cpp
@@ -1225,12 +1358,23 @@ add_executable(tests tests/lang/namespace_tests.cpp
         benchmark/repeated_programs.hpp
         benchmark/source_generator.cpp
         benchmark/source_generator.hpp)
-target_include_directories(tests PUBLIC ${CMAKE_SOURCE_DIR})
-target_link_libraries(tests PRIVATE lib_shade_command lib_shade_compiler lib_shade_runtime lib_shade_backend lib_shade_shared asmjit::asmjit)
+
+if (APPLE)
+    target_sources(tests PRIVATE tests/shared/runtime/platform/macos/embedded_program_tests.cpp tests/shared/runtime/platform/macos/run_process.cpp tests/shared/runtime/platform/macos/standalone_program_tests.cpp tests/shared/runtime/platform/macos/universal_file.hpp)
+elseif (WIN32)
+    target_sources(tests PRIVATE tests/shared/runtime/platform/windows/embedded_program_tests.cpp tests/shared/runtime/platform/windows/run_process.cpp)
+endif ()
+
+target_include_directories(tests PUBLIC ${PROJECT_SOURCE_DIR})
+target_link_libraries(tests PRIVATE lib_shade_command lib_shade_compiler lib_shade_lsp lib_shade_shared_runtime shade_runtime)
 target_link_libraries(tests PRIVATE shade_test_library GTest::gtest_main )
 target_compile_definitions(tests PRIVATE SHADE_TEST_LIBRARY_FOLDER="$<TARGET_FILE_DIR:shade_test_library>")
 target_compile_definitions(tests PRIVATE SHADE_TEST_COMMAND_FOLDER="$<TARGET_FILE_DIR:tests>")
-target_compile_definitions(tests PRIVATE SHADE_TEST_PROGRAMS_FOLDER="${CMAKE_SOURCE_DIR}/tests/programs")
+target_compile_definitions(tests PRIVATE SHADE_TEST_EXTENSION_FOLDER="${PROJECT_SOURCE_DIR}/integrations/vscode")
+target_compile_definitions(tests PRIVATE SHADE_TEST_PROGRAMS_FOLDER="${PROJECT_SOURCE_DIR}/tests/programs")
+target_compile_definitions(tests PRIVATE SHADE_TEST_SHADE_RUN="$<TARGET_FILE:shade-run>" SHADE_TEST_HOST_PROGRAM="$<TARGET_FILE:shade_test_host>" SHADE_TEST_LANGUAGE_SERVER="$<TARGET_FILE:shade-lsp>")
+#the tests start these programs
+add_dependencies(tests shade shade-lsp shade-run shade_test_host)
 
 include(GoogleTest)
 gtest_discover_tests(tests)
@@ -1271,6 +1415,6 @@ add_executable(benchmark benchmark/main.cpp
         benchmark/runtime_benchmarks.hpp
         benchmark/source_generator.cpp
         benchmark/source_generator.hpp)
-target_include_directories(benchmark PUBLIC ${CMAKE_SOURCE_DIR})
-target_link_libraries(benchmark PRIVATE lib_shade_compiler lib_shade_runtime lib_shade_backend lib_shade_shared asmjit::asmjit)
-target_compile_definitions(benchmark PRIVATE SHADE_TEST_PROGRAMS_FOLDER="${CMAKE_SOURCE_DIR}/tests/programs")
+target_include_directories(benchmark PUBLIC ${PROJECT_SOURCE_DIR})
+target_link_libraries(benchmark PRIVATE lib_shade_compiler shade_runtime)
+target_compile_definitions(benchmark PRIVATE SHADE_TEST_PROGRAMS_FOLDER="${PROJECT_SOURCE_DIR}/tests/programs")

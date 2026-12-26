@@ -1,0 +1,18 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Run Extension",
+            "type": "extensionHost",
+            "request": "launch",
+            "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+            "outFiles": ["${workspaceFolder}/out/**/*.js"],
+            "preLaunchTask": "Build Extension",
+            // the toolset of this project is found first, unless shade.toolsetFolder is set
+            "env": { "PATH": "${workspaceFolder}/../../cmake-build-debug:${env:PATH}" },
+            "windows": {
+                "env": { "PATH": "${workspaceFolder}/../../cmake-build-debug;${env:PATH}" }
+            }
+        }
+    ]
+}

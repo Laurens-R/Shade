@@ -102,6 +102,15 @@ namespace shade {
             /// Whether the value is a character of a string, as in `s[0]`. It is a value, because the string only stores the bytes of the text.
             static bool is_character_of_text(const ast_node &value);
 
+            /// Whether the value is a constant, or a part of one: a field, or an element of a fixed array. What a reference refers to is not a part.
+            static bool is_constant_variable(const ast_node &value);
+
+            /// Whether the value is `this`, or a part of it in the same way. False if that depends on a generic parameter. The function contains the value, and is `nullptr` for a module-level statement.
+            static bool is_part_of_this(const ast_node &value, const function_definition *function);
+
+            /// Whether the field or element itself is stored in the struct of `this`. For a reference, that says nothing about the value that it refers to.
+            static bool is_stored_in_this(const ast_node &value, const function_definition *function);
+
             /// Whether a literal, or a calculation with literals, gets this type itself, so that it does not have to be converted.
             static bool takes_type(const ast_node &value, const type_expression &target);
 

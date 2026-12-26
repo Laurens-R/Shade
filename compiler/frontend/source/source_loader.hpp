@@ -33,6 +33,8 @@ namespace shade {
                 /// Empty for a text that is not a file.
                 std::optional<std::filesystem::path> folder;
                 lexer tokens;
+                /// The place of the last import, where the next part of the file starts.
+                source_position last_import;
             };
 
             compile_context &p_context;
@@ -49,8 +51,8 @@ namespace shade {
 
             void open(const cstring &source, file_number number, uint32_t part, const std::optional<std::filesystem::path> &folder);
 
-            /// Returns false if the file has been loaded before, also through another path.
-            bool register_file(const std::filesystem::path &path);
+            /// Returns the real path of the file. Empty if it has been loaded before, also through another path.
+            std::optional<std::filesystem::path> register_file(const std::filesystem::path &path);
 
             /// Performs the import of which the last open file has just read the keyword, by opening its file.
             void import_file(const source_position &position);

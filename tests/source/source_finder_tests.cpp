@@ -129,7 +129,21 @@ TEST(source_finder, host_can_choose_the_project_folder) {
 TEST(source_finder, reads_a_file) {
     const source_folder folder;
     folder.add("a.shade", "i32 x;\r\n");
-    EXPECT_EQ(shade::source_finder::read(folder.get("a.shade")), shade::cstring("i32 x;\r\n"));
-    EXPECT_EQ(shade::source_finder::read(folder.get("none.shade")), std::nullopt);
-    EXPECT_EQ(shade::source_finder::read(folder.get("")), std::nullopt);
+    const shade::source_finder finder({});
+    EXPECT_EQ(finder.read(folder.get("a.shade")), shade::cstring("i32 x;\r\n"));
+    EXPECT_EQ(finder.read(folder.get("none.shade")), std::nullopt);
+    EXPECT_EQ(finder.read(folder.get("")), std::nullopt);
+}
+
+TEST(source_finder, text_of_the_host_replaces_the_file) {
+    const source_folder folder;
+    folder.add("a.shade", "disk");
+    folder.add("b.shade", "disk");
+    const shade::source_finder finder({.open_files = {{folder.get("a.shade").native(), "host"}, {folder.get("new.shade").native(), "new"}}});
+    EXPECT_EQ(finder.read(folder.get("a.shade")), shade::cstring("host"));
+    EXPECT_EQ(finder.read(folder.get("b.shade")), shade::cstring("disk"));
+    EXPECT_EQ(finder.read(folder.get("new.shade")), shade::cstring("new"));
+
+    //only the text is replaced
+    EXPECT_EQ(find(folder, finder, "new.shade", folder.get("")), "The file `new.shade` cannot be found.");
 }

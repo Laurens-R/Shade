@@ -5,6 +5,7 @@
 #include <bit>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -12,7 +13,10 @@
 #include <compiler/backend/backend_exception.hpp>
 #include <compiler/backend/external_target.hpp>
 #include <compiler/backend/targets/native/function_origin.hpp>
+#include <compiler/backend/targets/native/lowering/c_call_lowering.hpp>
+#include <compiler/backend/targets/native/machine/c_call_operations.hpp>
 #include <shared/bytecode/function_builder.hpp>
+#include <shared/limits.hpp>
 
 #include "../../c_library/test_library.h"
 #include "../executed_program.hpp"
@@ -63,6 +67,13 @@ namespace {
 
         builder.set_position({.file = shade::file_number{0}, .line = 12});
         builder.block_ends.return_values(builder.calls.call_external(external_function_number{0}, arguments));
+    }
+
+    /// Structs that look very small if only the lowest 32 bits of their size count: 0, 8 and 16 bytes.
+    constexpr uint64_t very_large_sizes[] = {0x1'0000'0000, 0x1'0000'0008, 0x1'0000'0010};
+
+    bytes_24 create_bytes_24() {
+        return {{11, 22, 33}};
     }
 }
 
@@ -274,6 +285,57 @@ TEST(external_call_lowering, c_function_with_variable_arguments) {
     program.generate({shade::c_target{.address = reinterpret_cast<uint64_t>(&add_numbers)}});
 
     EXPECT_EQ(program.run({}), std::vector{std::bit_cast<uint64_t>(3.75)});
+}
+
+TEST(external_call_lowering, c_function_with_a_very_large_struct) {
+    for (const uint64_t size : very_large_sizes) {
+        for (const auto floating_point_type : {std::optional<c_type>{}, std::optional{c_type::f64}}) {
+            const shade::c_struct structure{.size = size, .alignment = 8, .floating_point_type = floating_point_type};
+            executed_program program;
+            program.program.external_functions = {{
+                .kind = external_function_kind::c_library,
+                .signature = {.parameters = {bytecode_type::address, bytecode_type::address}},
+                .c_signature = {.parameters = {structure}, .result = structure, .has_variable_arguments = true},
+                .libraries = {{.library = "a", .name = "b"}}
+            }};
+            const auto function = program.add_function({.parameters = {bytecode_type::address}});
+            function_builder builder(program.program, function);
+            const auto address = builder.get_parameter(block_number{0}, 0);
+            (void) builder.calls.call_external(external_function_number{0}, {address, address, address}, {structure});
+            builder.block_ends.return_values();
+
+            const auto &bytecode = program.program.functions[0];
+            const auto signature = shade::c_call_lowering::create_signature(program.program, bytecode, bytecode.blocks[0].instructions[0]);
+            ASSERT_EQ(signature.parameters.size(), 2);
+            EXPECT_GT(signature.result_structure.value().size, shade::limits::maximum_slots_size);
+            EXPECT_GT(signature.parameters[0].structure.value().size, shade::limits::maximum_slots_size);
+            EXPECT_GT(signature.parameters[1].structure.value().size, shade::limits::maximum_slots_size);
+
+            //a copy that is needed can never fit on the stack, so the function gives an error when it is called
+            const auto copies = shade::c_call_operations::get_slot_sizes(signature).copies;
+            EXPECT_TRUE(copies == 0 || copies > shade::limits::maximum_slots_size) << copies;
+        }
+    }
+}
+
+TEST(external_call_lowering, c_function_with_a_very_large_struct_as_result) {
+    //C writes to the address, as it does for every struct that does not fit in registers. The function only writes the first 24 bytes.
+    for (const uint64_t size : very_large_sizes) {
+        executed_program program;
+        create_forwarding_program(program, {
+            .kind = external_function_kind::c_library,
+            .signature = {.parameters = {bytecode_type::address}},
+            .c_signature = {.result = shade::c_struct{.size = size, .alignment = 8}},
+            .libraries = {{.library = "a", .name = "b"}}
+        });
+        program.generate({shade::c_target{.address = reinterpret_cast<uint64_t>(&create_bytes_24)}});
+
+        bytes_24 result{};
+        (void) program.run({reinterpret_cast<uint64_t>(&result)});
+        EXPECT_EQ(result.v[0], 11);
+        EXPECT_EQ(result.v[1], 22);
+        EXPECT_EQ(result.v[2], 33);
+    }
 }
 
 TEST(external_call_lowering, origin_of_a_function) {

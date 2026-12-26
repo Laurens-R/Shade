@@ -32,6 +32,25 @@ The first three steps only change the program structure. Only step 4 creates AST
 
 `program_structure` is the only place that stores definitions and looks them up. Methods that start with `get_` expect a full path. Methods that start with `find_` expect a path as it is written in the source, and the path of the module in which it is used. The order of the search is defined in [Name lookup](../../language/modules.md#name-lookup).
 
+### Positions of definitions
+
+Each definition stores its place in the source, so that errors and the [language server](../../integrations/lsp.md) can use it without the tokens:
+
+| Definition | `name_position` | Range |
+|---|---|---|
+| module | the name in its first part | `ranges`, one for each part |
+| struct, enum | the name | `range` |
+| function, method | the name. For a constructor or destructor, that keyword. | `range` |
+| lambda | none | `range` of its method |
+| parameter, field, local variable, variable of a module, name of an enum | the name | none |
+
+- A `source_range` has the position of the first and of the last token. It includes the attributes in front of the definition.
+- `definition_parser` sets the ranges in one place, after everything has been registered: `definitions.all` has the first and last token of each definition, and of each part of a module. `lambda_parser` sets that of a lambda.
+- The code that makes a definition sets its `name_position`.
+- A `source_position` with line 0 means that there is none, as for the primitive types, the global module and a parameter without a valid name.
+- An instance has the same positions as its template.
+- `end_of_body` of a function stays next to `range`. A generated function without a body in the source has one too, and it is only known when the body is parsed.
+
 ### Dividing a path
 
 `path_utils` is the only place that divides a path:

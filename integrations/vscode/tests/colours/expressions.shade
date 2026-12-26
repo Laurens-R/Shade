@@ -1,0 +1,24 @@
+// SYNTAX TEST "source.shade" "expressions"
+
+    m::largest<box<i32>>(a, b) + length(c);
+//     ^^^^^^^ entity.name.function.shade
+//                 ^^^ support.type.shade
+//                       ^ - entity.name.function.shade
+//                             ^ keyword.operator.shade
+//                               ^^^^^^ support.function.shade
+//   ^^ - keyword.operator.shade
+
+    if (a < b && c :== d) { x <- new point(1); }
+//  ^^ keyword.control.shade
+//        ^ keyword.operator.shade
+//            ^^ keyword.operator.shade
+//                 ^^^ keyword.operator.shade
+//                            ^^ keyword.operator.shade
+//                               ^^^ keyword.operator.word.shade
+//                                   ^^^^^ entity.name.function.shade
+
+    y = c ? forward : iffy;
+//        ^ keyword.operator.shade
+//          ^^^^^^^ - keyword.control
+//                  ^ keyword.operator.shade
+//                    ^^^^ - keyword.control

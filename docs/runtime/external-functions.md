@@ -268,7 +268,7 @@ After `exit` or a runtime error, or if a value is left over, Shade no longer rel
 
 ## Functions of the command
 
-The `shade` command registers `print` for each number type, `bool`, `char` and `string`, as optional functions:
+`shade` and [`shade-run`](standalone-programs.md#the-runtime-executable) both register `print` for each number type, `bool`, `char` and `string`, as optional functions:
 
 ```shade
 @external_host
@@ -282,9 +282,15 @@ print(5);       // 5
 - A `char` is written as UTF-8. One that is not valid, because it comes from [inside something else](strings.md#host), is written as �.
 - A `string` is written [as it is](strings.md#the-command).
 - `number_text` in `shared` makes this text, also for the [conversion to a `string`](strings.md#functions-for-the-generated-code).
-- The command writes everything that is still waiting before it writes an error, so that the order is correct.
+- Everything that is still waiting is written before an error, so that the order is correct.
 
-It also adds the folder of the source file to the folders for C libraries.
+Both also add one folder to the folders for C libraries:
+
+| Program | Folder |
+|---|---|
+| `shade` | that of the source file |
+| `shade-run` | that of the `.sbc` file |
+| standalone executable | that of the executable |
 
 ## Classes
 
@@ -303,7 +309,7 @@ It also adds the folder of the source file to the folders for C libraries.
 | `runtime/libraries` | `library_finder` | Steps 1 to 4 of finding a C function. Keeps the libraries. |
 | | `c_function_finder` | Makes the target for each C function |
 | | `shared_library` | One library, with a `.cpp` file for each operating system in `runtime/platform` |
-| `cli` | `print_functions` | The functions for `print` |
+| `shared/runtime` | `print_functions` | The functions for `print` |
 
 `program_checker` keeps the steps that only need the bytecode.
 

@@ -7,13 +7,18 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <fstream>
+#include <ios>
 #include <new>
 #include <stdexcept>
+#include <system_error>
 #include <utility>
 
 #include <compiler/backend/execution_error.hpp>
 #include <compiler/backend/targets/native/machine_code_generator.hpp>
 #include <shared/bytecode/external_function.hpp>
+#include <shared/bytecode/file/bytecode_file.hpp>
+#include <shared/bytecode/file/bytecode_file_error.hpp>
 #include <shared/bytecode/module_variable_layout.hpp>
 #include <shared/limits.hpp>
 
@@ -25,6 +30,27 @@
 #include "thread_stack.hpp"
 
 namespace shade {
+    namespace {
+        /// Returns nothing if the file cannot be read completely.
+        std::optional<std::vector<std::byte>> read_file(const std::filesystem::path &path) {
+            std::error_code error;
+            const auto size = std::filesystem::file_size(path, error);
+
+            //this also excludes a folder, which can be opened on macOS
+            if (error) {
+                return std::nullopt;
+            }
+
+            std::vector<std::byte> bytes(size);
+            std::ifstream file(path, std::ios::binary);
+            file.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(size));
+
+            return file ? std::optional(std::move(bytes)) : std::nullopt;
+        }
+
+        constexpr std::string_view no_memory_text = "There is not enough memory for the program.";
+    }
+
     void runtime::check_thread() const {
         if (p_is_debug_build && std::this_thread::get_id() != p_thread) {
             throw std::logic_error("runtime: the program is used by another thread than the one that loaded it.");
@@ -35,6 +61,18 @@ namespace shade {
         if (p_state != program_state::created) {
             throw std::logic_error(std::format("runtime: `{}` can only be used before `load`.", method));
         }
+    }
+
+    void runtime::check_is_not_loaded() const {
+        if (p_state != program_state::created) {
+            throw std::logic_error("runtime: `load` can only be called once.");
+        }
+    }
+
+    std::unexpected<std::vector<load_error>> runtime::fail_to_load(const load_error_kind kind, const std::string_view text) {
+        p_state = program_state::load_failed;
+
+        return std::unexpected(std::vector{load_error{.kind = kind, .text = std::string(text), .path = ""}});
     }
 
     void runtime::set_stack_limit() {
@@ -172,10 +210,7 @@ namespace shade {
     }
 
     std::expected<void, std::vector<load_error>> runtime::load(const bytecode_program &program) {
-        if (p_state != program_state::created) {
-            throw std::logic_error("runtime: `load` can only be called once.");
-        }
-
+        check_is_not_loaded();
         //also correct if the backend throws
         p_state = program_state::load_failed;
 
@@ -217,7 +252,7 @@ namespace shade {
             text_functions::add(functions);
             p_program = machine_code_generator::generate(program, targets, this, functions);
         } catch (const std::bad_alloc &) {
-            return std::unexpected(std::vector{load_error{.kind = load_error_kind::no_memory_left, .text = "There is not enough memory for the program.", .path = ""}});
+            return fail_to_load(load_error_kind::no_memory_left, no_memory_text);
         }
 
         if (program.is_debug_build) {
@@ -237,6 +272,38 @@ namespace shade {
         p_state = program_state::loaded;
 
         return {};
+    }
+
+    std::expected<void, std::vector<load_error>> runtime::load_file(const std::filesystem::path &path) {
+        check_is_not_loaded();
+
+        try {
+            const auto bytes = read_file(path);
+
+            if (!bytes) {
+                return fail_to_load(load_error_kind::file_cannot_be_read, bytecode_file_error::create_unreadable().text);
+            }
+
+            return load_bytes(*bytes);
+        } catch (const std::bad_alloc &) {
+            return fail_to_load(load_error_kind::no_memory_left, no_memory_text);
+        }
+    }
+
+    std::expected<void, std::vector<load_error>> runtime::load_bytes(const std::span<const std::byte> bytes) {
+        check_is_not_loaded();
+
+        try {
+            const auto program = bytecode_file::read(bytes);
+
+            if (!program) {
+                return fail_to_load(load_error_kind::invalid_bytecode, program.error().text);
+            }
+
+            return load(*program);
+        } catch (const std::bad_alloc &) {
+            return fail_to_load(load_error_kind::no_memory_left, no_memory_text);
+        }
     }
 
     std::expected<int32_t, runtime_error> runtime::run() {

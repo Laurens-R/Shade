@@ -23,6 +23,8 @@ namespace shade {
         address
     };
 
+    inline constexpr size_t bytecode_type_count = static_cast<size_t>(bytecode_type::address) + 1;
+
     constexpr bool is_integer(const bytecode_type type) {
         return type <= bytecode_type::i64;
     }

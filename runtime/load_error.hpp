@@ -19,6 +19,8 @@ namespace shade {
         type_is_unknown,
         struct_is_different,
         enum_is_different,
+        /// Only for `load_file`.
+        file_cannot_be_read,
         invalid_bytecode,
         no_memory_left
     };

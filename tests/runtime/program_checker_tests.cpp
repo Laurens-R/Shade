@@ -158,3 +158,34 @@ TEST(program_checker, wrong_host_function) {
     const std::vector<load_error> expected = {{.kind = load_error_kind::invalid_bytecode, .text = "External function \"draw\": The signature does not fit the types of the declaration.", .path = ""}};
     EXPECT_EQ(program_checker::find_errors(program), expected);
 }
+
+TEST(program_checker, alignment_of_stack_slots) {
+    built_function test;
+    test.builder.block_ends.return_values();
+
+    for (const size_t alignment : {1, 2, 4, 8}) {
+        test.builder.add_slot(alignment, alignment);
+    }
+
+    EXPECT_TRUE(program_checker::find_errors(test.program).empty());
+
+    const std::vector<load_error> expected = {{.kind = load_error_kind::invalid_bytecode, .text = "The alignment of stack slot 1 is wrong. It must be a power of two, and at most 8.", .path = "test"}};
+
+    for (const size_t alignment : {size_t{0}, size_t{3}, size_t{6}, size_t{16}, SIZE_MAX}) {
+        test.function().slots[1].alignment = alignment;
+        EXPECT_EQ(program_checker::find_errors(test.program), expected) << alignment;
+    }
+}
+
+TEST(program_checker, constant_data_is_utf_8) {
+    shade::bytecode_program program{.constant_data = {"", "\xC3\xA9", "\xF0\x9F\x98\x80"}};
+    EXPECT_TRUE(program_checker::find_errors(program).empty());
+
+    //the first byte of a character without the rest, and a byte that never exists
+    program.constant_data = {"a", "\xC3", "b", "c\xFF"};
+    const std::vector<load_error> expected = {
+        {.kind = load_error_kind::invalid_bytecode, .text = "Text 1 of the constant data is not valid UTF-8.", .path = ""},
+        {.kind = load_error_kind::invalid_bytecode, .text = "Text 3 of the constant data is not valid UTF-8.", .path = ""}
+    };
+    EXPECT_EQ(program_checker::find_errors(program), expected);
+}

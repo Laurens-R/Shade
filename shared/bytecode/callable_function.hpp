@@ -13,6 +13,8 @@ namespace shade {
     struct callable_function {
         function_declaration declaration{};
         function_number function{};
+
+        bool operator==(const callable_function &) const = default;
     };
 } // shade
 

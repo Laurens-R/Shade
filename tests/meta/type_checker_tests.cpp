@@ -15,11 +15,13 @@
 #include <gtest/gtest.h>
 
 #include <compiler/frontend/ast/ast_node.hpp>
+#include <compiler/frontend/ast/variable_identity.hpp>
 #include <compiler/frontend/lang/ops_and_actions.hpp>
 #include <compiler/frontend/lexer/language_token.hpp>
 #include <compiler/frontend/lexer/token_kind.hpp>
 #include <compiler/frontend/meta/function_definition.hpp>
 #include <compiler/frontend/meta/function_type.hpp>
+#include <compiler/frontend/meta/generated_origin.hpp>
 #include <compiler/frontend/meta/module_definition.hpp>
 #include <compiler/frontend/meta/program_structure.hpp>
 #include <compiler/frontend/meta/type_checker.hpp>
@@ -304,6 +306,90 @@ TEST_F(type_checker_tests, assignment_target) {
         EXPECT_EQ(get_reason(ops_and_actions::reference_assignment, target), for_address);
         EXPECT_EQ(get_reason(ops_and_actions::move_assignment, target), for_address);
     }
+}
+
+//see /docs/compiler/code-analysis.md#methods-that-change-a-const
+TEST_F(type_checker_tests, part_of_a_constant_or_of_this) {
+    type_expression constant_point = {.type = &point_type, .is_const = true};
+    type_expression constant_reference = {.type = &point_type, .is_const = true, .is_ref = true};
+    type_expression reference = {.type = &point_type, .is_ref = true};
+    type_expression pointer = {.type = &point_type, .pointer_count = 1};
+    type_expression fixed_array = type_expression::create_array({{.size = 2}}, point_value, false, false);
+    type_expression dynamic_array = type_expression::create_array({{.is_dynamic = true}}, point_value, true, false);
+    type_expression text = {.type = string_type};
+    type_expression character = {.type = program.get_type_definition("char")};
+
+    const auto create_element = [](const ast_node &array, type_expression &type) {
+        auto node = create_node(type, ast_node_types::subscript);
+        node.add_child_node(array);
+
+        return node;
+    };
+
+    struct value_parts {
+        ast_node value;
+        /// Whether the value is a part of the value that it was made from.
+        bool is_part;
+        /// Whether it is stored there, also if it refers to something else.
+        bool is_stored;
+    };
+
+    const auto create_values = [&](const ast_node &whole) {
+        return std::vector<value_parts>{
+            {create_member(whole, i32_value), true, true},
+            {create_member(create_member(whole, point_value), i32_value), true, true},
+            {create_element(create_member(whole, fixed_array), point_value), true, true},
+            {create_member(whole, reference), false, true},
+            {create_member(whole, pointer), false, true},
+            {create_member(whole, dynamic_array), false, true},
+            {create_member(create_member(whole, reference), i32_value), false, false},
+            {create_element(create_member(whole, dynamic_array), point_value), false, false},
+            {create_element(create_member(whole, text), character), false, false}
+        };
+    };
+
+    for (auto *const type : {&constant_point, &constant_reference}) {
+        EXPECT_TRUE(type_checker::is_constant_variable(create_node(*type)));
+
+        for (const auto &[value, is_part, is_stored] : create_values(create_node(*type))) {
+            EXPECT_EQ(type_checker::is_constant_variable(value), is_part);
+        }
+    }
+
+    const auto this_value = create_node(reference, ast_node_types::this_reference);
+    EXPECT_FALSE(type_checker::is_constant_variable(this_value));
+    EXPECT_TRUE(type_checker::is_part_of_this(this_value, nullptr));
+    EXPECT_FALSE(type_checker::is_stored_in_this(this_value, nullptr));
+
+    for (const auto &[value, is_part, is_stored] : create_values(this_value)) {
+        EXPECT_FALSE(type_checker::is_constant_variable(value));
+        EXPECT_EQ(type_checker::is_part_of_this(value, nullptr), is_part);
+        EXPECT_EQ(type_checker::is_stored_in_this(value, nullptr), is_stored);
+    }
+
+    //only the instance knows whether such a field is a reference
+    const auto generic_field = create_member(this_value, generic_value);
+    EXPECT_FALSE(type_checker::is_part_of_this(generic_field, nullptr));
+    EXPECT_TRUE(type_checker::is_stored_in_this(generic_field, nullptr));
+    EXPECT_FALSE(type_checker::is_part_of_this(ast_node{}, nullptr));
+}
+
+//see /docs/compiler/code-analysis.md#methods-that-change-a-const
+TEST_F(type_checker_tests, field_without_this) {
+    auto method = shade::function_definition::create("point::move_by", true);
+    auto field = create_node(i32_value);
+    field.variable = shade::variable_identity::create_field(0);
+    EXPECT_TRUE(type_checker::is_part_of_this(field, &method));
+    EXPECT_FALSE(type_checker::is_part_of_this(field, nullptr));
+
+    //in a lambda, this is something that the lambda has captured
+    method.generated_from = shade::generated_origin{.kind = shade::generated_kind::lambda};
+    EXPECT_FALSE(type_checker::is_part_of_this(field, &method));
+
+    auto local = create_node(i32_value);
+    local.variable = {.kind = shade::variable_kind::local, .index = 0};
+    method.generated_from.reset();
+    EXPECT_FALSE(type_checker::is_part_of_this(local, &method));
 }
 
 //see /docs/language/types/type-expressions.md#modifiers

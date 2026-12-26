@@ -1,0 +1,274 @@
+{
+    "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+    "name": "Shade",
+    "scopeName": "source.shade",
+    "patterns": [
+        {
+            "include": "#comments"
+        },
+        {
+            "include": "#imports"
+        },
+        {
+            "include": "#strings"
+        },
+        {
+            "include": "#characters"
+        },
+        {
+            "include": "#numbers"
+        },
+        {
+            "include": "#booleans"
+        },
+        {
+            "include": "#attributes"
+        },
+        {
+            "include": "#declarations"
+        },
+        {
+            "include": "#reserved_words"
+        },
+        {
+            "include": "#calls"
+        },
+        {
+            "include": "#operators"
+        }
+    ],
+    "repository": {
+        "comments": {
+            "patterns": [
+                {
+                    "name": "comment.line.double-slash.shade",
+                    "match": "//.*$"
+                },
+                {
+                    "include": "#block_comment"
+                }
+            ]
+        },
+        "block_comment": {
+            "name": "comment.block.shade",
+            "begin": "/\\*",
+            "end": "\\*/",
+            "patterns": [
+                {
+                    "include": "#block_comment"
+                }
+            ]
+        },
+        "imports": {
+            "name": "meta.import.shade",
+            "begin": "\\b(import)\\b\\s*(?=\\\")",
+            "beginCaptures": {
+                "1": {
+                    "name": "keyword.control.import.shade"
+                }
+            },
+            "end": "(?<=\\\")",
+            "patterns": [
+                {
+                    "name": "string.quoted.double.shade",
+                    "begin": "(\\\")(\\$(?:project|lib)(?=/))?",
+                    "beginCaptures": {
+                        "1": {
+                            "name": "punctuation.definition.string.begin.shade"
+                        },
+                        "2": {
+                            "name": "variable.language.shade"
+                        }
+                    },
+                    "end": "\"",
+                    "endCaptures": {
+                        "0": {
+                            "name": "punctuation.definition.string.end.shade"
+                        }
+                    },
+                    "patterns": [
+                        {
+                            "include": "#escapes"
+                        }
+                    ]
+                }
+            ]
+        },
+        "strings": {
+            "name": "string.quoted.double.shade",
+            "begin": "\"",
+            "beginCaptures": {
+                "0": {
+                    "name": "punctuation.definition.string.begin.shade"
+                }
+            },
+            "end": "\"",
+            "endCaptures": {
+                "0": {
+                    "name": "punctuation.definition.string.end.shade"
+                }
+            },
+            "patterns": [
+                {
+                    "include": "#escapes"
+                }
+            ]
+        },
+        "characters": {
+            "name": "string.quoted.single.shade",
+            "match": "'(?:(\\\\(?:[ntr0\\\\\\\"']|x[0-7][0-9A-Fa-f]|u\\{[0-9A-Fa-f]+\\}))|[^'\\\\])'",
+            "captures": {
+                "1": {
+                    "name": "constant.character.escape.shade"
+                }
+            }
+        },
+        "escapes": {
+            "patterns": [
+                {
+                    "name": "constant.character.escape.shade",
+                    "match": "\\\\(?:[ntr0\\\\\\\"']|x[0-7][0-9A-Fa-f]|u\\{[0-9A-Fa-f]+\\})"
+                },
+                {
+                    "name": "invalid.illegal.escape.shade",
+                    "match": "\\\\."
+                }
+            ]
+        },
+        "numbers": {
+            "patterns": [
+                {
+                    "name": "constant.numeric.hexadecimal.shade",
+                    "match": "\\b0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*\\b"
+                },
+                {
+                    "name": "constant.numeric.binary.shade",
+                    "match": "\\b0b[01](?:_?[01])*\\b"
+                },
+                {
+                    "name": "constant.numeric.float.shade",
+                    "match": "\\b[0-9](?:_?[0-9])*(?:\\.[0-9](?:_?[0-9])*(?:[eE][+-]?[0-9](?:_?[0-9])*)?|[eE][+-]?[0-9](?:_?[0-9])*)\\b"
+                },
+                {
+                    "name": "constant.numeric.integer.shade",
+                    "match": "\\b[0-9](?:_?[0-9])*\\b"
+                }
+            ]
+        },
+        "booleans": {
+            "name": "constant.language.boolean.shade",
+            "match": "\\b(?i:true|false)\\b"
+        },
+        "attributes": {
+            "match": "(@)\\s*([A-Za-z_][A-Za-z0-9_]*)",
+            "captures": {
+                "1": {
+                    "name": "punctuation.definition.decorator.shade"
+                },
+                "2": {
+                    "name": "entity.name.function.decorator.shade"
+                }
+            }
+        },
+        "declarations": {
+            "patterns": [
+                {
+                    "match": "\\b(func)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+                    "captures": {
+                        "1": {
+                            "name": "storage.type.shade"
+                        },
+                        "2": {
+                            "name": "entity.name.function.shade"
+                        }
+                    }
+                },
+                {
+                    "match": "\\b(struct)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+                    "captures": {
+                        "1": {
+                            "name": "storage.type.shade"
+                        },
+                        "2": {
+                            "name": "entity.name.type.struct.shade"
+                        }
+                    }
+                },
+                {
+                    "match": "\\b(enum)(?:\\s+([ui](?:8|16|32|64)))?\\s+([A-Za-z_][A-Za-z0-9_]*)",
+                    "captures": {
+                        "1": {
+                            "name": "storage.type.shade"
+                        },
+                        "2": {
+                            "name": "support.type.shade"
+                        },
+                        "3": {
+                            "name": "entity.name.type.enum.shade"
+                        }
+                    }
+                },
+                {
+                    "match": "\\b(module)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+                    "captures": {
+                        "1": {
+                            "name": "storage.type.shade"
+                        },
+                        "2": {
+                            "name": "entity.name.namespace.shade"
+                        }
+                    }
+                }
+            ]
+        },
+        "reserved_words": {
+            "comment": "tests/vscode/extension_tests.cpp compares these words with those of the compiler, so each expression is only a list of words.",
+            "patterns": [
+                {
+                    "name": "keyword.control.shade",
+                    "match": "\\b(if|else|for|foreach|in|while|break|continue|return|exit)\\b"
+                },
+                {
+                    "name": "keyword.control.import.shade",
+                    "match": "\\b(import)\\b"
+                },
+                {
+                    "name": "storage.type.shade",
+                    "match": "\\b(module|struct|enum|func|var|constructor|destructor)\\b"
+                },
+                {
+                    "name": "storage.modifier.shade",
+                    "match": "\\b(private|owned|const|ref|ptr)\\b"
+                },
+                {
+                    "name": "keyword.operator.word.shade",
+                    "match": "\\b(new|sizeof)\\b"
+                },
+                {
+                    "name": "support.function.shade",
+                    "match": "\\b(length|byte_length|substring)\\b"
+                },
+                {
+                    "name": "support.type.shade",
+                    "match": "\\b(bool|char|string|u8|u16|u32|u64|i8|i16|i32|i64|f32|f64)\\b"
+                },
+                {
+                    "name": "variable.language.shade",
+                    "match": "\\b(this)\\b"
+                },
+                {
+                    "name": "constant.language.shade",
+                    "match": "\\b(null)\\b"
+                }
+            ]
+        },
+        "calls": {
+            "name": "entity.name.function.shade",
+            "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*(?:<[^<>()]*(?:<[^<>()]*>[^<>()]*)*>)?\\s*\\()"
+        },
+        "operators": {
+            "name": "keyword.operator.shade",
+            "match": "->|<-|:==|:=|!==|<<=|>>=|&&|\\|\\||\\+\\+|--|\\.\\.\\.|[-+*/%&|^=!<>]=|[-+*/%&|^~=!<>?]|(?<!:):(?!:)"
+        }
+    }
+}

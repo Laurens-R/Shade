@@ -20,6 +20,7 @@
 #include "instance_origin.hpp"
 #include "name_table.hpp"
 #include "source_position.hpp"
+#include "source_range.hpp"
 #include "type_error.hpp"
 #include "type_expression.hpp"
 #include "variable_definition.hpp"
@@ -36,6 +37,8 @@ namespace shade {
         std::shared_ptr<ast_node> default_value;
         /// The first token after the declaration.
         size_t declaration_end_token_index = 0;
+        /// Line 0 if there is no valid name, or if the parameter is not in the source.
+        source_position name_position;
         /// Whether an error has been logged for the declaration.
         bool has_errors = false;
     };
@@ -60,6 +63,10 @@ namespace shade {
         std::shared_ptr<std::vector<ast_node>> ast;
         module_definition *related_module = nullptr;
         parsed_ranges *related_token_capture = nullptr;
+        /// The name in the source, or the keyword of a constructor or destructor. An instance has that of its template. Line 0 for a generated function.
+        source_position name_position;
+        /// Also set for a lambda. An instance has that of its template.
+        source_range range;
         type_definition *related_type = nullptr;
         type_expression return_type{};
         /// The type of `this`. Void outside a method.

@@ -19,6 +19,7 @@
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_program.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
+#include <shared/bytecode/c_type.hpp>
 #include <shared/bytecode/function_builder.hpp>
 #include <shared/bytecode/runtime_function.hpp>
 #include <shared/limits.hpp>
@@ -145,6 +146,34 @@ TEST(runtime, errors_while_loading) {
     EXPECT_EQ(loaded.error().size(), 1);
     EXPECT_EQ(get_logic_error([&] { (void) runtime.run(); }), "runtime: `run` needs a program that has been loaded.");
     EXPECT_EQ(get_logic_error([&] { (void) runtime.load({}); }), "runtime: `load` can only be called once.");
+}
+
+TEST(runtime, wrong_bytecode_gives_an_error_before_the_backend_uses_it) {
+    built_function slot;
+    slot.builder.add_slot(8, 3);
+    slot.builder.block_ends.return_values();
+
+    shade::bytecode_program text;
+    text.constant_data = {"\xFF"};
+
+    //a function of the host without parameters that is called with an argument
+    built_function call({.parameters = {bytecode_type::i32}});
+    call.program.external_functions = {{.declaration = {.path = "draw"}, .c_signature = {.has_variable_arguments = true}}};
+    call.set_position();
+    call.builder.calls.call_external(shade::external_function_number{0}, {call.parameter(0)}, {shade::c_type::i32});
+    call.builder.block_ends.return_values();
+
+    for (const auto &program : {slot.program, text, call.program}) {
+        runtime runtime;
+
+        if (!program.external_functions.empty()) {
+            runtime.add_function<+[] { }>("draw");
+        }
+
+        const auto loaded = runtime.load(program);
+        ASSERT_FALSE(loaded.has_value());
+        EXPECT_EQ(loaded.error().front().kind, shade::load_error_kind::invalid_bytecode) << loaded.error().front().text;
+    }
 }
 
 TEST(runtime, methods_that_are_not_allowed) {

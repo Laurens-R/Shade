@@ -329,6 +329,7 @@ namespace shade {
         const auto body = range_scanner::scan_body(tokens, body_range->from_token_index, body_range->to_token_index, context);
         const auto &last_token = tokens[body_range->to_token_index];
         method.end_of_body = last_token.position;
+        method.range = {.start = first_token.position, .end = last_token.position};
         method.ast = std::make_shared<std::vector<ast_node>>(body_parser::parse_body(body, tokens, context, host_type::function, &method, false));
 
         if (!has_capture_list) {

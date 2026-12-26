@@ -88,7 +88,7 @@ Every text that is made in Shade is valid: literals are, joining valid texts giv
 
 ## The command
 
-The `shade` command also registers `print(string)` and `print(char)`. It writes the bytes as they are, and a new line. Passing a string by value does not copy its text, so no version with a `const ref string` is needed. A null string is a runtime error.
+The `shade` command and `shade-run` also register `print(string)` and `print(char)`. These write the bytes as they are, and a new line. Passing a string by value does not copy its text, so no version with a `const ref string` is needed. A null string is a runtime error.
 
 ## Classes
 

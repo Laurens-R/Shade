@@ -24,6 +24,8 @@ namespace shade {
         std::string path;
         size_t size = 0;
         size_t alignment = 1;
+
+        bool operator==(const module_variable &) const = default;
     };
 
     /// A complete program. It does not refer to the source or to anything else of the compiler. See /docs/compiler/code-generation/bytecode.md#parts-of-a-program.
@@ -60,6 +62,8 @@ namespace shade {
         std::vector<std::string> files;
         /// Whether the runtime must do the checks that only a debug build has.
         bool is_debug_build = false;
+
+        bool operator==(const bytecode_program &) const = default;
     };
 } // shade
 

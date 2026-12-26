@@ -266,6 +266,7 @@ A verifier checks whether the bytecode of a function is correct. It runs in the 
 - Each block ends with one of the instructions for that, and has no others of them.
 - Every number refers to something that exists.
 - Each check and each call has a position.
+- Only an external function of C has a `c_signature`, so only a call of such a function can have variable arguments. The alignment of a struct in it is at most 8. See [External functions](external-functions.md#verification).
 - The start function and the end function have no parameters and no results.
 - The functions for releasing and creating values, which the host uses, have the parameters that belong to them. *Release an object* exists if a struct in the list needs a release, or if the host can use a function type. *Release a value of the host* exists if there is a function for such a type.
 - The signature of a host function, of a function that the host can call, of the functions for a value of the host and of a constructor in a struct description fits the types in its declaration. `host_function_verifier` checks this.

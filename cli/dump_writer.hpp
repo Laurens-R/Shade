@@ -8,9 +8,11 @@
 #include <string_view>
 
 namespace shade {
-    /// Writes a dump of the command to a file. See /docs/runtime/loading-and-running.md#writing-a-dump.
+    /// Writes a dump or the bytecode file of the command. See /docs/runtime/loading-and-running.md#writing-a-dump.
     class dump_writer {
         public:
+            static constexpr std::string_view error_text = "The file cannot be written.";
+
             /// Replaces the file if it exists. Returns whether everything has been written.
             [[nodiscard]] static bool write(std::string_view path, std::string_view text);
     };

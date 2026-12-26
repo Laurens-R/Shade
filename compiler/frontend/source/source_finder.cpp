@@ -24,7 +24,7 @@ namespace shade {
     }
 
     source_finder::source_finder(const compile_options &options)
-        : p_import_folder(options.import_folder) {
+        : p_import_folder(options.import_folder), p_open_files(options.open_files) {
         if (!options.project_folder.empty()) {
             p_project_folder = options.project_folder;
         }
@@ -90,15 +90,19 @@ namespace shade {
         return not_found;
     }
 
-    std::optional<cstring> source_finder::read(const std::filesystem::path &path) {
+    std::optional<cstring> source_finder::read(const std::filesystem::path &real_path) const {
+        if (const auto open_file = p_open_files.find(real_path.native()); open_file != p_open_files.end()) {
+            return open_file->second;
+        }
+
         std::error_code error;
 
         //a directory can be opened on macOS, but not read
-        if (std::filesystem::is_directory(path, error)) {
+        if (std::filesystem::is_directory(real_path, error)) {
             return std::nullopt;
         }
 
-        std::ifstream file(path, std::ios::binary);
+        std::ifstream file(real_path, std::ios::binary);
 
         if (!file) {
             return std::nullopt;
@@ -107,6 +111,13 @@ namespace shade {
         const std::string text(std::istreambuf_iterator(file), {});
 
         return cstring(std::string_view(text));
+    }
+
+    std::filesystem::path source_finder::get_real_path(const std::filesystem::path &path) {
+        std::error_code error;
+        auto real_path = std::filesystem::canonical(path, error);
+
+        return error ? path : real_path;
     }
 
     std::filesystem::path source_finder::get_path(const std::string_view text) {

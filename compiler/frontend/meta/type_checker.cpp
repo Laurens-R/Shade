@@ -19,6 +19,7 @@
 
 #include "../../../shared/utils/cstring.hpp"
 #include "../ast/ast_node.hpp"
+#include "../ast/variable_identity.hpp"
 #include "../compiler_exception.hpp"
 #include "../lang/ops_and_actions.hpp"
 #include "../lang/path_utils.hpp"
@@ -286,23 +287,9 @@ namespace shade {
             return value.type == ast_node_types::variable_reference || is_part(value);
         }
 
-        /// Whether the value is a constant, or a part of one.
-        bool is_constant_variable(const ast_node &value) {
-            const auto *type = value.related_type_expression;
-
-            if (type != nullptr && type->is_const) {
-                return true;
-            }
-
-            //what a reference refers to is not a part of the constant that contains the reference
-            const bool is_stored_elsewhere = type != nullptr && is_reference(*type);
-
-            return is_part(value) && !is_stored_elsewhere && is_constant_variable(value.get_child_node(0));
-        }
-
         /// Whether the variable, field or element itself cannot change. A reference is a part of the constant that contains it, but the value that it refers to is not.
         bool is_in_constant(const ast_node &value) {
-            return is_constant_variable(value) || (is_part(value) && is_constant_variable(value.get_child_node(0)));
+            return type_checker::is_constant_variable(value) || (is_part(value) && type_checker::is_constant_variable(value.get_child_node(0)));
         }
 
         bool is_new_value(const ast_node &value);
@@ -343,7 +330,7 @@ namespace shade {
             }
 
             //C receives the address of the elements, which stay constant
-            type.is_const = type.is_const || is_constant_variable(value);
+            type.is_const = type.is_const || type_checker::is_constant_variable(value);
             type.is_owned = type.is_owned && gives_owner_away(argument);
 
             return type;
@@ -413,7 +400,7 @@ namespace shade {
 
         /// Whether a `ref` or `ptr` can refer to a value of the same type. See /docs/language/functions.md#passing-arguments.
         bool can_be_referred_to(const ast_node &value, const type_expression &target) {
-            if (!target.is_const && is_constant_variable(value)) {
+            if (!target.is_const && type_checker::is_constant_variable(value)) {
                 return false;
             }
 
@@ -491,7 +478,7 @@ namespace shade {
             }
 
             auto borrowed_type = type.get_borrowed_type();
-            const bool needs_constant = borrowed_type.is_const || is_constant_variable(value);
+            const bool needs_constant = borrowed_type.is_const || type_checker::is_constant_variable(value);
             borrowed_type.is_const = target.is_const;
 
             return (!needs_constant || target.is_const) && is_same_type(borrowed_type, target.get_borrowed_type());
@@ -1126,7 +1113,7 @@ namespace shade {
             const bool is_lent = target.is_dynamic_array() && !target.is_owned && type.is_array();
             const bool is_same = is_lent ? refers_to_same_type(type.get_borrowed_type(), target) : refers_to_same_type(type, target) && type.pointer_count <= 1 && target.pointer_count <= 1;
 
-            if (is_same && !target.is_const && is_constant_variable(value)) {
+            if (is_same && !target.is_const && type_checker::is_constant_variable(value)) {
                 return fail(type_error_reason::constant_reference, &value, target.get_name());
             }
 
@@ -1495,6 +1482,46 @@ namespace shade {
         const auto *const text_type = value.type == ast_node_types::subscript ? value.get_child_node(0).related_type_expression : nullptr;
 
         return text_type != nullptr && is_string(*text_type);
+    }
+
+    bool type_checker::is_constant_variable(const ast_node &value) {
+        const auto *type = value.related_type_expression;
+
+        if (type != nullptr && type->is_const) {
+            return true;
+        }
+
+        //what a reference refers to is not a part of the constant that contains the reference
+        const bool is_stored_elsewhere = type != nullptr && is_reference(*type);
+
+        return is_part(value) && !is_stored_elsewhere && is_constant_variable(value.get_child_node(0));
+    }
+
+    bool type_checker::is_stored_in_this(const ast_node &value, const function_definition *function) {
+        if (value.type == ast_node_types::variable_reference) {
+            //such a field in a lambda is one of the lambda itself. A field of `this` is always a part of `this` there.
+            return value.variable.kind == variable_kind::field && function != nullptr && !function->is_lambda();
+        }
+
+        return is_part(value) && is_part_of_this(value.get_child_node(0), function);
+    }
+
+    bool type_checker::is_part_of_this(const ast_node &value, const function_definition *function) {
+        if (value.type == ast_node_types::this_reference) {
+            return true;
+        }
+
+        //without a reference in both branches, the result is a copy
+        if (value.type == ast_node_types::conditional_expression) {
+            const auto *type = value.related_type_expression;
+            return type != nullptr && is_reference(*type) && std::ranges::any_of(get_branches(value), [function](const ast_node *branch) { return is_part_of_this(*branch, function); });
+        }
+
+        //what a reference refers to is not a part of the struct that contains the reference
+        const auto *type = value.related_type_expression;
+        const bool is_stored_elsewhere = type == nullptr || is_type_unknown(value) || is_reference(*type);
+
+        return !is_stored_elsewhere && is_stored_in_this(value, function);
     }
 
     bool type_checker::takes_type(const ast_node &value, const type_expression &target) {

@@ -30,6 +30,9 @@ Update this table in the same change as the code or the test run. It is how one 
 | the optimizer | all 3411 tests passed on 2026-12-26, in debug and release | never built. On the Mac, compiled only. The passes are the same for every platform, but the backend gets other bytecode in a release build. If a test fails only in release, run `bytecode_optimizer.*` first. |
 | the new folders `compiler/frontend`, `compiler/backend` and `cli` | all 3494 tests passed on 2026-12-26, in debug and release, not committed yet | never built. On the Mac, compiled only. Only files, includes and `CMakeLists.txt` changed. |
 | the options of the command, with the dumps | all 3525 tests passed on 2026-12-26, in debug and release, not committed yet | never built. On the Mac, compiled only. If a test fails, look first at the paths in `argument_parser.*` and `command_dump.*`. |
+| bytecode files, `shade_runtime`, `shade-run`, `--out` and `--compile` | all 3640 tests passed on 2026-12-26, in debug and release, not committed yet | never built. On the Mac, compiled only, without `shared/runtime/platform/windows`. See [What to check](#what-to-check-for-standalone-programs). |
+| the language server `shade-lsp` | all 3851 tests passed on 2026-12-26, in debug and release, not committed yet | never built. On the Mac, compiled only, without `integrations/lsp/platform/windows`. Run `document_uri.*` and `language_server_process.*` first: they show whether drive letters and the bytes of stdin and stdout are right. |
+| the extension in `integrations/vscode` | `npm test` and `npm run test:editor` with VSCodium 1.143 passed on 2026-12-26, not committed yet | never tried. Run both. Check above all a path with a space or a drive letter in *Run*, and F5 in the folder of the extension. |
 | `backend`, steps 1 to 5 of the [order of building](../docs/compiler/code-generation/backend.md#order-of-building) | 132 tests passed on 2026-12-23 | never built. On the Mac, the code and the tests are compiled only. |
 
 Write in a cell: the result, the date and the commit. For x64 code that has only been compiled, write `compiled only`. Never write that x64 works because the tests on macOS pass.
@@ -130,11 +133,11 @@ These parts are only checked by reading, and are the least certain:
 - Two results of a function, in `x64/processor_registers.cpp`.
 - `xorps` and `andpd` when `asmjit` has moved a number to the stack.
 - MSVC has never compiled the tests. Some lambdas use a `constexpr` variable without capturing it, which it can reject.
-- `cli/platform/windows/command_folder.cpp` has never been compiled. The tests `command_folder.*` and `command.lib_folder_is_next_to_the_command` check it.
+- `shared/runtime/platform/windows/executable_path.cpp` has never been compiled. The tests `executable_path.*`, `command_folder.*` and `command.lib_folder_is_next_to_the_command` check it.
 - Some tests of `source_loader` make symbolic links. Windows only allows that for an administrator or in developer mode, so turn that on first.
 - `runtime/platform/windows/shared_library.cpp` has never been compiled. The tests `library_finder.*` and `c_function_programs.*` check it.
 - `call_c` in `x64/c_call_operations.cpp`, mostly the variable arguments: Windows needs a floating-point one in both kinds of registers. The tests `c_call_operations.*` check it. The address of the function is in a stack slot there, because `asmjit` writes to integer registers just before the call.
-- Structs for C, in `x64/c_struct_passing.cpp` and `x64/c_call_operations.cpp`. The tests `c_struct_calls.*` compare them with the C compiler. A struct that is passed by its address is copied to a multiple of 16 bytes: no test notices if that is wrong, so check it in the debugger.
+- Structs for C, in `x64/c_struct_passing.cpp` and `x64/c_call_operations.cpp`. The tests `c_struct_calls.*` compare them with the C compiler. A struct that is passed by its address is copied to a multiple of 16 bytes: no test notices if that is wrong, so check it in the debugger. `external_call_lowering.c_function_with_a_very_large_struct*` check structs of 4 GiB and a few bytes more.
 - `runtime/platform/windows/type_name.cpp` has never been compiled. The tests `host_types.*` use it.
 - `tests/c_library` must also be built by MSVC. It uses only a macro for its many structs, and nothing of Clang.
 - Shared stack slots for calls, in `compiler/backend/targets/native/machine/x64/c_call_operations.cpp`. The tests `tests/backend/machine/shared_slots_tests.cpp` check that the copies of several structs in one call do not overlap. Run these before `c_struct_calls.*`.
@@ -147,6 +150,24 @@ These parts are only checked by reading, and are the least certain:
 - `return_address` in `x64/function_operations.cpp`: it reads the 8 bytes behind the stored `rbp`. Run `function_operations.return_address` first, and then `failure_exits.*`. If only the cases with 30 or more parameters of the type `i64` fail, `asmjit` reads a parameter that stays on the stack at a wrong distance from `rbp`. It did that on ARM64, where `stack_parameter_pass` corrects it. For x64, the distance in `FuncFrame::finalize` is right according to the source: 16 bytes, for the old `rbp` and the return address.
 - A function without an object parameter that is called with one: `function_operations.function_ignores_an_object` and `parameter_passing.*`. With 4 or more parameters, the object is on the stack on Windows, above the 32 bytes that the caller keeps free. With exactly 31 parameters and an object, a call uses all 32 places of `asmjit`.
 - For part 2: whether `ucrtbase.dll` and `msvcrt.dll` have the functions in the examples of the [specification](../docs/language/functions.md#libraries-for-each-platform). This was written from memory. Also whether the output of `printf` and `print` stays in order, because `msvcrt` has its own buffer.
+
+### What to check for standalone programs
+
+The code for Windows of the [standalone executable](../docs/runtime/standalone-programs.md#on-windows) has never been tried. `shared/runtime/platform/windows/embedded_program.cpp` has never been compiled, not even on the Mac. Run `embedded_program.*` and `embedded_program_windows.*` first, and then the tests that start a process.
+
+| Subject | What to check |
+|---|---|
+| A file without a signature | `ImageEnumerateCertificates` can fail or give 0. Both must mean that there is nothing to remove. |
+| A file that is not an executable | `find` must give "no bytecode", and not an error. It only knows `ERROR_BAD_EXE_FORMAT` and `ERROR_FILE_INVALID` from `LoadLibraryExW`, but there can be others. `add` must give an error. |
+| An executable without the resource | `FindResourceExW` must give one of the four errors in `read_bytecode`. |
+| Removing a real signature | No test does this, because `shade-run.exe` has no signature. Sign a copy with `signtool` and a test certificate, use it as `shade-run.exe` for `--compile`, and run the result. |
+| Signing afterwards | Sign a standalone executable with `signtool`. `signtool verify /pa` must accept it if the certificate is trusted, and it must still run its own bytecode. |
+| `executable_path` | a path with other characters than ASCII, one longer than 260 characters, and a start through a symbolic link |
+| Starting processes in tests | the output, the exit code, arguments with spaces, and a path without `.exe` |
+| Replacing a file | `--compile` to an executable that is running must give the error that the file cannot be written, and leave no temporary folder. |
+| Arguments with other characters than ASCII | `shade` and `shade-run` read them as UTF-8, but `main` gets them in the code page of the computer. `shade-run spiël.sbc` probably does not find the file. `cli/main.cpp` had this before as well. |
+| A truncated executable with bytecode | The resource can then point past the end of the file, and reading it could crash. `embedded_program.part_of_an_executable_with_bytecode` checks this. |
+| A virus scanner | `EndUpdateResourceW` can fail now and then if a scanner has the new file open. It is not tried a second time. |
 
 ## Moving to the other machine
 

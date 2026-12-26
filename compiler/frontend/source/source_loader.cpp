@@ -5,7 +5,6 @@
 #include "source_loader.hpp"
 
 #include <format>
-#include <system_error>
 #include <utility>
 
 #include "../compile_context.hpp"
@@ -23,14 +22,13 @@ namespace shade {
     }
 
     void source_loader::open(const cstring &source, const file_number number, const uint32_t part, const std::optional<std::filesystem::path> &folder) {
-        p_open_files.push_back({.number = number, .folder = folder, .tokens = lexer(source, part, p_tokens, p_context)});
+        p_open_files.push_back({.number = number, .folder = folder, .tokens = lexer(source, part, p_tokens, p_context), .last_import = {}});
     }
 
-    bool source_loader::register_file(const std::filesystem::path &path) {
-        std::error_code error;
-        const auto real_path = std::filesystem::canonical(path, error);
+    std::optional<std::filesystem::path> source_loader::register_file(const std::filesystem::path &path) {
+        const auto real_path = source_finder::get_real_path(path);
 
-        return p_loaded_files.insert(error ? path.native() : real_path.native()).second;
+        return p_loaded_files.insert(real_path.native()).second ? std::optional(real_path) : std::nullopt;
     }
 
     void source_loader::import_file(const source_position &position) {
@@ -54,11 +52,13 @@ namespace shade {
         }
 
         //before its own imports are performed, so that files that import each other do not go on forever
-        if (!register_file(*path)) {
+        const auto real_path = register_file(*path);
+
+        if (!real_path) {
             return;
         }
 
-        const auto source = source_finder::read(*path);
+        const auto source = p_finder.read(*real_path);
 
         if (!source) {
             log_missing_file(text->position, std::format("The file `{}` cannot be read.", text->value.to_std_string_view()));
@@ -66,13 +66,14 @@ namespace shade {
         }
 
         auto &sources = p_context.get_source_table();
-        const auto number = sources.add_file(source_finder::get_text(path->lexically_normal()));
+        const auto number = sources.add_file(source_finder::get_text(path->lexically_normal()), *real_path);
         open(*source, number, sources.add_part(number), path->parent_path());
     }
 
     std::optional<std::vector<language_token>> source_loader::read_open_files() {
         while (!p_open_files.empty()) {
             if (const auto import_position = p_open_files.back().tokens.read_until_import()) {
+                p_open_files.back().last_import = *import_position;
                 import_file(*import_position);
                 continue;
             }
@@ -81,7 +82,7 @@ namespace shade {
 
             if (!p_open_files.empty()) {
                 auto &importing_file = p_open_files.back();
-                importing_file.tokens.set_part(p_context.get_source_table().add_part(importing_file.number));
+                importing_file.tokens.set_part(p_context.get_source_table().add_part(importing_file.number, importing_file.last_import.line, importing_file.last_import.column));
             }
         }
 
@@ -89,9 +90,11 @@ namespace shade {
     }
 
     std::optional<std::vector<language_token>> source_loader::load_file(const cstring &path) {
-        p_context.get_source_table().set_main_file(path);
         const auto file_path = source_finder::get_path(path.to_std_string_view());
-        const auto source = source_finder::read(file_path);
+        //the first file, so it has not been loaded before
+        const auto real_path = register_file(file_path).value_or(file_path);
+        p_context.get_source_table().set_main_file(path, real_path);
+        const auto source = p_finder.read(real_path);
 
         if (!source) {
             //the error has no place in the source
@@ -100,7 +103,6 @@ namespace shade {
         }
 
         p_finder.set_main_folder(file_path.parent_path());
-        register_file(file_path);
         open(*source, file_number{0}, 0, file_path.parent_path());
 
         return read_open_files();

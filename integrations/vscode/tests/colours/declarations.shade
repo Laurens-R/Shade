@@ -1,0 +1,43 @@
+// SYNTAX TEST "source.shade" "declarations"
+
+import "$lib/json.shade";
+// <------ keyword.control.import.shade
+//     ^^^^^^^^^^^^^^^^^ string.quoted.double.shade
+//      ^^^^ variable.language.shade
+//                      ^ - string
+
+import "shapes/$lib.shade";
+//             ^^^^ string.quoted.double.shade - variable.language.shade
+
+private module shapes { }
+// <------- storage.modifier.shade
+//      ^^^^^^ storage.type.shade
+//             ^^^^^^ entity.name.namespace.shade
+
+struct box<T> { owned T value; }
+// <------ storage.type.shade
+//     ^^^ entity.name.type.struct.shade
+//              ^^^^^ storage.modifier.shade
+//                      ^^^^^ - entity.name
+
+enum u8 color { red }
+// <---- storage.type.shade
+//   ^^ support.type.shade
+//      ^^^^^ entity.name.type.enum.shade
+
+enum size { small }
+//   ^^^^ entity.name.type.enum.shade
+
+@external_c(library = "m")
+// <- punctuation.definition.decorator.shade
+//^^^^^^^^^ entity.name.function.decorator.shade
+func sqrt(ref f64 x) -> f64;
+// <---- storage.type.shade
+//   ^^^^ entity.name.function.shade
+//        ^^^ storage.modifier.shade
+//            ^^^ support.type.shade
+//                   ^^ keyword.operator.shade
+
+constructor(i32 a) { this.x = a; }
+// <----------- storage.type.shade
+//                   ^^^^ variable.language.shade

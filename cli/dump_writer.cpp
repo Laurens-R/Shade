@@ -7,7 +7,7 @@
 #include <fstream>
 #include <ios>
 
-#include "command_path.hpp"
+#include <shared/runtime/command_path.hpp>
 
 namespace shade {
     bool dump_writer::write(const std::string_view path, const std::string_view text) {

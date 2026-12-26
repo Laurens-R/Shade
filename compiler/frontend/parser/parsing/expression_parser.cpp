@@ -827,6 +827,7 @@ namespace shade {
 
         variable_definition variable;
         variable.name = name_token.text;
+        variable.name_position = name_token.position;
         variable.type_declaration = type;
         variable.is_in_block = scope.is_in_module_block;
         variable.declaration_end_token_index = statement.end_token_index;

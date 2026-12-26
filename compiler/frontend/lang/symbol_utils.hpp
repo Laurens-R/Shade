@@ -8,6 +8,8 @@
 #include <concepts>
 #include <cstdint>
 #include <optional>
+#include <span>
+#include <string_view>
 
 #include "shared/utils/cstring.hpp"
 
@@ -27,6 +29,9 @@ namespace shade {
             static constexpr bool is_identifier_character(const char character) {
                 return is_identifier_start(character) || is_digit(character);
             }
+
+            /// All keywords and the names of the primitive types, without the literals `true` and `false`.
+            static std::span<const std::string_view> get_reserved_words();
 
             static bool is_valid_identifier(const cstring &symbol);
 

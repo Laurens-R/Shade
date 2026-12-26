@@ -2,7 +2,7 @@
 
 The *host* is the C++ program that runs a Shade program. The `shade` command is a host, and so is an application that uses Shade for scripts. This document describes the C++ interface between the host and the runtime. The rules of the language are in [Exchanging values with the host](../language/functions.md#exchanging-values-with-the-host).
 
-The interface is only available in C++. The host and the runtime are built with the same compiler and the same version of the standard library.
+The interface is only available in C++. The host and the runtime are built with the same C++ compiler and the same version of the standard library. The host links the library [`shade_runtime`](standalone-programs.md#the-runtime-library). It does not need the compiler of Shade if it loads a [bytecode file](../compiler/code-generation/bytecode-file.md).
 
 ## Overview
 
@@ -26,12 +26,12 @@ const auto exit_code = runtime.run();           // std::expected<int32_t, shade:
 | Step | Method | What happens |
 |---|---|---|
 | 1. Register | `add_function`, `add_optional_function`, `add_library_folder`, `add_struct`, `add_enum` | The host tells what it supplies. Nothing is compared yet. |
-| 2. Load | `load` | The program is loaded, and compared with everything that was registered, see [Checks while loading](#checks-while-loading). |
+| 2. Load | `load`, `load_file` or `load_bytes` | The program is loaded from the result of the compiler, a file or [bytes in memory](standalone-programs.md#the-runtime-library), and compared with everything that was registered, see [Checks while loading](#checks-while-loading). |
 | 3. Run | `run` | The module-level statements run, and then `main`. The result is the exit code: 0, or the value of `exit`. |
 | 4. Call | `find_function` | Optional: the host calls functions of the program, see [Calling Shade](#calling-shade). |
 | 5. End | the destructor of `runtime` | The program ends, see [End of the program](#end-of-the-program). |
 
-Registering after `load`, or calling `load` or `run` twice, is an error in the host. It throws a `std::logic_error`. So does a call to a Shade function from outside the program before `run` has finished.
+What this document says about `load` also holds for the other two. Registering after `load`, loading twice, or calling `run` twice is an error in the host. It throws a `std::logic_error`. So does a call to a Shade function from outside the program before `run` has finished.
 
 ## Host functions
 
@@ -142,7 +142,8 @@ runtime.add_enum<color>("color");
 | Type is unknown | The path of a registered struct or enum does not exist in the program |
 | Struct is different | The size, the number of fields, or the name, type or offset of a field is not the same |
 | Enum is different | The integer type is not the same |
-| Invalid bytecode | The program cannot be read |
+| File cannot be read | `load_file` cannot open or read its file |
+| Invalid bytecode | The program is not correct, or the [bytecode file](../compiler/code-generation/bytecode-file.md#reading) is damaged or made by another build of Shade |
 | No memory left | There is not enough memory for the variables of the modules or for the code |
 
 After an error, the program cannot run.

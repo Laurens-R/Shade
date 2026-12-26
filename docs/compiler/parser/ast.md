@@ -179,6 +179,6 @@ The results of the parser refer to data that is owned by others:
 | `parser` | the code map | `related_token_capture` of modules, types and functions |
 | `compile_context` | the program structure and the diagnostics | `related_type` and `related_function_definition` of AST nodes |
 
-- The list of tokens and the `parser` must exist for as long as the program structure and the AST are used.
+- The list of tokens and the `parser` must exist for as long as the AST is used. The program structure can be used longer, but then only what [does not refer to them](../../integrations/lsp.md#what-stays-valid).
 - `first_mapping_pass` clears the code map. Calling it again makes every `related_token_capture` invalid.
 - A copy of an `ast_node` shares its children and arguments with the original.

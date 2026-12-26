@@ -295,3 +295,44 @@ TEST(source_loader, file_that_cannot_be_read) {
     //the search does not continue
     EXPECT_EQ(program.describe_errors(), "main.shade:1:8 The file `a.shade` cannot be read.\n");
 }
+
+TEST(source_loader, texts_of_the_host) {
+    const source_folder folder;
+    folder.add("main.shade", "disk");
+    folder.add("ui/a.shade", "disk");
+    std::filesystem::create_directory_symlink(folder.get("ui"), folder.get("link"));
+    const shade::compile_options options = {.open_files = {{folder.get("main.shade").native(), "import \"link/a.shade\"; host"}, {folder.get("ui/a.shade").native(), "host_a"}}};
+    loaded_program program(folder, "main.shade", options);
+    EXPECT_EQ(program.describe_errors(), "");
+    EXPECT_EQ(program.describe(), "host_a host");
+
+    //a file that has never been saved
+    folder.add("empty.shade", "");
+    const loaded_program new_file(folder, "new.shade", {.open_files = {{folder.get("new.shade").native(), "new"}}});
+    EXPECT_EQ(new_file.describe(), "new");
+}
+
+TEST(source_loader, real_paths_and_places) {
+    const source_folder folder;
+    folder.add("main.shade", "first\nimport \"link/a.shade\"; second\n  import \"ui/a.shade\"; third");
+    folder.add("ui/a.shade", "a");
+    std::filesystem::create_directory_symlink(folder.get("ui"), folder.get("link"));
+    loaded_program program(folder);
+    ASSERT_TRUE(program.tokens);
+    EXPECT_EQ(program.describe(), "first a second third");
+
+    //the second import adds nothing, so it does not start a part
+    const auto &sources = program.context.get_source_table();
+
+    for (const auto &token : *program.tokens) {
+        const auto &path = sources.get_path(token.position);
+        EXPECT_EQ(path, folder.get(token.text == "a" ? "ui/a.shade" : "main.shade"));
+        EXPECT_EQ(sources.find_position(path, token.position.line, token.position.column), token.position);
+    }
+
+    const auto main_file = folder.get("main.shade");
+    EXPECT_EQ(sources.find_position(main_file, 1, 6)->part, 0);
+    EXPECT_EQ(sources.find_position(main_file, 2, 1)->part, 2);
+    EXPECT_EQ(sources.find_position(main_file, 3, 30)->part, 2);
+    EXPECT_EQ(sources.find_position(folder.get("link/a.shade"), 1, 1), std::nullopt);
+}
