@@ -11,7 +11,8 @@ This document describes how the code of the [code generation](../code-generation
 | `compiler/frontend/optimize` | `lib_shade_compiler` | step 2: from bytecode to better bytecode, see [Optimizer](../optimizer.md). | `shared` |
 | `compiler/backend` | `lib_shade_backend` | steps 3 and 4: from bytecode to machine code | `shared`, `asmjit` |
 | `runtime` | `lib_shade_runtime` | loading and running a program, memory, strings, the host | `shared`, `backend` |
-| `shared/runtime` | `lib_shade_shared_runtime` | what `shade` and `shade-run` share, and the program `shade-run` itself, see [Standalone programs](../../runtime/standalone-programs.md#classes) | `shared`, `runtime` |
+| `lib/std/native` | `shade_std` | the C++ side of the [standard library](../../runtime/standard-library.md) | `shared`, `runtime` |
+| `shared/runtime` | `lib_shade_shared_runtime` | what `shade` and `shade-run` share, and the program `shade-run` itself, see [Standalone programs](../../runtime/standalone-programs.md#classes) | `shared`, `runtime`, `lib/std/native` |
 | `cli` | `lib_shade_command` | the `shade` command | `shared`, `compiler`, `runtime`, `shared/runtime` |
 | `integrations/lsp` | `lib_shade_lsp` | the [language server](../../integrations/lsp.md) for editors | `shared`, `compiler/frontend` |
 
@@ -21,6 +22,8 @@ This document describes how the code of the [code generation](../code-generation
      frontend    backend     |
         |           |        |
         |           runtime -+
+        |              |
+        |        lib/std/native
         |              |
         |        shared/runtime
         |         /         \
@@ -32,7 +35,7 @@ This document describes how the code of the [code generation](../code-generation
 - The names of the libraries `lib_shade_compiler`, for the frontend, `lib_shade_backend` and `lib_shade_command` do not follow the folders.
 - `integrations/lsp` is not in the drawing. It uses only `shared` and the frontend, and nothing uses it.
 - Only `lib_shade_backend` uses `asmjit`.
-- The libraries in the table are object libraries, which only group the sources. `shade_runtime` is a static library that contains everything needed to load and run bytecode: `lib_shade_shared`, `lib_shade_backend` and `lib_shade_runtime`. It brings `asmjit` with it, and contains nothing of the frontend, `cli` or `shared/runtime`. Every program links this library and never its parts: `shade`, `shade-run`, the tests, the benchmarks, and any other C++ program that is a [host](../../runtime/host-interface.md).
+- The libraries in the table are object libraries, which only group the sources. Only `shade_std` is a static library, because another host can link it too. `shade_runtime` is a static library that contains everything needed to load and run bytecode: `lib_shade_shared`, `lib_shade_backend` and `lib_shade_runtime`. It brings `asmjit` with it, and contains nothing of the frontend, `cli`, `shared/runtime` or the standard library. Every program links this library and never its parts: `shade`, `shade-run`, the tests, the benchmarks, and any other C++ program that is a [host](../../runtime/host-interface.md).
 - All [limits](limits.md) are constants in `shared/limits.hpp`, so that every project uses the same ones.
 
 ## Division into files

@@ -268,7 +268,11 @@ After `exit` or a runtime error, or if a value is left over, Shade no longer rel
 
 ## Functions of the command
 
-`shade` and [`shade-run`](standalone-programs.md#the-runtime-executable) both register `print` for each number type, `bool`, `char` and `string`, as optional functions:
+`shade` and [`shade-run`](standalone-programs.md#the-runtime-executable) both register the functions of the [standard library](standard-library.md#the-library-shade_std).
+
+### The function `print`
+
+The standard library has `print` for each number type, `bool`, `char` and `string`, as optional functions:
 
 ```shade
 @external_host
@@ -284,7 +288,9 @@ print(5);       // 5
 - `number_text` in `shared` makes this text, also for the [conversion to a `string`](strings.md#functions-for-the-generated-code).
 - Everything that is still waiting is written before an error, so that the order is correct.
 
-Both also add one folder to the folders for C libraries:
+### The folder for C libraries
+
+`shade` and `shade-run` both add one folder to the folders for C libraries:
 
 | Program | Folder |
 |---|---|
@@ -309,7 +315,7 @@ Both also add one folder to the folders for C libraries:
 | `runtime/libraries` | `library_finder` | Steps 1 to 4 of finding a C function. Keeps the libraries. |
 | | `c_function_finder` | Makes the target for each C function |
 | | `shared_library` | One library, with a `.cpp` file for each operating system in `runtime/platform` |
-| `shared/runtime` | `print_functions` | The functions for `print` |
+| `lib/std/native` | `print_functions` | The functions for `print` |
 
 `program_checker` keeps the steps that only need the bytecode.
 

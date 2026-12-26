@@ -7,6 +7,8 @@ The core project consists out of the following components (by folder name):
     - backend: turns the bytecode into something that can be run, with a folder for each [target](code-generation/code-organisation.md#targets). The only target now is machine code in memory.
 - runtime: the environment in which the generated machine code runs, for example for memory, strings and the host
 - shared: shared code between compiler and runtime. Its folder `runtime` is different: it contains `shade-run`, and what that shares with the `shade` command, see [Standalone programs](../runtime/standalone-programs.md#classes).
+- lib: the libraries for programs in Shade
+    - std: the [standard library](../runtime/standard-library.md), with `shade` for the files in Shade and `native` for the project `shade_std` in C++
 - cli: the `shade` command, with `main.cpp`, see [Loading and running](../runtime/loading-and-running.md#the-command)
 - integrations: what other programs need to work with Shade
     - lsp: the program `shade-lsp`, which gives editors information about the code, see [Language server](../integrations/lsp.md)

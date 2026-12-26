@@ -374,6 +374,17 @@ TEST(command, errors_in_an_imported_file) {
     expect_output({"--debug", path}, 0, imported_path + ":2: 1 block was not released.\n" + imported_path + ":3: 1 block was not released.\n");
 }
 
+TEST(command, lib_folder_contains_the_standard_library) {
+    const std::filesystem::path standard_library_folder = SHADE_TEST_STANDARD_LIBRARY_FOLDER;
+    const auto lib_folder = shade::command_folder::get() / "lib";
+    ASSERT_TRUE(std::filesystem::is_directory(lib_folder));
+
+    for (const auto &entry : std::filesystem::recursive_directory_iterator(standard_library_folder)) {
+        const auto copy = lib_folder / std::filesystem::relative(entry.path(), standard_library_folder);
+        EXPECT_TRUE(std::filesystem::exists(copy)) << copy;
+    }
+}
+
 TEST(command, lib_folder_is_next_to_the_command) {
     //the command of a test is the program with the tests
     const auto lib_folder = shade::command_folder::get() / "lib";

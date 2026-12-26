@@ -8,13 +8,13 @@
 #include <format>
 #include <iostream>
 
+#include <lib/std/native/standard_library.hpp>
 #include <runtime/memory/memory_origin.hpp>
 #include <runtime/runtime.hpp>
 #include <runtime/runtime_error.hpp>
 
 #include "command_exit_code.hpp"
 #include "command_path.hpp"
-#include "print_functions.hpp"
 
 namespace shade {
     namespace {
@@ -33,7 +33,7 @@ namespace shade {
 
     int32_t program_runner::run(const std::string &path, const load_function &load, std::ostream &errors) {
         runtime runtime;
-        print_functions::add(runtime);
+        standard_library::add(runtime);
         runtime.add_library_folder(std::filesystem::absolute(get_command_path(path)).parent_path());
 
         if (const auto loaded = load(runtime); !loaded) {

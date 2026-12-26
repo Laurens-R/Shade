@@ -116,7 +116,7 @@ If the host calls Shade again while Shade is running, the limit stays the same. 
 
 A program can use the codes 1 to 3 itself too. On macOS, only the lowest 8 bits of an exit code reach the shell.
 
-From part 2 on, a program can write with [`print`](external-functions.md#functions-of-the-command). Until then, its only output is its exit code.
+From part 2 on, a program can write with [`print`](external-functions.md#the-function-print). Until then, its only output is its exit code.
 
 ### Options
 

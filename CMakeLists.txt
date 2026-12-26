@@ -910,9 +910,13 @@ target_include_directories(shade_runtime PUBLIC ${PROJECT_SOURCE_DIR})
 target_compile_features(shade_runtime PUBLIC cxx_std_26)
 target_link_libraries(shade_runtime PRIVATE lib_shade_runtime lib_shade_backend lib_shade_shared asmjit::asmjit)
 
+#not built in the folder `lib` of the build, because `shade_lib` empties that one
+add_subdirectory(lib/std/native shade_std)
+
 #what `shade` and `shade-run` share. It uses the runtime, so it is not a part of `lib_shade_shared`
-add_library(lib_shade_shared_runtime OBJECT shared/runtime/command_exit_code.hpp shared/runtime/command_path.hpp shared/runtime/embedded_program.hpp shared/runtime/executable_path.hpp shared/runtime/print_functions.cpp shared/runtime/print_functions.hpp shared/runtime/program_runner.cpp shared/runtime/program_runner.hpp shared/runtime/runtime_command.cpp shared/runtime/runtime_command.hpp)
+add_library(lib_shade_shared_runtime OBJECT shared/runtime/command_exit_code.hpp shared/runtime/command_path.hpp shared/runtime/embedded_program.hpp shared/runtime/executable_path.hpp shared/runtime/program_runner.cpp shared/runtime/program_runner.hpp shared/runtime/runtime_command.cpp shared/runtime/runtime_command.hpp)
 target_include_directories(lib_shade_shared_runtime PUBLIC ${PROJECT_SOURCE_DIR})
+target_link_libraries(lib_shade_shared_runtime PUBLIC shade_std)
 
 if (APPLE)
     target_sources(lib_shade_shared_runtime PRIVATE shared/runtime/platform/macos/embedded_program.cpp shared/runtime/platform/macos/executable_path.cpp)
@@ -987,12 +991,26 @@ elseif (WIN32)
     target_sources(shade-lsp PRIVATE integrations/lsp/platform/windows/standard_input.cpp runtime/platform/windows/standard_output.cpp shared/runtime/platform/windows/executable_path.cpp)
 endif ()
 
+#the lib folder of `shade` and `shade-lsp`. It is emptied first, so that a file that was removed cannot be imported any longer
+add_custom_target(shade_lib
+        COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_FILE_DIR:shade>/lib
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/lib/std/shade $<TARGET_FILE_DIR:shade>/lib
+        COMMENT "Copying the standard library"
+        VERBATIM)
+add_dependencies(shade shade_lib)
+add_dependencies(shade-lsp shade_lib)
+
 #another project that adds this one only needs the programs and the library
 if (NOT PROJECT_IS_TOP_LEVEL)
     return()
 endif ()
 
 add_subdirectory(vendor/googletest)
+#it uses the folder `lib` by default, which only contains the standard library
+set_target_properties(gtest gtest_main gmock gmock_main PROPERTIES
+        ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/vendor/googletest
+        LIBRARY_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/vendor/googletest
+        COMPILE_PDB_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/vendor/googletest)
 enable_testing()
 
 #C functions that the tests call, both directly and as a library that the runtime loads
@@ -1010,6 +1028,7 @@ add_executable(shade_test_host tests/runtime/host_program/main.cpp)
 target_link_libraries(shade_test_host PRIVATE shade_runtime)
 
 add_executable(tests tests/lang/namespace_tests.cpp
+        tests/standard_library/standard_library_tests.cpp
         tests/source/source_finder_tests.cpp
         tests/source/source_loader_tests.cpp
         tests/source/source_table_tests.cpp
@@ -1372,6 +1391,7 @@ target_compile_definitions(tests PRIVATE SHADE_TEST_LIBRARY_FOLDER="$<TARGET_FIL
 target_compile_definitions(tests PRIVATE SHADE_TEST_COMMAND_FOLDER="$<TARGET_FILE_DIR:tests>")
 target_compile_definitions(tests PRIVATE SHADE_TEST_EXTENSION_FOLDER="${PROJECT_SOURCE_DIR}/integrations/vscode")
 target_compile_definitions(tests PRIVATE SHADE_TEST_PROGRAMS_FOLDER="${PROJECT_SOURCE_DIR}/tests/programs")
+target_compile_definitions(tests PRIVATE SHADE_TEST_STANDARD_LIBRARY_FOLDER="${PROJECT_SOURCE_DIR}/lib/std/shade")
 target_compile_definitions(tests PRIVATE SHADE_TEST_SHADE_RUN="$<TARGET_FILE:shade-run>" SHADE_TEST_HOST_PROGRAM="$<TARGET_FILE:shade_test_host>" SHADE_TEST_LANGUAGE_SERVER="$<TARGET_FILE:shade-lsp>")
 #the tests start these programs
 add_dependencies(tests shade shade-lsp shade-run shade_test_host)

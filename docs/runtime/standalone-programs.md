@@ -36,8 +36,8 @@ The runtime itself is a library, `shade_runtime`. Any C++ program can link it an
 | | `shade_runtime` | `shade-run` |
 |---|---|---|
 | is | a static library | an executable |
-| contains | `shared` without the folder `shared/runtime`, the backend, the runtime and `asmjit` | the library and `shared/runtime` |
-| decides about | loading and running bytecode | arguments, [`print`](external-functions.md#functions-of-the-command), the text of errors, exit codes, and bytecode in its own file |
+| contains | `shared` without the folder `shared/runtime`, the backend, the runtime and `asmjit` | the library, [`shade_std`](standard-library.md#the-library-shade_std) and `shared/runtime` |
+| decides about | loading and running bytecode | arguments, the [standard library](standard-library.md), the text of errors, exit codes, and bytecode in its own file |
 
 - In CMake, a host adds the project with `add_subdirectory`, and links the target `shade_runtime`. The include folder and `asmjit` come with it. The tests and benchmarks are only added if Shade is the main project.
 - The library writes nothing to the output, does not end the process and does not look at the executable that it is in. All of that belongs to the host.
@@ -149,12 +149,11 @@ Not tried yet, because Shade has not run on Windows.
 
 What the command and `shade-run` share is in the folder `shared/runtime`. It is existing code of `cli` where that is possible.
 
-This folder uses the runtime, while the rest of `shared` is used by it. It is therefore not a part of `lib_shade_shared`, but has a library of its own, `lib_shade_shared_runtime`. That one is linked with `shade` and `shade-run`, and is not a part of `shade_runtime`. Another host then does not get `print` or the texts of the command.
+This folder uses the runtime, while the rest of `shared` is used by it. It is therefore not a part of `lib_shade_shared`, but has a library of its own, `lib_shade_shared_runtime`. That one is linked with `shade` and `shade-run`, and is not a part of `shade_runtime`. Another host then does not get the texts of the command.
 
 | Class in `shared/runtime` | Responsibility |
 |---|---|
 | `program_runner` | Loads a program with the function that it receives, because `shade` has a `bytecode_program` and `shade-run` has a file or bytes. Runs it, and writes load errors, the runtime error and blocks that were not released. Moved from `run_file` of `command`. |
-| `print_functions` | Moved from `cli` |
 | `executable_path` | The path of the program that runs now, with a `.cpp` file for each operating system. Moved from `command_folder`, which now only takes its folder. |
 | `embedded_program` | Adds bytecode to a copy of `shade-run`, and finds it in the program that runs now. It has a `.cpp` file for each operating system. |
 | `runtime_command` | Does the work of `shade-run`, so that it can be tested without starting a process. `shared/runtime/main.cpp` only calls it. |
