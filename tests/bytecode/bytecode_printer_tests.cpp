@@ -111,6 +111,48 @@ function 1 "other" ()
 }
 
 /// The example in /docs/compiler/code-generation/translation.md#example.
+TEST(bytecode_printer, parts_of_a_program) {
+    built_function test;
+    test.builder.block_ends.return_values();
+    auto &program = test.program;
+    program.is_debug_build = true;
+    program.start_function = function_number{0};
+    program.end_function = function_number{0};
+    program.files = {"main.shade", "folder\\a.shade"};
+    program.module_variables = {{.path = "a::count", .size = 4, .alignment = 4}};
+    program.constant_data = {"hello\n", ""};
+    program.external_functions = {{.declaration = {.path = "print"}, .signature = {.parameters = {bytecode_type::address, bytecode_type::i64}}}};
+    program.signatures = {{.parameters = {bytecode_type::i32}, .results = {bytecode_type::i32}}, {}};
+
+    EXPECT_EQ(bytecode_printer::print(program), R"(debug build
+start function: 0
+end function: 0
+
+files:
+  0: "main.shade"
+  1: "folder\\a.shade"
+
+module variables:
+  0: "a::count", size 4, alignment 4
+
+constant data:
+  0: "hello\n"
+  1: ""
+
+external functions:
+  0: "print" (address, i64)
+
+signatures:
+  0: (i32) -> i32
+  1: ()
+
+function 0 "test" ()
+
+  block 0:
+    return
+)");
+}
+
 TEST(bytecode_printer, function_with_a_loop) {
     built_function test({.parameters = {bytecode_type::i32}, .results = {bytecode_type::i32}});
     test.function().name = "sum";

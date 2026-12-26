@@ -19,6 +19,8 @@ namespace shade {
         std::filesystem::path import_folder;
         /// The folder of `$project` in an import. If it is empty, that is the folder of the main file.
         std::filesystem::path project_folder;
+        /// Keeps the AST as text for `compiler::get_ast_text`.
+        bool keeps_ast_text = false;
     };
 } // shade
 

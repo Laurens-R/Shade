@@ -46,6 +46,7 @@ Each pass has its own subfolder in `compiler/frontend/parser`. The files in `par
 | `compiler/frontend/lang/spelling.hpp` | All keywords and symbols of the language |
 | `compiler/frontend/lang/symbol_utils` | Classifies a single token: identifier, literal or operator |
 | `compiler/frontend/ast/ast_node` | The AST node |
+| `compiler/frontend/ast/ast_printer` | Writes the [AST as text](ast.md#ast-as-text) |
 | `compiler/frontend/ast/variable_identity.hpp` | Which variable a node refers to |
 | `compiler/frontend/lang/path_utils` | Divides and combines paths, see [Dividing a path](definitions.md#dividing-a-path) |
 | `compiler/frontend/meta` | The program structure and its definitions, and the [type checker](../type-checker.md) |

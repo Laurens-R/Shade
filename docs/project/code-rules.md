@@ -84,7 +84,7 @@ bool function_parser::parse_generic_parameters(const std::vector<language_token>
 - Per logical include grouping, the includes are alphabetically sorted.
 - Always avoid indirect inclusion of classes and types. If type is directly needed, always directly include it's corresponding header. Never assume that types are included indirectly through some other header for a specific type. (exceptions are instances where for example the STL recommends against including a specific type header, because it is subject to change)
 - Every limit and every size that can be changed, such as the largest depth of something, is a constant in `shared/limits.hpp`. No other file contains the number, except for the tests.
-- Any other value that has a meaning, and that is used in more than one place or can be changed later, is also a named constant in exactly one header. It belongs to the subsystem that decides about it, such as the exit codes in `command/command_exit_code.hpp`. A value that follows from another constant is calculated from it.
+- Any other value that has a meaning, and that is used in more than one place or can be changed later, is also a named constant in exactly one header. It belongs to the subsystem that decides about it, such as the exit codes in `cli/command_exit_code.hpp`. A value that follows from another constant is calculated from it.
 - If a constant must respect something outside the project, such as the platform or a library, a `static_assert` next to it checks that.
 - Make everything `const` unless it must change.
 - Pass by const reference. Use a raw pointer only if the value can be absent (`nullptr`) or for working with memory directly.

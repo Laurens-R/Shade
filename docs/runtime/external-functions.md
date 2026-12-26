@@ -303,7 +303,7 @@ It also adds the folder of the source file to the folders for C libraries.
 | `runtime/libraries` | `library_finder` | Steps 1 to 4 of finding a C function. Keeps the libraries. |
 | | `c_function_finder` | Makes the target for each C function |
 | | `shared_library` | One library, with a `.cpp` file for each operating system in `runtime/platform` |
-| `command` | `print_functions` | The functions for `print` |
+| `cli` | `print_functions` | The functions for `print` |
 
 `program_checker` keeps the steps that only need the bytecode.
 

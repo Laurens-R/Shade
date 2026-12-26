@@ -11,7 +11,7 @@ This document describes how the code of the [code generation](../code-generation
 | `compiler/frontend/optimize` | `lib_shade_compiler` | step 2: from bytecode to better bytecode, see [Optimizer](../optimizer.md). | `shared` |
 | `compiler/backend` | `lib_shade_backend` | steps 3 and 4: from bytecode to machine code | `shared`, `asmjit` |
 | `runtime` | `lib_shade_runtime` | loading and running a program, memory, strings, the host | `shared`, `backend` |
-| `command` | `lib_shade_command` | the `shade` command | `shared`, `compiler`, `runtime` |
+| `cli` | `lib_shade_command` | the `shade` command | `shared`, `compiler`, `runtime` |
 
 ```text
              shared/bytecode
@@ -23,7 +23,7 @@ This document describes how the code of the [code generation](../code-generation
 
 - `compiler/frontend` and `compiler/backend` do not know each other. The bytecode is all that they share, so each can change and be tested without the other.
 - `runtime.load` gives the bytecode to the backend. The frontend has no part in that, so a file with bytecode can be loaded in the same way later.
-- The names of the libraries `lib_shade_compiler`, for the frontend, and `lib_shade_backend` do not follow the folders.
+- The names of the libraries `lib_shade_compiler`, for the frontend, `lib_shade_backend` and `lib_shade_command` do not follow the folders.
 - Only `lib_shade_backend` is linked with `asmjit`.
 - All [limits](limits.md) are constants in `shared/limits.hpp`, so that every project uses the same ones.
 
@@ -51,6 +51,8 @@ struct compile_options {
     std::filesystem::path import_folder;
     /// The folder of `$project` in an import. If it is empty, that is the folder of the main file.
     std::filesystem::path project_folder;
+    /// Keeps the AST as text for `get_ast_text`.
+    bool keeps_ast_text = false;
 };
 
 class compiler {
@@ -61,6 +63,9 @@ class compiler {
         /// Of the last program that was compiled.
         [[nodiscard]] const std::vector<diagnostic> &get_errors() const;
         [[nodiscard]] const std::vector<diagnostic> &get_warnings() const;
+
+        /// The AST of the last program as text, also if it has errors. Empty without `keeps_ast_text`, or if a source file is missing.
+        [[nodiscard]] const std::optional<std::string> &get_ast_text() const;
 };
 ```
 
@@ -71,7 +76,10 @@ The `compile_context` stays inside `compiler`: only the parts of the compiler sh
 - a correct program gives a program, without errors and warnings
 - a program with errors gives nothing, and `get_errors` has all of them, with their file, line and column. This also holds for a file that cannot be read.
 - a [macro of which a call stays](../optimizer.md#macros) gives a program and one warning, with the file and the line, and column 0. Also in an imported file, and in a file that continues after an import. A debug build gives no warning.
-- a second program with the same `compiler` has no errors or warnings of the first one
+- a second program with the same `compiler` has no errors, warnings or text of the AST of the first one
+- the text of the AST only exists if it is asked for, also after an error, but not if a file is missing
+
+The text of the AST is made between the code analysis and the emitter, because the AST itself does not exist anymore after compiling. It is only made if it is asked for, so it costs nothing otherwise.
 
 The `bytecode_program` does not refer to the tokens, the AST or the definitions. All of these can be released after compiling.
 
@@ -95,7 +103,7 @@ Everything is in `shared/bytecode`, with one class or struct for each file:
 | `block_targets` | Gives the blocks that an instruction can continue with |
 | `reachable_blocks` | Tells to which blocks there is a path from the start of the function. Used by the backend. |
 | `block_dominance` | Tells which blocks always run before another one, and which ones continue with it. Used by `register_verifier` and the optimizer. |
-| `bytecode_printer` | Writes a function as [text](bytecode.md#notation) |
+| `bytecode_printer` | Writes a function or a [complete program](bytecode.md#a-complete-program) as [text](bytecode.md#notation) |
 | `runtime_error_kind` | The errors that the instruction `check` can cause |
 | `runtime_function` | The list of the functions of the runtime that `call_runtime` can call, with their signatures. |
 

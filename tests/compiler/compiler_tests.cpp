@@ -55,6 +55,26 @@ TEST(compiler, nothing_is_known_before_the_first_program) {
     EXPECT_TRUE(compiler.get_warnings().empty());
 }
 
+TEST(compiler, ast_text) {
+    compiler compiler;
+    EXPECT_FALSE(compiler.get_ast_text());
+
+    EXPECT_TRUE(compiler.compile_from_source("func main() { }", {.keeps_ast_text = true}));
+    EXPECT_EQ(compiler.get_ast_text(), "files:\n  0: \"\"\n\nglobal module\n\nfunction main()\n");
+
+    //nothing of the previous program remains
+    EXPECT_TRUE(compiler.compile_from_source("func main() { }"));
+    EXPECT_FALSE(compiler.get_ast_text());
+
+    //also with an error
+    EXPECT_FALSE(compiler.compile_from_source("func main() { a = 1; }", {.keeps_ast_text = true}));
+    EXPECT_TRUE(compiler.get_ast_text());
+
+    //there is no AST if a file is missing
+    EXPECT_FALSE(compiler.compile_from_source("import \"none.shade\";", {.keeps_ast_text = true}));
+    EXPECT_FALSE(compiler.get_ast_text());
+}
+
 TEST(compiler, correct_program) {
     compiler compiler;
 

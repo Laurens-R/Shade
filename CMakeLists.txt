@@ -75,6 +75,8 @@ SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/utils/flagutils.hpp
         shared/utils/grouped_values.hpp
         shared/utils/number_text.hpp
+        shared/utils/quoted_text.cpp
+        shared/utils/quoted_text.hpp
         shared/utils/text_header.hpp
         shared/utils/unicode.hpp
         shared/utils/unicode.cpp
@@ -199,6 +201,8 @@ SET( LIB_SHADE_COMPILER
        compiler/frontend/meta/attribute_kind.hpp
        compiler/frontend/ast/ast_node.cpp
        compiler/frontend/ast/ast_node.hpp
+       compiler/frontend/ast/ast_printer.cpp
+       compiler/frontend/ast/ast_printer.hpp
        compiler/frontend/ast/variable_identity.hpp
         compiler/frontend/lang/default_value_kind.hpp
         compiler/frontend/lang/loop_part.hpp
@@ -879,17 +883,17 @@ target_link_libraries(lib_shade_backend PRIVATE asmjit::asmjit)
 add_library(lib_shade_runtime OBJECT ${LIB_SHADE_RUNTIME})
 target_include_directories(lib_shade_runtime PUBLIC ${CMAKE_SOURCE_DIR})
 
-add_library(lib_shade_command OBJECT command/command.cpp command/command.hpp command/command_exit_code.hpp command/command_folder.hpp command/print_functions.cpp command/print_functions.hpp)
+add_library(lib_shade_command OBJECT cli/argument_parser.cpp cli/argument_parser.hpp cli/command.cpp cli/command.hpp cli/command_arguments.hpp cli/command_exit_code.hpp cli/command_folder.hpp cli/command_path.hpp cli/dump_writer.cpp cli/dump_writer.hpp cli/print_functions.cpp cli/print_functions.hpp)
 
 if (APPLE)
-    target_sources(lib_shade_command PRIVATE command/platform/macos/command_folder.cpp)
+    target_sources(lib_shade_command PRIVATE cli/platform/macos/command_folder.cpp)
 elseif (WIN32)
-    target_sources(lib_shade_command PRIVATE command/platform/windows/command_folder.cpp)
+    target_sources(lib_shade_command PRIVATE cli/platform/windows/command_folder.cpp)
 endif()
 
 target_include_directories(lib_shade_command PUBLIC ${CMAKE_SOURCE_DIR})
 
-add_executable (shade main.cpp)
+add_executable (shade cli/main.cpp)
 target_include_directories(shade PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(shade PRIVATE lib_shade_command lib_shade_compiler lib_shade_runtime lib_shade_backend lib_shade_shared asmjit::asmjit)
 
@@ -975,6 +979,8 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/runtime/text/text_functions_tests.cpp
         tests/runtime/text/text_program_tests.cpp
         tests/runtime/thread_stack_tests.cpp
+        tests/command/argument_parser_tests.cpp
+        tests/command/command_dump_tests.cpp
         tests/command/command_folder_tests.cpp
         tests/command/command_tests.cpp
         tests/compiler/compiler_tests.cpp
@@ -1026,10 +1032,12 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/owned_lambda_programs_tests.cpp
         tests/programs/runtime_error_programs_tests.cpp
         tests/ast/ast_node_tests.cpp
+        tests/ast/ast_printer_tests.cpp
         tests/shared/circle_finder_tests.cpp
         tests/shared/cstring_tests.cpp
         tests/shared/grouped_values_tests.cpp
         tests/shared/number_text_tests.cpp
+        tests/shared/quoted_text_tests.cpp
         tests/shared/text_header_tests.cpp
         tests/shared/unicode_tests.cpp
         tests/backend/executed_program.hpp

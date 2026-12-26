@@ -83,6 +83,39 @@ function 3 "largest" (i32, i32) -> i32
 - A check or call ends with its position: `check_divisor i32 %0 at 0:12` is line 12 of file 0.
 - An integer constant is written as a signed number.
 
+### A complete program
+
+The text of a program starts with everything that the instructions refer to by its number, followed by all functions. A part without contents is left out. The command writes this text with [`--dump-bytecode`](../../runtime/loading-and-running.md#options).
+
+```text
+debug build
+start function: 2
+end function: 5
+
+files:
+  0: "main.shade"
+
+module variables:
+  0: "count", size 4, alignment 4
+
+constant data:
+  0: "hello\n"
+
+external functions:
+  0: "print" (address, i64)
+
+signatures:
+  0: (i32) -> i32
+
+function 0 "largest" (i32, i32) -> i32
+  ...
+```
+
+- `debug build` is only written for one. The start function and the end function are written if the program has them.
+- Special characters in a text are written as in the source, such as `\n`.
+- The signatures are those of the [calls](#calls) to an address.
+- The parts that only the host uses, such as the types, are left out.
+
 ## Instructions
 
 `a`, `b` and so on are registers. A number that is written as part of the instruction, and is therefore known during compilation, is called *fixed*.

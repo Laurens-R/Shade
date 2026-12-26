@@ -166,7 +166,7 @@ A warning about the bytecode, such as for a [macro of which a call stays](optimi
 | `source_finder` | Finds the path of an imported file, and reads a file. The only class that uses the file system. |
 | `source_table` | The files and parts, finding the file of a position, and making a position of one in the bytecode. `compile_context` owns it. |
 
-`command_folder` is in the folder `command`, with a `.cpp` file for each operating system, as for [`thread_stack`](../runtime/loading-and-running.md#classes).
+`command_folder` is in the folder `cli`, with a `.cpp` file for each operating system, as for [`thread_stack`](../runtime/loading-and-running.md#classes).
 
 ```cpp
 class source_loader {

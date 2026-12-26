@@ -11,8 +11,8 @@
 
 #include <gtest/gtest.h>
 
-#include <command/command.hpp>
-#include <command/command_folder.hpp>
+#include <cli/command.hpp>
+#include <cli/command_folder.hpp>
 #include <shared/platform.hpp>
 
 #include "../source/source_folder.hpp"
@@ -51,7 +51,10 @@ namespace {
         EXPECT_EQ(errors.str(), output);
     }
 
-    constexpr std::string_view usage = "Usage: shade [--debug] <file>\n";
+    /// The text of a mistake in the arguments, with the line after it.
+    std::string with_usage(const std::string_view mistake) {
+        return std::string(mistake) + "\nUsage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] <file>\n";
+    }
 }
 
 TEST(command, exit_code_of_the_program) {
@@ -60,6 +63,7 @@ TEST(command, exit_code_of_the_program) {
 
     expect_output({path}, 42, "");
     expect_output({"--debug", path}, 42, "");
+    expect_output({path, "--debug"}, 42, "");
 }
 
 TEST(command, program_that_finishes) {
@@ -123,12 +127,12 @@ TEST(command, file_that_cannot_be_read) {
 }
 
 TEST(command, wrong_use) {
-    expect_output({}, 2, usage);
-    expect_output({"--debug"}, 2, usage);
-    expect_output({"a.shade", "b.shade"}, 2, usage);
-    expect_output({"--unknown", "a.shade"}, 2, usage);
-    expect_output({"--unknown"}, 2, usage);
-    expect_output({""}, 2, usage);
+    expect_output({}, 2, with_usage("There is no file to run."));
+    expect_output({"--debug"}, 2, with_usage("There is no file to run."));
+    expect_output({"a.shade", "b.shade"}, 2, with_usage("There is more than one file: `a.shade` and `b.shade`."));
+    expect_output({"--unknown", "a.shade"}, 2, with_usage("The option `--unknown` does not exist."));
+    expect_output({"--unknown"}, 2, with_usage("The option `--unknown` does not exist."));
+    expect_output({""}, 2, with_usage("There is no file to run."));
 }
 
 TEST(command, print) {

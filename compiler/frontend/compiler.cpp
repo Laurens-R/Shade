@@ -5,11 +5,11 @@
 #include "compiler.hpp"
 
 #include <format>
-#include <string>
 
 #include <shared/limits.hpp>
 
 #include "analysis/code_analyzer.hpp"
+#include "ast/ast_printer.hpp"
 #include "compiler_exception.hpp"
 #include "emit/bytecode_emitter.hpp"
 #include "emit/bytecode_limit_check.hpp"
@@ -31,6 +31,11 @@ namespace shade {
         throw compiler_exception("compiler: this reason for a remaining call has no text.");
     }
 
+    void compiler::start_program() {
+        p_context = std::make_unique<compile_context>();
+        p_ast_text = std::nullopt;
+    }
+
     std::optional<bytecode_program> compiler::compile(const std::optional<std::vector<language_token>> &tokens, const compile_options &options) {
         if (!tokens) {
             return std::nullopt;
@@ -45,6 +50,10 @@ namespace shade {
 
         //everything without an error can still be checked, so this also runs after an error of the parser
         code_analyzer(context).analyze();
+
+        if (options.keeps_ast_text) {
+            p_ast_text = ast_printer::print(context);
+        }
 
         if (!context.get_errors().empty()) {
             return std::nullopt;
@@ -67,13 +76,13 @@ namespace shade {
     }
 
     std::optional<bytecode_program> compiler::compile_from_source(const cstring &source, const compile_options &options) {
-        p_context = std::make_unique<compile_context>();
+        start_program();
 
         return compile(source_loader(*p_context, options).load_text(source), options);
     }
 
     std::optional<bytecode_program> compiler::compile_from_path(const cstring &source_path, const compile_options &options) {
-        p_context = std::make_unique<compile_context>();
+        start_program();
 
         return compile(source_loader(*p_context, options).load_file(source_path), options);
     }
@@ -84,5 +93,9 @@ namespace shade {
 
     const std::vector<diagnostic> &compiler::get_warnings() const {
         return p_context->get_warnings();
+    }
+
+    const std::optional<std::string> &compiler::get_ast_text() const {
+        return p_ast_text;
     }
 } // shade

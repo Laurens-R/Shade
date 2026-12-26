@@ -93,7 +93,7 @@ If the host calls Shade again while Shade is running, the limit stays the same. 
 
 `shade <file>` compiles, loads and runs a file, with all files that it imports:
 
-- `--debug` before the file makes a debug build.
+- It can have [options](#options), such as `--debug`.
 - An import that is not found next to its own file is looked for in the folder `lib` next to the command, see [Finding a file](../language/modules.md#finding-a-file). If the command was started through a symbolic link, that is the folder of the real file. It is not an error if there is no `lib`.
 - Each error has the name of the file in which it is, which can be an imported one.
 - All errors and warnings are written to the standard error stream, one on each line. The warnings come before the program runs, and do not change the exit code:
@@ -117,6 +117,38 @@ A program can use the codes 1 to 3 itself too. On macOS, only the lowest 8 bits 
 
 From part 2 on, a program can write with [`print`](external-functions.md#functions-of-the-command). Until then, its only output is its exit code.
 
+### Options
+
+| Option | Meaning |
+|---|---|
+| `--debug` | makes a debug build |
+| `--dump-ast <path>` | writes the [AST as text](../compiler/parser/ast.md#ast-as-text) to the file |
+| `--dump-bytecode <path>` | writes the [bytecode as text](../compiler/code-generation/bytecode.md#a-complete-program) to the file |
+
+- Options and the file can be in any order, and all options can be used together: `shade --dump-ast ast.txt main.shade --debug --dump-bytecode code.txt`.
+- The argument directly after a dump option is its path. Every other argument that starts with `--` is an option, and what is left is the file.
+- With at least one dump option, the program is compiled but not loaded and not run. The exit code is 0, or 1 if there are compile errors or a dump cannot be written. Errors and warnings are written as usual.
+
+Wrong use gives the exit code 2. The first mistake is written, followed by the line `Usage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] <file>`. Nothing is compiled then.
+
+| Mistake | Text |
+|---|---|
+| an option that does not exist | ``The option `--dump` does not exist.`` |
+| a dump option at the end, or followed by an empty argument or one that starts with `--` | ``The option `--dump-ast` needs a path.`` |
+| an option that is used twice | ``The option `--debug` is used more than once.`` |
+| no file, or an empty one | `There is no file to run.` |
+| more than one file | ``There is more than one file: `a.shade` and `b.shade`.`` |
+| both dumps have the same path | `The AST and the bytecode cannot be written to the same file.` |
+| the path of a dump is that of the file to run, also if it is written in another way | ``The dump would replace the file `main.shade`.`` |
+
+#### Writing a dump
+
+- A path is relative to the current folder. A file that exists is replaced. A folder that does not exist is not made.
+- The AST is written after the [code analysis](../compiler/code-analysis.md), so with the conversions that it adds. It is also written if there are compile errors, because that is when it is needed most. It is not written if a source file is missing, because there is no AST then.
+- The bytecode is that of the program as it would run: after the [optimizer](../compiler/optimizer.md), or without it in a debug build. It is not written if there are compile errors.
+- A dump that is not written does not change a file that exists.
+- If a file cannot be written, the error is `ast.txt: error: The file cannot be written.`, with the exit code 1. The other dump is still written.
+
 ## Classes
 
 Each class has its own files in `runtime`:
@@ -132,7 +164,7 @@ Each class has its own files in `runtime`:
 | `thread_stack` | The end of the stack, and making it ready for use. It has one `.cpp` file for each operating system, in `runtime/platform/macos` and `runtime/platform/windows`. CMake only adds the one that is needed. |
 | `standard_output` | Makes sure that the standard output [does not change the bytes](strings.md#the-command). Only the command uses it. It has the same folders as `thread_stack`. |
 
-The size of a function is counted by a class `bytecode_size` in `shared/bytecode`, because both the compiler and the runtime need it. In the compiler, `bytecode_limit_check` uses it and logs the compile error. `shade::command` in the folder `command` does the work of the command, so that it can be tested without starting a process. `main.cpp` only calls it.
+The size of a function is counted by a class `bytecode_size` in `shared/bytecode`, because both the compiler and the runtime need it. In the compiler, `bytecode_limit_check` uses it and logs the compile error. `shade::command` in the folder `cli` does the work of the command, so that it can be tested without starting a process. `cli/main.cpp` only calls it. In the same folder, `argument_parser` reads the arguments and gives either `command_arguments`, which is only data, or the text of the mistake. `dump_writer` writes a dump.
 
 ## Order of building
 
@@ -148,6 +180,6 @@ The size of a function is counted by a class `bytecode_size` in `shared/bytecode
 |---|---|
 | `tests/runtime` | Each class. The states with every method that is not allowed. |
 | `tests/programs` | Complete programs in Shade, for everything in part 1: compiled, loaded and run. The exit code shows the result, as in `exit total;`. Runtime errors are compared with their line. |
-| `tests/command` | The output and the exit code. For a warning: its exact text on the error stream, that it comes before a runtime error of the program, that the exit code is that of the program, and that `--debug` does not give it. |
+| `tests/command` | The output and the exit code. For a warning: its exact text on the error stream, that it comes before a runtime error of the program, that the exit code is that of the program, and that `--debug` does not give it. The options in every order, each mistake in the arguments with its text, and both dumps: their contents, with compile errors, and with a file that cannot be written. |
 
 `tests/programs` is the first place where all subsystems work together. Its programs run in a debug and a release build, and must give the same result. `large_program.shade` is one program of more than 60,000 lines that combines all parts of the language. It checks its own results, and prints the number of each check that is wrong. It is put together by the generator in `tests/programs/large_program`: change that instead of the file itself, and add new parts of the language there, see its `readme.md`.

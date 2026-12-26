@@ -14,26 +14,26 @@
 
 #include <shared/bytecode/bytecode_program.hpp>
 
-#include "command_exit_code.hpp"
+#include "command_arguments.hpp"
 
 namespace shade {
+    class compiler;
+
     /// The `shade` command: compiles, loads and runs one file. See /docs/runtime/loading-and-running.md#the-command.
     class command {
         private:
-            struct command_arguments {
-                std::string path;
-                bool is_debug_build = false;
-            };
-
             std::ostream &p_errors;
 
             explicit command(std::ostream &errors);
 
-            /// Empty if the command is used in a wrong way.
-            static std::optional<command_arguments> read_arguments(std::span<const std::string_view> arguments);
+            /// Writes a dump to a file, or the error if that is not possible. Returns whether it is written.
+            [[nodiscard]] bool write_dump(const std::string &path, std::string_view text) const;
 
-            /// Writes the errors and warnings. The compiler and everything that it knows about the source are released before the program runs.
-            [[nodiscard]] std::optional<bytecode_program> compile_file(const command_arguments &arguments) const;
+            /// Writes the errors and warnings. The compiler keeps everything that is known about the source.
+            [[nodiscard]] std::optional<bytecode_program> compile_file(const command_arguments &arguments, compiler &compiler) const;
+
+            /// Only compiles the file, and writes what is asked for.
+            [[nodiscard]] int32_t dump_file(const command_arguments &arguments) const;
 
             [[nodiscard]] int32_t run_file(const command_arguments &arguments) const;
 

@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-#include <command/command.hpp>
+#include "command.hpp"
 
 int main(const int argument_count, const char *const *const arguments) {
     //the first one is the name of the command

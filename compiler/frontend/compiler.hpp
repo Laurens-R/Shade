@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include <shared/bytecode/bytecode_program.hpp>
@@ -23,6 +24,11 @@ namespace shade {
             /// Each program gets a new one, so that nothing of the previous program remains.
             std::unique_ptr<compile_context> p_context = std::make_unique<compile_context>();
 
+            std::optional<std::string> p_ast_text;
+
+            /// Removes everything of the previous program.
+            void start_program();
+
             /// Does everything after loading. The tokens are empty if a file is missing.
             std::optional<bytecode_program> compile(const std::optional<std::vector<language_token>> &tokens, const compile_options &options);
 
@@ -37,6 +43,9 @@ namespace shade {
 
             /// Of the last program that was compiled. They do not change the result.
             [[nodiscard]] const std::vector<diagnostic> &get_warnings() const;
+
+            /// The AST of the last program as text, also if it has errors. Empty without `keeps_ast_text`, or if a source file is missing.
+            [[nodiscard]] const std::optional<std::string> &get_ast_text() const;
     };
 } // shade
 

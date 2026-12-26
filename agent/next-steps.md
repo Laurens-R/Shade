@@ -77,7 +77,7 @@ First, five designs are made, in this order. Nothing is built before the user ha
 | 15 | Generic attributes in the parser. See [Attributes](../docs/compiler/parser/attributes.md). | The user wanted attributes to be generic before `@macro` (Q457) is added, with each attribute in its own `.cpp` and `.hpp` file. Approved and built on 2026-12-26, in commit `1b9f502`, see [progress.md](progress.md). Next: row 16. |
 | 16 | The attribute `@macro`. See the [language](../docs/language/attributes.md#macros), the [parser](../docs/compiler/parser/attributes.md#the-attributes-that-exist), the [code analysis](../docs/compiler/code-analysis.md#macros-that-call-themselves) and the [optimizer](../docs/compiler/optimizer.md#macros). | The user approved the design on 2026-12-26 (Q457 to Q462), and it is completely built since the same day, with the errors and warnings of `compiler` (Q461). Not committed yet. See [progress.md](progress.md). |
 
-Parts 1 to 6 are built in all subsystems: `shared/bytecode`, `compiler/frontend/emit`, `compiler/backend`, `runtime` and `command`. None of them has run on Windows yet, see [platform-testing.md](platform-testing.md). What is missing is in [implementation-gaps.md](implementation-gaps.md).
+Parts 1 to 6 are built in all subsystems: `shared/bytecode`, `compiler/frontend/emit`, `compiler/backend`, `runtime` and `cli`. None of them has run on Windows yet, see [platform-testing.md](platform-testing.md). What is missing is in [implementation-gaps.md](implementation-gaps.md).
 
 The user wants independent work done by subagents where possible.
 

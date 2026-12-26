@@ -23,9 +23,14 @@ namespace shade {
             static std::string print_target(const bytecode_function &function, const block_target &target);
             static std::string print_position(const bytecode_position &position);
 
+            /// Everything that the instructions refer to by its number, except the functions.
+            static std::string print_parts(const bytecode_program &program);
+
         public:
             static std::string print(const bytecode_function &function, const instruction &instruction);
             static std::string print(const bytecode_program &program, function_number function);
+
+            /// A complete program. See /docs/compiler/code-generation/bytecode.md#a-complete-program.
             static std::string print(const bytecode_program &program);
     };
 } // shade

@@ -8,11 +8,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <string_view>
 #include <utility>
 #include <vector>
 
+#include "../utils/quoted_text.hpp"
 #include "block_targets.hpp"
 #include "bytecode_type.hpp"
+#include "external_function.hpp"
 #include "function_signature.hpp"
 #include "opcode_table.hpp"
 #include "runtime_error_kind.hpp"
@@ -52,6 +55,25 @@ namespace shade {
             }
 
             return text;
+        }
+
+        std::string print_signature(const function_signature &signature) {
+            return std::format("({}){}", join_parameters(signature), signature.results.empty() ? "" : " -> " + join_types(signature.results));
+        }
+
+        /// A list with the number of each item in front of it, or nothing if it is empty.
+        std::string print_list(const std::string_view name, const auto &items, const auto &print_item) {
+            if (items.empty()) {
+                return "";
+            }
+
+            auto text = std::format("{}:\n", name);
+
+            for (size_t index = 0; index < items.size(); ++index) {
+                text += std::format("  {}: {}\n", index, print_item(items[index]));
+            }
+
+            return text + "\n";
         }
     }
 
@@ -147,11 +169,7 @@ namespace shade {
     std::string bytecode_printer::print(const bytecode_program &program, const function_number function) {
         const auto &printed_function = program.functions[get_index(function)];
         const auto &signature = printed_function.signature;
-        auto text = std::format("function {} \"{}\" ({})", get_index(function), printed_function.name, join_parameters(signature));
-
-        if (!signature.results.empty()) {
-            text += " -> " + join_types(signature.results);
-        }
+        auto text = std::format("function {} \"{}\" {}", get_index(function), printed_function.name, print_signature(signature));
 
         if (printed_function.reports_at_caller) {
             text += ", reports at the caller";
@@ -186,8 +204,32 @@ namespace shade {
         return text;
     }
 
+    std::string bytecode_printer::print_parts(const bytecode_program &program) {
+        std::string text = program.is_debug_build ? "debug build\n" : "";
+
+        if (program.start_function) {
+            text += std::format("start function: {}\n", get_index(*program.start_function));
+        }
+
+        if (program.end_function) {
+            text += std::format("end function: {}\n", get_index(*program.end_function));
+        }
+
+        if (!text.empty()) {
+            text += "\n";
+        }
+
+        text += print_list("files", program.files, get_quoted_text);
+        text += print_list("module variables", program.module_variables, [](const module_variable &variable) { return std::format("{}, size {}, alignment {}", get_quoted_text(variable.path), variable.size, variable.alignment); });
+        text += print_list("constant data", program.constant_data, get_quoted_text);
+        text += print_list("external functions", program.external_functions, [](const external_function &function) { return std::format("{} {}", get_quoted_text(function.declaration.path), print_signature(function.signature)); });
+        text += print_list("signatures", program.signatures, print_signature);
+
+        return text;
+    }
+
     std::string bytecode_printer::print(const bytecode_program &program) {
-        std::string text;
+        std::string text = print_parts(program);
 
         for (size_t index = 0; index < program.functions.size(); ++index) {
             if (index > 0) {

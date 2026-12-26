@@ -69,6 +69,64 @@ The other fields:
 | `is_function_value` | For a `function_call`: whether the function itself is used as a value, so that it is not called |
 | `node_state` | `compiler_error` if the node could not be parsed completely |
 
+## AST as text
+
+`ast_printer` in `compiler/frontend/ast` writes the program structure with all AST nodes as text, for tests and for finding errors. The command does this with [`--dump-ast`](../../runtime/loading-and-running.md#options). There is no step that reads this text.
+
+```shade
+struct point { i32 x; i32 y = 1; }
+
+func largest(i32 a, i32 b) -> i32 {
+    if (a > b) { return a; }
+    return b;
+}
+
+i64 c = largest(1, 2);
+```
+
+```text
+files:
+  0: "main.shade"
+
+global module
+  variable 0: i64 c
+  variable_definition "c": i64, module variable 0 at 0:8:5
+    assignment "=" at 0:8:7
+      variable_reference "c": i64, module variable 0 at 0:8:5
+      conversion: i64 at 0:8:9
+        function_call "largest": i32, calls largest(i32, i32) at 0:8:9
+          argument 0: constant_value "1": i32 at 0:8:17
+          argument 1: constant_value "2": i32 at 0:8:20
+
+struct point
+  field 0: i32 x
+  field 1: i32 y
+    constant_value "1": i32 at 0:1:31
+
+function largest(i32 a, i32 b) -> i32
+  conditional at 0:4:5
+    argument 0: operation ">": bool at 0:4:11
+      variable_reference "a": i32, parameter 0 at 0:4:9
+      variable_reference "b": i32, parameter 1 at 0:4:13
+    return_statement "return" at 0:4:18
+      variable_reference "a": i32, parameter 0 at 0:4:25
+  return_statement "return" at 0:5:5
+    variable_reference "b": i32, parameter 1 at 0:5:12
+```
+
+The order is: the files, the global module, the other modules, all structs and enums, and all functions and methods. Everything has its full path, such as `function std::io::read()`. The types that are built in are left out.
+
+One line for each node:
+
+- the `type` of the node, followed by its `value` between quotation marks, if it has one. Special characters in it are written as in the source, such as `\n`.
+- after a `:`, the type of the value, if it is known
+- after a `,`, everything else that is set: the variable, such as `parameter 0`, `local variable 1`, `field 2` or `module variable 0`; `calls` with the function and its parameter types, or `function value`; `postfix`; `constant`; `depends on a generic argument`; `known value` with the integer; `measures` with the type of a `sizeof`; and `error` for `compiler_error`
+- after `at`, the file, line and column of its token, as in the [notation of the bytecode](../code-generation/bytecode.md#notation), which has no column
+
+The arguments of a node come first, each with its number, and then its children. The empty left operand of an operator with one operand is left out. A field with a default value is followed by that value, and a parameter by a line such as `default value of parameter 1:` below the function.
+
+After the name of a definition, its marks follow in the same way: `private`, `external`, `template` for generic code, `generated`, `not used` for a function of an instance without a body, and `error` for `has_errors`. The text of an enum has the value of each name. An instance has its arguments in its name, such as `struct box<i32>`.
+
 ## Errors
 
 | Kind | How it is reported |

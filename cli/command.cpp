@@ -15,16 +15,19 @@
 #include <runtime/runtime.hpp>
 #include <runtime/runtime_error.hpp>
 #include <runtime/standard_output.hpp>
+#include <shared/bytecode/bytecode_printer.hpp>
 #include <shared/utils/cstring.hpp>
 
+#include "argument_parser.hpp"
+#include "command_exit_code.hpp"
 #include "command_folder.hpp"
+#include "command_path.hpp"
+#include "dump_writer.hpp"
 #include "print_functions.hpp"
 
 namespace shade {
     namespace {
-        constexpr std::string_view debug_option = "--debug";
         constexpr std::string_view lib_folder_name = "lib";
-        constexpr std::string_view usage = "Usage: shade [--debug] <file>";
 
         constexpr int32_t get_number(const command_exit_code code) {
             return static_cast<int32_t>(code);
@@ -62,25 +65,20 @@ namespace shade {
     command::command(std::ostream &errors) : p_errors(errors) {
     }
 
-    std::optional<command::command_arguments> command::read_arguments(std::span<const std::string_view> arguments) {
-        const bool is_debug_build = !arguments.empty() && arguments.front() == debug_option;
+    bool command::write_dump(const std::string &path, const std::string_view text) const {
+        const bool is_written = dump_writer::write(path, text);
 
-        if (is_debug_build) {
-            arguments = arguments.subspan(1);
+        if (!is_written) {
+            p_errors << path << ": error: The file cannot be written.\n";
         }
 
-        if (arguments.size() != 1 || arguments.front().empty() || arguments.front().starts_with("--")) {
-            return std::nullopt;
-        }
-
-        return command_arguments{.path = std::string(arguments.front()), .is_debug_build = is_debug_build};
+        return is_written;
     }
 
-    std::optional<bytecode_program> command::compile_file(const command_arguments &arguments) const {
+    std::optional<bytecode_program> command::compile_file(const command_arguments &arguments, compiler &compiler) const {
         const auto folder = command_folder::get();
         const auto lib_folder = folder.empty() ? folder : folder / lib_folder_name;
-        compiler compiler;
-        auto program = compiler.compile_from_path(cstring(arguments.path), {.is_debug_build = arguments.is_debug_build, .import_folder = lib_folder});
+        auto program = compiler.compile_from_path(cstring(arguments.path), {.is_debug_build = arguments.is_debug_build, .import_folder = lib_folder, .keeps_ast_text = arguments.ast_path.has_value()});
 
         for (const auto &error : compiler.get_errors()) {
             p_errors << describe(error, "error") << '\n';
@@ -93,8 +91,31 @@ namespace shade {
         return program;
     }
 
+    int32_t command::dump_file(const command_arguments &arguments) const {
+        compiler compiler;
+        const auto program = compile_file(arguments, compiler);
+        bool is_successful = program.has_value();
+
+        //the AST also exists if there are errors in it
+        if (const auto &ast_text = compiler.get_ast_text(); arguments.ast_path && ast_text) {
+            is_successful = write_dump(*arguments.ast_path, *ast_text) && is_successful;
+        }
+
+        if (arguments.bytecode_path && program) {
+            is_successful = write_dump(*arguments.bytecode_path, bytecode_printer::print(*program)) && is_successful;
+        }
+
+        return is_successful ? 0 : get_number(command_exit_code::program_error);
+    }
+
     int32_t command::run_file(const command_arguments &arguments) const {
-        const auto program = compile_file(arguments);
+        std::optional<bytecode_program> program;
+
+        {
+            //everything that is known about the source is released before the program runs
+            compiler compiler;
+            program = compile_file(arguments, compiler);
+        }
 
         if (!program) {
             return get_number(command_exit_code::program_error);
@@ -102,7 +123,7 @@ namespace shade {
 
         runtime runtime;
         print_functions::add(runtime);
-        runtime.add_library_folder(std::filesystem::absolute(std::filesystem::path(std::u8string(arguments.path.begin(), arguments.path.end()))).parent_path());
+        runtime.add_library_folder(std::filesystem::absolute(get_command_path(arguments.path)).parent_path());
 
         if (const auto loaded = runtime.load(*program); !loaded) {
             for (const auto &error : loaded.error()) {
@@ -134,16 +155,18 @@ namespace shade {
 
     int32_t command::run(const std::span<const std::string_view> arguments, std::ostream &errors) {
         standard_output::write_bytes_unchanged();
-        const auto file = read_arguments(arguments);
+        const auto parsed_arguments = argument_parser::parse(arguments);
 
-        if (!file) {
-            errors << usage << '\n';
+        if (!parsed_arguments) {
+            errors << parsed_arguments.error() << '\n' << argument_parser::usage << '\n';
 
             return get_number(command_exit_code::wrong_use);
         }
 
         try {
-            return command(errors).run_file(*file);
+            const command command(errors);
+
+            return parsed_arguments->has_dump() ? command.dump_file(*parsed_arguments) : command.run_file(*parsed_arguments);
         } catch (const std::exception &exception) {
             errors << exception.what() << '\n';
 
