@@ -39,14 +39,17 @@ That a declaration has an attribute says nothing by itself. In particular, it do
 |---|---|---|---|
 | `@external_host` | `external_host_attribute` | `function` | `external_function_emitter` |
 | `@external_c` | `external_c_attribute` | `function` | `function_parser` and `type_checker` for the types of C, and `external_function_emitter` |
+| `@macro` | `macro_attribute` | `function`, `method`, `constructor` | `macro_circle_check` for a [macro that calls itself](../code-analysis.md#macros-that-call-themselves), and `bytecode_emitter`, which copies it to a [property of the function](../code-generation/bytecode.md#functions) |
 
 | Other files in that folder | Contents |
 |---|---|
-| `all_attributes.hpp` | `using all_attributes = std::tuple<external_host_attribute, external_c_attribute>;` |
+| `all_attributes.hpp` | `using all_attributes = std::tuple<external_host_attribute, external_c_attribute, macro_attribute>;` |
 | `attribute_properties.hpp` | The [properties](#properties) that each class has |
 | `attribute_target.hpp` | The [targets](#targets) |
 | `attribute_context.hpp` | What a [function of a class](#functions) gets: the tokens, the ranges, the attributes of the declaration, the function that is declared, and the `compile_context` for errors |
 | `external_declaration` | What `@external_host` and `@external_c` have in common, see [External functions](#external-functions) |
+
+`macro_attribute` only has properties, so it has no `.cpp` file. Its `excluded_kinds` are `external_host` and `external_c`. `main` needs no rule: it can be a macro as every other function, and its call at the end of the start function is then replaced. The parser never puts the body of a macro anywhere else: that is done by the [optimizer](../optimizer.md#macros).
 
 `attribute_kind` is in `compiler/meta/attribute_kind.hpp`, because it is stored and later steps need it. The classes are only used by the parser.
 
@@ -161,4 +164,15 @@ A function with a body and `external_host` or `external_c` is an ordinary functi
 | External function with a body | step 1 | the name of the function |
 | Wrong declaration of an external function | step 1 | the `ref`, or the `func` if the `ref` is missing |
 | External `main` | step 1 | the name of the function |
+| Macro calls itself | the [code analysis](../code-analysis.md#macros-that-call-themselves) | the call in the macro |
 | Array or string from C, Array without the layout of C, Type cannot be exchanged | step 3, with the signature | the type |
+
+## Tests
+
+`tests/parser/attributes` has a file for what all attributes have in common, and one for each attribute after the first two. `macro_attribute_tests.cpp` tests:
+
+- `@macro` before a function, method, constructor, `private` function, generic function and `main`, and in an instance
+- the error before a destructor, struct, enum, field and variable of a module
+- the error together with `@external_host` and `@external_c`, in both orders. For a function without a body, that is the only error.
+- the error for an argument, and for `@macro` twice
+- a function without a body that only has `@macro`, which misses its body

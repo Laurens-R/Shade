@@ -146,6 +146,7 @@ geometry::area(10, 20);
 - Each argument is an [expression](expressions.md). Arguments are separated by a comma.
 - An argument cannot contain an assignment or a declaration.
 - The function can be named by a [path](modules.md#paths).
+- In a release build, the code of a function with [`@macro`](attributes.md#macros) is put at the place of its calls.
 - If functions call each other so deeply that there is no room left for another call, it is a runtime error. All calls together can use 768 KiB of memory, on every platform.
 
 ## Overloading

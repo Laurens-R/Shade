@@ -42,14 +42,14 @@ All code of the optimizer is in the folder `compiler/optimize`, as a part of `li
 ```cpp
 class bytecode_optimizer {
     public:
-        /// The program must be correct. It is still correct afterwards, and does the same.
-        static void optimize(bytecode_program &program);
+        /// The program must be correct. It is still correct afterwards, and does the same. Returns the calls of macros that stayed.
+        static std::vector<remaining_macro_call> optimize(bytecode_program &program);
 };
 ```
 
 - It only uses `shared`. It does not know the AST or any other part of the compiler, and the backend does not know the optimizer.
 - No other folder contains a pass, or code that only the optimizer needs. In `shared` are the bytecode itself, what others use as well, such as `block_dominance`, and the numbers in [`limits.hpp`](#limits).
-- It never reports an error about the source. An overflow or a division by zero that only becomes visible here keeps its behaviour at runtime. Otherwise a release build would refuse a program that a debug build accepts.
+- It never reports an error about the source. An overflow or a division by zero that only becomes visible here keeps its behaviour at runtime. Otherwise a release build would refuse a program that a debug build accepts. It only returns the [calls of macros that stay](#macros), for which the compiler gives a warning.
 - It is the same for every platform.
 
 ## Rules for every pass
@@ -79,7 +79,7 @@ A *pass* is one kind of change to a function. The result of the program must be 
 ### Limits
 
 - A function stays below the [largest size](code-generation/limits.md) after each pass, and so does the program. A pass that would exceed it leaves the function as it is.
-- Every number that a pass uses to decide, such as the largest size of a function that is put at the place of its call, is a constant in `shared/limits.hpp`. It is chosen with a measurement.
+- Every number that a pass uses to decide, such as the largest size of a function that is put at the place of its call, is a constant in `shared/limits.hpp`. It is chosen with a measurement. Only the room for the slots of [macros](#macros), `maximum_macro_slots_size`, is not, because it is about the stack and not about speed. A `static_assert` in that file checks that it is smaller than the stack for Shade.
 - A comparison that is only used by the `branch` directly after it stays there. The backend can then make one jump of them.
 
 ## Order
@@ -107,7 +107,7 @@ The functions are optimized in the order of their calls: a function comes after 
 | | `instruction_effects`, `function_references` | What an instruction does, and which functions something refers to |
 | | `register_definitions`, `register_replacements` | The instruction that gives a register, and which register is used instead of another one |
 | | `instruction_removals`, `added_constants` | Instructions that a pass removes, and constants that it adds |
-| `calls` | `call_order` | The order of the functions, and which ones call each other in a circle |
+| `calls` | `call_order` | The order of the functions, and which ones call each other in a circle. `circle_finder` in `shared/utils` finds the circles, because the [code analysis](code-analysis.md#macros-that-call-themselves) needs them too. |
 | | `call_replacer` | Puts a function at the place of its call |
 | `variables` | `slot_uses` | Whether something else can reach a slot, and its parts |
 | | `joined_parts` | The blocks where a part needs a parameter |
@@ -152,6 +152,8 @@ A call is replaced if all of these are true:
 - It does not [report at the caller](code-generation/functions-as-values.md#position-of-an-error).
 - It is not one of the two functions that [count texts](code-generation/strings.md#sharing-and-releasing), because pass 5 must recognize their calls.
 
+For a function with `@macro`, the rules for the size and the slots are different, see [Macros](#macros).
+
 | In the function | At the place of the call |
 |---|---|
 | parameters, and the object parameter | the arguments |
@@ -160,6 +162,26 @@ A call is replaced if all of these are true:
 | positions of checks and calls | the same file and line |
 
 The [check of the stack](code-generation/backend.md#stack) of that function disappears with the call. A program can therefore get the error for [calls that are too deep](../language/functions.md#calling-a-function) at another depth than in a debug build, or not at all. The same is true when pass [2](#2-variables-in-registers) or [6](#6-code-without-a-use) removes a slot, because the function then needs less of the stack. That is allowed: the depth already [differs for each processor](code-generation/limits.md#stack).
+
+#### Macros
+
+A function with [`@macro`](../language/attributes.md#macros) has the property [`is_macro`](code-generation/bytecode.md#functions). Its calls are replaced in the same way, with other limits:
+
+| | Other functions | Macros |
+|---|---|---|
+| size of the function | `maximum_replacing_function_size`, unless this is its only call | no limit |
+| slots that all replaced calls add to one caller | 64 bytes, `maximum_replacing_slots_size` | 4 KiB, `maximum_macro_slots_size`. They do not use the room of the other functions. |
+| room up to the [largest size](code-generation/limits.md) of the caller and the program | what the macros in the same caller leave | before all other functions, in the order of the code |
+
+- A call of a macro stays if there is no room for its size or its slots. It also stays if all slots of the caller together would exceed the largest size for [one function](code-generation/limits.md). That function could never run, while the debug build works. For this, the slots are counted with their alignment by `get_stack_size` of `bytecode_size` in `shared/bytecode`, which the backend uses for its [check of the stack](code-generation/backend.md#stack) too. The 64 bytes and the 4 KiB only count the sizes of the slots.
+- For each call of a macro that stays, the pass returns a `remaining_macro_call`: the `bytecode_position`, the name of the macro and the reason. `compiler` gives it to `log_warning` of `compile_context`, with the position that `source_table` [makes of it](source-loading.md#bytecode). A place in the source is only returned once, also if its code was copied or belongs to several instances. The position has no column, because the bytecode only has the file and the line.
+- The caller always needs the room of these slots, also on a path that does not reach the call, and at each level if it calls itself. With 4 KiB, a function that calls itself can still go up to 192 levels deep. A macro with more slots, such as a large local array, stays a call.
+- The pass adds up the macros of a caller before it replaces the first call. An ordinary function that comes earlier in the code can then not use their room.
+- Only a `call` that exists when this pass runs is replaced. One that [pass 3](#3-known-values-and-branches) makes out of a `call_address` stays, because it is a call of a function value in the source. It gives no warning.
+- The order of the functions already puts a macro in another macro before that one is copied. If each macro calls the previous one twice, the size doubles at each level, until a limit stops it.
+- The function itself is removed by [pass 7](#7-functions-without-a-use), unless something else still needs it, such as the host.
+
+The code analysis reports a [macro that calls itself](code-analysis.md#macros-that-call-themselves). The bytecode can still have a circle that it does not report, through a lambda that is called where it is written. The macro is then part of a circle of calls, so all its calls stay, as for every other function, with a warning. A destructor makes no circle, because the function that releases a value gets the address of the step function.
 
 ### 2. Variables in registers
 
@@ -257,8 +279,9 @@ function 0 "sum" (i32) -> i32
 
 ## Changes to the bytecode
 
-The optimizer has no instructions of its own. It needs two things that the bytecode tells it:
+The optimizer has no instructions of its own. It needs three things that the bytecode tells it:
 
+- **Which functions are macros.** Each function has the property [`is_macro`](code-generation/bytecode.md#functions).
 - **Which functions count texts.** `bytecode_program` has their numbers, as it has for "release an object". The verifier checks their signatures.
 - **What an instruction does.** Each instruction has an `effect` in its [properties](code-generation/code-organisation.md#properties-of-an-instruction):
 
@@ -284,7 +307,7 @@ The optimizer makes the program faster, but also takes time before it starts. Fe
 - `emitted_program` gives the bytecode with and without the optimizer, so that `backend_benchmarks` shows what it means for the backend.
 - `runtime_benchmarks` measures the [large program](benchmarks.md#the-large-program) and the [repeated programs](benchmarks.md#repeated-programs), with and without the optimizer.
 
-A release build may take at most 15% longer because of the optimizer. This is the time from source to a program that can run, for the mixed program of 50,000 lines. The time that the backend saves counts as well.
+A release build may take at most 15% longer because of the optimizer. This is the time from source to a program that can run, for the mixed program of 50,000 lines. The time that the backend saves counts as well. That program has no macros: the time for the code that they add is a choice of the program.
 
 If it takes longer, first try to make the optimizer itself faster. If that is not enough, report it, as for [every other limit](benchmarks.md#when-a-limit-is-exceeded).
 
@@ -308,6 +331,15 @@ Each step is complete with its tests and a measurement before the next one start
 | `tests/optimize` | One file for each class, in the same folders. Bytecode is made with the `function_builder`, and the text of the result is compared. Each pass also has tests for what it must *not* change. |
 | `tests/programs` | Every program already runs in a [debug and a release build](../runtime/loading-and-running.md#tests), which must give the same result. That compares each of them with and without the optimizer. |
 | `random_programs` in `tests/programs` | Programs that `random_program` makes from a number, so that a failure can be repeated. They record values through the host, and must record the same ones with and without the optimizer, with the same number of blocks in use. A few hundred are part of every test run. |
+
+For [macros](#macros), these tests are needed:
+
+- `call_replacer`: a macro that is too large for an ordinary function and has several calls, one with more than 64 bytes of slots, and one that never returns
+- `call_replacer`: a call that stays because of the size of the caller, the size of the program, the 4 KiB, and the slots of the caller. Each with the largest value that still fits.
+- `call_replacer`: an ordinary function before a macro does not take its room, and the slots of a macro do not take the 64 bytes
+- `call_replacer`: a macro in a circle, and a macro in a macro
+- `tests/programs`: macros with errors at runtime, `exit`, destructors, texts, a `ref` parameter, generic code, and use as a value and by the host. Also the circle that the code analysis does not report.
+- `random_programs`: some of the functions are a macro
 
 After a change to the optimizer, also run the 60,000 programs of the test that is normally disabled: `--gtest_also_run_disabled_tests --gtest_filter=*random_programs*`. A mistake that they find gets a test of its own for the pass.
 

@@ -47,6 +47,7 @@ A function has:
 - stack slots: a list of places on the stack, each with a size and an alignment. A slot exists until the function ends, and its contents are undefined at the start.
 - blocks: a list, of which the first one is where the function starts. No instruction can jump to the first block.
 - whether it *reports at the caller*: its errors then have the position of the call of this function, see [Position of an error](functions-as-values.md#position-of-an-error).
+- whether it is a *macro*, as `is_macro`. `bytecode_emitter` copies this from the attribute [`@macro`](../../language/attributes.md#macros) of the function, or of the instance. Only the [optimizer](../optimizer.md#macros) uses it. The text shows it as `macro`, after the results. A test in `tests/emit` checks it for a function, a method, a constructor and an instance, and that a lambda in a macro is not one.
 
 A struct or fixed array is passed as an address:
 

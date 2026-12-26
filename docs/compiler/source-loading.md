@@ -156,13 +156,15 @@ A `diagnostic` contains the name of the file, next to the line and the column. `
 
 The bytecode has the names of all files, with the same numbers as in the table of files. `function_context` finds the file of a position through its part. The [position of a runtime error](code-generation/bytecode.md#positions) and the [lines that created a block](../runtime/memory.md#showing-and-limiting-memory) then have the right file, without a change in the runtime.
 
+A warning about the bytecode, such as for a [macro of which a call stays](optimizer.md#macros), goes the other way. `get_position` of `source_table` makes a `source_position` of a `bytecode_position`: the first part of that file, the line, and column 0, because the column is not known. The part is only used to find the name of the file. A file can have several parts, so this position cannot be compared with others.
+
 ## Source files
 
 | File in `compiler/source` | Responsibility |
 |---|---|
 | `source_loader` | The steps above |
 | `source_finder` | Finds the path of an imported file, and reads a file. The only class that uses the file system. |
-| `source_table` | The files and parts, and finding the file of a position. `compile_context` owns it. |
+| `source_table` | The files and parts, finding the file of a position, and making a position of one in the bytecode. `compile_context` owns it. |
 
 `command_folder` is in the folder `command`, with a `.cpp` file for each operating system, as for [`thread_stack`](../runtime/loading-and-running.md#classes).
 

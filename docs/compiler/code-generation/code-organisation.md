@@ -38,7 +38,7 @@ Each subsystem is divided over small files, so that the code of one instruction 
 
 ## Entry point
 
-`compiler` returns the bytecode, or the errors:
+`compiler` returns the bytecode, or nothing if there are errors:
 
 ```cpp
 struct compile_options {
@@ -52,8 +52,25 @@ struct compile_options {
     std::filesystem::path project_folder;
 };
 
-std::expected<bytecode_program, std::vector<diagnostic>> compile_from_source(const cstring &source, const compile_options &options);
+class compiler {
+    public:
+        std::optional<bytecode_program> compile_from_source(const cstring &source, const compile_options &options = {});
+        std::optional<bytecode_program> compile_from_path(const cstring &source_path, const compile_options &options = {});
+
+        /// Of the last program that was compiled.
+        [[nodiscard]] const std::vector<diagnostic> &get_errors() const;
+        [[nodiscard]] const std::vector<diagnostic> &get_warnings() const;
+};
 ```
+
+The `compile_context` stays inside `compiler`: only the parts of the compiler share it. `get_errors` and `get_warnings` give what is in it, and are the only way to get them. Each program gets a new context, so nothing of the previous one remains. A warning does not change the result.
+
+`tests/compiler/compiler_tests.cpp` tests this, for `compile_from_source` and `compile_from_path`:
+
+- a correct program gives a program, without errors and warnings
+- a program with errors gives nothing, and `get_errors` has all of them, with their file, line and column. This also holds for a file that cannot be read.
+- a [macro of which a call stays](../optimizer.md#macros) gives a program and one warning, with the file and the line, and column 0. Also in an imported file, and in a file that continues after an import. A debug build gives no warning.
+- a second program with the same `compiler` has no errors or warnings of the first one
 
 The `bytecode_program` does not refer to the tokens, the AST or the definitions. All of these can be released after compiling.
 

@@ -96,12 +96,13 @@ If the host calls Shade again while Shade is running, the limit stays the same. 
 - `--debug` before the file makes a debug build.
 - An import that is not found next to its own file is looked for in the folder `lib` next to the command, see [Finding a file](../language/modules.md#finding-a-file). If the command was started through a symbolic link, that is the folder of the real file. It is not an error if there is no `lib`.
 - Each error has the name of the file in which it is, which can be an imported one.
-- All errors are written to the standard error stream, one on each line:
+- All errors and warnings are written to the standard error stream, one on each line. The warnings come before the program runs, and do not change the exit code:
 
-| Error | Form |
+| Error or warning | Form |
 |---|---|
 | compile error | `main.shade:12:5: error: The text of the error.` with the line and the column |
 | compile error without a place, which has line 0 | `main.shade: error: The file cannot be read.` |
+| warning | `main.shade:12: warning: The text of the warning.` |
 | load error | `main.shade: error: ` followed by the path and the text |
 | runtime error | `main.shade:12: The index is out of bounds.` |
 
@@ -147,6 +148,6 @@ The size of a function is counted by a class `bytecode_size` in `shared/bytecode
 |---|---|
 | `tests/runtime` | Each class. The states with every method that is not allowed. |
 | `tests/programs` | Complete programs in Shade, for everything in part 1: compiled, loaded and run. The exit code shows the result, as in `exit total;`. Runtime errors are compared with their line. |
-| `tests/command` | The output and the exit code |
+| `tests/command` | The output and the exit code. For a warning: its exact text on the error stream, that it comes before a runtime error of the program, that the exit code is that of the program, and that `--debug` does not give it. |
 
 `tests/programs` is the first place where all subsystems work together. Its programs run in a debug and a release build, and must give the same result. `large_program.shade` is one program of more than 60,000 lines that combines all parts of the language. It checks its own results, and prints the number of each check that is wrong. It is put together by the generator in `tests/programs/large_program`: change that instead of the file itself, and add new parts of the language there, see its `readme.md`.

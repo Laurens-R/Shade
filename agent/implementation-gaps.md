@@ -38,6 +38,7 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 
 | Gap | Location | Source |
 |---|---|---|
+| A new array of a known size, such as `owned node[] b := node[5];`, runs the constructor of `node`, but a module variable that this constructor uses before its declaration is not reported, although `node a;` is. For `node[n]` there must be no error, because `n` can be 0; `creates_elements` is also true for that one. Not confirmed by a test. Found on 2026-12-26. | `compiler/analysis/checks/module_variable_check.cpp` | read |
 | If one of several functions with the same name has an error in its signature, and no other one matches, the call itself gives no error. The function with the error may be the one that was meant, so a call that is also wrong is only reported after that signature is corrected. | `compiler/meta/type_checker.cpp` | run |
 | A local variable with something wrong after its name, as in `i32 x y;`, is not added. Using `x` then gives a second error. A field, a parameter and a variable of a module are kept. | `expression_parser::declare_variable` in `compiler/parser/parsing/expression_parser.cpp` | read |
 | `constructor<T>()`, `private destructor()`, a return type after a constructor, and a constructor outside a struct are errors, but with a general message. | `compiler/parser/scanning/range_scanner.cpp` | run |

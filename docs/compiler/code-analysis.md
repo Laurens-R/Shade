@@ -14,7 +14,7 @@ The rules themselves are in the [language specification](../language/readme.md).
 
 - The code analysis has no type rules of its own. It decides *where* a rule must hold, and asks the type checker *what* the rule is.
 - An error that the parser already reports stays in the parser, and is not checked again.
-- The first version only gives errors that the specification describes. The specification has no warnings.
+- The first version only gives errors that the specification describes. The code analysis gives no warnings. The only one is for a [macro of which a call stays](optimizer.md#macros).
 
 ## Place in the compiler
 
@@ -153,6 +153,7 @@ A `variable_use` contains the action and the node. The node has the [identity](p
 | `call_argument_check` | Wrong number of arguments | node |
 | `released_object_check` | Use of a released object, only for the value after [`return`](../language/structs.md#using-a-released-object) | value |
 | `module_variable_check` | Function uses a variable without a value, if it is certain | flow, node, variable, program |
+| `macro_circle_check` | Macro calls itself | node, value, program |
 
 The checks for a value are in the order in which they run.
 
@@ -300,12 +301,36 @@ At `on_program_end`:
 | [Constant](parser/constants.md) | Has its value before the program runs, so it is not a use |
 | `main` | Runs after all module-level statements, so its calls are not checked |
 
+### Macros that call themselves
+
+`macro_circle_check` finds each [macro](../language/attributes.md#macros) that calls itself, directly or through other functions. While a function is walked, it stores the called function and the position of each `function_call` node. A node with `is_function_value` is not a call, and neither is one without a known function. The constructors for a zero value are calls as well, because the language calls them [as if `()` was written](../language/variables.md#zero-value). `get_zero_value_constructors` of the type checker gives them.
+
+It does not use the calls of `module_variable_check`. Those leave out what cannot be reached, and are removed if they are not certain. This rule is about every call that is in the code.
+
+At `on_program_end`, if the program has a macro:
+
+1. It divides the functions into groups that call each other in a circle. `circle_finder` in `shared/utils` does this, for a list of numbers that each lead to others. The `call_order` of the [optimizer](optimizer.md#files) uses the same class.
+2. A group with a macro is an error. It is reported once, also if the group has several macros: at the first call that stays in the group, in the first of its macros that was analyzed. The error names the functions of the shortest way back: ``The macro `a` cannot call itself. It does so through `b`.``
+
+| Code | What the check does |
+|---|---|
+| Call that cannot be reached | Counts, because it is in the source |
+| Call to a constructor by the name of its struct | Counts, as every other call |
+| Constructor that runs for a zero value | Counts: for a variable without a value, `T()`, a field at the start of a constructor, and the elements of a new array if `creates_elements` is true. The call is at the variable, the expression or the declaration of the field. |
+| Constructor that runs for the zero value that a [move](../language/types/references.md#moving) leaves behind | Counts, at the value that is moved: for a field, an array element, a variable of a module in a function, and a captured variable in a lambda. For a local variable or parameter only if a lambda captures it by reference, which is known at `on_function_end`. These are the moves for which `move_source_check` requires a zero value, through `on_value_use`. Both checks use the same code to find them. |
+| Destructor | Does not count, because it is not called in the source. The [optimizer](optimizer.md#macros) sees no circle either. |
+| Call to a function value or a lambda, and creating a lambda | Does not count. The calls in a lambda belong to the lambda, and not to the function around it. |
+| Default value | [Cannot contain a call](../language/functions.md#default-values) |
+| Generic code | A template and each instance are functions of their own. An instance is not reported if its template already is. A circle that only exists for some types is reported at the place of use. |
+| Function with errors | Has not been walked, so it has no calls |
+
 ## Results
 
 ### Errors
 
 - A check reports through `analysis_context`, which sets `has_errors` on the definition that is analyzed. An error in an instance only marks the instance, and not the code that uses it, unlike an error of the [parser](parser/ast.md#definitions-with-an-error): that code has already been analyzed, and no code is generated after any error.
 - An error in a module-level statement marks the module that contains the statement. The errors of all modules are logged together, in the order of the source.
+- An error of `macro_circle_check` belongs to a function, but is only known at `on_program_end`. `analysis_context` therefore also remembers the function of such an error. It is then logged, and marks that function, as every other error in it.
 - An error in a generated function also marks the function or module around it, see [Generated definitions](generated-definitions.md).
 - The errors of a definition are collected, and logged in the order of the source. An error of a loop is only known at its end, and would otherwise come too late. The same error at the same place, found by a loop and by a loop around it, is logged once.
 - One problem gives one error. After an error about a fact, that fact is cleared, so that not every following use of a moved variable is reported. `constant_field_check` is the exception: every assignment too many has to be removed, so each one is an error.
@@ -375,6 +400,7 @@ The tests are in `tests/analysis`, with a file for each check, and `flow_tracker
 - Each flow check is tested with `if`, `else if`, `else`, `? :`, `&&`, all loops, `break`, `continue`, `return`, `exit`, and loops in loops.
 - An error in a template is reported once, also if there are several instances. An error that depends on `T` is reported at the place of use.
 - One problem gives one error, also if several checks could report it.
+- `macro_circle_check` is tested with each row of [its table](#macros-that-call-themselves), with a circle of one, two and three functions, with methods and constructors, with each kind of move that leaves a zero value behind and one that does not, with several macros in one circle, and with a circle without a macro, which is allowed. `circle_finder` has tests of its own.
 
 ## Order of building
 
