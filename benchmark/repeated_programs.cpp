@@ -5,7 +5,7 @@
 #include "repeated_programs.hpp"
 
 namespace shade::benchmarks {
-    const std::array<repeated_program, 7> repeated_programs = {{
+    const std::array<repeated_program, 10> repeated_programs = {{
         {"calculations", R"(
             func calculate(i32 count) -> i32 {
                 i32 total = 0;
@@ -125,6 +125,50 @@ namespace shade::benchmarks {
                 return total;
             }
             i32 result = run(20000);
+        )"},
+        {"largest without a pattern", R"(
+            func largest(i32 a, i32 b) -> i32 { return a > b ? a : b; }
+            func run(i32 count) -> i64 {
+                i32 state = 1;
+                i64 total = 0;
+                for (i32 i = 0; i < count; ++i) {
+                    state = state * 1103515245 + 12345;
+                    i32 a = (state >> 8) & 1023;
+                    state = state * 1103515245 + 12345;
+                    total += i64(largest(a, (state >> 8) & 1023));
+                }
+                return total;
+            }
+            i64 result = run(1000000);
+        )"},
+        {"largest is almost always the first", R"(
+            func largest(i32 a, i32 b) -> i32 { return a > b ? a : b; }
+            func run(i32 count) -> i64 {
+                i32 state = 1;
+                i64 total = 0;
+                for (i32 i = 0; i < count; ++i) {
+                    state = state * 1103515245 + 12345;
+                    i32 a = 1000 + ((state >> 8) & 1023);
+                    state = state * 1103515245 + 12345;
+                    total += i64(largest(a, (state >> 8) & 1023));
+                }
+                return total;
+            }
+            i64 result = run(1000000);
+        )"},
+        {"calculations in an if", R"(
+            func run(i32 count) -> i64 {
+                i32 state = 1;
+                i64 total = 0;
+                for (i32 i = 0; i < count; ++i) {
+                    state = state * 1103515245 + 12345;
+                    i32 value = (state >> 8) & 1023;
+                    if (value < 512) { value = (value * 3 + i) ^ 85; }
+                    total += i64(value);
+                }
+                return total;
+            }
+            i64 result = run(1000000);
         )"}
     }};
 } // shade::benchmarks

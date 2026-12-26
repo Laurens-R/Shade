@@ -22,11 +22,11 @@ namespace shade {
     /// Finds an equal instruction that has always run before another one: with the same operation, type, fixed value, reference and operands. The blocks must be visited in the tree order of the dominance. See /docs/compiler/optimizer.md#4-equal-calculations-and-checks.
     class equal_instructions {
         private:
-            static constexpr size_t p_maximum_operand_count = 2;
+            static constexpr size_t p_maximum_operand_count = 3;
 
             struct table_entry {
                 uint64_t fixed_value = 0;
-                std::array<register_number, p_maximum_operand_count> operands = {no_register, no_register};
+                std::array<register_number, p_maximum_operand_count> operands = {no_register, no_register, no_register};
                 uint32_t reference = 0;
                 register_number result = no_register;
                 block_number block{};
@@ -48,7 +48,7 @@ namespace shade {
             /// The count is the most instructions that will be added.
             equal_instructions(const bytecode_function &function, const block_dominance &dominance, size_t count);
 
-            /// The result of the equal instruction, which is `no_register` for a check. Without an equal one, the instruction itself is remembered. It can have at most two operands.
+            /// The result of the equal instruction, which is `no_register` for a check. Without an equal one, the instruction itself is remembered. It can have at most three operands.
             std::optional<register_number> find_or_add(const instruction &instruction, block_number block);
     };
 } // shade

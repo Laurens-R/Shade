@@ -309,6 +309,25 @@ Passes 2, 6 and 7 were not measured this way.
 - `maximum_replacing_function_size` is 16. Up to there, replacing calls costs no compile time, because the backend has less to do. With 48, a build takes 12% longer, and only owned objects become faster, by 5%.
 - `maximum_replacing_slots_size` is 64 bytes, for all replaced calls in one function together. With 0 and 256, there is no measurable difference.
 
+### Values chosen without a branch
+
+Measured on 2026-12-27 on the Mac (ARM64, release), in ms, all with the optimizer. The limit is `maximum_select_instruction_count`, and 0 means without `select_maker`:
+
+| Program | 0 | 2 | 4 | 6 | 8 |
+|---|---|---|---|---|---|
+| small functions | 1.74 | 1.33 | 1.18 | 1.18 | 1.19 |
+| largest without a pattern | 5.30 | 2.89 | 2.88 | 2.88 | 2.90 |
+| largest is almost always the first | 2.94 | 2.89 | 2.90 | 2.89 | 2.88 |
+| calculations in an if (3 of them) | 4.21 | 4.15 | 1.80 | 1.85 | 1.81 |
+| `if` without a pattern, 5 calculations | 4.20 | 4.20 | 4.21 | 1.86 | 1.86 |
+| `if` that almost never runs, 3 calculations | 1.69 | 1.65 | 1.77 | 1.77 | 1.77 |
+| `if` that almost never runs, 5 calculations | 1.65 | 1.63 | 1.64 | 1.85 | 1.86 |
+| `if` that almost never runs, 7 calculations | 1.63 | 1.63 | 1.64 | 1.64 | 1.92 |
+
+- The limit is 4. A higher one makes the worst case slower: 5% with 4, 12% with 6 and 18% with 8.
+- The other repeated programs do not change. The rows with an `if` that are not in `repeated_programs` were only made for this measurement.
+- From source to a program that can run, the mixed program of 50,000 lines takes 4,319 ns for each line without and 4,839 with the optimizer: 12% more.
+
 ### Faster optimizer
 
 Lists of lists became one list (`grouped_values`), the size of a function is counted less often, and the passes for branches skip functions with one block. This saved 13% for the mixed program, from 185 to 162 ns for each instruction.

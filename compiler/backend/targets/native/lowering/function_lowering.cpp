@@ -13,7 +13,7 @@
 #include <shared/limits.hpp>
 
 #include "../leave_reason.hpp"
-#include "block_end_lowering.hpp"
+#include "comparison_lowering.hpp"
 #include "host_call_lowering.hpp"
 #include "instruction_lowering.hpp"
 #include "parameter_passing.hpp"
@@ -47,17 +47,19 @@ namespace shade {
     }
 
     void function_lowering::lower_block(lowering_context &context, const bytecode_block &block) {
-        context.joined_comparison = block_end_lowering::find_joined_comparison(context, block);
-
         for (const auto &instruction : block.instructions) {
-            if (&instruction != context.joined_comparison) {
-                instruction_lowering::lower(context, instruction);
-                context.finish_instruction(instruction);
+            if (&instruction != &block.instructions.back() && comparison_lowering::is_joined(context, instruction, *(&instruction + 1))) {
+                context.joined_comparison = &instruction;
+                continue;
             }
-        }
 
-        if (context.joined_comparison != nullptr) {
-            context.finish_instruction(*context.joined_comparison);
+            instruction_lowering::lower(context, instruction);
+            context.finish_instruction(instruction);
+
+            if (context.joined_comparison != nullptr) {
+                context.finish_instruction(*context.joined_comparison);
+                context.joined_comparison = nullptr;
+            }
         }
     }
 

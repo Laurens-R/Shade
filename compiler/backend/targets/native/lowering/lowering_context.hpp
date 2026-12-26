@@ -64,7 +64,7 @@ namespace shade {
             std::vector<machine_label> blocks;
             /// The block that is placed after the current one. Empty for the last one.
             std::optional<block_number> next_block;
-            /// The comparison that the `branch` of the current block still has to do, or `nullptr`.
+            /// The comparison that the current `branch` or `select` still has to do, or `nullptr`.
             const instruction *joined_comparison = nullptr;
             failure_exits failures;
 

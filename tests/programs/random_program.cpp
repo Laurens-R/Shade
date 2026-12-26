@@ -704,6 +704,11 @@ void random_program::add_simple_statements(const value_kind kind, const std::vec
 
         if (has_chance(12)) {
             p_source += std::format("if ({} {} {}) {{ {} }}\n", places[get_below(places.size())], choose({"==", "!="}), places[get_below(places.size())], assignment);
+        } else if (has_chance(15)) {
+            //without a call or a check, the optimizer makes a `select` of it
+            const bool has_order = kind != value_kind::text && kind != value_kind::boolean;
+            const auto operation = has_order ? choose({"==", "!=", "<", ">", "<=", ">="}) : choose({"==", "!="});
+            p_source += std::format("{} = {} {} {} ? {} : {};\n", target, places[get_below(places.size())], operation, places[get_below(places.size())], places[get_below(places.size())], create_simple_value(kind, places));
         } else {
             p_source += assignment + "\n";
         }

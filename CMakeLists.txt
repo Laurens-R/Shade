@@ -562,6 +562,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/optimize/branches/jump_shortener.hpp
         compiler/frontend/optimize/branches/known_branch_remover.cpp
         compiler/frontend/optimize/branches/known_branch_remover.hpp
+        compiler/frontend/optimize/branches/select_maker.cpp
+        compiler/frontend/optimize/branches/select_maker.hpp
         compiler/frontend/optimize/branches/unreachable_block_remover.cpp
         compiler/frontend/optimize/branches/unreachable_block_remover.hpp
         compiler/frontend/optimize/bytecode_optimizer.cpp
@@ -578,6 +580,7 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/optimize/instruction_effects.hpp
         compiler/frontend/optimize/instruction_removals.cpp
         compiler/frontend/optimize/instruction_removals.hpp
+        compiler/frontend/optimize/joined_comparison.hpp
         compiler/frontend/optimize/register_definitions.cpp
         compiler/frontend/optimize/register_definitions.hpp
         compiler/frontend/optimize/register_replacements.cpp
@@ -614,6 +617,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/optimize/values/neutral_operand_remover.hpp
         compiler/frontend/optimize/values/power_of_two_simplifier.cpp
         compiler/frontend/optimize/values/power_of_two_simplifier.hpp
+        compiler/frontend/optimize/values/select_simplifier.cpp
+        compiler/frontend/optimize/values/select_simplifier.hpp
         compiler/frontend/optimize/values/value_context.cpp
         compiler/frontend/optimize/values/value_context.hpp
         compiler/frontend/optimize/values/value_simplifier.cpp
@@ -797,6 +802,8 @@ SET( LIB_SHADE_BACKEND
         compiler/backend/targets/native/lowering/runtime_call_adapter.hpp
         compiler/backend/targets/native/lowering/runtime_call_lowering.cpp
         compiler/backend/targets/native/lowering/runtime_call_lowering.hpp
+        compiler/backend/targets/native/lowering/select_lowering.cpp
+        compiler/backend/targets/native/lowering/select_lowering.hpp
         compiler/backend/targets/native/machine/c_call_operations.cpp
         compiler/backend/targets/native/machine/c_call_operations.hpp
         compiler/backend/targets/native/machine/c_call_signature.hpp
@@ -836,6 +843,7 @@ SET( LIB_SHADE_BACKEND
         compiler/backend/targets/native/machine/type_ids.hpp
         compiler/backend/targets/native/machine/value_operations.cpp
         compiler/backend/targets/native/machine/value_operations.hpp
+        compiler/backend/targets/native/machine/value_selection.hpp
         compiler/backend/targets/native/machine_code_generator.cpp
         compiler/backend/targets/native/machine_code_generator.hpp
         compiler/backend/targets/native/machine_program.cpp
@@ -864,6 +872,8 @@ if (MACHINE_FOLDER STREQUAL compiler/backend/targets/native/machine/x64)
             compiler/backend/targets/native/machine/x64/c_struct_passing.hpp
             compiler/backend/targets/native/machine/x64/constant_operand.cpp
             compiler/backend/targets/native/machine/x64/constant_operand.hpp
+            compiler/backend/targets/native/machine/x64/float_selection.cpp
+            compiler/backend/targets/native/machine/x64/float_selection.hpp
             compiler/backend/targets/native/machine/x64/float_to_integer.cpp
             compiler/backend/targets/native/machine/x64/float_to_integer.hpp
             compiler/backend/targets/native/machine/x64/signed_division.cpp
@@ -910,7 +920,7 @@ target_include_directories(shade_runtime PUBLIC ${PROJECT_SOURCE_DIR})
 target_compile_features(shade_runtime PUBLIC cxx_std_26)
 target_link_libraries(shade_runtime PRIVATE lib_shade_runtime lib_shade_backend lib_shade_shared asmjit::asmjit)
 
-#not built in the folder `lib` of the build, because `shade_lib` empties that one
+#not built in the folder `lib/std` of the build, because `shade_lib` empties that one
 add_subdirectory(lib/std/native shade_std)
 
 #what `shade` and `shade-run` share. It uses the runtime, so it is not a part of `lib_shade_shared`
@@ -991,10 +1001,10 @@ elseif (WIN32)
     target_sources(shade-lsp PRIVATE integrations/lsp/platform/windows/standard_input.cpp runtime/platform/windows/standard_output.cpp shared/runtime/platform/windows/executable_path.cpp)
 endif ()
 
-#the lib folder of `shade` and `shade-lsp`. It is emptied first, so that a file that was removed cannot be imported any longer
+#the standard library in the lib folder of `shade` and `shade-lsp`. It is emptied first, so that a file that was removed cannot be imported any longer
 add_custom_target(shade_lib
-        COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_FILE_DIR:shade>/lib
-        COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/lib/std/shade $<TARGET_FILE_DIR:shade>/lib
+        COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_FILE_DIR:shade>/lib/std
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/lib/std/shade $<TARGET_FILE_DIR:shade>/lib/std
         COMMENT "Copying the standard library"
         VERBATIM)
 add_dependencies(shade shade_lib)
@@ -1006,7 +1016,7 @@ if (NOT PROJECT_IS_TOP_LEVEL)
 endif ()
 
 add_subdirectory(vendor/googletest)
-#it uses the folder `lib` by default, which only contains the standard library
+#it uses the folder `lib` by default, which is only for libraries in Shade
 set_target_properties(gtest gtest_main gmock gmock_main PROPERTIES
         ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/vendor/googletest
         LIBRARY_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/vendor/googletest
@@ -1037,6 +1047,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/optimize/branches/block_joiner_tests.cpp
         tests/optimize/branches/jump_shortener_tests.cpp
         tests/optimize/branches/known_branch_remover_tests.cpp
+        tests/optimize/branches/select_maker_tests.cpp
         tests/optimize/branches/unreachable_block_remover_tests.cpp
         tests/optimize/bytecode_optimizer_tests.cpp
         tests/optimize/calls/call_order_tests.cpp
@@ -1062,6 +1073,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/optimize/values/known_call_simplifier_tests.cpp
         tests/optimize/values/neutral_operand_remover_tests.cpp
         tests/optimize/values/power_of_two_simplifier_tests.cpp
+        tests/optimize/values/select_simplifier_tests.cpp
         tests/optimize/values/simplified_value.hpp
         tests/optimize/variables/joined_parts_tests.cpp
         tests/optimize/variables/slot_remover_tests.cpp
@@ -1152,6 +1164,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/owned_host_programs_tests.cpp
         tests/programs/owned_lambda_programs_tests.cpp
         tests/programs/runtime_error_programs_tests.cpp
+        tests/programs/select_programs_tests.cpp
         tests/programs/stored_program.hpp
         tests/ast/ast_node_tests.cpp
         tests/ast/ast_printer_tests.cpp
@@ -1190,6 +1203,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/backend/lowering/parameter_passing_tests.cpp
         tests/backend/lowering/register_uses_tests.cpp
         tests/backend/lowering/runtime_call_lowering_tests.cpp
+        tests/backend/lowering/select_lowering_tests.cpp
         tests/backend/machine/c_call_operations_tests.cpp
         tests/backend/machine/c_struct_call_tests.cpp
         tests/backend/machine/comparison_operations_tests.cpp

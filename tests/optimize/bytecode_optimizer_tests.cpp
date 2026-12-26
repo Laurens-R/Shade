@@ -52,6 +52,32 @@ TEST(bytecode_optimizer, example_of_the_design) {
 )");
 }
 
+//the other example in the design. Infinity stays correct, because nothing is calculated.
+TEST(bytecode_optimizer, choice_without_a_branch) {
+    const std::string_view expected = R"(
+
+  block 0 (%0: f64, %1: f64):
+    %2 = float_less f64 %1, %0
+    %3 = select f64 %2, %0, %1
+    return %3
+)";
+
+    EXPECT_EQ(optimize("func largest(f64 a, f64 b) -> f64 { return a > b ? a : b; }", "largest"), expected);
+    EXPECT_EQ(optimize("func largest(f64 a, f64 b) -> f64 { f64 result = b; if (a > b) { result = a; } return result; }", "largest"), expected);
+}
+
+TEST(bytecode_optimizer, choices_after_each_other) {
+    EXPECT_EQ(optimize("func limit(i32 a, i32 low, i32 high) -> i32 { i32 result = a < low ? low : a; return high < result ? high : result; }", "limit"), R"(
+
+  block 0 (%0: i32, %1: i32, %2: i32):
+    %3 = less_signed i32 %0, %1
+    %4 = select i32 %3, %1, %0
+    %5 = less_signed i32 %2, %4
+    %6 = select i32 %5, %2, %4
+    return %6
+)");
+}
+
 //a debug build has the same code as the emitter
 TEST(bytecode_optimizer, only_in_a_release_build) {
     const shade::cstring source("i32 a = 1 + 2;");

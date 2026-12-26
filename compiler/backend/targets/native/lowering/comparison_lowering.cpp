@@ -7,9 +7,12 @@
 #include <optional>
 #include <variant>
 
+#include <shared/bytecode/opcode.hpp>
+
 #include "../../../backend_exception.hpp"
 #include "../machine/comparison_kind.hpp"
 #include "../machine/machine_constant.hpp"
+#include "select_lowering.hpp"
 
 namespace shade {
     namespace {
@@ -53,6 +56,11 @@ namespace shade {
     }
 
     void comparison_lowering::lower(lowering_context &context, const instruction &instruction) {
+        if (instruction.operation == opcode::select) {
+            select_lowering::lower(context, instruction);
+            return;
+        }
+
         const auto &comparisons = context.code.comparisons;
         const auto result = context.get_result(instruction);
 
@@ -67,13 +75,26 @@ namespace shade {
         });
     }
 
-    bool comparison_lowering::can_jump(const opcode operation) {
-        return find_kind(operation).has_value();
+    bool comparison_lowering::is_joined(const lowering_context &context, const instruction &instruction, const shade::instruction &next_instruction) {
+        const bool can_join = next_instruction.operation == opcode::branch || next_instruction.operation == opcode::select;
+
+        if (!can_join || !find_kind(instruction.operation) || context.function.get_operands(next_instruction)[0] != instruction.result) {
+            return false;
+        }
+
+        //a block that comes earlier can use the result too, and is not in the number of uses anymore
+        return context.uses.is_in_one_block(instruction.result) && context.uses.get_count(instruction.result) == 1;
     }
 
     void comparison_lowering::jump_if(lowering_context &context, const instruction &instruction, const machine_label target) {
         compare(context, instruction, [&](const auto kind, const machine_register left, const auto right) {
             context.code.comparisons.jump_if(kind, left, right, target);
+        });
+    }
+
+    void comparison_lowering::select_if(lowering_context &context, const instruction &instruction, const value_selection &values) {
+        compare(context, instruction, [&](const auto kind, const machine_register left, const auto right) {
+            context.code.comparisons.select_if(kind, left, right, values);
         });
     }
 } // shade

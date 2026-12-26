@@ -6,9 +6,9 @@
 #define SHADE_COMPARISON_LOWERING_HPP
 
 #include <shared/bytecode/instruction.hpp>
-#include <shared/bytecode/opcode.hpp>
 
 #include "../machine/machine_label.hpp"
+#include "../machine/value_selection.hpp"
 #include "lowering_context.hpp"
 
 namespace shade {
@@ -17,10 +17,12 @@ namespace shade {
         public:
             static void lower(lowering_context &context, const instruction &instruction);
 
-            /// Whether `jump_if` can lower the instruction.
-            [[nodiscard]] static bool can_jump(opcode operation);
+            /// Whether the instruction is a comparison that becomes one operation with the `branch` or `select` directly after it, because nothing else uses its result.
+            [[nodiscard]] static bool is_joined(const lowering_context &context, const instruction &instruction, const shade::instruction &next_instruction);
             /// Jumps if the comparison is true, without a register for the result.
             static void jump_if(lowering_context &context, const instruction &instruction, machine_label target);
+            /// Chooses the first value if the comparison is true, without a register for the result.
+            static void select_if(lowering_context &context, const instruction &instruction, const value_selection &values);
     };
 } // shade
 

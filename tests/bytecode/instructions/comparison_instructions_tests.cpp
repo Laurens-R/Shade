@@ -145,3 +145,50 @@ TEST(comparison_instructions, result_of_logical_not_is_not_a_bool) {
 
     EXPECT_EQ(test.find_error(), "Block 0, instruction 0 (logical_not): The result must be a bool.");
 }
+
+TEST(comparison_instructions, select) {
+    for (const auto type : {bytecode_type::i8, bytecode_type::i16, bytecode_type::i32, bytecode_type::i64, bytecode_type::f32, bytecode_type::f64, bytecode_type::boolean, bytecode_type::address}) {
+        built_function test({.parameters = {bytecode_type::boolean, type, type}, .results = {type}});
+        const auto result = test.builder.comparisons.select(test.parameter(0), test.parameter(1), test.parameter(2));
+
+        EXPECT_EQ(test.print_last(), "%3 = select " + std::string(shade::get_name(type)) + " %0, %1, %2");
+        EXPECT_EQ(test.builder.get_type(result), type);
+        test.builder.block_ends.return_values({result});
+        EXPECT_EQ(test.find_error(), "");
+    }
+}
+
+TEST(comparison_instructions, condition_of_select_is_not_a_bool) {
+    for (const auto type : {bytecode_type::i8, bytecode_type::f64, bytecode_type::address}) {
+        built_function test({.parameters = {type}});
+        test.builder.comparisons.select(test.parameter(0), test.parameter(0), test.parameter(0));
+        test.builder.block_ends.return_values({});
+
+        EXPECT_EQ(test.find_error(), "Block 0, instruction 0 (select): The condition must be a bool.");
+    }
+}
+
+TEST(comparison_instructions, select_with_different_types) {
+    const std::vector<std::pair<bytecode_type, bytecode_type>> cases = {
+        {bytecode_type::i32, bytecode_type::i64},
+        {bytecode_type::i64, bytecode_type::address},
+        {bytecode_type::f32, bytecode_type::i32}
+    };
+
+    for (const auto &[if_true, if_false] : cases) {
+        built_function test({.parameters = {bytecode_type::boolean, if_true, if_false}});
+        test.builder.comparisons.select(test.parameter(0), test.parameter(1), test.parameter(2));
+        test.builder.block_ends.return_values({});
+
+        EXPECT_EQ(test.find_error(), "Block 0, instruction 0 (select): The values and the result must have the type of the instruction.");
+    }
+}
+
+TEST(comparison_instructions, result_of_select_has_another_type) {
+    built_function test({.parameters = {bytecode_type::boolean, bytecode_type::i32}});
+    const auto result = test.builder.comparisons.select(test.parameter(0), test.parameter(1), test.parameter(1));
+    test.function().register_types[shade::get_index(result)] = bytecode_type::i64;
+    test.builder.block_ends.return_values({});
+
+    EXPECT_EQ(test.find_error(), "Block 0, instruction 0 (select): The values and the result must have the type of the instruction.");
+}

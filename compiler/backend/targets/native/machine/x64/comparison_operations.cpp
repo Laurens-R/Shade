@@ -11,6 +11,7 @@
 #include "../machine_state.hpp"
 #include "../processor_registers.hpp"
 #include "constant_operand.hpp"
+#include "float_selection.hpp"
 
 namespace shade {
     namespace {
@@ -75,6 +76,47 @@ namespace shade {
 
         bool is_order(const float_comparison kind) {
             return kind == float_comparison::less || kind == float_comparison::less_equal;
+        }
+
+        /// Chooses between integers. The function sets the flags, and returns the condition for the first value.
+        void select_integer(machine_state &state, const value_selection &values, const auto &set_condition) {
+            auto &compiler = state.compiler;
+            //cmov does not exist for 8 bits, and the bits above a smaller type are not defined anyway
+            const auto chosen = processor_registers::get_integer(processor_registers::create(state, values.result.type));
+
+            compiler.mov(chosen, processor_registers::get_integer(values.if_false));
+            const auto condition = set_condition();
+            compiler.cmov(condition, chosen, processor_registers::get_integer(values.if_true));
+            compiler.mov(processor_registers::get_integer(values.result), chosen);
+        }
+
+        /// Two numbers are different if the flag for equal numbers is not set, or if one of them is NaN. Both conditions therefore replace the value for equal numbers.
+        void select_integer_if_equal(machine_state &state, const machine_register left, const machine_register right, const machine_register result, const machine_register if_equal, const machine_register if_different) {
+            auto &compiler = state.compiler;
+            const auto chosen = processor_registers::get_integer(processor_registers::create(state, result.type));
+            const auto different = processor_registers::get_integer(if_different);
+
+            compiler.mov(chosen, processor_registers::get_integer(if_equal));
+            compare_numbers(state, left, right);
+            compiler.cmov(CondCode::kNE, chosen, different);
+            compiler.cmov(CondCode::kP, chosen, different);
+            compiler.mov(processor_registers::get_integer(result), chosen);
+        }
+
+        /// For the operands of `set_flags`.
+        void select_with_integers(machine_state &state, const integer_comparison kind, const machine_register left, const auto right, const value_selection &values) {
+            if (is_floating_point(values.result.type)) {
+                const auto condition = processor_registers::create(state, machine_type::i8);
+                compare_integers(state, kind, condition, left, right);
+                float_selection(state).select(condition, values);
+                return;
+            }
+
+            select_integer(state, values, [&] {
+                set_flags(state, left, right);
+
+                return get_condition(kind);
+            });
         }
     }
 
@@ -143,6 +185,48 @@ namespace shade {
             compare_numbers(p_state, left, right);
             compiler.jp(target_label);
             compiler.jne(target_label);
+        }
+    }
+
+    void comparison_operations::select(const machine_register condition, const value_selection &values) const {
+        if (is_floating_point(values.result.type)) {
+            float_selection(p_state).select(condition, values);
+            return;
+        }
+
+        select_integer(p_state, values, [&] {
+            const auto source = get_sized_register(condition);
+            p_state.compiler.test(source, source);
+
+            return CondCode::kNE;
+        });
+    }
+
+    void comparison_operations::select_if(const integer_comparison kind, const machine_register left, const machine_register right, const value_selection &values) const {
+        select_with_integers(p_state, kind, left, right, values);
+    }
+
+    void comparison_operations::select_if(const integer_comparison kind, const machine_register left, const machine_constant right, const value_selection &values) const {
+        select_with_integers(p_state, kind, left, right, values);
+    }
+
+    void comparison_operations::select_if(const float_comparison kind, const machine_register left, const machine_register right, const value_selection &values) const {
+        if (left.type == values.result.type) {
+            float_selection(p_state).select_if(kind, left, right, values);
+        } else if (is_floating_point(values.result.type)) {
+            const auto condition = processor_registers::create(p_state, machine_type::i8);
+            compare(kind, condition, left, right);
+            float_selection(p_state).select(condition, values);
+        } else if (is_order(kind)) {
+            select_integer(p_state, values, [&] {
+                compare_numbers(p_state, right, left);
+
+                return get_swapped_condition(kind);
+            });
+        } else if (kind == float_comparison::equal) {
+            select_integer_if_equal(p_state, left, right, values.result, values.if_true, values.if_false);
+        } else {
+            select_integer_if_equal(p_state, left, right, values.result, values.if_false, values.if_true);
         }
     }
 } // shade

@@ -143,7 +143,7 @@ The folder `shared/bytecode/instructions` has a class for each domain, with its 
 | `memory_instructions` | `load`, `store`, `copy_memory`, `clear_memory` |
 | `integer_instructions` | calculations with integers |
 | `float_instructions` | calculations with floating-point numbers |
-| `comparison_instructions` | comparisons and `logical_not` |
+| `comparison_instructions` | comparisons, `logical_not` and `select` |
 | `conversion_instructions` | conversions |
 | `check_instructions` | checks |
 | `call_instructions` | calls |

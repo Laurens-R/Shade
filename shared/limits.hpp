@@ -91,6 +91,8 @@ namespace shade::limits {
     inline constexpr size_t maximum_macro_slots_size = 4 * kibibyte;
     /// The stack slots of a function together with those of all calls that are replaced in it, with their alignment. It is lower than the largest size of one function, because a part of the stack is always in use before a function starts.
     inline constexpr size_t maximum_replacing_stack_size = 512 * kibibyte;
+    /// The instructions of both sides of a `branch` that is replaced by a `select`, together with the `select`s. All of them always run afterwards.
+    inline constexpr size_t maximum_select_instruction_count = 4;
     /// The number of values in memory that the optimizer remembers at the same time, to leave out a `load`.
     inline constexpr size_t maximum_remembered_values = 32;
 

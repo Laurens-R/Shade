@@ -2,14 +2,18 @@
 // Created by Laurens Ruijtenberg on 23/12/2026.
 //
 
+#include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <type_traits>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include <compiler/backend/targets/native/machine/comparison_kind.hpp>
 #include <compiler/backend/targets/native/machine/machine_constant.hpp>
+#include <compiler/backend/targets/native/machine/machine_register.hpp>
+#include <compiler/backend/targets/native/machine/value_selection.hpp>
 
 #include "generated_code.hpp"
 
@@ -101,6 +105,129 @@ namespace {
         expect_comparison<type>(float_comparison::less, values, [](const type left, const type right) { return left < right; });
         expect_comparison<type>(float_comparison::less_equal, values, [](const type left, const type right) { return left <= right; });
     }
+
+    /// Two values that must come back with the same bits.
+    template <typename type>
+    std::vector<type> get_chosen_values() {
+        using limits = std::numeric_limits<type>;
+
+        if constexpr (std::is_floating_point_v<type>) {
+            return {limits::quiet_NaN(), -type{0}, limits::infinity(), type{1}};
+        } else {
+            return {limits::min(), limits::max(), type{1}, type{0}};
+        }
+    }
+
+    /// Makes code that chooses in every way: with the comparison, with its result, and with the result in the register of each of the two values.
+    template <typename chosen>
+    void add_selections(const generated_code &code, const auto &select_if, const auto &compare) {
+        const auto type = get_machine_type<chosen>();
+        const auto condition = code.create(machine_type::i8);
+        compare(condition);
+
+        for (size_t index = 0; index < 4; ++index) {
+            const auto if_true = code.argument(2, type);
+            const auto if_false = code.argument(3, type);
+            const auto result = index < 2 ? code.create(type) : index == 2 ? if_true : if_false;
+            const shade::value_selection values = {.result = result, .if_true = if_true, .if_false = if_false};
+            index == 1 ? code.code.comparisons.select(condition, values) : select_if(values);
+            code.store_result(index, result);
+        }
+    }
+
+    template <typename compared, typename chosen>
+    void expect_chosen(generated_code &code, const compared left, const compared right, const bool is_true) {
+        const auto values = get_chosen_values<chosen>();
+
+        for (size_t index = 0; index < values.size(); index += 2) {
+            const auto expected = to_argument(is_true ? values[index] : values[index + 1]) & (~uint64_t{0} >> (64 - 8 * sizeof(chosen)));
+
+            EXPECT_EQ(code.run({to_argument(left), to_argument(right), to_argument(values[index]), to_argument(values[index + 1])}, 4), std::vector(4, expected)) << +left << " and " << +right;
+        }
+    }
+
+    template <typename compared, typename chosen>
+    void expect_selection(const auto kind, const std::vector<compared> &values, bool (*expected)(compared, compared)) {
+        generated_code code([kind](const generated_code &code) {
+            const auto left = code.argument(0, get_machine_type<compared>());
+            const auto right = code.argument(1, get_machine_type<compared>());
+
+            add_selections<chosen>(code, [&](const shade::value_selection &selection) {
+                code.code.comparisons.select_if(kind, left, right, selection);
+            }, [&](const shade::machine_register condition) {
+                code.code.comparisons.compare(kind, condition, left, right);
+            });
+        });
+
+        for (const auto left : values) {
+            for (const auto right : values) {
+                expect_chosen<compared, chosen>(code, left, right, expected(left, right));
+            }
+        }
+    }
+
+    template <typename compared, typename chosen>
+    void expect_selection_with_constant(const integer_comparison kind, const std::vector<compared> &values, bool (*expected)(compared, compared)) {
+        for (const auto right : values) {
+            generated_code code([kind, right](const generated_code &code) {
+                const shade::machine_constant constant{to_argument(right)};
+                const auto left = code.argument(0, get_machine_type<compared>());
+
+                add_selections<chosen>(code, [&](const shade::value_selection &selection) {
+                    code.code.comparisons.select_if(kind, left, constant, selection);
+                }, [&](const shade::machine_register condition) {
+                    code.code.comparisons.compare(kind, condition, left, constant);
+                });
+            });
+
+            for (const auto left : values) {
+                expect_chosen<compared, chosen>(code, left, right, expected(left, right));
+            }
+        }
+    }
+
+    template <typename compared, typename chosen>
+    void expect_integer_selections() {
+        using limits = std::numeric_limits<compared>;
+        const std::vector<compared> values{0, 1, limits::min(), limits::max(), static_cast<compared>(4097)};
+        const bool is_signed = limits::is_signed;
+
+        const auto expect_kind = [&](const integer_comparison kind, bool (*const expected)(compared, compared)) {
+            expect_selection<compared, chosen>(kind, values, expected);
+            expect_selection_with_constant<compared, chosen>(kind, values, expected);
+        };
+
+        expect_kind(integer_comparison::equal, [](const compared left, const compared right) { return left == right; });
+        expect_kind(integer_comparison::not_equal, [](const compared left, const compared right) { return left != right; });
+        expect_kind(is_signed ? integer_comparison::less_signed : integer_comparison::less_unsigned, [](const compared left, const compared right) { return left < right; });
+        expect_kind(is_signed ? integer_comparison::less_equal_signed : integer_comparison::less_equal_unsigned, [](const compared left, const compared right) { return left <= right; });
+    }
+
+    template <typename compared, typename chosen>
+    void expect_float_selections() {
+        using limits = std::numeric_limits<compared>;
+        const std::vector<compared> values{0, -compared{0}, 1, -1, limits::infinity(), -limits::infinity(), limits::quiet_NaN()};
+
+        expect_selection<compared, chosen>(float_comparison::equal, values, [](const compared left, const compared right) { return left == right; });
+        expect_selection<compared, chosen>(float_comparison::not_equal, values, [](const compared left, const compared right) { return left != right; });
+        expect_selection<compared, chosen>(float_comparison::less, values, [](const compared left, const compared right) { return left < right; });
+        expect_selection<compared, chosen>(float_comparison::less_equal, values, [](const compared left, const compared right) { return left <= right; });
+    }
+
+    /// Chooses values of one type with every type that can be compared.
+    template <typename chosen>
+    void expect_selections() {
+        expect_integer_selections<int8_t, chosen>();
+        expect_integer_selections<int16_t, chosen>();
+        expect_integer_selections<int32_t, chosen>();
+        expect_integer_selections<int64_t, chosen>();
+        expect_integer_selections<uint8_t, chosen>();
+        expect_integer_selections<uint16_t, chosen>();
+        expect_integer_selections<uint32_t, chosen>();
+        expect_integer_selections<uint64_t, chosen>();
+        expect_float_selections<float, chosen>();
+        expect_float_selections<double, chosen>();
+    }
 }
 
 TEST(comparison_operations, signed_integers) {
@@ -176,5 +303,30 @@ TEST(comparison_operations, jump_if_true_and_false_for_each_integer) {
         EXPECT_EQ(code.run({other_bits}, 2), (std::vector<uint64_t>{0, 1}));
         EXPECT_EQ(code.run({other_bits | 1}, 2), (std::vector<uint64_t>{1, 0}));
         EXPECT_EQ(code.run({highest_bit}, 2), (std::vector<uint64_t>{1, 0}));
+    }
+}
+
+TEST(comparison_operations, chosen_integers) {
+    expect_selections<int8_t>();
+    expect_selections<int16_t>();
+    expect_selections<int32_t>();
+    expect_selections<int64_t>();
+}
+
+TEST(comparison_operations, chosen_floating_point_numbers) {
+    expect_selections<float>();
+    expect_selections<double>();
+}
+
+TEST(comparison_operations, select_only_uses_the_bits_of_an_i8) {
+    for (const auto type : {machine_type::i32, machine_type::f32, machine_type::f64}) {
+        generated_code code([type](const generated_code &code) {
+            const auto result = code.create(type);
+            code.code.comparisons.select(code.argument(0, machine_type::i8), {.result = result, .if_true = code.argument(1, type), .if_false = code.argument(2, type)});
+            code.store_result(0, result);
+        });
+
+        EXPECT_EQ(code.run({to_argument(uint8_t{1}), 5, 6}), std::vector<uint64_t>{5});
+        EXPECT_EQ(code.run({to_argument(uint8_t{0}), 5, 6}), std::vector<uint64_t>{6});
     }
 }

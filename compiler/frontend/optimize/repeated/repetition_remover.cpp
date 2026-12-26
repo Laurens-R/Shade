@@ -61,7 +61,7 @@ namespace shade {
                     continue;
                 }
 
-                auto value = calculations.find_result(block, number, instruction);
+                auto value = calculations.find_result(number, instruction);
 
                 if (!value) {
                     value = loads.find_value(instruction);

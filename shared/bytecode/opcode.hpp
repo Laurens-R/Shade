@@ -63,6 +63,7 @@ namespace shade {
         float_less,
         float_less_equal,
         logical_not,
+        select,
 
         //conversions, see conversion_instructions
         extend_signed,

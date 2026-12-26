@@ -194,6 +194,17 @@ The result is a `bool`.
 - If one of the operands is NaN, `float_not_equal` is true and the other three are false. `!(a < b)` can therefore not be replaced by `a >= b` for floating-point numbers.
 - `logical_not` gives the other value of a `bool`. `&&` and `||` have no instruction, because the right operand may have to be skipped.
 
+#### Choosing a value
+
+| Instruction | Result |
+|---|---|
+| `select` type, bool, a, b | `a` if the `bool` is true, and otherwise `b` |
+
+- `a` and `b` have the same type, which is also the type of the result. Every type is allowed.
+- Both values already exist, so there is no `branch`. In the text, the type is that of the values: `%3 = select f64 %2, %0, %1`.
+- It never calculates with the values. Infinity, NaN and -0 are therefore given as they are, with the same bits.
+- The emitter does not use it. Only the [optimizer](../optimizer.md#values-chosen-without-a-branch) makes it.
+
 ### Conversions
 
 | Instruction | From | To | Result |

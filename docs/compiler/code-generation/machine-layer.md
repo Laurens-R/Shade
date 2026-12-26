@@ -80,7 +80,7 @@ One object gives access to all groups, as the `function_builder` does for the by
 
 #### Constants
 
-`add`, `subtract`, `compare` and `jump_if` for integers also accept a `machine_constant` as the right operand. Every value is allowed. How much fits in an instruction differs for each processor, so the layer itself uses a register if it does not fit:
+`add`, `subtract`, `compare`, `jump_if` and `select_if` for integers also accept a `machine_constant` as the right operand. Every value is allowed. How much fits in an instruction differs for each processor, so the layer itself uses a register if it does not fit:
 
 | Processor | Fits in the instruction |
 |---|---|
@@ -101,6 +101,29 @@ The calculations use the rounding of the thread. A host that changes the roundin
 
 - for integers: `equal`, `not_equal`, `less_signed`, `less_equal_signed`, `less_unsigned`, `less_equal_unsigned`
 - for floating point: `equal`, `not_equal`, `less`, `less_equal`. With NaN, only `not_equal` is true. x64 reports NaN with a flag of its own, so `equal` and `not_equal` need two conditions there.
+
+#### Choosing a value
+
+`select` gives the first of two values if an `i8` is 1, and the second one if it is 0. Any other number is undefined. `select_if` receives a comparison instead, as `jump_if` does, so that no register is needed for its result. The values have the same type, and their bits do not change. No processor jumps for this:
+
+| Values | x64 | ARM64 |
+|---|---|---|
+| integers | `cmovcc` | `csel` |
+| floating point | a mask, see below | `fcsel` |
+
+For integers on x64:
+
+- The result first gets one of the values with a `mov`. The `cmovcc` then replaces it by the other one if its condition holds. `select` uses `test` and `cmovne`, and `select_if` uses `cmp` or `ucomiss`/`ucomisd` with the condition that `jump_if` uses for the same comparison.
+- `cmovcc` does not exist for 8 bits. An `i8` and `i16` use the one for 32 bits, because the bits above the type are not defined anyway.
+- `equal` and `not_equal` for floating point need two conditions, and therefore two `cmovcc`. For `equal`, the result starts with the first value, and `cmovne` and `cmovp` both replace it by the second one. For `not_equal`, it starts with the second value, and both replace it by the first one.
+
+For floating point on x64, because `cmovcc` cannot use these registers:
+
+- A mask has all bits set if the first value is chosen, and none otherwise. The result is `(first and mask) or (second and not mask)`, with `andps`, `andnps` and `orps`.
+- If `select_if` compares floating-point numbers of the same type as the values, `cmpss` or `cmpsd` gives the mask directly. They treat NaN as `compare` does, so one instruction is enough for each kind of comparison.
+- Otherwise the condition is first extended to 0 or 1 in an integer register with the size of the values. `neg` makes the mask of it, which is then copied with `movd` or `movq`.
+
+The operands of `select_if` for an `i8` and `i16` are extended first, as for `compare`. It also accepts a [constant](#constants) as the right operand.
 
 ### Conversions
 

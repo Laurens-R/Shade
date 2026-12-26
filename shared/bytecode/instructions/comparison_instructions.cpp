@@ -61,6 +61,12 @@ namespace shade {
         return p_writer.write_with_result({.operation = opcode::logical_not, .type = bytecode_type::boolean}, std::array{value}, bytecode_type::boolean);
     }
 
+    register_number comparison_instructions::select(const register_number condition, const register_number if_true, const register_number if_false) {
+        const auto type = p_writer.get_type(if_true);
+
+        return p_writer.write_with_result({.operation = opcode::select, .type = type}, std::array{condition, if_true, if_false}, type);
+    }
+
     std::optional<std::string> comparison_instructions::check_compared_type(const opcode operation, const bytecode_type type) {
         switch (operation) {
             case opcode::equal:
@@ -93,8 +99,26 @@ namespace shade {
         }
     }
 
+    std::optional<std::string> comparison_instructions::check_select(const typed_instruction &instruction) {
+        if (instruction.get_operand_type(0) != bytecode_type::boolean) {
+            return "The condition must be a bool.";
+        }
+
+        const auto type = instruction.current.type;
+
+        if (instruction.get_operand_type(1) != type || instruction.get_operand_type(2) != type || instruction.get_result_type() != type) {
+            return "The values and the result must have the type of the instruction.";
+        }
+
+        return std::nullopt;
+    }
+
     std::optional<std::string> comparison_instructions::check_types(const typed_instruction &instruction) {
         const auto &current = instruction.current;
+
+        if (current.operation == opcode::select) {
+            return check_select(instruction);
+        }
 
         if (instruction.get_result_type() != bytecode_type::boolean) {
             return "The result must be a bool.";

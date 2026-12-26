@@ -47,7 +47,7 @@ The operands are emitted from left to right, and each one is read at that moment
 | `!a` | `logical_not` |
 | `a && b` | `branch` on `a`: to a block that emits `b` and jumps to the end with its value, or directly to the end with `false`. The end has one parameter. |
 | `a \|\| b` | the same, with `true` if `a` is true |
-| `c ? a : b` | `branch` to a block for each value. Both jump to the end with their value. |
+| `c ? a : b` | `branch` to a block for each value. Both jump to the end with their value. In a release build, the optimizer can make a [`select`](../optimizer.md#values-chosen-without-a-branch) of this. |
 | `++` `--` | the address of the target once, `load`, `add` or `subtract` with 1, `store`. The value is the old or the new one. |
 | `sizeof` | `constant` |
 

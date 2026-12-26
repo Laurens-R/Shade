@@ -14,6 +14,7 @@
 #include "known_call_simplifier.hpp"
 #include "neutral_operand_remover.hpp"
 #include "power_of_two_simplifier.hpp"
+#include "select_simplifier.hpp"
 #include "value_context.hpp"
 
 namespace shade {
@@ -26,6 +27,9 @@ namespace shade {
                     return;
                 case opcode::call_address:
                     known_call_simplifier::simplify(context, instruction);
+                    return;
+                case opcode::select:
+                    select_simplifier::simplify(context, instruction);
                     return;
                 default:
                     break;

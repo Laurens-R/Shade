@@ -18,7 +18,7 @@ The last two rows are the boundary: **if a change can be expressed in the byteco
 What the backend already does is on the right side of this boundary, because the bytecode cannot express it:
 
 - a constant or a distance [inside an instruction](code-generation/backend.md#known-values)
-- a comparison and a `branch` that become [one jump](code-generation/backend.md#blocks)
+- a comparison and a `branch` or `select` that become [one operation](code-generation/backend.md#blocks)
 - [using a register again](code-generation/backend.md#using-a-register-again)
 - leaving out a jump to the next block, and blocks without a path to them
 
@@ -80,7 +80,7 @@ A *pass* is one kind of change to a function. The result of the program must be 
 
 - A function stays below the [largest size](code-generation/limits.md) after each pass, and so does the program. A pass that would exceed it leaves the function as it is.
 - Every number that a pass uses to decide, such as the largest size of a function that is put at the place of its call, is a constant in `shared/limits.hpp`. It is chosen with a measurement. Only the room for the slots of [macros](#macros), `maximum_macro_slots_size`, and the [stack of the caller](#stack-of-the-caller), `maximum_replacing_stack_size`, are not, because they are about the stack and not about speed. A `static_assert` in that file checks that they are smaller than the stack for Shade.
-- A comparison that is only used by the `branch` directly after it stays there. The backend can then make one jump of them.
+- A comparison that is only used by the `branch` or `select` directly after it stays there. The backend can then make one operation of them.
 
 ## Order
 
@@ -106,6 +106,7 @@ The functions are optimized in the order of their calls: a function comes after 
 | | `function_rewriter` | Shared by all passes: replaces registers, and gives the registers, blocks, slots, operands and positions that are left new numbers without gaps |
 | | `instruction_effects`, `function_references` | What an instruction does, and which functions something refers to |
 | | `register_definitions`, `register_replacements` | The instruction that gives a register, and which register is used instead of another one |
+| | `joined_comparison` | Whether the backend can make one operation of a comparison and the `branch` or `select` after it |
 | | `instruction_removals`, `added_constants` | Instructions that a pass removes, and constants that it adds |
 | `calls` | `call_order` | The order of the functions, and which ones call each other in a circle. `circle_finder` in `shared/utils` finds the circles, because the [code analysis](code-analysis.md#macros-that-call-themselves) needs them too. |
 | | `call_replacer` | Puts a function at the place of its call |
@@ -119,9 +120,11 @@ The functions are optimized in the order of their calls: a function comes after 
 | | `neutral_operand_remover` | Calculations that give their own operand, such as `x + 0` |
 | | `power_of_two_simplifier` | Multiplications and divisions that become a shift or `bitwise_and` |
 | | `address_simplifier` | `offset_address` and `element_address` |
+| | `select_simplifier` | A `select` of which the result is known |
 | | `known_call_simplifier` | `call_address` of a known function |
 | `branches` | `known_branch_remover` | A `branch` of which the target is known |
 | | `jump_shortener` | A target that passes a constant to a block that only does a `branch` on it |
+| | `select_maker` | A `branch` that only chooses between values |
 | | `incoming_targets` | How many targets each block has |
 | | `block_joiner` | Two blocks that become one |
 | | `unreachable_block_remover` | Blocks without a path to them |
@@ -222,12 +225,58 @@ The [flag](code-generation/objects-and-ownership.md#flags) of a moved variable i
 | a multiplication or `divide_unsigned` by a power of two | a shift. A `remainder_unsigned` becomes a `bitwise_and`. |
 | `offset_address` of an `offset_address`, or `element_address` with a constant index | one `offset_address` |
 | `call_address` with a `function_address` | a `call`. The object is only passed if the function has an [object parameter](code-generation/functions-as-values.md#the-object-parameter). |
+| `select` with a constant `bool`, or with the same register twice | that value |
 | `branch` with a constant, or with two equal targets | a `jump` |
 | a `jump` or `branch` that passes a constant to a block that only does a `branch` on it, as for `if (a && b)` | the same with the right target |
+| a `branch` that only chooses between values | a `select`, see [below](#values-chosen-without-a-branch) |
 | a block with one `jump` to it, from a block that ends with that `jump` | one block |
 | a block without a path to it | nothing |
 
 A division or remainder by a constant 0 is not calculated. The `check_divisor` in front of it always fails, and stays.
+
+#### Values chosen without a branch
+
+A processor guesses which side of a `branch` runs, and loses time if it guessed wrong. If both sides only give a value, `select_maker` lets both values exist, and chooses one with [`select`](code-generation/bytecode.md#choosing-a-value). This is `a > b ? a : b` with two `f64`:
+
+```text
+  block 0 (%0: f64, %1: f64):               block 0 (%0: f64, %1: f64):
+    %2 = float_less f64 %1, %0                %2 = float_less f64 %1, %0
+    branch %2, block 1, block 2               %3 = select f64 %2, %0, %1
+                                              return %3
+  block 1:
+    jump block 3(%0)
+
+  block 2:
+    jump block 3(%1)
+
+  block 3 (%3: f64):
+    return %3
+```
+
+An `if` that only gives a variable another value has the same form after [pass 2](#2-variables-in-registers), so it is replaced as well.
+
+The `branch` is replaced if all of these are true:
+
+- Both sides come together in the same block. A side is either the block itself, or a block in between that only the `branch` continues with, without parameters, that ends with a `jump` to it.
+- A block in between only has instructions with the [effect](#changes-to-the-bytecode) `none`. A check, call, `load` or `store` would otherwise also run on the path that did not have it.
+- It has no division or remainder, for integers and for floating point. These take longer than a wrong guess.
+- No value that is chosen is a `bool`. `&&` and `||` have the same form, and `jump_shortener` makes better code of them if a condition uses the result.
+- The instructions of both sides and the `select`s together are at most `maximum_select_instruction_count` in `shared/limits.hpp`, because all of them always run afterwards. A `constant` does not count, and neither does an instruction that nothing uses anymore. The earlier passes leave such instructions, and pass 6 removes them.
+- There is room for it in the [largest size](code-generation/limits.md) of the function and the program.
+
+Then:
+
+- The instructions of both sides are placed directly before the comparison, if only the `branch` uses that. Otherwise they come at the end of the block. The comparison is therefore still directly before the first `select`.
+- Each parameter that gets a different register from the two sides gets a `select`. A `ref` or dynamic array consists of two values, so it can need two. A parameter that gets the same register needs none.
+- The `branch` becomes a `jump` with the results. `block_joiner` joins the blocks if nothing else continues with the second one.
+- The condition is never turned around, so a comparison with NaN chooses the same value as the `branch`.
+
+`select_maker` runs after `jump_shortener`, and before `unreachable_block_remover`, which removes the blocks in between. It does not count targets in blocks without a path to them. For choices inside each other, only the innermost one is replaced. Choices after each other, such as `min(max(a, low), high)`, are all replaced.
+
+What this means for a program:
+
+- **Infinity, NaN and -0** need no rule of their own. `(f64(a > b) * a) + (f64(a <= b) * b)` also chooses without a `branch`, but gives NaN if one of the values is infinite, because `0 * infinity` is NaN. A `select` does not calculate, so `a > b ? a : b` is right for every value.
+- It is an optimization, and not a promise of the language. A debug build keeps the `branch`.
 
 ### 4. Equal calculations and checks
 
@@ -333,6 +382,18 @@ If it takes longer, first try to make the optimizer itself faster. If that is no
 
 A pass that does not make programs measurably faster is reported to the user, who decides whether it stays. `value_simplifier` and `text_count_remover` stay: the measured programs have little of the code that they work on.
 
+### Measuring `select`
+
+A `select` waits for both values, while a `branch` that is guessed right does not wait for the condition. It is therefore faster if the choice cannot be predicted, and can be slower if it is almost always the same. The [repeated programs](benchmarks.md#repeated-programs) get three programs for this:
+
+- the largest of two numbers without a pattern
+- the largest of two numbers where the first is almost always larger
+- an `if` with three calculations, the most that `maximum_select_instruction_count` allows
+
+They are measured with and without `select_maker`. If the second one becomes slower, that is reported to the user.
+
+`maximum_select_instruction_count` is 4. An `if` that cannot be predicted is then more than twice as fast. One of which the side almost never runs is about 5% slower, because its calculations now always run. With 8, that is up to 18%.
+
 ## Order of building
 
 Each step is complete with its tests and a measurement before the next one starts.
@@ -343,6 +404,7 @@ Each step is complete with its tests and a measurement before the next one start
 4. Pass 4.
 5. Pass 1 and 7, which make functions larger and need the others to clean up after them.
 6. Pass 5, which finds most of its pairs after pass 1.
+7. `select`: first the instruction in the bytecode, then `select` and `select_if` in the machine layer for both processors, then the backend, and then `select_simplifier` and `select_maker` with the measurement.
 
 ## Tests
 
@@ -363,6 +425,17 @@ For [macros](#macros), these tests are needed:
 - `tests/programs`: macros with errors at runtime, `exit`, destructors, texts, a `ref` parameter, generic code, and use as a value and by the host. Also the circle that the code analysis does not report.
 - `random_programs`: some of the functions are a macro
 
+For [`select`](#values-chosen-without-a-branch), these tests are needed:
+
+- `tests/bytecode`: `select` as text, in a file, and each mistake that the verifier must find: a condition that is not a `bool`, and values or a result of another type
+- `select_maker`: each form of the two sides, two parameters, a parameter that gets the same register, and an instruction in a side with a comparison that something else uses as well
+- `select_maker`: what must not change: a side with a check, call, `load`, `store` or division, a `bool`, a side that something else continues with, and one instruction more than the limit. Also the largest function that still fits.
+- `select_simplifier`: a constant condition and equal values, also after a call is replaced
+- `tests/backend/machine`: `select` and `select_if` for each type of the values with each kind of comparison, for integers and floating point. With NaN on each side, infinity, -0, other values in the undefined bits, and a constant.
+- `tests/backend`: a `select` with its comparison directly before it, one further away, and two with the same comparison
+- `tests/programs`: the smallest and largest of two numbers for every number type, with the limits of the type, infinity, NaN and -0, `min(max(a, low), high)`, and a `ref`
+- `random_programs`: conditional expressions and an `if` that only gives a variable a value
+
 After a change to the optimizer, also run the 60,000 programs of the test that is normally disabled: `--gtest_also_run_disabled_tests --gtest_filter=*random_programs*`. A mistake that they find gets a test of its own for the pass.
 
 The [verifier](code-generation/bytecode.md#verification) runs after each pass, in the tests and in a debug build of the compiler.
@@ -376,3 +449,5 @@ These are not part of the first version. Each one needs a measurement that shows
 - equal `load`s in different blocks
 - pairs of text counts in different blocks or around a call
 - a division by another constant as a multiplication, which needs a new instruction
+- a `select` for choices inside each other
+- one instruction for the smallest or largest of two floating-point numbers. x64 has `minsd` and `maxsd`, which give the same as `a < b ? a : b` and `a > b ? a : b`, also for NaN and -0. ARM64 has no instruction with the same result for NaN.

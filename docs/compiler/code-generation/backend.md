@@ -100,6 +100,8 @@ If a `branch` has arguments, it jumps to a small piece of code that copies them 
 
 If the instruction directly before a `branch` is a comparison, and nothing else in the function uses its result, they become one `jump_if`. The condition is never turned around, because that is not the same for a comparison with NaN.
 
+The same holds for a comparison directly before a `select`: they become one `select_if`. Every other `select` uses its `bool`, such as two that use the same comparison.
+
 ## Checks
 
 Most instructions are one operation of the machine layer. These are not:
@@ -186,6 +188,7 @@ The runtime determines the limit, because that depends on the operating system. 
 | | `constant_lowering`, `memory_lowering`, `integer_lowering`, `float_lowering`, `comparison_lowering`, `conversion_lowering`, `check_lowering`, `call_lowering`, `block_end_lowering` | One for each [domain](code-organisation.md#domains) |
 | | `known_values` | What is [known](#known-values) about each register of the bytecode |
 | | `register_uses`, `register_pool` | How often each value is used and whether that is in one block, and the registers that can be [used again](#using-a-register-again) |
+| | `select_lowering` | A `select`, and the comparison that it is joined with |
 | | `argument_copier` | The copies for the parameters of a block |
 | | `failure_exits` | The pieces of code at the end of a function that call `leave` |
 | | `entry_lowering` | The small function for each signature that C++ calls |
@@ -197,7 +200,7 @@ The runtime determines the limit, because that depends on the operating system. 
 | | `program_entry` | `enter` and `leave` |
 | | `stack_check_operations` | The check in front of a function |
 
-In the folders of the processors, an operation of several steps gets a file of its own. For x64, these are `signed_division`, `unsigned_to_float` and `float_to_integer`. `constant_operand` decides for each processor whether a constant fits in an instruction.
+In the folders of the processors, an operation of several steps gets a file of its own. For x64, these are `signed_division`, `unsigned_to_float`, `float_to_integer` and `float_selection`. `constant_operand` decides for each processor whether a constant fits in an instruction.
 
 ## Building
 

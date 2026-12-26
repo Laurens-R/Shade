@@ -69,6 +69,23 @@ TEST(calculation_reuser, only_from_a_block_that_dominates) {
 )");
 }
 
+//only the last value differs
+TEST(calculation_reuser, equal_selects) {
+    EXPECT_EQ(remove_repetitions({.parameters = {bytecode_type::boolean, bytecode_type::i32, bytecode_type::i32}}, [](built_function &test) {
+        test.builder.comparisons.select(test.parameter(0), test.parameter(1), test.parameter(2));
+        test.builder.comparisons.select(test.parameter(0), test.parameter(1), test.parameter(1));
+        test.builder.comparisons.select(test.parameter(0), test.parameter(1), test.parameter(2));
+    }), "%3 = select i32 %0, %1, %2\n%4 = select i32 %0, %1, %1\n");
+}
+
+TEST(calculation_reuser, comparison_for_a_select_stays) {
+    EXPECT_EQ(remove_repetitions({.parameters = {bytecode_type::i32, bytecode_type::i32}}, [](built_function &test) {
+        auto &comparisons = test.builder.comparisons;
+        comparisons.less_signed(test.parameter(0), test.parameter(1));
+        comparisons.select(comparisons.less_signed(test.parameter(0), test.parameter(1)), test.parameter(0), test.parameter(1));
+    }), "%2 = less_signed i32 %0, %1\n%3 = less_signed i32 %0, %1\n%4 = select i32 %3, %0, %1\n");
+}
+
 //the backend makes one jump of these
 TEST(calculation_reuser, comparison_for_a_branch_stays) {
     built_function test({.parameters = {bytecode_type::i32}, .results = {bytecode_type::boolean}});

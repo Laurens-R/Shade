@@ -17,7 +17,7 @@ namespace shade {
         constexpr uint64_t factor = 0x9E37'79B9'7F4A'7C15;
         uint64_t hash = 0;
 
-        for (const uint64_t part : {fixed_value, uint64_t{get_index(operands[0])} << 32 | get_index(operands[1]), uint64_t{reference} << 16 | static_cast<uint64_t>(operation) << 8 | static_cast<uint64_t>(type)}) {
+        for (const uint64_t part : {fixed_value, uint64_t{get_index(operands[0])} << 32 | get_index(operands[1]), uint64_t{get_index(operands[2])}, uint64_t{reference} << 16 | static_cast<uint64_t>(operation) << 8 | static_cast<uint64_t>(type)}) {
             hash = (std::rotl(hash, 5) ^ part) * factor;
         }
 

@@ -15,6 +15,7 @@
 #include "branches/block_joiner.hpp"
 #include "branches/jump_shortener.hpp"
 #include "branches/known_branch_remover.hpp"
+#include "branches/select_maker.hpp"
 #include "branches/unreachable_block_remover.hpp"
 #include "function_rewriter.hpp"
 #include "repeated/repetition_remover.hpp"
@@ -71,6 +72,9 @@ namespace shade {
         check_pass(p_program, function, "known_branch_remover");
         jump_shortener::run(function, get_room().get_smallest());
         check_pass(p_program, function, "jump_shortener");
+        update_size(function);
+        select_maker::run(function, get_room().get_smallest());
+        check_pass(p_program, function, "select_maker");
         unreachable_block_remover::run(function);
         check_pass(p_program, function, "unreachable_block_remover");
         block_joiner::run(function);

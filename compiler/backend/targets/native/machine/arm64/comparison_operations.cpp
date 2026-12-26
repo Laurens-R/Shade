@@ -76,6 +76,15 @@ namespace shade {
 
             state.compiler.emit(asmjit::a64::Inst::kIdCmp, extended_left, constant_operand::create(state, left.type, right, is_signed(kind)));
         }
+
+        /// Chooses with the flags that have just been set.
+        void select_with_flags(machine_state &state, const CondCode condition, const value_selection &values) {
+            if (is_floating_point(values.result.type)) {
+                state.compiler.fcsel(processor_registers::get_float(values.result), processor_registers::get_float(values.if_true), processor_registers::get_float(values.if_false), condition);
+            } else {
+                state.compiler.csel(processor_registers::get_integer(values.result), processor_registers::get_integer(values.if_true), processor_registers::get_integer(values.if_false), condition);
+            }
+        }
     }
 
     comparison_operations::comparison_operations(machine_state &state) : p_state(state) {
@@ -109,5 +118,26 @@ namespace shade {
     void comparison_operations::jump_if(const float_comparison kind, const machine_register left, const machine_register right, const machine_label target) const {
         p_state.compiler.fcmp(processor_registers::get_float(left), processor_registers::get_float(right));
         p_state.compiler.b(get_condition(kind), asmjit::Label(target.number));
+    }
+
+    void comparison_operations::select(const machine_register condition, const value_selection &values) const {
+        //the other bits of an i8 are not defined
+        p_state.compiler.tst(processor_registers::get_integer(condition), 1);
+        select_with_flags(p_state, CondCode::kNE, values);
+    }
+
+    void comparison_operations::select_if(const integer_comparison kind, const machine_register left, const machine_register right, const value_selection &values) const {
+        set_flags(p_state, kind, left, right);
+        select_with_flags(p_state, get_condition(kind), values);
+    }
+
+    void comparison_operations::select_if(const integer_comparison kind, const machine_register left, const machine_constant right, const value_selection &values) const {
+        set_flags(p_state, kind, left, right);
+        select_with_flags(p_state, get_condition(kind), values);
+    }
+
+    void comparison_operations::select_if(const float_comparison kind, const machine_register left, const machine_register right, const value_selection &values) const {
+        p_state.compiler.fcmp(processor_registers::get_float(left), processor_registers::get_float(right));
+        select_with_flags(p_state, get_condition(kind), values);
     }
 } // shade

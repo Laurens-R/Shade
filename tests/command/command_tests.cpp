@@ -376,11 +376,11 @@ TEST(command, errors_in_an_imported_file) {
 
 TEST(command, lib_folder_contains_the_standard_library) {
     const std::filesystem::path standard_library_folder = SHADE_TEST_STANDARD_LIBRARY_FOLDER;
-    const auto lib_folder = shade::command_folder::get() / "lib";
-    ASSERT_TRUE(std::filesystem::is_directory(lib_folder));
+    const auto copied_folder = shade::command_folder::get() / "lib" / "std";
+    ASSERT_TRUE(std::filesystem::is_directory(copied_folder));
 
     for (const auto &entry : std::filesystem::recursive_directory_iterator(standard_library_folder)) {
-        const auto copy = lib_folder / std::filesystem::relative(entry.path(), standard_library_folder);
+        const auto copy = copied_folder / std::filesystem::relative(entry.path(), standard_library_folder);
         EXPECT_TRUE(std::filesystem::exists(copy)) << copy;
     }
 }

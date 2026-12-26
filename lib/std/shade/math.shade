@@ -1,5 +1,176 @@
 module std {
     module math {
+        const f32 pi = 3.1415927;
+        const f32 pi2 = pi * 2.0;
+        const f32 pi_half = pi / 2.0;
+        const f32 pi_quarter = pi / 4.0;
+
+        const f64 pi_64 = 3.141592653589793;
+        const f64 pi2_64 = pi * 2.0;
+        const f64 pi_half_64 = pi / 2.0;
+        const f64 pi_quarter_64 = pi / 4.0;
+
+        /*
+            Max functions
+        */
+        @macro
+        func max(const i8 a, const i8 b) -> i8 {
+            return a > b ? a : b;
+        }
+
+        @macro
+        func max(const i16 a, const i16 b) -> i16 {
+            return a > b ? a : b;
+        }
+
+        @macro
+        func max(const i32 a, const i32 b) -> i32 {
+            return a > b ? a : b;
+        }
+
+        @macro
+        func max(const i64 a, const i64 b) -> i64 {
+            return a > b ? a : b;
+        }
+
+        @macro
+        func max(const u8 a, const u8 b) -> u8 {
+            return a > b ? a : b;
+        }
+
+        @macro
+        func max(const u16 a, const u16 b) -> u16 {
+            return a > b ? a : b;
+        }
+
+        @macro
+        func max(const u32 a, const u32 b) -> u32 {
+            return a > b ? a : b;
+        }
+
+         @macro
+        func max(const u64 a, const u64 b) -> u64 {
+            return a > b ? a : b;
+        }
+
+        @macro
+        func max(const f32 a, const f32 b) -> f32 {
+            return a > b ? a : b;
+        }
+
+         @macro
+        func max(const f64 a, const f64 b) -> f64 {
+            return a > b ? a : b;
+        }
+
+        /* 
+            Min functions
+        */
+
+        @macro
+        func min(const i8 a, const i8 b) -> i8 {
+            return a < b ? a : b;
+        }
+
+        @macro
+        func min(const i16 a, const i16 b) -> i16 {
+            return a < b ? a : b;
+        }
+
+        @macro
+        func min(const i32 a, const i32 b) -> i32 {
+            return a < b ? a : b;
+        }
+
+        @macro
+        func min(const i64 a, const i64 b) -> i64 {
+            return a < b ? a : b;
+        }
+
+        @macro
+        func min(const u8 a, const u8 b) -> u8 {
+            return a < b ? a : b;
+        }
+
+        @macro
+        func min(const u16 a, const u16 b) -> u16 {
+            return a < b ? a : b;
+        }
+
+        @macro
+        func min(const u32 a, const u32 b) -> u32 {
+            return a < b ? a : b;
+        }
+
+         @macro
+        func min(const u64 a, const u64 b) -> u64 {
+            return a < b ? a : b;
+        }
+
+         @macro
+        func min(const f32 a, const f32 b) -> f32 {
+            return a < b ? a : b;
+        }
+
+         @macro
+        func min(const f64 a, const f64 b) -> f64 {
+            return a < b ? a : b;
+        }
+
+        /* 
+            Clamp
+             $clamp(value, lower, upper) { $max({{lower}}, $min({{upper}}, {{value}})) }
+        */
+        @macro
+        func clamp(const i8 value, const i8 lower, const i8 upper) -> i8 {
+            return max(lower, min(upper, value));
+        }
+
+        @macro
+        func clamp(const i16 value, const i16 lower, const i16 upper) -> i16 {
+            return max(lower, min(upper, value));
+        }
+
+        @macro
+        func clamp(const i32 value, const i32 lower, const i32 upper) -> i32 {
+            return max(lower, min(upper, value));
+        }
+
+        @macro
+        func clamp(const i64 value, const i64 lower, const i64 upper) -> i64 {
+            return max(lower, min(upper, value));
+        }
         
+        @macro
+        func clamp(const u8 value, const u8 lower, const u8 upper) -> u8 {
+            return max(lower, min(upper, value));
+        }
+
+        @macro
+        func clamp(const u16 value, const u16 lower, const u16 upper) -> u16 {
+            return max(lower, min(upper, value));
+        }
+
+        @macro
+        func clamp(const u32 value, const u32 lower, const u32 upper) -> u32 {
+            return max(lower, min(upper, value));
+        }
+
+        @macro
+        func clamp(const u64 value, const u64 lower, const u64 upper) -> u64 {
+            return max(lower, min(upper, value));
+        }
+
+        @macro
+        func clamp(const f32 value, const f32 lower, const f32 upper) -> f32 {
+            return max(lower, min(upper, value));
+        }
+
+        @macro
+        func clamp(const f64 value, const f64 lower, const f64 upper) -> f64 {
+            return max(lower, min(upper, value));
+        }
+
+        var bla = clamp(2, 5, 20);
     }
 }

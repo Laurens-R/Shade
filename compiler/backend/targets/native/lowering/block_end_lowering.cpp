@@ -72,20 +72,6 @@ namespace shade {
         }
     }
 
-    const instruction *block_end_lowering::find_joined_comparison(const lowering_context &context, const bytecode_block &block) {
-        const auto &instructions = block.instructions;
-
-        if (instructions.size() < 2 || instructions.back().operation != opcode::branch) {
-            return nullptr;
-        }
-
-        const auto &comparison = instructions[instructions.size() - 2];
-        const bool is_condition = comparison_lowering::can_jump(comparison.operation) && comparison.result == context.function.get_operands(instructions.back())[0];
-
-        //a block that comes earlier can use the result too, and is not in the number of uses anymore
-        return is_condition && context.uses.is_in_one_block(comparison.result) && context.uses.get_count(comparison.result) == 1 ? &comparison : nullptr;
-    }
-
     void block_end_lowering::lower(lowering_context &context, const instruction &instruction) {
         switch (instruction.operation) {
             case opcode::jump:
