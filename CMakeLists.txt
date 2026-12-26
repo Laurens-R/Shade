@@ -194,6 +194,7 @@ SET( LIB_SHADE_COMPILER
        compiler/meta/function_definition.cpp
        compiler/meta/function_definition.hpp
        compiler/meta/attribute_instance.hpp
+       compiler/meta/attribute_kind.hpp
        compiler/ast/ast_node.cpp
        compiler/ast/ast_node.hpp
        compiler/ast/variable_identity.hpp
@@ -207,6 +208,17 @@ SET( LIB_SHADE_COMPILER
         compiler/lang/path_utils.cpp
         compiler/parser/parsing/attribute_parser.cpp
         compiler/parser/parsing/attribute_parser.hpp
+        compiler/parser/parsing/attributes/all_attributes.hpp
+        compiler/parser/parsing/attributes/attribute_context.hpp
+        compiler/parser/parsing/attributes/attribute_properties.hpp
+        compiler/parser/parsing/attributes/attribute_target.cpp
+        compiler/parser/parsing/attributes/attribute_target.hpp
+        compiler/parser/parsing/attributes/external_c_attribute.cpp
+        compiler/parser/parsing/attributes/external_c_attribute.hpp
+        compiler/parser/parsing/attributes/external_declaration.cpp
+        compiler/parser/parsing/attributes/external_declaration.hpp
+        compiler/parser/parsing/attributes/external_host_attribute.cpp
+        compiler/parser/parsing/attributes/external_host_attribute.hpp
         compiler/parser/parsing/struct_parser.cpp
         compiler/parser/parsing/struct_parser.hpp
         compiler/parser/parsing/typed_declaration_parser.cpp
@@ -1152,6 +1164,8 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/private_declaration_tests.cpp
         tests/parser/assignment_tests.cpp
         tests/parser/attribute_tests.cpp
+        tests/parser/attributes/attribute_parser_tests.cpp
+        tests/parser/attributes/attribute_target_tests.cpp
         tests/parser/inferred_type_tests.cpp
         tests/parser/definition_error_tests.cpp
         tests/analysis/analyzed_source.hpp

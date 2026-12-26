@@ -8,7 +8,11 @@ When a question is answered: update the chapter in `/docs/language`, and move th
 
 The proposals are suggestions from the agent, not decisions.
 
-There are no open questions at this moment.
+| Nr | Question | Proposal | Raised |
+|---|---|---|---|
+| Q457 | How does an attribute work that always puts a function or method at the place of its call, and is it called `@macro` or `@inline`? | The parser only stores it, the emitter copies it to a property of `bytecode_function`, and pass 1 of the [optimizer](../docs/compiler/optimizer.md#1-calls-replaced-by-the-function) ignores its size limits for it. A debug build keeps the call. A macro that calls itself, directly or through others, is a compile error, and so is one that is external. A call through a function value or by the host stays a call, and so does one that would make the caller too large. | 2026-12-26 |
+
+The user wanted the [generic attributes](../docs/compiler/parser/attributes.md) first. They are built since 2026-12-26.
 
 ## Closed
 

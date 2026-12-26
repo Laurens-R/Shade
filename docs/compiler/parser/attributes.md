@@ -2,15 +2,28 @@
 
 How the parser handles [attributes](../../language/attributes.md) and [external functions](../../language/functions.md#external-functions).
 
+**Each attribute has a class of its own, in its own `.cpp` and `.hpp` file.** Everything that the parser knows about one attribute is in that file, and no file contains two attributes. This is the same division as for the [checks of the code analysis](../code-analysis.md).
+
+| Part | Knows |
+|---|---|
+| [`attribute_parser`](#steps) | How every attribute is written, stored and checked. It never names an attribute, an argument or a platform, except for the example in the error for an argument without a name. |
+| [one class for each attribute](#the-attributes-that-exist) | The rules of that attribute |
+| `all_attributes.hpp` | The list of those classes, and nothing else |
+| later steps, such as the emitter | What an attribute means. They only ask for its `kind`. |
+
+That a declaration has an attribute says nothing by itself. In particular, it does not make a function external.
+
 ## What is stored
 
 `type_definition`, `function_definition` and `variable_definition` each have `attributes`: a list of `attribute_instance`, in the order of the source. It exists for every kind of declaration that can have attributes, also where no existing attribute fits yet.
 
 | Field of an `attribute_instance` | Contents |
 |---|---|
-| `name` | The name after the `@`, such as `external_c` |
+| `kind` | Which attribute it is, as an `attribute_kind`. `unknown` if there is none with this name. |
+| `name` | The name after the `@`, such as `external_c`. Only for errors: all other code uses `kind`. |
 | `arguments` | A list of `attribute_argument`, in the order of the source. An argument that the parser fills in comes last. |
 | `token_index` | The position of the `@`, which `error_marker` needs |
+| `is_valid` | Whether it exists, fits the declaration and can be combined with the attributes before it. Step 1 decides this once, and step 3 only reads it. |
 
 | Field of an `attribute_argument` | Contents |
 |---|---|
@@ -18,33 +31,109 @@ How the parser handles [attributes](../../language/attributes.md) and [external 
 | `value` | The value as text. For a string, the text without quotes. For an integer, `bool` or enum value, the result of the calculation. Empty if the value could not be determined. |
 | `type` | The type that the value has by itself, such as `string`, `bool`, `i64` or `f64`. Empty if it is not known. |
 
-The attributes that exist, and their arguments, are in one table in `attribute_parser`:
+`find_argument` of an `attribute_instance` gives the argument with a name, or nothing.
 
-| Attribute | Arguments | Can be used for |
+## The attributes that exist
+
+| Attribute | Class in `compiler/parser/parsing/attributes` | Can be used for | Where its meaning is used |
+|---|---|---|---|
+| `@external_host` | `external_host_attribute` | `function` | `external_function_emitter` |
+| `@external_c` | `external_c_attribute` | `function` | `function_parser` and `type_checker` for the types of C, and `external_function_emitter` |
+
+| Other files in that folder | Contents |
+|---|---|
+| `all_attributes.hpp` | `using all_attributes = std::tuple<external_host_attribute, external_c_attribute>;` |
+| `attribute_properties.hpp` | The [properties](#properties) that each class has |
+| `attribute_target.hpp` | The [targets](#targets) |
+| `attribute_context.hpp` | What a [function of a class](#functions) gets: the tokens, the ranges, the attributes of the declaration, the function that is declared, and the `compile_context` for errors |
+| `external_declaration` | What `@external_host` and `@external_c` have in common, see [External functions](#external-functions) |
+
+`attribute_kind` is in `compiler/meta/attribute_kind.hpp`, because it is stored and later steps need it. The classes are only used by the parser.
+
+### Properties
+
+Each class has a constant `properties`, which `attribute_parser` uses for the rules that every attribute has:
+
+| Property | Contents |
+|---|---|
+| `kind`, `name` | The attribute, and its name in the source |
+| `targets` | The kinds of declarations that can have it, as a set of `attribute_target` |
+| `arguments` | For each argument: its name, the type that the value must have, and whether it is required |
+| `excluded_kinds` | The attributes that the same declaration cannot have. It is enough if one of the two names the other, so that a new attribute does not change the file of an existing one. |
+| `can_be_repeated` | Whether a declaration can have it more than once. The class then decides itself what must be different. |
+
+A `static_assert` in `all_attributes.hpp` checks that each `attribute_kind` except `unknown` has exactly one class, in the same order, and that no two have the same name.
+
+An argument can never be an empty text or null. An attribute that needs that gets a property for it when it is added.
+
+### Functions
+
+A rule that only one attribute has is a function of its class. A class only has the functions that it needs. `attribute_parser` finds them during compilation of the compiler, so there are no empty or virtual functions.
+
+| Function | When it is called | Used by |
 |---|---|---|
-| `external_host` | none | an external function |
-| `external_c` | `library`: `string`, `name`: `string`, optional, `platform`: `string`, optional | an external function |
+| `check_declaration` | In step 1, after all attributes of the declaration are known. Only once for an attribute that is repeated. | both: [the declaration of an external function](#external-functions) |
+| `check_argument` | In step 3, for each argument that exists, and has a value of the right type that is not empty | `external_c_attribute`: the `platform` is one of the names in [`shared/platform.hpp`](../code-generation/external-functions.md#platforms) |
+| `complete` | In step 3, after all arguments of the attribute, if each of them has a name | `external_c_attribute`: adds the `name`, and compares the platform with the attributes before it |
 
-The table also tells that `external_c` can be repeated. The names of the platforms are in [`shared/platform.hpp`](../code-generation/external-functions.md#platforms).
+They are only called for an attribute that `is_valid`.
 
-If `name` is left out, it is added with the name of the function in Shade, without the path of its module. A later step therefore always finds both arguments.
+If `name` of `@external_c` is left out, it is added with the name of the function in Shade, without the path of its module. A later step therefore always finds the `library` and the `name`.
+
+### Targets
+
+`definition_parser` knows what it registers, and passes the `attribute_target`. `attribute_parser` does not look at the definition itself.
+
+| `attribute_target` | Declaration |
+|---|---|
+| `function` | a function in a module, with or without a body |
+| `method`, `constructor`, `destructor` | the same in a struct |
+| `struct_type`, `enum_type` | a struct or enum |
+| `field` | a field of a struct |
+| `module_variable` | a variable or constant of a module |
+| `module` | a module. The [language](../../language/attributes.md) does not allow an attribute there, so no attribute has it as a target. It only exists for the error. |
+
+Each target also has its text for the errors, such as `a function in a module`. An attribute with several targets gives all of them, as in "can only be used for a function in a module or a method".
+
+### Adding an attribute
+
+1. **Specification**: describe it in [Attributes](../../language/attributes.md), with its errors.
+2. **Name**: add it, and the names of its arguments, to `spelling::attributes`.
+3. **Kind**: add it to `attribute_kind`.
+4. **Class**: add its own `.cpp` and `.hpp` file in `compiler/parser/parsing/attributes`, with its `properties` and the functions that it needs, and add the class to `all_attributes`. If it has no functions, the `.hpp` file is enough, as for every struct that only holds data.
+5. **Meaning**: the step that uses the attribute asks for its `kind`. A rule that needs the bodies of functions belongs in the [code analysis](../code-analysis.md), in a check of its own.
+6. **Tests**: add its own file in `tests/parser/attributes`.
+
+`attribute_parser` and the files of the other attributes do not change.
 
 ## Steps
 
 The code map contains the attributes [before their declaration](code-map.md#constructs-per-scope), in the same list. `attribute_parser` works in two of the steps of [pass 2](definitions.md#pass-2-program-structure-and-ast):
 
-1. **Step 1, registering**: all attributes directly before a declaration are connected to it. The name is checked, and whether the attribute is given twice, fits the declaration, and can be combined with the others.
-2. **Step 3, declarations**: the arguments are parsed, after the constants of modules are known and before the signatures of functions.
+1. **Step 1, registering**: all attributes directly before a declaration are connected to it. For each one, the first of these that is wrong gives an error: the name exists, it is not given twice, it fits the target, and it does not exclude an attribute before it, or the other way around. The result is stored in `kind` and `is_valid`. An attribute that can be repeated is not checked for being given twice here. After that, `check_declaration` is called.
+2. **Step 3, declarations**: the arguments are parsed, after the constants of modules are known and before the signatures of functions. They are compared with the properties if the attribute is valid, followed by `check_argument`, and are otherwise only stored. After that, required arguments that are missing are reported, and `complete` is called.
 
 The content between the parentheses is divided at each `,` outside brackets. Each part is a name, a `=` and a value. The value is parsed as a [constant expression](type-expressions.md#constant-expressions), in the module that contains the declaration. The value of a `string` argument is calculated with [`evaluate_string`](../type-checker.md#constant-strings). A number or `bool` alone is not converted to a `string` here: the argument then has the wrong type. A [constant](constants.md) can be declared anywhere in its module, as for a default value.
 
 - An attribute with an error is still stored, with what is known of it.
+- Two `@external_c` attributes are only compared if the platform is certain in both: every argument has a name, and the platform exists. Without a `platform` in both, they are also the same.
 - An error in an attribute marks the declaration after it with `has_errors`, although its position is before that declaration. Without a declaration, it marks the definition around it, as described in [Definitions with an error](ast.md#definitions-with-an-error).
 - An instance of a generic struct or function has the attributes of its template. They are not parsed again.
 
 ## External functions
 
 An external function is an ordinary `function_definition` with `is_external`, and is registered with `add_function_to_module`. `function_parser::parse_signature` parses it as every other function. Overloading, default values, `private`, name conflicts and [use as a value](../function-values.md) therefore need no rules of their own.
+
+The declaration must fit the attribute. Each rule is in the file that it belongs to:
+
+| Rule | File |
+|---|---|
+| It has no body, and is not `main` | `external_declaration`, which both classes use |
+| A function without a body has one of the two attributes | `external_declaration`, called by `definition_parser`, because no attribute is there to check it |
+| It is declared with `func`, without `ref` | `external_host_attribute` |
+| It is declared with `ref func` | `external_c_attribute` |
+
+Only the first rule that is broken gives an error: first `main`, then the body, then the `ref`.
 
 - It has no body: `ast` is empty, and `parse_body` is not called. A later step finds the implementation through `attributes`.
 - `is_external` is `true` for every function without a body, also if its attribute is missing or wrong, so that calls give no further errors.
@@ -53,7 +142,7 @@ An external function is an ordinary `function_definition` with `is_external`, an
 - `...` is a token of its own. `parse_signature` accepts it as the last part between the parentheses, and sets `has_variable_arguments`. It is not in the list of parameters.
 - An argument for `...` is parsed as every other one. The parser then asks [`get_variable_argument_type`](../type-checker.md#types-of-external-functions) for its type, and adds a `conversion` node if that is another type. Later steps therefore need no rule for it.
 
-A function with a body and one of these attributes is an ordinary function with an error. Its signature and body are still parsed.
+A function with a body and `external_host` or `external_c` is an ordinary function with an error. Its signature and body are still parsed.
 
 ## Errors
 

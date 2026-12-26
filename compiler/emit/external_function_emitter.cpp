@@ -12,6 +12,7 @@
 
 #include "../lang/spelling.hpp"
 #include "../meta/attribute_instance.hpp"
+#include "../meta/attribute_kind.hpp"
 #include "../meta/function_definition.hpp"
 #include "c_type_translator.hpp"
 #include "function_declarations.hpp"
@@ -76,7 +77,7 @@ namespace shade {
         }
 
         for (const auto &attribute : function.attributes) {
-            if (attribute.name == spelling::attributes::external_c) {
+            if (attribute.kind == attribute_kind::external_c) {
                 result.libraries.push_back(get_library(attribute));
             }
         }

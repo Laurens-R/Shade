@@ -31,6 +31,9 @@
 #include "../../meta/type_definition.hpp"
 #include "../../meta/variable_definition.hpp"
 #include "../scanning/range_keys.hpp"
+#include "attributes/attribute_context.hpp"
+#include "attributes/attribute_target.hpp"
+#include "attributes/external_declaration.hpp"
 
 #include "attribute_parser.hpp"
 #include "body_parser.hpp"
@@ -64,6 +67,8 @@ namespace shade {
     struct registered_attributes {
         std::span<const parsed_ranges> ranges;
         std::vector<attribute_instance> attributes;
+        const parsed_ranges *declaration;
+        attribute_target target;
         module_definition *module;
         function_definition *function = nullptr;
         /// The struct or enum, or the struct that contains the field.
@@ -145,6 +150,35 @@ namespace shade {
         return is_declaration ? std::optional(statement.from_token_index) : std::nullopt;
     }
 
+    /// What an attribute before this declaration is used for. Everything that is not a definition of its own is a variable or field.
+    static attribute_target get_attribute_target(const parsed_ranges &declaration, const bool is_in_struct) {
+        if (const auto kind = get_function_kind(declaration)) {
+            if (*kind == function_kind::constructor) {
+                return attribute_target::constructor;
+            }
+
+            if (*kind == function_kind::destructor) {
+                return attribute_target::destructor;
+            }
+
+            return is_in_struct ? attribute_target::method : attribute_target::function;
+        }
+
+        if (declaration.type_key == range_keys::struct_type_key) {
+            return attribute_target::struct_type;
+        }
+
+        if (declaration.type_key == range_keys::enum_type_key) {
+            return attribute_target::enum_type;
+        }
+
+        if (declaration.type_key == range_keys::module_type_key) {
+            return attribute_target::module;
+        }
+
+        return is_in_struct ? attribute_target::field : attribute_target::module_variable;
+    }
+
     /// Registers the attributes before a construct that is not a function. Returns nullptr if there are none, or if they are not before a declaration.
     static registered_attributes *register_attributes(const std::span<const parsed_ranges> ranges, const parsed_ranges &construct, const std::vector<language_token> &tokens, compile_context &context, module_definition &parent_module, type_definition *parent_type, registered_definitions &definitions) {
         if (ranges.empty()) {
@@ -158,9 +192,13 @@ namespace shade {
             return nullptr;
         }
 
+        const auto target = get_attribute_target(construct, parent_type != nullptr);
+
         definitions.attributes.push_back({
             .ranges = ranges,
-            .attributes = attribute_parser::parse_names(tokens, ranges, nullptr, context),
+            .attributes = attribute_parser::parse_names(tokens, ranges, {.target = target, .ranges = construct}, context),
+            .declaration = &construct,
+            .target = target,
             .module = &parent_module,
             .type = parent_type,
             .variable_token_index = variable_token_index
@@ -338,10 +376,11 @@ namespace shade {
                 auto definition = function_definition::create(full_path, parent_type != nullptr);
                 definition.kind = *kind;
                 definition.is_external = construct.type_key == range_keys::external_function_type_key;
-                definition.attributes = attribute_parser::parse_names(tokens, attribute_ranges, &definition, context);
+                const auto target = get_attribute_target(construct, parent_type != nullptr);
+                definition.attributes = attribute_parser::parse_names(tokens, attribute_ranges, {.target = target, .ranges = construct, .function = &definition}, context);
 
                 if (parent_type == nullptr) {
-                    attribute_parser::check_function(tokens, construct, definition, context);
+                    external_declaration::check_missing_body(tokens, construct, definition, context);
                 }
 
                 if (parent_type == nullptr && symbol_utils::is_valid_identifier(name_token.text)) {
@@ -357,7 +396,7 @@ namespace shade {
                 definitions.all.push_back({&construct, added_function, from_token_index});
 
                 if (!attribute_ranges.empty()) {
-                    definitions.attributes.push_back({.ranges = attribute_ranges, .attributes = added_function->attributes, .module = &parent_module, .function = added_function});
+                    definitions.attributes.push_back({.ranges = attribute_ranges, .attributes = added_function->attributes, .declaration = &construct, .target = target, .module = &parent_module, .function = added_function});
                 }
             } else if (parent_type == nullptr && is_module_statement(construct)) {
                 parent_module.module_statements.push_back(construct);
@@ -397,7 +436,8 @@ namespace shade {
     /// Parses the arguments of all attributes, and stores the attributes in their definitions and in the instances that already exist.
     static void parse_attributes(std::vector<registered_attributes> &all_attributes, const std::vector<language_token> &tokens, compile_context &context) {
         for (auto &registered : all_attributes) {
-            attribute_parser::parse_arguments(tokens, registered.ranges, registered.attributes, *registered.module, registered.function, context);
+            const attribute_declaration declaration = {.target = registered.target, .ranges = *registered.declaration, .function = registered.function};
+            attribute_parser::parse_arguments(tokens, registered.ranges, registered.attributes, *registered.module, declaration, context);
 
             if (auto *const attributes = find_attribute_list(registered)) {
                 *attributes = registered.attributes;

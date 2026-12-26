@@ -20,8 +20,8 @@
 #include "../../meta/type_definition.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../scanning/range_keys.hpp"
+#include "attributes/external_declaration.hpp"
 
-#include "attribute_parser.hpp"
 #include "body_parser.hpp"
 #include "generic_parameter_parser.hpp"
 #include "instance_parser.hpp"
@@ -141,7 +141,7 @@ namespace shade {
         const auto &last_part = parts.back();
         const bool is_only_token = last_part.from_token_index + 1 == last_part.end_token_index && tokens[last_part.from_token_index].has_spelling(spelling::functions::variable_arguments);
 
-        return is_only_token && parts.size() > 1 && attribute_parser::has_c_attribute(func);
+        return is_only_token && parts.size() > 1 && external_declaration::has_c_attribute(func);
     }
 
     bool function_parser::check_external_type(const std::vector<language_token> &tokens, const type_expression &type, const bool is_return_type, const function_definition &func, compile_context &context) {
@@ -274,7 +274,7 @@ namespace shade {
     }
 
     bool function_parser::check_c_value_count(const std::vector<language_token> &tokens, compile_context &context, const function_definition &func) {
-        if (!attribute_parser::has_c_attribute(func)) {
+        if (!external_declaration::has_c_attribute(func)) {
             return true;
         }
 

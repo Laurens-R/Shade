@@ -22,7 +22,8 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `functionparser` | Function name, parameters, return type and body |
 | `structparser` | The fields of a struct |
 | `enum_parser` | The integer type, names and values of an enum, see [Enums](enums.md#enums) |
-| `attribute_parser` | The attributes before a declaration, see [Attributes](attributes.md) |
+| `attribute_parser` | The attributes before a declaration, see [Attributes](attributes.md). It handles all of them in the same way. |
+| `attributes` | A folder with one class for each attribute, such as `external_c_attribute`, see [The attributes that exist](attributes.md#the-attributes-that-exist) |
 | `typed_declaration_parser` | A type, a name and an optional operator with a default value, for a field or a parameter. Its `check_name` checks the name in every declaration, also of a variable |
 | `typeexpressionparser` | Type expressions, such as `const ref i32` |
 | `generic_parameter_parser` | The generic parameters of a struct or function, such as `<T, U>` |
@@ -48,6 +49,7 @@ Each pass has its own subfolder in `compiler/parser`. The files in `parsing` use
 | `compiler/ast/variable_identity.hpp` | Which variable a node refers to |
 | `compiler/lang/path_utils` | Divides and combines paths, see [Dividing a path](definitions.md#dividing-a-path) |
 | `compiler/meta` | The program structure and its definitions, and the [type checker](../type-checker.md) |
+| `compiler/meta/attribute_kind.hpp` | Which attributes exist, for the parser and all later steps |
 | `compiler/meta/name_table` | Finds the definitions with a name in a list, see [Finding a name](definitions.md#finding-a-name) |
 
 ## Adding a language construct
@@ -84,6 +86,8 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `definition_error_tests.cpp` | Which definitions are marked after an error |
 | `expression_parser_tests.cpp` | The AST of an expression |
 | `variable_identity_tests.cpp` | Which variable a node refers to, and the positions in a function that later steps need |
+| `attribute_tests.cpp` | Attributes in the source, and external functions |
+| `attributes` | A folder with the tests of what all attributes have in common, and a file for each new attribute |
 | `assignment_tests.cpp` | `=`, `:=`, `<-` and the compound operators, their targets, and moved arguments |
 | `inferred_type_tests.cpp` | Variables that are declared with `var` |
 | `initializer_list_tests.cpp` | Initializer lists, with and without a name, and lists with the elements of an array |

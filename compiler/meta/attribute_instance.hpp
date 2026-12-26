@@ -5,10 +5,14 @@
 #ifndef SHADE_ATTRIBUTE_INSTANCE_HPP
 #define SHADE_ATTRIBUTE_INSTANCE_HPP
 
+#include <algorithm>
 #include <cstddef>
+#include <string_view>
 #include <vector>
 
 #include <shared/utils/cstring.hpp>
+
+#include "attribute_kind.hpp"
 
 namespace shade {
     struct type_definition;
@@ -25,12 +29,26 @@ namespace shade {
 
     /// An attribute before a declaration, such as `@external_c(library = "libc")`. See /docs/compiler/parser/attributes.md.
     struct attribute_instance {
-        /// The name after the `@`.
+        attribute_kind kind = attribute_kind::unknown;
+        /// The name after the `@`. Only for errors: use `kind` to know which attribute it is.
         cstring name = cstring::empty();
         /// In the order of the source. An argument that the parser fills in comes last.
         std::vector<attribute_argument> arguments;
         /// The position of the `@`.
         size_t token_index = 0;
+        /// Whether it exists, fits the declaration and can be combined with the attributes before it. An error in an argument does not change this.
+        bool is_valid = false;
+
+        /// Returns nullptr if there is no argument with this name.
+        [[nodiscard]] const attribute_argument *find_argument(const std::string_view argument_name) const {
+            const auto argument = std::ranges::find_if(arguments, [argument_name](const attribute_argument &candidate) { return candidate.name == argument_name; });
+            return argument != arguments.end() ? &*argument : nullptr;
+        }
+
+        /// Whether the name of an argument is missing, so that it is not certain which arguments there are.
+        [[nodiscard]] bool has_unnamed_argument() const {
+            return std::ranges::any_of(arguments, [](const attribute_argument &argument) { return argument.name.is_empty(); });
+        }
     };
 } // shade
 

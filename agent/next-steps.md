@@ -74,6 +74,7 @@ First, five designs are made, in this order. Nothing is built before the user ha
 | 12 | Faster parser | Designed, approved, built and reviewed on the Mac on 2026-12-25, see [faster-parser-build.md](faster-parser-build.md) and the [results](performance.md#result-of-the-faster-parser). Not committed yet, never run on Windows. The review found that `exit limit;` with an unknown name crashed the compiler, also before these changes. That one and two others were solved on 2026-12-25, see [progress.md](progress.md) |
 | 13 | The optimizer for the bytecode. See [optimizer.md](../docs/compiler/optimizer.md). | The user approved the design on 2026-12-26, and it is completely built since the same day, in `compiler/optimize`. Not committed yet, x64 is compiled only. Results: [performance.md](performance.md#result-of-the-optimizer). The user answered Q451 to Q455 on the same day: a release build may take at most 15% longer, and it is 13% now. |
 | 14 | Values in registers around a call, in the backend | Not designed yet. The user agreed on 2026-12-26 to do this later (Q455). `asmjit` saves and loads each value around every call, so a loop that calls a lambda is 9% slower with the optimizer. See [performance.md](performance.md#programs). |
+| 15 | Generic attributes in the parser. See [Attributes](../docs/compiler/parser/attributes.md). | The user wanted attributes to be generic before `@macro` (Q457) is added, with each attribute in its own `.cpp` and `.hpp` file. Approved and built on 2026-12-26, not committed yet, see [progress.md](progress.md). Next: the open questions of Q457. |
 
 Parts 1 to 6 are built in all subsystems: `shared/bytecode`, `compiler/emit`, `backend`, `runtime` and `command`. None of them has run on Windows yet, see [platform-testing.md](platform-testing.md). What is missing is in [implementation-gaps.md](implementation-gaps.md).
 
@@ -104,6 +105,8 @@ Use one build at a time, with at most 6 threads:
 ```
 
 Leave out `--target tests` to build everything, and `--gtest_filter` to run the full suite.
+
+The full suite takes over 4 minutes in one process. In four shards at the same time it takes less than 1.5 minutes: start it once for each `GTEST_SHARD_INDEX` from 0 to 3, with `GTEST_TOTAL_SHARDS=4`.
 
 | Tests | Subject |
 |---|---|
