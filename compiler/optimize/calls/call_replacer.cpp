@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <iterator>
+#include <optional>
+#include <ranges>
 #include <utility>
 
 #include <shared/bytecode/block_targets.hpp>
@@ -204,9 +206,14 @@ namespace shade {
 
             return size;
         }
+
+        /// Whether the slots of the function can be added to a caller that needs this much of the stack already.
+        bool fits_on_stack(const bytecode_function &called, const size_t stack_size) {
+            return called.slots.empty() || stack_size + bytecode_size::get_stack_size(called) <= limits::maximum_replacing_stack_size;
+        }
     }
 
-    call_replacer::call_replacer(bytecode_program &program, const call_order &order) : p_program(program), p_order(order), p_use_counts(program.functions.size(), 0) {
+    call_replacer::call_replacer(bytecode_program &program, const call_order &order) : p_program(program), p_order(order), p_use_counts(program.functions.size(), 0), p_has_macros(std::ranges::any_of(program.functions, &bytecode_function::is_macro)) {
         const auto count_use = [this](const function_number function) {
             ++p_use_counts[get_index(function)];
         };
@@ -218,10 +225,14 @@ namespace shade {
         for_each_needed_function(program, count_use);
     }
 
+    bool call_replacer::is_macro_call(const instruction &call) const {
+        return p_has_macros && call.operation == opcode::call && p_program.functions[call.reference].is_macro;
+    }
+
     bool call_replacer::can_replace(const instruction &call) const {
         const auto number = create_number<function_number>(call.reference);
 
-        if (call.operation != opcode::call || p_order.is_in_circle(number) || p_program.share_text_function == number || p_program.release_text_function == number) {
+        if (call.operation != opcode::call || is_macro_call(call) || p_order.is_in_circle(number) || p_program.share_text_function == number || p_program.release_text_function == number) {
             return false;
         }
 
@@ -234,7 +245,65 @@ namespace shade {
         return p_use_counts[call.reference] == 1 || bytecode_size::get_size(called) <= limits::maximum_replacing_function_size;
     }
 
-    void call_replacer::run(const function_number caller, size_t room) {
+    std::vector<const instruction *> call_replacer::choose_macro_calls(const bytecode_function &function, code_room &room, size_t &stack_size) {
+        std::vector<const instruction *> chosen_calls;
+
+        if (!p_has_macros) {
+            return chosen_calls;
+        }
+
+        size_t slots_room = limits::maximum_macro_slots_size;
+
+        for (const auto &block : function.blocks) {
+            for (const auto &call : block.instructions) {
+                if (!is_macro_call(call)) {
+                    continue;
+                }
+
+                const auto &macro = p_program.functions[call.reference];
+                const size_t size = bytecode_size::get_size(macro);
+                const size_t slots_size = get_slots_size(macro);
+                std::optional<remaining_call_reason> reason;
+
+                if (p_order.is_in_circle(create_number<function_number>(call.reference))) {
+                    reason = remaining_call_reason::calls_itself;
+                } else if (size > room.function) {
+                    reason = remaining_call_reason::function_too_large;
+                } else if (size > room.program) {
+                    reason = remaining_call_reason::program_too_large;
+                } else if (slots_size > slots_room) {
+                    reason = remaining_call_reason::too_much_stack_for_macros;
+                } else if (!fits_on_stack(macro, stack_size)) {
+                    reason = remaining_call_reason::too_much_stack_for_function;
+                }
+
+                if (reason) {
+                    const auto &position = function.positions[get_index(call.position)];
+
+                    //a call that the compiler adds itself, such as in a function for the host, is not in the source
+                    if (position.line > 0) {
+                        p_remaining_macro_calls.try_emplace({position.file, position.line}, position, macro.name, *reason);
+                    }
+
+                    continue;
+                }
+
+                room.function -= size;
+                room.program -= size;
+                slots_room -= slots_size;
+                stack_size += bytecode_size::get_stack_size(macro);
+                chosen_calls.push_back(&call);
+            }
+        }
+
+        return chosen_calls;
+    }
+
+    std::vector<remaining_macro_call> call_replacer::get_remaining_macro_calls() const {
+        return std::ranges::to<std::vector>(p_remaining_macro_calls | std::views::values);
+    }
+
+    void call_replacer::run(const function_number caller, code_room room) {
         auto &function = p_program.functions[get_index(caller)];
 
         //the errors of the code would have the position of the caller of this function
@@ -242,7 +311,10 @@ namespace shade {
             return;
         }
 
-        const bool has_calls = std::ranges::any_of(function.blocks, [this](const bytecode_block &block) {
+        size_t stack_size = bytecode_size::get_stack_size(function);
+        //before the other functions, so that those do not take the room
+        const auto macro_calls = choose_macro_calls(function, room, stack_size);
+        const bool has_calls = !macro_calls.empty() || std::ranges::any_of(function.blocks, [this](const bytecode_block &block) {
             return std::ranges::any_of(block.instructions, [this](const instruction &instruction) { return can_replace(instruction); });
         });
 
@@ -252,27 +324,38 @@ namespace shade {
 
         extended_function extended(function);
         size_t slots_room = limits::maximum_replacing_slots_size;
+        size_t code_size_room = room.get_smallest();
+        auto next_macro_call = macro_calls.begin();
 
         for (size_t index = 0; index < function.blocks.size(); ++index) {
             extended.start_block(index);
 
             for (const auto &instruction : function.blocks[index].instructions) {
-                if (!can_replace(instruction)) {
+                const bool is_chosen_macro = next_macro_call != macro_calls.end() && *next_macro_call == &instruction;
+
+                if (!is_chosen_macro && !can_replace(instruction)) {
                     extended.add_instruction(instruction);
                     continue;
                 }
 
                 auto &called = p_program.functions[instruction.reference];
-                const size_t size = bytecode_size::get_size(called);
-                const size_t slots_size = get_slots_size(called);
 
-                if (size > room || slots_size > slots_room) {
-                    extended.add_instruction(instruction);
-                    continue;
+                if (is_chosen_macro) {
+                    ++next_macro_call;
+                } else {
+                    const size_t size = bytecode_size::get_size(called);
+                    const size_t slots_size = get_slots_size(called);
+
+                    if (size > code_size_room || slots_size > slots_room || !fits_on_stack(called, stack_size)) {
+                        extended.add_instruction(instruction);
+                        continue;
+                    }
+
+                    code_size_room -= size;
+                    slots_room -= slots_size;
+                    stack_size += bytecode_size::get_stack_size(called);
                 }
 
-                room -= size;
-                slots_room -= slots_size;
                 extended.replace_call(instruction, called);
 
                 //the function itself still exists, so everything that it calls now has another use

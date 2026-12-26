@@ -14,6 +14,7 @@
 
 #include "attribute_instance.hpp"
 #include "layout_state.hpp"
+#include "source_position.hpp"
 #include "type_expression.hpp"
 
 namespace shade {
@@ -23,6 +24,8 @@ namespace shade {
     struct variable_definition {
         cstring name = cstring::empty();
         type_expression type_declaration;
+        /// The position of the name. Only set for a field that is in the source.
+        source_position name_position;
         /// The attributes before the declaration, in the order of the source. Always empty for a local variable.
         std::vector<attribute_instance> attributes;
         size_t offset = 0;

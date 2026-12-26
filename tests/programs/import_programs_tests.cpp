@@ -18,7 +18,7 @@ namespace {
     /// Runs `main.shade` in this folder in a debug and a release build.
     void expect_run(const source_folder &folder, const std::string_view description) {
         for (const bool is_debug_build : {true, false}) {
-            const auto compile = [&] { return shade::compiler().compile_from_path(folder.get_text("main.shade"), {.is_debug_build = is_debug_build, .import_folder = folder.get("lib")}); };
+            const auto compile = [&](shade::compiler &compiler) { return compiler.compile_from_path(folder.get_text("main.shade"), {.is_debug_build = is_debug_build, .import_folder = folder.get("lib")}); };
             EXPECT_EQ(folder.remove_from(describe_run(compile, is_debug_build)), description) << (is_debug_build ? "in a debug build" : "in a release build");
         }
     }
@@ -28,11 +28,11 @@ namespace {
     }
 
     void expect_compile_errors(const source_folder &folder, const std::string_view errors) {
-        const auto program = shade::compiler().compile_from_path(folder.get_text("main.shade"));
-        ASSERT_FALSE(program);
+        shade::compiler compiler;
+        ASSERT_FALSE(compiler.compile_from_path(folder.get_text("main.shade")));
         std::string text;
 
-        for (const auto &error : program.error()) {
+        for (const auto &error : compiler.get_errors()) {
             text += std::format("{}:{}:{} {}\n", error.file.to_std_string(), error.position.line, error.position.column, error.message.to_std_string());
         }
 

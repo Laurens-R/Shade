@@ -8,12 +8,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
-#include <expected>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -32,15 +31,16 @@ struct run_options {
 
 /// Compiles, loads and runs a program, and describes how it ended: `exit code 5`, or the errors of the step that failed. It never throws, so every mistake shows up in the text.
 /// The blocks that a program leaves are mentioned if it ended normally. A release build only knows them if there are no variables of modules to release, and then cannot tell the end apart from `exit 0`. Such a program must use another code if it owns something then.
-/// The first parameter compiles the program.
-inline std::string describe_run(const std::function<std::expected<shade::bytecode_program, std::vector<shade::diagnostic>>()> &compile, const bool is_debug_build, const run_options &options = {}) {
+/// The first parameter compiles the program with the given compiler.
+inline std::string describe_run(const std::function<std::optional<shade::bytecode_program>(shade::compiler &)> &compile, const bool is_debug_build, const run_options &options = {}) {
     try {
-        const auto program = compile();
+        shade::compiler compiler;
+        const auto program = compile(compiler);
 
         if (!program) {
             std::string errors = "compile errors:";
 
-            for (const auto &error : program.error()) {
+            for (const auto &error : compiler.get_errors()) {
                 errors += "\n" + std::to_string(error.position.line) + ":" + std::to_string(error.position.column) + " " + error.message.to_std_string();
             }
 
@@ -106,7 +106,7 @@ inline std::string describe_run(const std::function<std::expected<shade::bytecod
 }
 
 inline std::string describe_run(const std::string_view source, const bool is_debug_build, const run_options &options = {}) {
-    return describe_run([&] { return shade::compiler().compile_from_source(shade::cstring(source), {.is_debug_build = is_debug_build, .source_name = "main.shade"}); }, is_debug_build, options);
+    return describe_run([&](shade::compiler &compiler) { return compiler.compile_from_source(shade::cstring(source), {.is_debug_build = is_debug_build, .source_name = "main.shade"}); }, is_debug_build, options);
 }
 
 /// Runs a program in a debug and a release build. Both must end in the way that `describe_run` describes.

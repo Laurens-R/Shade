@@ -66,6 +66,8 @@ endfunction()
 
 SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/platform.hpp
+        shared/utils/circle_finder.hpp
+        shared/utils/circle_finder.cpp
         shared/utils/cstring.hpp
         shared/utils/text_hash.hpp
         shared/utils/cstring.cpp
@@ -219,6 +221,8 @@ SET( LIB_SHADE_COMPILER
         compiler/parser/parsing/attributes/external_declaration.hpp
         compiler/parser/parsing/attributes/external_host_attribute.cpp
         compiler/parser/parsing/attributes/external_host_attribute.hpp
+        compiler/parser/parsing/attributes/macro_attribute.cpp
+        compiler/parser/parsing/attributes/macro_attribute.hpp
         compiler/parser/parsing/struct_parser.cpp
         compiler/parser/parsing/struct_parser.hpp
         compiler/parser/parsing/typed_declaration_parser.cpp
@@ -234,8 +238,12 @@ SET( LIB_SHADE_COMPILER
         compiler/analysis/code_analyzer.cpp
         compiler/analysis/code_analyzer.hpp
         compiler/analysis/code_walker.hpp
+        compiler/analysis/created_zero_values.cpp
+        compiler/analysis/created_zero_values.hpp
         compiler/analysis/flow_tracker.cpp
         compiler/analysis/flow_tracker.hpp
+        compiler/analysis/left_zero_values.cpp
+        compiler/analysis/left_zero_values.hpp
         compiler/analysis/value_use.hpp
         compiler/analysis/variable_use.hpp
         compiler/analysis/written_place.cpp
@@ -246,6 +254,8 @@ SET( LIB_SHADE_COMPILER
         compiler/analysis/checks/constant_field_check.hpp
         compiler/analysis/checks/constructor_field_check.cpp
         compiler/analysis/checks/constructor_field_check.hpp
+        compiler/analysis/checks/macro_circle_check.cpp
+        compiler/analysis/checks/macro_circle_check.hpp
         compiler/analysis/checks/module_variable_check.cpp
         compiler/analysis/checks/module_variable_check.hpp
         compiler/analysis/checks/move_source_check.cpp
@@ -537,6 +547,8 @@ SET( LIB_SHADE_COMPILER
         compiler/optimize/calls/call_order.hpp
         compiler/optimize/calls/call_replacer.cpp
         compiler/optimize/calls/call_replacer.hpp
+        compiler/optimize/calls/code_room.hpp
+        compiler/optimize/calls/remaining_macro_call.hpp
         compiler/optimize/function_references.hpp
         compiler/optimize/function_rewriter.cpp
         compiler/optimize/function_rewriter.hpp
@@ -965,6 +977,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/runtime/thread_stack_tests.cpp
         tests/command/command_folder_tests.cpp
         tests/command/command_tests.cpp
+        tests/compiler/compiler_tests.cpp
         tests/programs/added_numbers.hpp
         tests/programs/algorithm_programs_tests.cpp
         tests/programs/array_programs_tests.cpp
@@ -1005,6 +1018,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/large_value_programs_tests.cpp
         tests/programs/lifetime_programs_tests.cpp
         tests/programs/lost_target_programs_tests.cpp
+        tests/programs/macro_programs_tests.cpp
         tests/programs/module_lifetime_programs_tests.cpp
         tests/programs/module_programs_tests.cpp
         tests/programs/object_programs_tests.cpp
@@ -1012,6 +1026,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/owned_lambda_programs_tests.cpp
         tests/programs/runtime_error_programs_tests.cpp
         tests/ast/ast_node_tests.cpp
+        tests/shared/circle_finder_tests.cpp
         tests/shared/cstring_tests.cpp
         tests/shared/grouped_values_tests.cpp
         tests/shared/number_text_tests.cpp
@@ -1166,6 +1181,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/attribute_tests.cpp
         tests/parser/attributes/attribute_parser_tests.cpp
         tests/parser/attributes/attribute_target_tests.cpp
+        tests/parser/attributes/macro_attribute_tests.cpp
         tests/parser/inferred_type_tests.cpp
         tests/parser/definition_error_tests.cpp
         tests/analysis/analyzed_source.hpp
@@ -1177,6 +1193,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/analysis/constructor_field_check_tests.cpp
         tests/analysis/conversion_tests.cpp
         tests/analysis/flow_tracker_tests.cpp
+        tests/analysis/macro_circle_check_tests.cpp
         tests/analysis/module_variable_check_tests.cpp
         tests/analysis/move_source_check_tests.cpp
         tests/analysis/moved_variable_check_tests.cpp

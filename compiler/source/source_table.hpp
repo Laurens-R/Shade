@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <vector>
 
+#include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/utils/cstring.hpp>
 
@@ -35,6 +36,9 @@ namespace shade {
             [[nodiscard]] file_number get_file(const source_position &position) const;
 
             [[nodiscard]] const cstring &get_file_name(const source_position &position) const;
+
+            /// The position of something in the bytecode, without a column. It has the first part of its file, so it cannot be compared with other positions.
+            [[nodiscard]] source_position get_position(const bytecode_position &position) const;
     };
 } // shade
 

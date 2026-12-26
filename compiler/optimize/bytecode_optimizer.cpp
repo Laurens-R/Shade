@@ -4,7 +4,6 @@
 
 #include "bytecode_optimizer.hpp"
 
-#include <algorithm>
 #include <format>
 #include <string_view>
 
@@ -51,8 +50,8 @@ namespace shade {
         p_function_size = size;
     }
 
-    size_t bytecode_optimizer::get_room() const {
-        return std::min(limits::maximum_function_size - p_function_size, limits::maximum_program_size - p_program_size);
+    code_room bytecode_optimizer::get_room() const {
+        return {.function = limits::maximum_function_size - p_function_size, .program = limits::maximum_program_size - p_program_size};
     }
 
     void bytecode_optimizer::optimize_function(const function_number number) {
@@ -62,15 +61,15 @@ namespace shade {
         p_call_replacer.run(number, get_room());
         check_pass(p_program, function, "call_replacer");
         update_size(function);
-        slot_remover::run(function, get_room());
+        slot_remover::run(function, get_room().get_smallest());
         check_pass(p_program, function, "slot_remover");
         update_size(function);
-        value_simplifier::run(p_program, function, get_room());
+        value_simplifier::run(p_program, function, get_room().get_smallest());
         check_pass(p_program, function, "value_simplifier");
         update_size(function);
         known_branch_remover::run(function);
         check_pass(p_program, function, "known_branch_remover");
-        jump_shortener::run(function, get_room());
+        jump_shortener::run(function, get_room().get_smallest());
         check_pass(p_program, function, "jump_shortener");
         unreachable_block_remover::run(function);
         check_pass(p_program, function, "unreachable_block_remover");
@@ -89,7 +88,7 @@ namespace shade {
         update_size(function);
     }
 
-    void bytecode_optimizer::optimize(bytecode_program &program) {
+    std::vector<remaining_macro_call> bytecode_optimizer::optimize(bytecode_program &program) {
         bytecode_optimizer optimizer(program);
 
         for (const auto function : optimizer.p_call_order.get_functions()) {
@@ -98,5 +97,7 @@ namespace shade {
 
         unused_function_remover::run(program);
         unused_data_remover::run(program);
+
+        return optimizer.p_call_replacer.get_remaining_macro_calls();
     }
 } // shade

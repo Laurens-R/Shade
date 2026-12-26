@@ -50,6 +50,8 @@ namespace shade {
         std::vector<c_value_type> variable_argument_types;
         /// Whether the errors of its checks and its external calls have the position of the call of this function. See /docs/compiler/code-generation/functions-as-values.md#position-of-an-error.
         bool reports_at_caller = false;
+        /// Whether the function has the attribute `@macro`. Only the optimizer uses it, see /docs/compiler/optimizer.md#macros.
+        bool is_macro = false;
 
         [[nodiscard]] std::span<const register_number> get_operands(const instruction &instruction) const {
             return std::span(operands).subspan(instruction.first_operand, instruction.operand_count);

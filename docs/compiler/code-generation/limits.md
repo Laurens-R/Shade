@@ -16,6 +16,7 @@ Platforms do not have the same limits. Shade always uses the lowest one, on ever
 | Stack slots of one function | 768 KiB | the stack for Shade | the same runtime error when it is called |
 | Temporary place on the stack for [replacing a value](objects-and-ownership.md#large-temporary-places) | 4 KiB | a choice: the time for requesting a block is small compared with copying more than this | the value is in a block of the memory manager |
 | Stack slots that the [macros](../optimizer.md#macros) in one function add to it | 4 KiB together | a choice: a function that calls itself can then still go up to 192 levels deep | the call of the macro stays a call, with a warning |
+| Stack slots of a function together with those of the [calls that are replaced](../optimizer.md#stack-of-the-caller) in it | 512 KiB | a choice: enough less than the stack for Shade, so that the function can still run | the call stays a call, with a warning if it is one of a macro |
 | Parameters of a function | none | `asmjit` allows 32 on every platform, of which one is for the [object](functions-as-values.md#the-object-parameter) of a function value. More are passed [in memory](machine-layer.md#functions-and-calls). | |
 | Variables of modules | 1 GiB together | a choice: less than any supported computer has | a compile error at the first variable that does not fit |
 | Values for a C function | 32 parameters, or arguments with `...`. A struct counts as 4, also as a result. | `asmjit` allows 32. A C function cannot get the rest in memory. | a compile error |
@@ -56,4 +57,4 @@ Platforms do not have the same limits. Shade always uses the lowest one, on ever
 - The limit is always a multiple of 16, just like the stack pointer. Otherwise it would depend on how the C++ compiler has built the runtime whether the last call still fits.
 - If the thread has less room left than that, the limit is 64 KiB above the end of its stack. The operating system needs the last pages to notice that a stack is full.
 - How many calls fit is still not exactly the same everywhere, because each processor needs a different amount of stack for the registers of a function.
-- The stack slots of a function are counted with their alignment, by `get_stack_size` of `bytecode_size`. The backend and the [optimizer](../optimizer.md#macros) both use it. One slot can therefore be at most 768 KiB minus its alignment.
+- The stack slots of a function are counted with their alignment, by `get_stack_size` of `bytecode_size`. The backend and the [optimizer](../optimizer.md#stack-of-the-caller) both use it. One slot can therefore be at most 768 KiB minus its alignment.

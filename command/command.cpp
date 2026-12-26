@@ -30,15 +30,20 @@ namespace shade {
             return static_cast<int32_t>(code);
         }
 
-        std::string describe(const diagnostic &error) {
-            const auto file = error.file.to_std_string_view();
-            const auto message = error.message.to_std_string_view();
+        /// The kind is `error` or `warning`.
+        std::string describe(const diagnostic &diagnostic, const std::string_view kind) {
+            const auto &position = diagnostic.position;
+            std::string place = diagnostic.file.to_std_string();
 
-            if (error.position.line == 0) {
-                return std::format("{}: error: {}", file, message);
+            if (position.line != 0) {
+                place += std::format(":{}", position.line);
             }
 
-            return std::format("{}:{}:{}: error: {}", file, error.position.line, error.position.column, message);
+            if (position.column != 0) {
+                place += std::format(":{}", position.column);
+            }
+
+            return std::format("{}: {}: {}", place, kind, diagnostic.message.to_std_string_view());
         }
 
         std::string describe(const std::string &path, const load_error &error) {
@@ -71,16 +76,27 @@ namespace shade {
         return command_arguments{.path = std::string(arguments.front()), .is_debug_build = is_debug_build};
     }
 
-    int32_t command::run_file(const command_arguments &arguments) const {
+    std::optional<bytecode_program> command::compile_file(const command_arguments &arguments) const {
         const auto folder = command_folder::get();
         const auto lib_folder = folder.empty() ? folder : folder / lib_folder_name;
-        const auto program = compiler().compile_from_path(cstring(arguments.path), {.is_debug_build = arguments.is_debug_build, .import_folder = lib_folder});
+        compiler compiler;
+        auto program = compiler.compile_from_path(cstring(arguments.path), {.is_debug_build = arguments.is_debug_build, .import_folder = lib_folder});
+
+        for (const auto &error : compiler.get_errors()) {
+            p_errors << describe(error, "error") << '\n';
+        }
+
+        for (const auto &warning : compiler.get_warnings()) {
+            p_errors << describe(warning, "warning") << '\n';
+        }
+
+        return program;
+    }
+
+    int32_t command::run_file(const command_arguments &arguments) const {
+        const auto program = compile_file(arguments);
 
         if (!program) {
-            for (const auto &error : program.error()) {
-                p_errors << describe(error) << '\n';
-            }
-
             return get_number(command_exit_code::program_error);
         }
 

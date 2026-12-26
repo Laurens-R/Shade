@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 
+#include <shared/bytecode/bytecode_size.hpp>
 #include <shared/limits.hpp>
 
 #include "../leave_reason.hpp"
@@ -20,15 +21,10 @@
 
 namespace shade {
     stack_check function_lowering::get_stack_check(const bytecode_function &function, const call_slot_sizes &call_slots) {
-        uint64_t size = 0;
+        const size_t size = bytecode_size::get_stack_size(function);
 
-        for (const auto &slot : function.slots) {
-            //stops at the maximum, because the sum of very large slots does not have to fit
-            size += std::min<uint64_t>(slot.size, limits::maximum_slots_size) + slot.alignment;
-
-            if (size > limits::maximum_slots_size) {
-                return {.reason = leave_reason::get_reason_at_caller(execution_error_kind::calls_too_deep), .size = 0, .always_fails = true};
-            }
+        if (size > limits::maximum_slots_size) {
+            return {.reason = leave_reason::get_reason_at_caller(execution_error_kind::calls_too_deep), .size = 0, .always_fails = true};
         }
 
         return {.reason = leave_reason::get_reason_at_caller(execution_error_kind::calls_too_deep), .size = static_cast<uint32_t>(size) + call_slots.get_total(), .always_fails = false};

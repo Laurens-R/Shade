@@ -15,6 +15,7 @@
 #include "../../ast/variable_identity.hpp"
 #include "../../meta/source_position.hpp"
 #include "../../meta/type_expression.hpp"
+#include "../created_zero_values.hpp"
 #include "../variable_use.hpp"
 
 namespace shade {
@@ -70,8 +71,7 @@ namespace shade {
             std::vector<code_event> *p_events = nullptr;
             /// Whether the code that is being walked is a function.
             bool p_is_in_function = false;
-            /// The variable of the current `foreach`, which gets an element instead of its zero value.
-            const ast_node *p_foreach_variable = nullptr;
+            created_zero_values p_created_values;
             /// All variables of all modules have a number: those of each module are next to each other.
             std::unordered_map<const module_definition *, size_t> p_first_variables;
             std::vector<variable_identity> p_variables;
@@ -81,7 +81,7 @@ namespace shade {
             void add_call(const source_position &position, const function_definition *function);
 
             /// Adds the calls to the constructors that give the zero value of a type.
-            void add_zero_value(const source_position &position, const type_expression *type);
+            void add_zero_value(const source_position &position, const type_expression &type);
 
             [[nodiscard]] const code_summary *find_summary(const function_definition *function) const;
 

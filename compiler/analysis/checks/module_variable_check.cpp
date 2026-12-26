@@ -46,12 +46,8 @@ namespace shade {
         }
     }
 
-    void module_variable_check::add_zero_value(const source_position &position, const type_expression *type) {
-        if (type == nullptr || !type->is_valid) {
-            return;
-        }
-
-        const auto constructors = p_context.get_type_checker().get_zero_value_constructors(*type);
+    void module_variable_check::add_zero_value(const source_position &position, const type_expression &type) {
+        const auto constructors = p_context.get_type_checker().get_zero_value_constructors(type);
 
         if (!constructors) {
             return;
@@ -208,7 +204,7 @@ namespace shade {
         //the fields get their zero value before the body runs
         for (const auto &field : function.related_type->fields) {
             if (field.variable_expression == nullptr) {
-                add_zero_value({}, &field.type_declaration);
+                add_zero_value({}, field.type_declaration);
             }
         }
     }
@@ -236,17 +232,6 @@ namespace shade {
                 }
 
                 return;
-            case ast_node_types::loop_foreach:
-                p_foreach_variable = &node.get_argument_node(0);
-                return;
-            case ast_node_types::variable_definition:
-                if (node.get_child_node_count() == 0 && &node != p_foreach_variable) {
-                    add_zero_value(node.token->position, node.related_type_expression);
-                }
-
-                return;
-            case ast_node_types::zero_value:
-                return add_zero_value(node.token->position, node.related_type_expression);
             case ast_node_types::exit_statement:
                 if (p_is_in_function && p_context.get_flow().is_reachable()) {
                     p_functions.back().may_not_return = true;
@@ -254,7 +239,9 @@ namespace shade {
 
                 return;
             default:
-                return;
+                if (const auto *const type = p_created_values.find_type(node)) {
+                    add_zero_value(node.token->position, *type);
+                }
         }
     }
 

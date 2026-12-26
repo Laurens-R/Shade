@@ -4,6 +4,10 @@
 
 #include "source_table.hpp"
 
+#include <algorithm>
+
+#include "../compiler_exception.hpp"
+
 namespace shade {
     void source_table::set_main_file(const cstring &name) {
         p_files.front() = name;
@@ -31,5 +35,15 @@ namespace shade {
 
     const cstring &source_table::get_file_name(const source_position &position) const {
         return p_files[get_index(get_file(position))];
+    }
+
+    source_position source_table::get_position(const bytecode_position &position) const {
+        const auto part = std::ranges::find(p_parts, position.file);
+
+        if (part == p_parts.end()) {
+            throw compiler_exception("source_table: this file has no part, so nothing in the bytecode can come from it.");
+        }
+
+        return {.part = static_cast<uint32_t>(part - p_parts.begin()), .line = position.line};
     }
 } // shade

@@ -10,6 +10,7 @@
 #include "checks/call_argument_check.hpp"
 #include "checks/constant_field_check.hpp"
 #include "checks/constructor_field_check.hpp"
+#include "checks/macro_circle_check.hpp"
 #include "checks/module_variable_check.hpp"
 #include "checks/move_source_check.hpp"
 #include "checks/moved_variable_check.hpp"
@@ -36,7 +37,8 @@ namespace shade {
         value_type_check,
         call_argument_check,
         released_object_check,
-        module_variable_check>;
+        module_variable_check,
+        macro_circle_check>;
 } // shade
 
 #endif //SHADE_ALL_CHECKS_HPP

@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <compiler/compiler_exception.hpp>
 #include <compiler/meta/source_position.hpp>
 #include <compiler/source/source_table.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
@@ -46,4 +47,18 @@ TEST(source_table, positions_have_the_order_of_the_parts) {
     EXPECT_LT(before_import, in_import);
     EXPECT_LT(in_import, after_import);
     EXPECT_NE(in_import, (source_position{.part = 2, .line = 90, .column = 1}));
+}
+
+//a file has several parts if an import divides it
+TEST(source_table, position_in_the_bytecode) {
+    source_table table;
+    table.set_main_file("main.shade");
+    const auto file = table.add_file("lib/list.shade");
+    EXPECT_EQ(table.add_part(file), 1);
+    EXPECT_EQ(table.add_part(file_number{0}), 2);
+
+    EXPECT_EQ(table.get_position({.file = file_number{0}, .line = 12}), (source_position{.part = 0, .line = 12, .column = 0}));
+    EXPECT_EQ(table.get_position({.file = file, .line = 3}), (source_position{.part = 1, .line = 3, .column = 0}));
+    EXPECT_EQ(table.get_file_name(table.get_position({.file = file, .line = 3})), "lib/list.shade");
+    EXPECT_THROW(static_cast<void>(table.get_position({.file = file_number{2}, .line = 1})), shade::compiler_exception);
 }

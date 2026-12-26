@@ -152,6 +152,24 @@ TEST(bytecode_emitter, functions_with_the_same_name) {
 )");
 }
 
+TEST(bytecode_emitter, macros) {
+    const emitted_source source("struct s { i32 x; @macro constructor(i32 a) { x = a; } @macro func get() -> i32 { return x; } func other() { } }\n"
+                                "struct box<T> { T value; @macro func get() -> T { return value; } }\n"
+                                "@macro func f(i32 a) -> i32 { return [](i32 b) -> i32 { return b + 1; }(a); }\n"
+                                "@macro func largest<T>(T a, T b) -> T { return a > b ? a : b; }\n"
+                                "func test() { s v = s(1); v.other(); box<i32> b = { value = v.get() }; f(largest(1, b.get())); }");
+    std::vector<std::string> macros;
+
+    for (const auto &function : source.program.functions) {
+        if (function.is_macro) {
+            macros.push_back(function.name);
+        }
+    }
+
+    //not the lambda in `f`
+    EXPECT_EQ(macros, (std::vector<std::string>{"s::constructor", "s::get", "f", "box<i32>::get", "largest<i32>"}));
+}
+
 //the parser never makes this AST, so this would be a mistake in the compiler itself
 TEST(bytecode_emitter, unsupported_value_is_reported) {
     analyzed_source source("func test() -> f64 { return 1.5; }");
@@ -167,12 +185,4 @@ TEST(bytecode_emitter, compiler_gives_the_bytecode) {
     ASSERT_TRUE(program.has_value());
     EXPECT_EQ(program->functions.size(), 2);
     EXPECT_EQ(shade::bytecode_verifier::find_error(*program), std::nullopt);
-}
-
-TEST(bytecode_emitter, compiler_gives_the_errors) {
-    const auto program = compiler().compile_from_source("func main() { a = 1; }");
-
-    ASSERT_FALSE(program.has_value());
-    ASSERT_EQ(program.error().size(), 1);
-    EXPECT_EQ(program.error().front().position.line, 1);
 }

@@ -795,10 +795,17 @@ void random_program::add_dense_function(const size_t number) {
     const auto kind = choose_kind();
     const auto name = std::format("dense_{}", number);
     const std::string_view type = type_names[static_cast<size_t>(kind)];
+    add_macro_attribute();
     p_source += std::format("func {0}(ref {1} a, ref {1} b, {1}[] list, i32 k) -> {1} {{\n{1} c = {2};\n", name, type, has_chance(50) ? "a" : create_literal(kind));
     add_simple_statements(kind, {"a", "b", "c", "list[k]", "list[1]", std::format("list_{}[k]", type), std::format("module_{}", type)});
     p_source += "return c;\n}\n";
     p_dense_functions.push_back({.name = name, .kind = kind});
+}
+
+void random_program::add_macro_attribute() {
+    if (has_chance(30)) {
+        p_source += "@macro ";
+    }
 }
 
 void random_program::add_small_function(const size_t number) {
@@ -814,6 +821,7 @@ void random_program::add_small_function(const size_t number) {
         p_variables.push_back({.place = name, .kind = kind});
     }
 
+    add_macro_attribute();
     p_source += std::format("func {}({}) -> {} {{ return {}; }}\n", made.name, parameters, type_names[static_cast<size_t>(made.result)], create_result(made.result));
     restore(counts);
     p_functions.push_back(std::move(made));
@@ -828,6 +836,11 @@ void random_program::add_function(const function &made) {
         const auto name = create_name("b");
         parameters += std::format("{}{}{} {}", parameters.empty() ? "" : ", ", is_reference ? "ref " : "", type_names[static_cast<size_t>(kind)], name);
         p_variables.push_back({.place = name, .kind = kind});
+    }
+
+    //a macro cannot be in a circle
+    if (!p_has_circles) {
+        add_macro_attribute();
     }
 
     p_source += std::format("func {}({}) -> {} {{\n", made.name, parameters, type_names[static_cast<size_t>(made.result)]);

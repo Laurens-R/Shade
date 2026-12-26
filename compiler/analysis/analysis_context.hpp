@@ -32,6 +32,8 @@ namespace shade {
                 cstring message;
                 /// Empty for an error in a function.
                 module_definition *module;
+                /// Only for an error in a function that is not the current one.
+                const function_definition *function = nullptr;
 
                 bool operator==(const found_error &) const = default;
             };
@@ -56,6 +58,9 @@ namespace shade {
             /// Logs the errors in the order of the source, without repeats.
             void log_sorted_errors();
 
+            /// The definition can be changed, unlike the pointers to it in the AST. Returns nullptr if it is not registered.
+            [[nodiscard]] function_definition *find_function(const function_definition *function) const;
+
             /// Marks the function, and the code around it if it was generated for that code.
             void mark(function_definition &function) const;
 
@@ -66,6 +71,9 @@ namespace shade {
 
             [[nodiscard]] const type_checker &get_type_checker() const;
 
+            /// Whether any function of the program is a macro.
+            [[nodiscard]] bool has_macros() const;
+
             /// The module of the current module-level statement, or nullptr in other code.
             [[nodiscard]] module_definition *get_module() const;
 
@@ -74,6 +82,9 @@ namespace shade {
 
             /// Reports an error in the current function or module-level statement. It is logged by `log_errors` or `log_module_errors`.
             void add_error(const source_position &position, const cstring &message);
+
+            /// Reports an error in a function that has been walked before. It is logged by `log_module_errors`.
+            void add_error(const function_definition &function, const source_position &position, const cstring &message);
 
             /// Reports an error at the token of a node.
             void add_error(const ast_node &node, const cstring &message);
@@ -97,7 +108,7 @@ namespace shade {
             /// Logs the errors that were found in the function in the order of the source, and marks it. Gives whether there were any.
             bool log_errors(function_definition &function);
 
-            /// Logs the errors that were found in the module-level statements of all modules, and marks the modules that contain them.
+            /// Logs the errors that were found in the module-level statements of all modules, and those that are only known after all code. Marks the modules and functions that contain them.
             void log_module_errors();
     };
 } // shade

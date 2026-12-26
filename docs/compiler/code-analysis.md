@@ -356,6 +356,7 @@ If a value needs an automatic conversion, the AST must get a `conversion` node, 
 | `expression_parser` | Adding a conversion moved to `value_converter` in `compiler/meta` | The code analysis adds conversions too, and must not depend on the parser |
 | `ast_node` | `set_type`: gives a node a type of its own | Used by the parser and by `value_converter` |
 | `function_definition` | `get_source_function`: the function in the source, or its instance, that a generated function belongs to | An error in a lambda in an instance is reported where that instance is used |
+| `variable_definition` | `name_position`, for a field in the source | A constructor that runs for the zero value of a field is reported there |
 | `compiler` | Runs `code_analyzer` after the parser | |
 
 ## Source files
@@ -367,6 +368,8 @@ If a value needs an automatic conversion, the AST must get a `conversion` node, 
 | `flow_tracker` | Facts, branches and loops |
 | `analysis_context` | What the checks share |
 | `value_use.hpp`, `variable_use.hpp` | The data of the events |
+| `created_zero_values` | Which nodes create a zero value. Shared by `module_variable_check` and `macro_circle_check`. |
+| `left_zero_values` | Which moves leave a zero value behind. Shared by `move_source_check` and `macro_circle_check`. |
 | `written_place` | Whether two variables, fields or elements are written in the same way, and their text for an error |
 | `all_checks.hpp` | The list of checks, in the order in which they run |
 | `checks/` | One `.cpp` and `.hpp` for each check, with the name of its class |

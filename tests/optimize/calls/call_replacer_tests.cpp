@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -12,6 +13,8 @@
 
 #include <compiler/optimize/calls/call_order.hpp>
 #include <compiler/optimize/calls/call_replacer.hpp>
+#include <compiler/optimize/calls/code_room.hpp>
+#include <compiler/optimize/calls/remaining_macro_call.hpp>
 #include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>
@@ -22,11 +25,14 @@
 #include <tests/optimize/optimized_function.hpp>
 
 using shade::bytecode_type;
+using shade::code_room;
 using shade::function_builder;
 using shade::function_number;
+using shade::remaining_call_reason;
 
 namespace {
     constexpr function_number called_function{1};
+    constexpr code_room full_room = {.function = shade::limits::maximum_function_size, .program = shade::limits::maximum_program_size};
 
     /// A function "test" with an i32, which calls function 1 with it and gives what comes back.
     struct function_with_call {
@@ -52,7 +58,7 @@ namespace {
 
         [[nodiscard]] bool is_replaced(const size_t room = shade::limits::maximum_function_size) {
             const shade::call_order order(test.program);
-            shade::call_replacer(test.program, order).run(function_number{0}, room);
+            shade::call_replacer(test.program, order).run(function_number{0}, {.function = room, .program = room});
             EXPECT_EQ(test.function().blocks[0].instructions.empty(), false);
 
             for (const auto &block : test.function().blocks) {
@@ -71,7 +77,7 @@ namespace {
             shade::call_replacer replacer(test.program, order);
 
             expect_optimized(test.program, [&replacer](shade::bytecode_function &) {
-                replacer.run(function_number{0}, shade::limits::maximum_function_size);
+                replacer.run(function_number{0}, full_room);
             }, text);
         }
     };
@@ -79,6 +85,9 @@ namespace {
     void add_negate(function_builder &builder) {
         builder.block_ends.return_values({builder.integers.negate(builder.get_parameter(shade::block_number{0}, 0))});
     }
+
+    /// The size of the function that `add_negate` makes: two instructions with an operand each.
+    constexpr size_t negate_size = 4;
 
     /// Makes the function larger than the limit.
     void add_much_code(function_builder &builder) {
@@ -88,6 +97,70 @@ namespace {
 
         add_negate(builder);
     }
+
+    /// A program in which function 0 calls macros and other functions without parameters or results. Each call has a line of its own, from 1.
+    struct function_with_macros {
+        built_function test;
+
+        /// The functions after function 0 get the numbers from 1. Each has one slot, unless its size is 0.
+        explicit function_with_macros(const std::vector<size_t> &slot_sizes, const std::vector<bool> &are_macros, const std::vector<uint32_t> &calls) {
+            test.program.files = {"main.shade"};
+            test.program.start_function = function_number{0};
+            test.program.functions.resize(1 + slot_sizes.size());
+
+            for (uint32_t index = 0; index < slot_sizes.size(); ++index) {
+                test.program.functions[index + 1].name = "function_" + std::to_string(index + 1);
+                test.program.functions[index + 1].is_macro = are_macros[index];
+                function_builder called(test.program, function_number{index + 1});
+
+                if (slot_sizes[index] > 0) {
+                    called.add_slot(slot_sizes[index], 1);
+                }
+
+                called.block_ends.return_values();
+            }
+
+            for (uint32_t index = 0; index < calls.size(); ++index) {
+                test.builder.set_position({.file = shade::file_number{0}, .line = index + 1});
+                test.builder.calls.call(function_number{calls[index]}, {});
+            }
+
+            test.builder.block_ends.return_values();
+        }
+
+        /// The lines of the calls that stay.
+        [[nodiscard]] std::vector<uint32_t> run(const code_room room = full_room) {
+            const shade::call_order order(test.program);
+            shade::call_replacer replacer(test.program, order);
+            replacer.run(function_number{0}, room);
+            remaining_macro_calls = replacer.get_remaining_macro_calls();
+            std::vector<uint32_t> lines;
+
+            for (const auto &block : test.function().blocks) {
+                for (const auto &instruction : block.instructions) {
+                    if (instruction.operation == shade::opcode::call) {
+                        lines.push_back(test.function().positions[shade::get_index(instruction.position)].line);
+                    }
+                }
+            }
+
+            return lines;
+        }
+
+        std::vector<shade::remaining_macro_call> remaining_macro_calls;
+
+        /// The lines and the reasons.
+        void expect_remaining(const std::vector<uint32_t> &lines, const remaining_call_reason reason) const {
+            ASSERT_EQ(remaining_macro_calls.size(), lines.size());
+
+            for (size_t index = 0; index < lines.size(); ++index) {
+                EXPECT_EQ(remaining_macro_calls[index].position, (shade::bytecode_position{.file = shade::file_number{0}, .line = lines[index]}));
+                EXPECT_EQ(remaining_macro_calls[index].reason, reason);
+            }
+        }
+    };
+
+    using lines = std::vector<uint32_t>;
 }
 
 TEST(call_replacer, small_function) {
@@ -155,7 +228,7 @@ TEST(call_replacer, slots_and_targets_of_both_functions) {
     shade::call_replacer replacer(test.program, order);
 
     expect_optimized(test.program, [&replacer](shade::bytecode_function &) {
-        replacer.run(function_number{0}, shade::limits::maximum_function_size);
+        replacer.run(function_number{0}, full_room);
     }, R"(
   slot 0: size 4, alignment 4
   slot 1: size 8, alignment 8
@@ -255,7 +328,7 @@ TEST(call_replacer, slots_of_all_calls_are_limited_together) {
     test.builder.block_ends.return_values();
 
     const shade::call_order order(test.program);
-    shade::call_replacer(test.program, order).run(function_number{0}, shade::limits::maximum_function_size);
+    shade::call_replacer(test.program, order).run(function_number{0}, full_room);
 
     //the first two calls fill the room, and the function without a slot does not need any
     EXPECT_EQ(test.function().slots.size(), 2);
@@ -294,9 +367,164 @@ TEST(call_replacer, uses_in_a_copy_are_counted) {
 
     const shade::call_order order(test.program);
     shade::call_replacer replacer(test.program, order);
-    replacer.run(function_number{0}, shade::limits::maximum_function_size);
+    replacer.run(function_number{0}, full_room);
     EXPECT_EQ(test.function().blocks[0].instructions[0].reference, 2);
     //the call in the function in the middle is not the only one anymore
-    replacer.run(function_number{1}, shade::limits::maximum_function_size);
+    replacer.run(function_number{1}, full_room);
     EXPECT_EQ(test.program.functions[1].blocks[0].instructions[0].operation, shade::opcode::call);
+}
+
+TEST(call_replacer, large_macro_with_several_calls) {
+    function_with_call test(add_much_code, 3);
+    test.test.program.functions[1].is_macro = true;
+    EXPECT_TRUE(test.is_replaced());
+}
+
+TEST(call_replacer, macro_that_never_returns) {
+    function_with_call test([](function_builder &builder) {
+        builder.block_ends.exit(builder.get_parameter(shade::block_number{0}, 0));
+    }, 2);
+    test.test.program.functions[1].is_macro = true;
+    EXPECT_TRUE(test.is_replaced());
+}
+
+TEST(call_replacer, macro_and_the_size_of_the_code) {
+    const auto get_reasons = [](const size_t call_count, const code_room room) {
+        function_with_call function(add_negate, call_count);
+        auto &test = function.test;
+        test.program.functions[1].is_macro = true;
+        const shade::call_order order(test.program);
+        shade::call_replacer replacer(test.program, order);
+        replacer.run(function_number{0}, room);
+        std::vector<remaining_call_reason> reasons;
+
+        for (const auto &call : replacer.get_remaining_macro_calls()) {
+            EXPECT_EQ(call.name, "called");
+            reasons.push_back(call.reason);
+        }
+
+        return reasons;
+    };
+    using reasons = std::vector<remaining_call_reason>;
+
+    EXPECT_EQ(get_reasons(1, {.function = negate_size, .program = negate_size}), reasons{});
+    EXPECT_EQ(get_reasons(1, {.function = negate_size - 1, .program = negate_size}), reasons{remaining_call_reason::function_too_large});
+    EXPECT_EQ(get_reasons(1, {.function = negate_size, .program = negate_size - 1}), reasons{remaining_call_reason::program_too_large});
+    EXPECT_EQ(get_reasons(2, {.function = 2 * negate_size, .program = 2 * negate_size}), reasons{});
+    EXPECT_EQ(get_reasons(2, {.function = 2 * negate_size - 1, .program = 2 * negate_size}), reasons{remaining_call_reason::function_too_large});
+    //both calls are in the same line, which is only given once
+    EXPECT_EQ(get_reasons(2, {.function = 1, .program = 1}), reasons{remaining_call_reason::function_too_large});
+}
+
+TEST(call_replacer, slots_of_macros) {
+    constexpr size_t maximum = shade::limits::maximum_macro_slots_size;
+
+    //more than another function can have
+    function_with_macros largest({maximum}, {true}, {1});
+    EXPECT_EQ(largest.run(), lines{});
+    EXPECT_TRUE(largest.remaining_macro_calls.empty());
+
+    function_with_macros too_large({maximum + 1}, {true}, {1});
+    EXPECT_EQ(too_large.run(), lines{1});
+    too_large.expect_remaining({1}, remaining_call_reason::too_much_stack_for_macros);
+
+    //all macros together, in the order of the code. One without slots needs no room.
+    function_with_macros together({maximum / 2, 0}, {true, true}, {1, 1, 1, 2, 1});
+    EXPECT_EQ(together.run(), (lines{3, 5}));
+    together.expect_remaining({3, 5}, remaining_call_reason::too_much_stack_for_macros);
+}
+
+TEST(call_replacer, macro_and_the_slots_of_the_caller) {
+    constexpr size_t macro_size = 100;
+
+    for (const bool fits : {true, false}) {
+        function_with_macros test({macro_size, 0}, {true, true}, {1, 2});
+        //each slot also counts its alignment
+        test.test.builder.add_slot(shade::limits::maximum_replacing_stack_size - 1 - (macro_size + 1) + (fits ? 0 : 1), 1);
+        EXPECT_EQ(test.run(), fits ? lines{} : lines{1});
+        test.expect_remaining(fits ? lines{} : lines{1}, remaining_call_reason::too_much_stack_for_function);
+    }
+}
+
+TEST(call_replacer, other_functions_and_the_slots_of_the_caller) {
+    constexpr size_t size = 50;
+
+    for (const bool fits : {true, false}) {
+        function_with_macros test({size, 0}, {false, false}, {1, 2});
+        test.test.builder.add_slot(shade::limits::maximum_replacing_stack_size - 1 - (size + 1) + (fits ? 0 : 1), 1);
+        EXPECT_EQ(test.run(), fits ? lines{} : lines{1});
+        EXPECT_TRUE(test.remaining_macro_calls.empty());
+    }
+
+    //a function that has more itself still gets the ones without slots
+    function_with_macros too_large({size, 0, 1}, {false, false, true}, {1, 2, 3});
+    too_large.test.builder.add_slot(shade::limits::maximum_slots_size - 1, 1);
+    EXPECT_EQ(too_large.run(), (lines{1, 3}));
+    too_large.expect_remaining({3}, remaining_call_reason::too_much_stack_for_function);
+}
+
+//the macro comes later in the code, but gets the room first
+TEST(call_replacer, macros_take_the_slots_of_the_caller_first) {
+    constexpr size_t size = 50;
+    function_with_macros test({size, size}, {false, true}, {1, 2});
+    test.test.builder.add_slot(shade::limits::maximum_replacing_stack_size - 1 - (size + 1), 1);
+    EXPECT_EQ(test.run(), lines{1});
+    EXPECT_TRUE(test.remaining_macro_calls.empty());
+}
+
+TEST(call_replacer, macros_and_other_functions_have_their_own_room) {
+    //the slots of the macro do not take the 64 bytes, or the other way around
+    function_with_macros slots({shade::limits::maximum_replacing_slots_size, shade::limits::maximum_macro_slots_size}, {false, true}, {1, 2, 1});
+    EXPECT_EQ(slots.run(), lines{3});
+    EXPECT_TRUE(slots.remaining_macro_calls.empty());
+
+    //there is room for the code of one of them, and the macro comes later. The code is only the `return`.
+    function_with_macros code({0, 0}, {false, true}, {1, 2, 1});
+    EXPECT_EQ(code.run({.function = 1, .program = 1}), (lines{1, 3}));
+    EXPECT_TRUE(code.remaining_macro_calls.empty());
+}
+
+TEST(call_replacer, macro_in_a_circle) {
+    function_with_macros test({0, 0}, {true, false}, {1});
+
+    //the functions call each other instead of returning at once
+    for (const uint32_t number : {1, 2}) {
+        test.test.program.functions[number].blocks.clear();
+        function_builder builder(test.test.program, function_number{number});
+        builder.set_position({.file = shade::file_number{0}, .line = 10 + number});
+        builder.calls.call(function_number{3 - number}, {});
+        builder.block_ends.return_values();
+    }
+
+    EXPECT_EQ(test.run(), lines{1});
+    test.expect_remaining({1}, remaining_call_reason::calls_itself);
+    EXPECT_EQ(test.remaining_macro_calls[0].name, "function_1");
+}
+
+//the inner one is replaced first, so the outer one is copied without a call
+TEST(call_replacer, macro_in_a_macro) {
+    function_with_macros test({0, 8}, {true, true}, {1, 1});
+    test.test.program.functions[1].blocks.clear();
+    function_builder outer(test.test.program, called_function);
+    outer.set_position({.file = shade::file_number{0}, .line = 10});
+    outer.calls.call(function_number{2}, {});
+    outer.block_ends.return_values();
+
+    const shade::call_order order(test.test.program);
+    shade::call_replacer replacer(test.test.program, order);
+
+    for (const auto number : order.get_functions()) {
+        replacer.run(number, full_room);
+    }
+
+    EXPECT_TRUE(replacer.get_remaining_macro_calls().empty());
+    EXPECT_EQ(test.test.function().slots.size(), 2);
+    EXPECT_EQ(test.run(), lines{});
+}
+
+TEST(call_replacer, remaining_calls_are_in_the_order_of_the_source) {
+    function_with_macros test({shade::limits::maximum_macro_slots_size + 1}, {true}, {1, 1});
+    test.test.function().positions[0].line = 5;
+    EXPECT_EQ(test.run(), (lines{5, 2}));
+    test.expect_remaining({2, 5}, remaining_call_reason::too_much_stack_for_macros);
 }

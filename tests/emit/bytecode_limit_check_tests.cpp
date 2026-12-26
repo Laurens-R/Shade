@@ -29,13 +29,12 @@ namespace {
 
     /// The errors of the compiler, one on each line.
     std::string get_errors(const std::string &source) {
-        const auto program = compiler().compile_from_source(shade::cstring(source));
+        compiler compiler;
+        static_cast<void>(compiler.compile_from_source(shade::cstring(source)));
         std::string errors;
 
-        if (!program) {
-            for (const auto &error : program.error()) {
-                errors += std::to_string(error.position.line) + ":" + std::to_string(error.position.column) + " " + error.message.to_std_string() + "\n";
-            }
+        for (const auto &error : compiler.get_errors()) {
+            errors += std::to_string(error.position.line) + ":" + std::to_string(error.position.column) + " " + error.message.to_std_string() + "\n";
         }
 
         return errors;

@@ -157,6 +157,10 @@ namespace shade {
             text += ", reports at the caller";
         }
 
+        if (printed_function.is_macro) {
+            text += ", macro";
+        }
+
         text += "\n";
 
         for (size_t index = 0; index < printed_function.slots.size(); ++index) {

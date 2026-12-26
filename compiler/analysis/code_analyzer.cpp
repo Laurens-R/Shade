@@ -118,7 +118,7 @@ namespace shade {
         take_over_marks_of_templates(structure);
         analyze_functions(true);
 
-        //only a module-level statement can still get an error here
+        //only a module-level statement, or a function that was walked before, can still get an error here
         walker.end_program();
         context.log_module_errors();
     }

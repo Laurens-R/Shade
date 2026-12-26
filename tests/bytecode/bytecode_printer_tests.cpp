@@ -82,6 +82,15 @@ TEST(bytecode_printer, function_that_reports_at_the_caller) {
     }
 }
 
+TEST(bytecode_printer, macro) {
+    built_function test({.results = {bytecode_type::address}, .has_object = true});
+    test.function().is_macro = true;
+    test.builder.block_ends.return_values({test.parameter(0)});
+
+    EXPECT_EQ(test.find_error(), "");
+    EXPECT_TRUE(bytecode_printer::print(test.program, function_number{0}).starts_with("function 0 \"test\" (object) -> address, macro\n"));
+}
+
 TEST(bytecode_printer, all_functions_of_a_program) {
     built_function test;
     test.builder.block_ends.return_values();

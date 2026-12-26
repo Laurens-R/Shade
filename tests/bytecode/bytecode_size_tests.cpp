@@ -2,10 +2,14 @@
 // Created by Laurens Ruijtenberg on 23/12/2026.
 //
 
+#include <cstddef>
+#include <limits>
+
 #include <gtest/gtest.h>
 
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_size.hpp>
+#include <shared/limits.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 
 #include "built_function.hpp"
@@ -52,4 +56,28 @@ TEST(bytecode_size, all_functions_of_a_program) {
     //the return of each one, and 8 for each function itself
     EXPECT_EQ(bytecode_size::get_size_in_program(test.function()), 9);
     EXPECT_EQ(bytecode_size::get_size(test.program), 18);
+}
+
+TEST(bytecode_size, stack_slots) {
+    built_function test;
+    EXPECT_EQ(bytecode_size::get_stack_size(test.function()), 0);
+
+    //each one with its alignment
+    test.builder.add_slot(10, 8);
+    test.builder.add_slot(0, 1);
+    EXPECT_EQ(bytecode_size::get_stack_size(test.function()), 19);
+}
+
+TEST(bytecode_size, stack_slots_around_the_maximum) {
+    constexpr size_t maximum = shade::limits::maximum_slots_size;
+
+    built_function largest;
+    largest.builder.add_slot(maximum - 8, 8);
+    EXPECT_EQ(bytecode_size::get_stack_size(largest.function()), maximum);
+
+    //the sum of these sizes does not fit in a number
+    built_function too_large;
+    too_large.builder.add_slot(std::numeric_limits<size_t>::max() / 2 + 1, 8);
+    too_large.builder.add_slot(std::numeric_limits<size_t>::max() / 2 + 1, 8);
+    EXPECT_GT(bytecode_size::get_stack_size(too_large.function()), maximum);
 }

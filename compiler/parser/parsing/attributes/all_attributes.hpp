@@ -15,10 +15,11 @@
 #include "attribute_properties.hpp"
 #include "external_c_attribute.hpp"
 #include "external_host_attribute.hpp"
+#include "macro_attribute.hpp"
 
 namespace shade {
     /// The class of each attribute, in the order of `attribute_kind`. See /docs/compiler/parser/attributes.md#adding-an-attribute.
-    using all_attributes = std::tuple<external_host_attribute, external_c_attribute>;
+    using all_attributes = std::tuple<external_host_attribute, external_c_attribute, macro_attribute>;
 
     /// The properties of each attribute, in the same order.
     inline constexpr auto all_attribute_properties = []<typename... attribute_types>(const std::type_identity<std::tuple<attribute_types...>>) {

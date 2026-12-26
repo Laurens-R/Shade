@@ -175,6 +175,9 @@ class random_program {
 
         void add_call_of_dense_function();
 
+        /// Makes the function that follows a macro, or not.
+        void add_macro_attribute();
+
         void add_small_function(size_t number);
 
         void add_dense_function(size_t number);

@@ -16,10 +16,11 @@
 
 /// The bytecode of a source without errors, with the file name `main.shade`.
 inline shade::bytecode_program compile_source(const std::string_view source, const bool is_debug_build = false) {
-    auto program = shade::compiler().compile_from_source(shade::cstring(source), {.is_debug_build = is_debug_build, .source_name = "main.shade"});
+    shade::compiler compiler;
+    auto program = compiler.compile_from_source(shade::cstring(source), {.is_debug_build = is_debug_build, .source_name = "main.shade"});
 
     if (!program) {
-        for (const auto &error : program.error()) {
+        for (const auto &error : compiler.get_errors()) {
             ADD_FAILURE() << error.position.line << ":" << error.position.column << " " << error.message.to_std_string();
         }
 

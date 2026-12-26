@@ -11,13 +11,15 @@
 #include "bytecode_program.hpp"
 
 namespace shade {
-    /// Counts instructions and operands, for the limits in /docs/compiler/code-generation/limits.md. The bytecode must have no errors.
+    /// Counts instructions, operands and stack slots, for the limits in /docs/compiler/code-generation/limits.md. The bytecode must have no errors.
     class bytecode_size {
         public:
             static size_t get_size(const bytecode_function &function);
             /// What the function counts for in the size of its program, which is more than its own size.
             static size_t get_size_in_program(const bytecode_function &function);
             static size_t get_size(const bytecode_program &program);
+            /// The room that the stack slots of the function need, with their alignment. If that is more than `maximum_slots_size`, the result is only certain to be larger than that limit.
+            static size_t get_stack_size(const bytecode_function &function);
     };
 } // shade
 

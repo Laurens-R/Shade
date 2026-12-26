@@ -9,6 +9,7 @@
 
 #include "../../ast/variable_identity.hpp"
 #include "../../meta/type_error.hpp"
+#include "../left_zero_values.hpp"
 #include "../value_use.hpp"
 #include "../variable_use.hpp"
 
@@ -42,16 +43,7 @@ namespace shade {
             std::vector<variable_identity> p_reachable_module_variables;
 
             /// Checks what a moved variable, field or element leaves behind. Gives whether an error was reported.
-            bool check_zero_value(const ast_node &value);
-
-            /// Checks both branches of a `? :`, because each of them can be moved.
-            bool check_zero_values(const ast_node &value);
-
-            /// The same for a value after `return`, which only moves a variable or parameter of the function. Any other value is copied, or is new.
-            void check_returned_value(const ast_node &value);
-
-            /// Remembers that a lambda refers to the variable, and not to the value that the variable refers to.
-            void add_captured_variable(const ast_node &variable);
+            bool check_zero_value(const left_zero_value &value);
 
         public:
             explicit move_source_check(analysis_context &context);

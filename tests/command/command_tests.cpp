@@ -95,6 +95,25 @@ TEST(command, runtime_error) {
     expect_output({path}, 1, path + ":3: An integer is divided by zero.\n");
 }
 
+TEST(command, warnings) {
+    constexpr std::string_view large_macro = "@macro func large(i32 i) -> i32 { i32[2000] x; x[i] = 1; return x[i + 1]; }\n";
+    constexpr std::string_view warning = ":2: warning: This call of the macro `large` was not replaced by its code, because the macros in this function would need more than 4096 bytes of the stack.\n";
+
+    //the exit code is that of the program
+    const source_file file(std::string(large_macro) + "exit large(1) + 42;\n");
+    const auto path = file.get_path();
+    expect_output({path}, 42, path + std::string(warning));
+    expect_output({"--debug", path}, 42, "");
+}
+
+TEST(command, warnings_come_before_a_runtime_error) {
+    const source_file file("@macro func large(i32 i) -> i32 { i32[2000] x; x[i] = 1; return x[i + 1]; }\nexit 1 / large(1);\n");
+    const auto path = file.get_path();
+    const auto error = path + ":2: An integer is divided by zero.\n";
+    expect_output({path}, 1, path + ":2: warning: This call of the macro `large` was not replaced by its code, because the macros in this function would need more than 4096 bytes of the stack.\n" + error);
+    expect_output({"--debug", path}, 1, error);
+}
+
 TEST(command, file_that_cannot_be_read) {
     const auto missing = (std::filesystem::temp_directory_path() / "shade_file_that_does_not_exist.shade").string();
     expect_output({missing}, 1, missing + ": error: The file cannot be read.\n");

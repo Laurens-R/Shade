@@ -14,10 +14,11 @@ namespace shade {
         /// There is no attribute with this name, which is an error.
         unknown,
         external_host,
-        external_c
+        external_c,
+        macro
     };
 
-    inline constexpr size_t attribute_kind_count = static_cast<size_t>(attribute_kind::external_c) + 1;
+    inline constexpr size_t attribute_kind_count = static_cast<size_t>(attribute_kind::macro) + 1;
 } // shade
 
 #endif //SHADE_ATTRIBUTE_KIND_HPP

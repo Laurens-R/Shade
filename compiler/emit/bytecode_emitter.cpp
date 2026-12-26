@@ -248,7 +248,9 @@ namespace shade {
 
         for (const auto *const function : functions) {
             const auto number = function_builder::add_function(emitter.p_program, function->full_path.to_std_string(), type_translator::get_signature(*function));
-            emitter.p_program.functions[get_index(number)].reports_at_caller = function->is_external_function_value();
+            auto &emitted_function = emitter.p_program.functions[get_index(number)];
+            emitted_function.reports_at_caller = function->is_external_function_value();
+            emitted_function.is_macro = function->is_macro();
             emitter.p_numbers.add_function(*function, number);
 
             if (function_declarations::is_callable_by_host(*function)) {

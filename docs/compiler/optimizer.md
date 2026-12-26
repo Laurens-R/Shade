@@ -79,7 +79,7 @@ A *pass* is one kind of change to a function. The result of the program must be 
 ### Limits
 
 - A function stays below the [largest size](code-generation/limits.md) after each pass, and so does the program. A pass that would exceed it leaves the function as it is.
-- Every number that a pass uses to decide, such as the largest size of a function that is put at the place of its call, is a constant in `shared/limits.hpp`. It is chosen with a measurement. Only the room for the slots of [macros](#macros), `maximum_macro_slots_size`, is not, because it is about the stack and not about speed. A `static_assert` in that file checks that it is smaller than the stack for Shade.
+- Every number that a pass uses to decide, such as the largest size of a function that is put at the place of its call, is a constant in `shared/limits.hpp`. It is chosen with a measurement. Only the room for the slots of [macros](#macros), `maximum_macro_slots_size`, and the [stack of the caller](#stack-of-the-caller), `maximum_replacing_stack_size`, are not, because they are about the stack and not about speed. A `static_assert` in that file checks that they are smaller than the stack for Shade.
 - A comparison that is only used by the `branch` directly after it stays there. The backend can then make one jump of them.
 
 ## Order
@@ -109,6 +109,7 @@ The functions are optimized in the order of their calls: a function comes after 
 | | `instruction_removals`, `added_constants` | Instructions that a pass removes, and constants that it adds |
 | `calls` | `call_order` | The order of the functions, and which ones call each other in a circle. `circle_finder` in `shared/utils` finds the circles, because the [code analysis](code-analysis.md#macros-that-call-themselves) needs them too. |
 | | `call_replacer` | Puts a function at the place of its call |
+| | `code_room`, `remaining_macro_call` | How much code can still be added, and a call of a macro that stays |
 | `variables` | `slot_uses` | Whether something else can reach a slot, and its parts |
 | | `joined_parts` | The blocks where a part needs a parameter |
 | | `slot_remover` | Puts the parts of a slot in registers |
@@ -149,6 +150,7 @@ A call is replaced if all of these are true:
 - It is a `call`, and the function is not part of a circle of calls.
 - The function is small, or this is its only call and it is removed by [pass 7](#7-functions-without-a-use) afterwards.
 - The stack slots that it still has fit in the 64 bytes that the caller may get for all of its replaced calls together. The calls get that room in the order of the code. One without slots needs none, so it can always be replaced. Without this limit, a function with many calls that also calls itself would need the room of all of them each time, also if it does not reach them.
+- All slots of the caller together stay within 512 KiB, `maximum_replacing_stack_size`. A function without slots needs none, so it can always be replaced. See [Stack of the caller](#stack-of-the-caller).
 - It does not [report at the caller](code-generation/functions-as-values.md#position-of-an-error).
 - It is not one of the two functions that [count texts](code-generation/strings.md#sharing-and-releasing), because pass 5 must recognize their calls.
 
@@ -163,6 +165,14 @@ For a function with `@macro`, the rules for the size and the slots are different
 
 The [check of the stack](code-generation/backend.md#stack) of that function disappears with the call. A program can therefore get the error for [calls that are too deep](../language/functions.md#calling-a-function) at another depth than in a debug build, or not at all. The same is true when pass [2](#2-variables-in-registers) or [6](#6-code-without-a-use) removes a slot, because the function then needs less of the stack. That is allowed: the depth already [differs for each processor](code-generation/limits.md#stack).
 
+#### Stack of the caller
+
+After a call is replaced, the caller always needs the slots of that function, also if it does not reach the call. A caller that almost fills the 768 KiB of the [stack](code-generation/limits.md#stack) could then never run, while the debug build works. Its slots, with those of all replaced calls, can therefore be at most 512 KiB together. If the caller has more itself, only functions without slots are replaced.
+
+- The limit is lower than 768 KiB, because the program has always used a part of the stack before the first function starts. With 768 KiB, the rule would have no effect. This was measured on ARM64: 330 to 460 bytes are in use at that moment.
+- The slots are counted with their alignment by `get_stack_size` of `bytecode_size` in `shared/bytecode`, which the backend uses for its [check of the stack](code-generation/backend.md#stack) too. The 64 bytes and the 4 KiB only count the sizes of the slots.
+- A function that is called deep inside other calls can still reach the end of the stack earlier or later than in a debug build, as described above.
+
 #### Macros
 
 A function with [`@macro`](../language/attributes.md#macros) has the property [`is_macro`](code-generation/bytecode.md#functions). Its calls are replaced in the same way, with other limits:
@@ -173,8 +183,18 @@ A function with [`@macro`](../language/attributes.md#macros) has the property [`
 | slots that all replaced calls add to one caller | 64 bytes, `maximum_replacing_slots_size` | 4 KiB, `maximum_macro_slots_size`. They do not use the room of the other functions. |
 | room up to the [largest size](code-generation/limits.md) of the caller and the program | what the macros in the same caller leave | before all other functions, in the order of the code |
 
-- A call of a macro stays if there is no room for its size or its slots. It also stays if all slots of the caller together would exceed the largest size for [one function](code-generation/limits.md). That function could never run, while the debug build works. For this, the slots are counted with their alignment by `get_stack_size` of `bytecode_size` in `shared/bytecode`, which the backend uses for its [check of the stack](code-generation/backend.md#stack) too. The 64 bytes and the 4 KiB only count the sizes of the slots.
-- For each call of a macro that stays, the pass returns a `remaining_macro_call`: the `bytecode_position`, the name of the macro and the reason. `compiler` gives it to `log_warning` of `compile_context`, with the position that `source_table` [makes of it](source-loading.md#bytecode). A place in the source is only returned once, also if its code was copied or belongs to several instances. The position has no column, because the bytecode only has the file and the line.
+- A call of a macro stays if there is no room for its size or its slots. It also stays if all slots of the caller together would be more than the 512 KiB for the [stack of the caller](#stack-of-the-caller). Macros get that room before all other functions too.
+- For each call of a macro that stays, the pass returns a `remaining_macro_call`: the `bytecode_position`, the name of the macro and the reason. `compiler` gives it to `log_warning` of `compile_context`, with the position that `source_table` [makes of it](source-loading.md#bytecode). A place in the source is only returned once, also if its code was copied or belongs to several instances. The position has no column, because the bytecode only has the file and the line. A call without a line is not in the source, such as that of a constructor in the function for a zero value that the host uses. It gives no warning.
+- The warning is ``This call of the macro `a` was not replaced by its code, because <reason>.``, with one of these reasons:
+
+  | Reason | Text |
+  |---|---|
+  | the macro is part of a circle of calls | the macro can call itself through a lambda |
+  | no room in the caller | the function around it would become too large |
+  | no room in the program | the program would become too large |
+  | the 4 KiB | the macros in this function would need more than 4096 bytes of the stack |
+  | all slots of the caller | the function around it would need more than 524288 bytes of the stack |
+
 - The caller always needs the room of these slots, also on a path that does not reach the call, and at each level if it calls itself. With 4 KiB, a function that calls itself can still go up to 192 levels deep. A macro with more slots, such as a large local array, stays a call.
 - The pass adds up the macros of a caller before it replaces the first call. An ordinary function that comes earlier in the code can then not use their room.
 - Only a `call` that exists when this pass runs is replaced. One that [pass 3](#3-known-values-and-branches) makes out of a `call_address` stays, because it is a call of a function value in the source. It gives no warning.
@@ -338,6 +358,8 @@ For [macros](#macros), these tests are needed:
 - `call_replacer`: a call that stays because of the size of the caller, the size of the program, the 4 KiB, and the slots of the caller. Each with the largest value that still fits.
 - `call_replacer`: an ordinary function before a macro does not take its room, and the slots of a macro do not take the 64 bytes
 - `call_replacer`: a macro in a circle, and a macro in a macro
+- `call_replacer`: an ordinary function and the slots of the caller, with the largest value that still fits, and after a macro that takes a part of that room
+- `tests/programs`: a function that almost fills the stack, with a call that it does not reach. If it runs in a debug build, it also runs in a release build.
 - `tests/programs`: macros with errors at runtime, `exit`, destructors, texts, a `ref` parameter, generic code, and use as a value and by the host. Also the circle that the code analysis does not report.
 - `random_programs`: some of the functions are a macro
 

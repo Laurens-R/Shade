@@ -111,6 +111,12 @@ namespace shade {
         /// Whether the function is implemented in a C library, so that only the types of C can be used.
         [[nodiscard]] bool is_implemented_in_c() const;
 
+        /// Whether this is the function that the language calls after the module-level statements. See /docs/language/modules.md#program-start.
+        [[nodiscard]] bool is_main() const;
+
+        /// Whether it has the attribute `@macro`. See /docs/language/attributes.md#macros.
+        [[nodiscard]] bool is_macro() const;
+
         /// The function with the construct that this function, or its struct, was generated for. Returns nullptr if there is none.
         [[nodiscard]] const function_definition *get_surrounding_function() const;
 

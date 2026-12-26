@@ -4,6 +4,8 @@
 
 #include "bytecode_size.hpp"
 
+#include <algorithm>
+
 #include "../limits.hpp"
 #include "block_targets.hpp"
 
@@ -33,6 +35,21 @@ namespace shade {
 
         for (const auto &function : program.functions) {
             size += get_size_in_program(function);
+        }
+
+        return size;
+    }
+
+    size_t bytecode_size::get_stack_size(const bytecode_function &function) {
+        size_t size = 0;
+
+        for (const auto &slot : function.slots) {
+            //stops above the maximum, because the sum of very large slots does not have to fit
+            size += std::min<size_t>(slot.size, limits::maximum_slots_size) + slot.alignment;
+
+            if (size > limits::maximum_slots_size) {
+                break;
+            }
         }
 
         return size;

@@ -6,6 +6,7 @@
 #define SHADE_BYTECODE_OPTIMIZER_HPP
 
 #include <cstddef>
+#include <vector>
 
 #include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
@@ -13,6 +14,8 @@
 
 #include "calls/call_order.hpp"
 #include "calls/call_replacer.hpp"
+#include "calls/code_room.hpp"
+#include "calls/remaining_macro_call.hpp"
 
 namespace shade {
     /// Step 2 of the code generation: makes a program faster without changing what it does. See /docs/compiler/optimizer.md.
@@ -31,14 +34,14 @@ namespace shade {
             /// Must be called after a pass that can make the function larger, if another one follows that needs the room.
             void update_size(const bytecode_function &function);
 
-            /// How many instructions and operands the function can still get.
-            [[nodiscard]] size_t get_room() const;
+            /// What the current function can still get.
+            [[nodiscard]] code_room get_room() const;
 
             void optimize_function(function_number number);
 
         public:
-            /// The program must be correct. It is still correct afterwards, and does the same.
-            static void optimize(bytecode_program &program);
+            /// The program must be correct. It is still correct afterwards, and does the same. Returns the calls of macros that stayed.
+            static std::vector<remaining_macro_call> optimize(bytecode_program &program);
     };
 } // shade
 

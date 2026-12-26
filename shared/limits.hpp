@@ -82,6 +82,10 @@ namespace shade::limits {
     inline constexpr size_t maximum_replacing_function_size = 16;
     /// The stack slots that a function can get from all calls together that are replaced in it, in bytes. It always needs that room, also if it does not reach the calls.
     inline constexpr size_t maximum_replacing_slots_size = 64;
+    /// The stack slots that a function can get from all macros together that are put in it, in bytes. A function that calls itself needs them at each level, so this decides how deep it can go.
+    inline constexpr size_t maximum_macro_slots_size = 4 * kibibyte;
+    /// The stack slots of a function together with those of all calls that are replaced in it, with their alignment. It is lower than the largest size of one function, because a part of the stack is always in use before a function starts.
+    inline constexpr size_t maximum_replacing_stack_size = 512 * kibibyte;
     /// The number of values in memory that the optimizer remembers at the same time, to leave out a `load`.
     inline constexpr size_t maximum_remembered_values = 32;
 
@@ -99,6 +103,8 @@ namespace shade::limits {
     static_assert(host_stack_size + reserved_stack_size < smallest_thread_stack_size, "There is no stack left for Shade.");
     static_assert(guard_stack_size < host_stack_size, "The end of the stack would always be in the part for Shade.");
     static_assert(maximum_temporary_slot_size < maximum_slots_size, "A temporary place would not fit on the stack.");
+    static_assert(maximum_macro_slots_size < maximum_stack_size, "A function with macros would not fit on the stack.");
+    static_assert(maximum_replacing_stack_size < maximum_slots_size, "A function with replaced calls would need all of the stack.");
     static_assert(maximum_function_size * maximum_code_size_per_instruction <= shortest_conditional_jump, "A jump in the largest function would not reach its target on every platform.");
     static_assert(maximum_program_size * maximum_code_size_per_instruction <= shortest_call, "A call in the largest program would not reach its function on every platform.");
     static_assert(maximum_direct_parameter_count < maximum_machine_parameter_count, "There is no room for the object of a function value.");

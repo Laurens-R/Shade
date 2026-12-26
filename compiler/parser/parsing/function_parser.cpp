@@ -260,7 +260,7 @@ namespace shade {
     }
 
     bool function_parser::check_main(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, const function_definition &func) {
-        const bool is_main = func.name == spelling::functions::main_function && func.parent_path.is_empty() && !func.is_external;
+        const bool is_main = func.is_main() && !func.is_external;
         const bool has_values = !func.arguments.empty() || !func.generic_parameters.empty() || func.has_return_type;
 
         if (!is_main || !has_values) {

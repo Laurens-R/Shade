@@ -26,6 +26,10 @@ namespace shade {
         return p_type_checker;
     }
 
+    bool analysis_context::has_macros() const {
+        return std::ranges::any_of(p_context.get_program_structure().get_functions(), &function_definition::is_macro);
+    }
+
     module_definition *analysis_context::get_module() const {
         return p_module;
     }
@@ -36,6 +40,10 @@ namespace shade {
 
     void analysis_context::add_error(const source_position &position, const cstring &message) {
         p_errors.push_back({.position = position, .message = message, .module = p_module});
+    }
+
+    void analysis_context::add_error(const function_definition &function, const source_position &position, const cstring &message) {
+        p_errors.push_back({.position = position, .message = message, .module = nullptr, .function = &function});
     }
 
     void analysis_context::add_error(const ast_node &node, const cstring &message) {
@@ -78,6 +86,17 @@ namespace shade {
         p_conversions.clear();
     }
 
+    function_definition *analysis_context::find_function(const function_definition *function) const {
+        if (function == nullptr) {
+            return nullptr;
+        }
+
+        const auto functions = p_context.get_program_structure().get_functions();
+        const auto found = std::ranges::find(functions, function);
+
+        return found != functions.end() ? *found : nullptr;
+    }
+
     void analysis_context::mark(function_definition &function) const {
         function.has_errors = true;
 
@@ -93,11 +112,8 @@ namespace shade {
         }
 
         //the origin only has a constant pointer
-        for (auto *const registered_function : p_context.get_program_structure().get_functions()) {
-            if (registered_function == surrounding_function) {
-                mark(*registered_function);
-                return;
-            }
+        if (auto *const registered_function = find_function(surrounding_function)) {
+            mark(*registered_function);
         }
     }
 
@@ -108,7 +124,13 @@ namespace shade {
         p_errors.erase(repeated_errors.begin(), repeated_errors.end());
 
         for (const auto &error : p_errors) {
-            p_context.log_error(error.position, error.message);
+            if (auto *const function = find_function(error.function)) {
+                const generic_use_scope use_scope(p_context, generic_use_scope::create_use(*function));
+                p_context.log_error(error.position, error.message);
+                mark(*function);
+            } else {
+                p_context.log_error(error.position, error.message);
+            }
         }
 
         p_errors.clear();
@@ -140,7 +162,9 @@ namespace shade {
 
     void analysis_context::log_module_errors() {
         for (const auto &error : p_errors) {
-            error.module->has_errors = true;
+            if (error.module != nullptr) {
+                error.module->has_errors = true;
+            }
         }
 
         log_sorted_errors();

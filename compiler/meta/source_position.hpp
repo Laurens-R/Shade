@@ -9,7 +9,7 @@
 #include <cstdint>
 
 namespace shade {
-    /// The line and the column start at 1. Line 0 is an error that has no place in the source.
+    /// The line and the column start at 1. Line 0 is an error that has no place in the source, and column 0 is a warning about the bytecode, which only has lines.
     struct source_position {
         /// The number of the part of a file, in the order of the source. See /docs/compiler/source-loading.md#files-and-parts.
         uint32_t part = 0;

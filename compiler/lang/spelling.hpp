@@ -53,6 +53,7 @@ namespace shade {
             inline constexpr std::string_view attr_argument_separator = groups::group_separator_arguments;
             inline constexpr std::string_view external_host = "external_host";
             inline constexpr std::string_view external_c = "external_c";
+            inline constexpr std::string_view macro = "macro";
             inline constexpr std::string_view argument_library = "library";
             inline constexpr std::string_view argument_name = "name";
             inline constexpr std::string_view argument_platform = "platform";

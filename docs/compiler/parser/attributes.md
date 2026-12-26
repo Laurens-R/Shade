@@ -49,7 +49,7 @@ That a declaration has an attribute says nothing by itself. In particular, it do
 | `attribute_context.hpp` | What a [function of a class](#functions) gets: the tokens, the ranges, the attributes of the declaration, the function that is declared, and the `compile_context` for errors |
 | `external_declaration` | What `@external_host` and `@external_c` have in common, see [External functions](#external-functions) |
 
-`macro_attribute` only has properties, so it has no `.cpp` file. Its `excluded_kinds` are `external_host` and `external_c`. `main` needs no rule: it can be a macro as every other function, and its call at the end of the start function is then replaced. The parser never puts the body of a macro anywhere else: that is done by the [optimizer](../optimizer.md#macros).
+The `excluded_kinds` of `macro_attribute` are `external_host` and `external_c`. Its `check_declaration` reports `main` in the global module, because no call in the source could be replaced by its code. The parser never puts the body of a macro anywhere else: that is done by the [optimizer](../optimizer.md#macros).
 
 `attribute_kind` is in `compiler/meta/attribute_kind.hpp`, because it is stored and later steps need it. The classes are only used by the parser.
 
@@ -75,7 +75,7 @@ A rule that only one attribute has is a function of its class. A class only has 
 
 | Function | When it is called | Used by |
 |---|---|---|
-| `check_declaration` | In step 1, after all attributes of the declaration are known. Only once for an attribute that is repeated. | both: [the declaration of an external function](#external-functions) |
+| `check_declaration` | In step 1, after all attributes of the declaration are known. Only once for an attribute that is repeated. | `external_host_attribute` and `external_c_attribute`: [the declaration of an external function](#external-functions). `macro_attribute`: the function is not `main`. |
 | `check_argument` | In step 3, for each argument that exists, and has a value of the right type that is not empty | `external_c_attribute`: the `platform` is one of the names in [`shared/platform.hpp`](../code-generation/external-functions.md#platforms) |
 | `complete` | In step 3, after all arguments of the attribute, if each of them has a name | `external_c_attribute`: adds the `name`, and compares the platform with the attributes before it |
 
@@ -164,6 +164,7 @@ A function with a body and `external_host` or `external_c` is an ordinary functi
 | External function with a body | step 1 | the name of the function |
 | Wrong declaration of an external function | step 1 | the `ref`, or the `func` if the `ref` is missing |
 | External `main` | step 1 | the name of the function |
+| Macro `main` | step 1 | the name of the function |
 | Macro calls itself | the [code analysis](../code-analysis.md#macros-that-call-themselves) | the call in the macro |
 | Array or string from C, Array without the layout of C, Type cannot be exchanged | step 3, with the signature | the type |
 
@@ -171,7 +172,8 @@ A function with a body and `external_host` or `external_c` is an ordinary functi
 
 `tests/parser/attributes` has a file for what all attributes have in common, and one for each attribute after the first two. `macro_attribute_tests.cpp` tests:
 
-- `@macro` before a function, method, constructor, `private` function, generic function and `main`, and in an instance
+- `@macro` before a function, method, constructor, `private` function, generic function and a `main` outside the global module, and in an instance
+- the error for `main` in the global module
 - the error before a destructor, struct, enum, field and variable of a module
 - the error together with `@external_host` and `@external_c`, in both orders. For a function without a body, that is the only error.
 - the error for an argument, and for `@macro` twice

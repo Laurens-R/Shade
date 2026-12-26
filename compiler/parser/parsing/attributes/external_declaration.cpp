@@ -9,7 +9,6 @@
 
 #include <shared/utils/cstring.hpp>
 
-#include "../../../lang/spelling.hpp"
 #include "../../../meta/attribute_instance.hpp"
 #include "../../../meta/attribute_kind.hpp"
 #include "../../../meta/source_position.hpp"
@@ -32,7 +31,7 @@ namespace shade {
         const auto &function = *context.declaration.function;
         const auto &name_position = get_name_position(context.tokens, context.declaration.ranges);
 
-        if (function.name == spelling::functions::main_function && function.parent_path.is_empty()) {
+        if (function.is_main()) {
             context.context.log_error(name_position, "The function `main` in the global module cannot be an external function.");
             return false;
         }

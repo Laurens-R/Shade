@@ -8,6 +8,7 @@
 
 #include "../compiler_exception.hpp"
 #include "../lang/path_utils.hpp"
+#include "../lang/spelling.hpp"
 
 #include "attribute_kind.hpp"
 #include "function_type.hpp"
@@ -78,6 +79,14 @@ namespace shade {
 
     bool function_definition::is_implemented_in_c() const {
         return is_external && std::ranges::contains(attributes, attribute_kind::external_c, &attribute_instance::kind);
+    }
+
+    bool function_definition::is_main() const {
+        return name == spelling::functions::main_function && parent_path.is_empty();
+    }
+
+    bool function_definition::is_macro() const {
+        return std::ranges::contains(attributes, attribute_kind::macro, &attribute_instance::kind);
     }
 
     const function_definition *function_definition::get_surrounding_function() const {

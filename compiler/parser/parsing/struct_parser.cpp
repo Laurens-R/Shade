@@ -126,6 +126,7 @@ namespace shade {
         type.declare_field(field.name, field.type);
         type.fields.back().variable_expression = field.default_value;
         type.fields.back().is_private = is_private;
+        type.fields.back().name_position = name_token.position;
         type.fields.back().declaration_end_token_index = field_part.end_token_index;
     }
 
