@@ -1,0 +1,905 @@
+/*
+    Bindings for the C runtime: `libc` on macOS, and `ucrtbase` on Windows.
+
+    - Everything has its name in C, and works the same on both platforms.
+    - A `void *` parameter is a `ptr u8`. Pass `ptr(items)` for an array of any type.
+    - The size of `long` is not the same on both platforms. Functions with a `long` are therefore left out,
+      or replaced by the one with 64 bits, such as `strtoll` for `strtol`.
+    - Functions that need the address of a function, such as `qsort`, cannot be declared in Shade yet.
+*/
+module vendor {
+    module c {
+        // Errors
+    
+        @external_c(library = "libc", platform = "macos", name = "__error")
+        @external_c(library = "ucrtbase", platform = "windows", name = "_errno")
+        ref func errno_address() -> ptr i32;
+    
+        // Only the errors that have the same number on both platforms.
+        const i32 EPERM = 1;
+        const i32 ENOENT = 2;
+        const i32 EINTR = 4;
+        const i32 EIO = 5;
+        const i32 EBADF = 9;
+        const i32 ENOMEM = 12;
+        const i32 EACCES = 13;
+        const i32 EBUSY = 16;
+        const i32 EEXIST = 17;
+        const i32 ENOTDIR = 20;
+        const i32 EISDIR = 21;
+        const i32 EINVAL = 22;
+        const i32 EMFILE = 24;
+        const i32 EFBIG = 27;
+        const i32 ENOSPC = 28;
+        const i32 EPIPE = 32;
+        const i32 EDOM = 33;
+        const i32 ERANGE = 34;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strerror(i32 error) -> ptr u8;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func perror(string text);
+    
+        /*
+            Memory
+    
+            An address of new memory is a `u64`, so that `ptr(...)` can make a `ptr` of any type of it:
+    
+                u64 address = cruntime::malloc(40);
+                ptr i32 numbers := ptr(address);
+                cruntime::free(ptr(address));
+        */
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func malloc(u64 size) -> u64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func calloc(u64 count, u64 size) -> u64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func realloc(ptr u8 memory, u64 size) -> u64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func free(ptr u8 memory);
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func memcpy(ptr u8 destination, const ptr u8 source, u64 size);
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func memmove(ptr u8 destination, const ptr u8 source, u64 size);
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func memset(ptr u8 destination, i32 value, u64 size);
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func memcmp(const ptr u8 first, const ptr u8 second, u64 size) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func memchr(const ptr u8 memory, i32 value, u64 size) -> const ptr u8;
+    
+        /*
+            Texts
+        */
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strlen(string text) -> u64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strcmp(string first, string second) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strncmp(string first, string second, u64 count) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strcoll(string first, string second) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strcpy(u8[] destination, string source) -> ptr u8;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strncpy(u8[] destination, string source, u64 count) -> ptr u8;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strcat(u8[] destination, string source) -> ptr u8;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strncat(u8[] destination, string source, u64 count) -> ptr u8;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strchr(string text, i32 value) -> const ptr u8;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strrchr(string text, i32 value) -> const ptr u8;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strstr(string text, string part) -> const ptr u8;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strpbrk(string text, string values) -> const ptr u8;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strspn(string text, string values) -> u64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strcspn(string text, string values) -> u64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strtok(u8[] text, string separators) -> ptr u8;
+    
+        /*
+            Characters
+    
+            These use one byte, and not a `char` of Shade.
+        */
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func isalnum(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func isalpha(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func isblank(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func iscntrl(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func isdigit(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func isgraph(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func islower(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func isprint(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func ispunct(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func isspace(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func isupper(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func isxdigit(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func tolower(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func toupper(i32 value) -> i32;
+    
+        /*
+            Numbers in texts
+        */
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func atoi(string text) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func atoll(string text) -> i64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func atof(string text) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strtoll(string text, ptr ptr u8 end, i32 base) -> i64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strtoull(string text, ptr ptr u8 end, i32 base) -> u64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strtof(string text, ptr ptr u8 end) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strtod(string text, ptr ptr u8 end) -> f64;
+    
+        /*
+            Files
+        */
+    
+        // Only used through a `ptr`, because C does not tell what is in it.
+        struct FILE { }
+    
+        const i32 EOF = -1;
+    
+        const i32 SEEK_SET = 0;
+        const i32 SEEK_CUR = 1;
+        const i32 SEEK_END = 2;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fopen(string path, string mode) -> ptr FILE;
+    
+        // `stdin`, `stdout` and `stderr` are no functions, so they cannot be declared. Use `fdopen` with 0, 1 or 2, and `fflush` before another function writes to the same output.
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows", name = "_fdopen")
+        ref func fdopen(i32 descriptor, string mode) -> ptr FILE;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func freopen(string path, string mode, ptr FILE stream) -> ptr FILE;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fclose(ptr FILE stream) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fflush(ptr FILE stream) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fread(ptr u8 destination, u64 size, u64 count, ptr FILE stream) -> u64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fwrite(const ptr u8 source, u64 size, u64 count, ptr FILE stream) -> u64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fgetc(ptr FILE stream) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fgets(u8[] destination, i32 size, ptr FILE stream) -> ptr u8;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fputc(i32 value, ptr FILE stream) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fputs(string text, ptr FILE stream) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func ungetc(i32 value, ptr FILE stream) -> i32;
+    
+        // `fseek` and `ftell` have a `long`.
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows", name = "_fseeki64")
+        ref func fseeko(ptr FILE stream, i64 offset, i32 origin) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows", name = "_ftelli64")
+        ref func ftello(ptr FILE stream) -> i64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func rewind(ptr FILE stream);
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func feof(ptr FILE stream) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func ferror(ptr FILE stream) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func clearerr(ptr FILE stream);
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func tmpfile() -> ptr FILE;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func remove(string path) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func rename(string old_path, string new_path) -> i32;
+    
+        /*
+            Input and output
+    
+            `ucrtbase` has no functions with a format. Those of `msvcrt` are used on Windows. They have an output buffer of their own,
+            so use `fflush` before `printf` follows `puts` or `putchar`. `fprintf` is left out, because `msvcrt` cannot use a `FILE` of `ucrtbase`.
+        */
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func getchar() -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func putchar(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func puts(string text) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "msvcrt", platform = "windows")
+        ref func printf(string format, ...) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "msvcrt", platform = "windows")
+        ref func sprintf(u8[] destination, string format, ...) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "msvcrt", platform = "windows")
+        ref func sscanf(string text, string format, ...) -> i32;
+    
+        /*
+            Program and surroundings
+        */
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func abort();
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func getenv(string name) -> ptr u8;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func system(string command) -> i32;
+    
+        const i32 LC_ALL = 0;
+        const i32 LC_COLLATE = 1;
+        const i32 LC_CTYPE = 2;
+        const i32 LC_MONETARY = 3;
+        const i32 LC_NUMERIC = 4;
+        const i32 LC_TIME = 5;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func setlocale(i32 category, string locale) -> ptr u8;
+    
+        /*
+            Time
+        */
+    
+        // The last two fields only exist on macOS. `mktime` changes them there, so they cannot be left out. Do not use them on Windows,
+        // and do not copy the value at an address from `localtime` or `gmtime` there, because it is smaller.
+        struct tm {
+            i32 tm_sec;
+            i32 tm_min;
+            i32 tm_hour;
+            i32 tm_mday;
+            i32 tm_mon;
+            i32 tm_year;
+            i32 tm_wday;
+            i32 tm_yday;
+            i32 tm_isdst;
+            i64 tm_gmtoff;
+            ptr u8 tm_zone;
+        }
+    
+        // `tv_nsec` is a `long`. Its lowest 32 bits are in the same place on both platforms, and always contain the whole number.
+        struct timespec {
+            i64 tv_sec;
+            i32 tv_nsec;
+            private i32 unused;
+        }
+    
+        const i32 TIME_UTC = 1;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows", name = "_time64")
+        ref func time(ptr i64 result) -> i64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows", name = "_timespec64_get")
+        ref func timespec_get(ptr timespec result, i32 base) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows", name = "_localtime64")
+        ref func localtime(ptr i64 time) -> ptr tm;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows", name = "_gmtime64")
+        ref func gmtime(ptr i64 time) -> ptr tm;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows", name = "_mktime64")
+        ref func mktime(ptr tm time) -> i64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows", name = "_difftime64")
+        ref func difftime(i64 end, i64 start) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows", name = "_ctime64")
+        ref func ctime(ptr i64 time) -> ptr u8;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func asctime(ptr tm time) -> ptr u8;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func strftime(u8[] destination, u64 size, string format, ptr tm time) -> u64;
+    
+        /*
+            Integers
+        */
+    
+        struct div_t {
+            i32 quot;
+            i32 rem;
+        }
+    
+        struct lldiv_t {
+            i64 quot;
+            i64 rem;
+        }
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func abs(i32 value) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func llabs(i64 value) -> i64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func div(i32 numerator, i32 denominator) -> div_t;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func lldiv(i64 numerator, i64 denominator) -> lldiv_t;
+    
+        // The largest result is 2147483647 on macOS, and 32767 on Windows.
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func rand() -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func srand(u32 seed);
+    
+        /*
+            Floating point
+    
+            The functions for an `f32` end with an `f`. `fabsf`, `frexpf` and `ldexpf` are left out, because Windows does not have them on every processor.
+        */
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fabs(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func floor(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func floorf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func ceil(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func ceilf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func round(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func roundf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func trunc(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func truncf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func rint(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func rintf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func nearbyint(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func nearbyintf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func llround(f64 x) -> i64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func llroundf(f32 x) -> i64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func llrint(f64 x) -> i64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func llrintf(f32 x) -> i64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fmod(f64 x, f64 y) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fmodf(f32 x, f32 y) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func remainder(f64 x, f64 y) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func remainderf(f32 x, f32 y) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func copysign(f64 x, f64 y) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func copysignf(f32 x, f32 y) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func nextafter(f64 x, f64 y) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func nextafterf(f32 x, f32 y) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fmax(f64 x, f64 y) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fmaxf(f32 x, f32 y) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fmin(f64 x, f64 y) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fminf(f32 x, f32 y) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fdim(f64 x, f64 y) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fdimf(f32 x, f32 y) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fma(f64 x, f64 y, f64 z) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func fmaf(f32 x, f32 y, f32 z) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func sqrt(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func sqrtf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func cbrt(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func cbrtf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func pow(f64 x, f64 y) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func powf(f32 x, f32 y) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func hypot(f64 x, f64 y) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows", name = "_hypotf")
+        ref func hypotf(f32 x, f32 y) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func exp(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func expf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func exp2(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func exp2f(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func expm1(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func expm1f(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func log(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func logf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func log2(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func log2f(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func log10(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func log10f(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func log1p(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func log1pf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func sin(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func sinf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func cos(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func cosf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func tan(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func tanf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func asin(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func asinf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func acos(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func acosf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func atan(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func atanf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func atan2(f64 y, f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func atan2f(f32 y, f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func sinh(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func sinhf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func cosh(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func coshf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func tanh(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func tanhf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func asinh(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func asinhf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func acosh(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func acoshf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func atanh(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func atanhf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func erf(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func erff(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func erfc(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func erfcf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func tgamma(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func tgammaf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func lgamma(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func lgammaf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func ilogb(f64 x) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func ilogbf(f32 x) -> i32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func logb(f64 x) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func logbf(f32 x) -> f32;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func ldexp(f64 x, i32 exponent) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func frexp(f64 x, ptr i32 exponent) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func modf(f64 x, ptr f64 whole) -> f64;
+    
+        @external_c(library = "libc", platform = "macos")
+        @external_c(library = "ucrtbase", platform = "windows")
+        ref func modff(f32 x, ptr f32 whole) -> f32;
+    }
+}

@@ -1,3 +1,5 @@
+import "vendor/c/cstd.shade";
+
 module std {
     module math {
         const f32 pi = 3.1415927;
@@ -171,6 +173,110 @@ module std {
             return max(lower, min(upper, value));
         }
 
-        var bla = clamp(2, 5, 20);
+        @macro
+        func sin(const f32 x) -> f32 {
+            return vendor::c::sinf(x);
+        }
+
+        @macro
+        func sin(const f64 x) -> f64 {
+            return vendor::c::sin(x);
+        }
+
+        @macro 
+        func cos(const f32 x) -> f32 {
+            return vendor::c::cosf(x);
+        }
+
+        @macro
+        func cos(const f64 x) -> f64 {
+            return vendor::c::cos(x);
+        }
+
+        @macro
+        func tan(const f32 x) -> f32 {
+            return vendor::c::tanf(x);
+        }
+
+        @macro
+        func tan(const f64 x) -> f64 {
+            return vendor::c::tan(x);
+        }
+
+        @macro 
+        func asin(const f32 x) -> f32 {
+            return vendor::c::asinf(x);
+        }
+
+        @macro
+        func asin(const f64 x) -> f64 {
+            return vendor::c::asin(x);
+        }
+
+        @macro
+        func acos(const f32 x) -> f32 {
+            return vendor::c::acosf(x);
+        }
+
+        @macro
+        func acos(const f64 x) -> f32 {
+            return vendor::c::acos(x);
+        }
+
+        @macro
+        func atan(const f32 x) -> f32 {
+            return vendor::c::atanf(x);
+        }
+
+        @macro
+        func atan(const f64 x) -> f32 {
+            return vendor::c::atan(x);
+        }
+
+        @macro
+        func sqrt(const f32 x) -> f32 {
+            return vendor::c::sqrtf(x);
+        }
+
+        @macro
+        func sqrt(const f64 x) -> f32 {
+            return vendor::c::sqrt(x);
+        }
+
+        @macro 
+        func pow2(const f32 x) -> f32 {
+            return x * x;
+        }
+
+        @macro 
+        func pow2(const f64 x) -> f32 {
+            return x * x;
+        }
+
+        @macro
+        func pow(const f32 x, const u32 y) -> f32 {
+            if (y < 2) {
+                return x;
+            }
+
+            f32 result = x;
+            for(u32 time = 0; time < y; time++) {
+                result *= x;
+            }
+            return result;
+        }
+
+        @macro
+        func pow(const f64 x, const u32 y) -> f64 {
+            if (y < 2) {
+                return x;
+            }
+            
+            f64 result = x;
+            for(u32 time = 0; time < y; time++) {
+                result *= x;
+            }
+            return result;
+        }
     }
 }

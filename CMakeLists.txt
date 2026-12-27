@@ -1001,11 +1001,13 @@ elseif (WIN32)
     target_sources(shade-lsp PRIVATE integrations/lsp/platform/windows/standard_input.cpp runtime/platform/windows/standard_output.cpp shared/runtime/platform/windows/executable_path.cpp)
 endif ()
 
-#the standard library in the lib folder of `shade` and `shade-lsp`. It is emptied first, so that a file that was removed cannot be imported any longer
+#the standard library and the bindings for C libraries, in the lib folder of `shade` and `shade-lsp`. Both folders are emptied first, so that a file that was removed cannot be imported any longer
 add_custom_target(shade_lib
         COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_FILE_DIR:shade>/lib/std
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/lib/std/shade $<TARGET_FILE_DIR:shade>/lib/std
-        COMMENT "Copying the standard library"
+        COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_FILE_DIR:shade>/lib/vendor
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/lib/vendor $<TARGET_FILE_DIR:shade>/lib/vendor
+        COMMENT "Copying the standard library and the bindings for C libraries"
         VERBATIM)
 add_dependencies(shade shade_lib)
 add_dependencies(shade-lsp shade_lib)
