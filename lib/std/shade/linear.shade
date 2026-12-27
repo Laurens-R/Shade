@@ -1,0 +1,54 @@
+module std {
+    module math {
+        struct vec2f {
+            f32 x;
+            f32 y;
+        }
+
+        @macro
+        func vec2f_zero() -> vec2f {
+            return vec2f();
+        }
+
+        @macro
+        func vec2f_identity() -> vec2f {
+            return {
+                x = 1.0,
+                y = 1.0
+            };
+        }
+
+        @macro
+        func add(const vec2f a, const vec2f b) -> vec2f {
+            return {
+                x = a.x + b.x,
+                y = a.y + b.y
+            };
+        }
+
+        @macro
+        func sub(const vec2f a, const vec2f b) -> vec2f {
+            return {
+                x = a.x - b.x,
+                y = a.y - b.y
+            };
+        }
+
+        @macro
+        func mul(const vec2f a, const vec2f b) -> vec2f {
+            return {
+                x = a.x * b.x,
+                y = a.y * b.y
+            };
+        }
+
+        @macro
+        func div(const vec2f a, const vec2f b) -> vec2f {
+            return {
+                x = a.x / b.x,
+                y = a.y / b.y
+            };
+        }
+        
+    }
+}
