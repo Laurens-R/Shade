@@ -1,5 +1,3 @@
-import "vendor/c/cstd.shade";
-
 module std {
     module math {
         const f32 pi = 3.1415927;
@@ -8,9 +6,9 @@ module std {
         const f32 pi_quarter = pi / 4.0;
 
         const f64 pi_64 = 3.141592653589793;
-        const f64 pi2_64 = pi * 2.0;
-        const f64 pi_half_64 = pi / 2.0;
-        const f64 pi_quarter_64 = pi / 4.0;
+        const f64 pi2_64 = pi_64 * 2.0;
+        const f64 pi_half_64 = pi_64 / 2.0;
+        const f64 pi_quarter_64 = pi_64 / 4.0;
 
         /*
             Max functions
@@ -173,110 +171,229 @@ module std {
             return max(lower, min(upper, value));
         }
 
+        // Without its sign.
         @macro
-        func sin(const f32 x) -> f32 {
-            return vendor::c::sinf(x);
+        func abs(const f32 x) -> f32 {
+            return x <= 0.0 ? 0.0 - x : x;
         }
 
+        // Without its sign.
         @macro
-        func sin(const f64 x) -> f64 {
-            return vendor::c::sin(x);
-        }
-
-        @macro 
-        func cos(const f32 x) -> f32 {
-            return vendor::c::cosf(x);
+        func abs(const f64 x) -> f64 {
+            return x <= 0.0 ? 0.0 - x : x;
         }
 
         @macro
-        func cos(const f64 x) -> f64 {
-            return vendor::c::cos(x);
-        }
-
-        @macro
-        func tan(const f32 x) -> f32 {
-            return vendor::c::tanf(x);
-        }
-
-        @macro
-        func tan(const f64 x) -> f64 {
-            return vendor::c::tan(x);
-        }
-
-        @macro 
-        func asin(const f32 x) -> f32 {
-            return vendor::c::asinf(x);
-        }
-
-        @macro
-        func asin(const f64 x) -> f64 {
-            return vendor::c::asin(x);
-        }
-
-        @macro
-        func acos(const f32 x) -> f32 {
-            return vendor::c::acosf(x);
-        }
-
-        @macro
-        func acos(const f64 x) -> f32 {
-            return vendor::c::acos(x);
-        }
-
-        @macro
-        func atan(const f32 x) -> f32 {
-            return vendor::c::atanf(x);
-        }
-
-        @macro
-        func atan(const f64 x) -> f32 {
-            return vendor::c::atan(x);
-        }
-
-        @macro
-        func sqrt(const f32 x) -> f32 {
-            return vendor::c::sqrtf(x);
-        }
-
-        @macro
-        func sqrt(const f64 x) -> f32 {
-            return vendor::c::sqrt(x);
-        }
-
-        @macro 
         func pow2(const f32 x) -> f32 {
             return x * x;
         }
 
-        @macro 
-        func pow2(const f64 x) -> f32 {
+        @macro
+        func pow2(const f64 x) -> f64 {
             return x * x;
         }
 
+        // `x` to a whole power. Squares `x` for each bit of `y`, so that a large power needs few multiplications.
         @macro
-        func pow(const f32 x, const u32 y) -> f32 {
-            if (y < 2) {
-                return x;
+        func pow(f32 x, u32 y) -> f32 {
+            f32 result = 1.0;
+
+            while (y != 0) {
+                if ((y & 1) != 0) {
+                    result *= x;
+                }
+
+                x *= x;
+                y >>= 1;
             }
 
-            f32 result = x;
-            for(u32 time = 0; time < y; time++) {
-                result *= x;
-            }
             return result;
         }
 
         @macro
-        func pow(const f64 x, const u32 y) -> f64 {
-            if (y < 2) {
-                return x;
+        func pow(f64 x, u32 y) -> f64 {
+            f64 result = 1.0;
+
+            while (y != 0) {
+                if ((y & 1) != 0) {
+                    result *= x;
+                }
+
+                x *= x;
+                y >>= 1;
             }
-            
-            f64 result = x;
-            for(u32 time = 0; time < y; time++) {
-                result *= x;
-            }
+
             return result;
         }
+
+        /*
+            Functions of the host. An angle is in radians. Without a result, such as the square root of -1, they give NaN, and no error.
+        */
+
+        @external_host
+        func sin(f32 x) -> f32;
+
+        @external_host
+        func sin(f64 x) -> f64;
+
+        @external_host
+        func cos(f32 x) -> f32;
+
+        @external_host
+        func cos(f64 x) -> f64;
+
+        @external_host
+        func tan(f32 x) -> f32;
+
+        @external_host
+        func tan(f64 x) -> f64;
+
+        // The angle for a sine, cosine or tangent.
+        @external_host
+        func asin(f32 x) -> f32;
+
+        @external_host
+        func asin(f64 x) -> f64;
+
+        @external_host
+        func acos(f32 x) -> f32;
+
+        @external_host
+        func acos(f64 x) -> f64;
+
+        @external_host
+        func atan(f32 x) -> f32;
+
+        @external_host
+        func atan(f64 x) -> f64;
+
+        // The angle of the point (x, y), from -pi to pi.
+        @external_host
+        func atan2(f32 y, f32 x) -> f32;
+
+        @external_host
+        func atan2(f64 y, f64 x) -> f64;
+
+        // The hyperbolic functions.
+        @external_host
+        func sinh(f32 x) -> f32;
+
+        @external_host
+        func sinh(f64 x) -> f64;
+
+        @external_host
+        func cosh(f32 x) -> f32;
+
+        @external_host
+        func cosh(f64 x) -> f64;
+
+        @external_host
+        func tanh(f32 x) -> f32;
+
+        @external_host
+        func tanh(f64 x) -> f64;
+
+        @external_host
+        func asinh(f32 x) -> f32;
+
+        @external_host
+        func asinh(f64 x) -> f64;
+
+        @external_host
+        func acosh(f32 x) -> f32;
+
+        @external_host
+        func acosh(f64 x) -> f64;
+
+        @external_host
+        func atanh(f32 x) -> f32;
+
+        @external_host
+        func atanh(f64 x) -> f64;
+
+        // `x` to any power, also a fraction or a negative one. For a whole power, `pow` is faster.
+        @external_host
+        func pow_real(f32 x, f32 y) -> f32;
+
+        @external_host
+        func pow_real(f64 x, f64 y) -> f64;
+
+        // The square root and the cube root.
+        @external_host
+        func sqrt(f32 x) -> f32;
+
+        @external_host
+        func sqrt(f64 x) -> f64;
+
+        @external_host
+        func cbrt(f32 x) -> f32;
+
+        @external_host
+        func cbrt(f64 x) -> f64;
+
+        // The length of a line from 0 to (x, y), without an overflow in between.
+        @external_host
+        func hypot(f32 x, f32 y) -> f32;
+
+        @external_host
+        func hypot(f64 x, f64 y) -> f64;
+
+        // e and 2 to the power `x`.
+        @external_host
+        func exp(f32 x) -> f32;
+
+        @external_host
+        func exp(f64 x) -> f64;
+
+        @external_host
+        func exp2(f32 x) -> f32;
+
+        @external_host
+        func exp2(f64 x) -> f64;
+
+        // The logarithm with base e, 2 and 10.
+        @external_host
+        func log(f32 x) -> f32;
+
+        @external_host
+        func log(f64 x) -> f64;
+
+        @external_host
+        func log2(f32 x) -> f32;
+
+        @external_host
+        func log2(f64 x) -> f64;
+
+        @external_host
+        func log10(f32 x) -> f32;
+
+        @external_host
+        func log10(f64 x) -> f64;
+
+        // Down, up and to zero.
+        @external_host
+        func floor(f32 x) -> f32;
+
+        @external_host
+        func floor(f64 x) -> f64;
+
+        @external_host
+        func ceil(f32 x) -> f32;
+
+        @external_host
+        func ceil(f64 x) -> f64;
+
+        @external_host
+        func trunc(f32 x) -> f32;
+
+        @external_host
+        func trunc(f64 x) -> f64;
+
+        // To the nearest whole number. Halfway, away from zero.
+        @external_host
+        func round(f32 x) -> f32;
+
+        @external_host
+        func round(f64 x) -> f64;
     }
 }

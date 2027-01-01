@@ -8,6 +8,8 @@ This document describes where the code of the standard library is, how a program
 | `std::console` | `console.shade` | [Console](standard-library/console.md): reading and writing text |
 | `std::files` | `file.shade` | [Files](standard-library/files.md): the contents of files |
 | `std::filesystem` | `filesystem.shade` | [Filesystem](standard-library/filesystem.md): files, folders and paths |
+| `std::math` | `math.shade` | [Math](standard-library/math.md): calculating with numbers |
+| `std::math` | `linear.shade` | [Vectors](standard-library/linear.md) |
 | `std::time` | `time.shade` | [Time](standard-library/time.md): measuring, and dates |
 
 The other modules are written completely in Shade, and are not described yet.

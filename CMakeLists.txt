@@ -1047,6 +1047,8 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/standard_library/date_time_text_tests.cpp
         tests/standard_library/file_tests.cpp
         tests/standard_library/filesystem_tests.cpp
+        tests/standard_library/linear_tests.cpp
+        tests/standard_library/math_tests.cpp
         tests/standard_library/result_tests.cpp
         tests/standard_library/standard_library_tests.cpp
         tests/standard_library/standard_program.hpp

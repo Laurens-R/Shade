@@ -27,6 +27,8 @@ add_library(shade_std STATIC
         line_reader.cpp
         line_reader.hpp
         local_time.hpp
+        math_functions.cpp
+        math_functions.hpp
         open_file.cpp
         open_file.hpp
         open_file_list.cpp

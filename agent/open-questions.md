@@ -10,7 +10,6 @@ The proposals are suggestions from the agent, not decisions.
 
 | Nr | Question | Proposal | Raised |
 |---|---|---|---|
-| Q493 | What do `min` and `max` of `std::math` give if one of the values is NaN? With `a > b ? a : b`, the result is the second value, so `max(nan, 1)` is 1 and `max(1, nan)` is NaN. | Keep that, and describe it with the functions of the standard library: every other rule needs more comparisons. | 2026-12-26 |
 
 The modules `std::console`, `std::files`, `std::filesystem` and `std::time` have a design in [Standard library](../docs/runtime/standard-library.md), with the answers to Q494 to Q508. The user approved it on 2027-01-01. All steps of the [order of building](../docs/runtime/standard-library.md#order-of-building) are built, see [progress.md](progress.md). The user makes `std::collection`, purely in Shade: do not change its files.
 

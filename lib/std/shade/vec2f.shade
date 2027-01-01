@@ -1,0 +1,329 @@
+import "$lib/std/math.shade";
+
+module std {
+    module math {
+        struct vec2f {
+            f32 x;
+            f32 y;
+        }
+
+        @macro
+        func vec2f_zero() -> vec2f {
+            return vec2f();
+        }
+
+        @macro
+        func vec2f_identity() -> vec2f {
+            return {
+                x = 1.0,
+                y = 1.0
+            };
+        }
+
+        @macro
+        func add(const vec2f a, const vec2f b) -> vec2f {
+            return {
+                x = a.x + b.x,
+                y = a.y + b.y
+            };
+        }
+
+        @macro
+        func sub(const vec2f a, const vec2f b) -> vec2f {
+            return {
+                x = a.x - b.x,
+                y = a.y - b.y
+            };
+        }
+
+        @macro
+        func mul(const vec2f a, const vec2f b) -> vec2f {
+            return {
+                x = a.x * b.x,
+                y = a.y * b.y
+            };
+        }
+
+        @macro
+        func div(const vec2f a, const vec2f b) -> vec2f {
+            return {
+                x = a.x / b.x,
+                y = a.y / b.y
+            };
+        }
+
+        // The vector with this angle in radians, and length 1.
+        @macro
+        func vec2f_from_angle(const f32 angle) -> vec2f {
+            return {
+                x = cos(angle),
+                y = sin(angle)
+            };
+        }
+
+        @macro
+        func mul(const vec2f v, const f32 factor) -> vec2f {
+            return {
+                x = v.x * factor,
+                y = v.y * factor
+            };
+        }
+
+        @macro
+        func div(const vec2f v, const f32 divisor) -> vec2f {
+            return {
+                x = v.x / divisor,
+                y = v.y / divisor
+            };
+        }
+
+        @macro
+        func negate(const vec2f v) -> vec2f {
+            return {
+                x = -v.x,
+                y = -v.y
+            };
+        }
+
+        // 0 if the vectors are at a right angle.
+        @macro
+        func dot(const vec2f a, const vec2f b) -> f32 {
+            return a.x * b.x + a.y * b.y;
+        }
+
+        // Positive if the angle from `a` to `b` is.
+        @macro
+        func cross(const vec2f a, const vec2f b) -> f32 {
+            return a.x * b.y - a.y * b.x;
+        }
+
+        // Turned by a quarter.
+        @macro
+        func perpendicular(const vec2f v) -> vec2f {
+            return {
+                x = -v.y,
+                y = v.x
+            };
+        }
+
+        /*
+            Length and distance
+        */
+
+        // As an `f64`, the squares of a large or small `f32` always fit.
+        @macro
+        private func length_64(const vec2f v) -> f64 {
+            return sqrt(f64(v.x) * f64(v.x) + f64(v.y) * f64(v.y));
+        }
+
+        // `length` is built into the language, so it cannot be the name.
+        @macro
+        func length_of(const vec2f v) -> f32 {
+            return f32(length_64(v));
+        }
+
+        // Without the square root, so faster. Enough for comparing two lengths.
+        @macro
+        func length_squared(const vec2f v) -> f32 {
+            return dot(v, v);
+        }
+
+        @macro
+        func distance(const vec2f a, const vec2f b) -> f32 {
+            return length_of(sub(b, a));
+        }
+
+        @macro
+        func distance_squared(const vec2f a, const vec2f b) -> f32 {
+            return length_squared(sub(b, a));
+        }
+
+        // The same direction with another length. (0, 0) has no direction, and stays (0, 0).
+        @macro
+        func with_length(const vec2f v, const f32 new_length) -> vec2f {
+            const f64 old_length = length_64(v);
+
+            if (old_length == 0.0) {
+                return vec2f_zero();
+            }
+
+            return {
+                x = f32(f64(v.x) / old_length * f64(new_length)),
+                y = f32(f64(v.y) / old_length * f64(new_length))
+            };
+        }
+
+        // The same direction with length 1. (0, 0) stays (0, 0).
+        @macro
+        func normalize(const vec2f v) -> vec2f {
+            return with_length(v, 1.0);
+        }
+
+        // The same direction, but not longer than `largest`.
+        @macro
+        func limit_length(const vec2f v, const f32 largest) -> vec2f {
+            return length_64(v) > f64(largest) ? with_length(v, largest) : v;
+        }
+
+        /*
+            Angles, in radians from the x-axis to the y-axis
+        */
+
+        // From -pi to pi. 0 for (0, 0).
+        @macro
+        func angle(const vec2f v) -> f32 {
+            return atan2(v.y, v.x);
+        }
+
+        // The angle to turn from `a` to `b`, from -pi to pi.
+        @macro
+        func angle_between(const vec2f a, const vec2f b) -> f32 {
+            return f32(atan2(f64(a.x) * f64(b.y) - f64(a.y) * f64(b.x), f64(a.x) * f64(b.x) + f64(a.y) * f64(b.y)));
+        }
+
+        // Turned around (0, 0).
+        @macro
+        func rotate(const vec2f v, const f32 angle) -> vec2f {
+            const f32 sine = sin(angle);
+            const f32 cosine = cos(angle);
+
+            return {
+                x = v.x * cosine - v.y * sine,
+                y = v.x * sine + v.y * cosine
+            };
+        }
+
+        @macro
+        func rotate_around(const vec2f v, const vec2f center, const f32 angle) -> vec2f {
+            return add(center, rotate(sub(v, center), angle));
+        }
+
+        /*
+            Moving and mirroring
+        */
+
+        // The point between `a` and `b`: exactly `a` for 0 and `b` for 1. Other values go further on the same line.
+        @macro
+        func lerp(const vec2f a, const vec2f b, const f32 t) -> vec2f {
+            return {
+                x = a.x * (1.0 - t) + b.x * t,
+                y = a.y * (1.0 - t) + b.y * t
+            };
+        }
+
+        // Moves at most this distance, and never past `to`.
+        @macro
+        func move_towards(const vec2f from, const vec2f to, const f32 distance) -> vec2f {
+            const vec2f path = sub(to, from);
+
+            if (length_64(path) <= f64(distance)) {
+                return to;
+            }
+
+            return add(from, with_length(path, distance));
+        }
+
+        // The part of `v` in the direction of `onto`. (0, 0) if `onto` is (0, 0).
+        @macro
+        func project(const vec2f v, const vec2f onto) -> vec2f {
+            const vec2f direction = normalize(onto);
+
+            return mul(direction, dot(v, direction));
+        }
+
+        // The rest of `v`, at a right angle to `onto`.
+        @macro
+        func reject(const vec2f v, const vec2f onto) -> vec2f {
+            return sub(v, project(v, onto));
+        }
+
+        // `v` after it bounces off a wall. `normal` is at a right angle to the wall, and must have length 1.
+        @macro
+        func reflect(const vec2f v, const vec2f normal) -> vec2f {
+            return sub(v, mul(normal, 2.0 * dot(v, normal)));
+        }
+
+        /*
+            For x and y separately
+        */
+
+        @macro
+        func min(const vec2f a, const vec2f b) -> vec2f {
+            return {
+                x = min(a.x, b.x),
+                y = min(a.y, b.y)
+            };
+        }
+
+        @macro
+        func max(const vec2f a, const vec2f b) -> vec2f {
+            return {
+                x = max(a.x, b.x),
+                y = max(a.y, b.y)
+            };
+        }
+
+        @macro
+        func clamp(const vec2f v, const vec2f lower, const vec2f upper) -> vec2f {
+            return {
+                x = clamp(v.x, lower.x, upper.x),
+                y = clamp(v.y, lower.y, upper.y)
+            };
+        }
+
+        @macro
+        func abs(const vec2f v) -> vec2f {
+            return {
+                x = abs(v.x),
+                y = abs(v.y)
+            };
+        }
+
+        @macro
+        func floor(const vec2f v) -> vec2f {
+            return {
+                x = floor(v.x),
+                y = floor(v.y)
+            };
+        }
+
+        @macro
+        func ceil(const vec2f v) -> vec2f {
+            return {
+                x = ceil(v.x),
+                y = ceil(v.y)
+            };
+        }
+
+        @macro
+        func trunc(const vec2f v) -> vec2f {
+            return {
+                x = trunc(v.x),
+                y = trunc(v.y)
+            };
+        }
+
+        @macro
+        func round(const vec2f v) -> vec2f {
+            return {
+                x = round(v.x),
+                y = round(v.y)
+            };
+        }
+
+        /*
+            Comparing
+        */
+
+        @macro
+        func equals(const vec2f a, const vec2f b) -> bool {
+            return a.x == b.x && a.y == b.y;
+        }
+
+        // Whether the distance is at most this much. Better after a calculation, because that can round.
+        @macro
+        func is_near(const vec2f a, const vec2f b, const f32 distance) -> bool {
+            return length_64(sub(b, a)) <= f64(distance);
+        }
+    }
+}

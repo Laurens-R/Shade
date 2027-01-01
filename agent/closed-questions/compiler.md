@@ -140,3 +140,5 @@
 | Q506 | How do `parent` and `file_name` handle a `/` at the end? | They ignore it. The parent of `/` is empty. | 2027-01-01 |
 | Q507 | Can `move` change only the capitals of a name without `replaces`? | Yes. `copy` to the same file is always `already_exists`. | 2027-01-01 |
 | Q508 | What does `copy` do with a link to a folder that is being copied already? | It stops with `inside_itself`. | 2027-01-01 |
+| Q509 | Does `std::math` get a power with a fractional exponent, and what is its name? | `pow_real(x, y)`, with `std::pow` of the host. `exp(y * log(x))` in Shade is less precise, and fails for a negative `x`. | 2027-01-01 |
+| Q493 | What do `min` and `max` of `std::math` give if one of the values is NaN? | The second value, as they already did: the user asked to leave the functions in Shade as they are. It is described in [Math](../../docs/runtime/standard-library/math.md). | 2027-01-01 |

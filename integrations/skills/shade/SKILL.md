@@ -116,6 +116,29 @@ std::filesystem::remove_all("output");
 - `exists` gives a `bool`. `get_info` gives `kind` (`file_kind::file`, `folder` or `other`), `size` and `changed` (a `std::time::timestamp`).
 - `create_folder`, `copy`, `move`, `remove` (a file or empty folder) and `remove_all` (everything in it, cannot be undone) give a `std::result`. The target of `copy` and `move` is the new path itself, not the folder to put it in.
 
+`import "$lib/std/math.shade";` gives `std::math`, for `f32` and `f64`:
+
+- `min`, `max` and `clamp` (also for integers), `abs`, `pow2(x)`, and `pow(x, 3)` for a whole `u32` power. Use `pow_real(x, 0.5)` for any other power.
+- `sqrt`, `cbrt`, `hypot`, `exp`, `exp2`, `log` (base e), `log2`, `log10`, `floor`, `ceil`, `trunc`, `round`.
+- `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, in radians.
+- `pi`, `pi2` (2π), `pi_half` and `pi_quarter` are an `f32`, and with `_64` at the end an `f64`.
+- With an `f32` variable and a literal, write `max(x, f32(1.0))`: `max(x, 1.0)` matches two functions equally well.
+
+`import "$lib/std/linear.shade";` adds the vector `std::math::vec2f`, with the fields `x` and `y` (`f32`):
+
+```shade
+std::math::vec2f position = { x = 1.0, y = 2.0 };
+std::math::vec2f target = { x = 4.0, y = 6.0 };
+f32 distance = std::math::distance(position, target);                   // 5.0
+position = std::math::move_towards(position, target, 2.5);
+position = std::math::add(position, { x = 0.0, y = 1.0 });
+```
+
+- `add`, `sub`, `mul` and `div` (`mul` and `div` also with a number), `negate`, `dot`, `cross`, `perpendicular`.
+- `length_of` (`length` is built in, so it cannot be the name), `length_squared`, `distance`, `distance_squared`, `normalize`, `with_length`, `limit_length`.
+- `angle`, `angle_between`, `rotate`, `rotate_around`, `vec2f_from_angle`, `lerp`, `move_towards`, `project`, `reject`, `reflect`, `equals`, `is_near`.
+- `min`, `max`, `clamp`, `abs`, `floor`, `ceil`, `trunc` and `round` for x and y separately.
+
 A program can only use the functions of its host. Another host program than `shade` can supply other functions, which are declared with `@external_host`.
 
 A program runs its top-level statements from top to bottom, and then `main` if there is one. `func main() { }` is the only form: no parameters and no return type. There are no command line arguments. `exit 3;` ends the program with that exit code, without running destructors.
