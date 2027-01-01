@@ -30,7 +30,7 @@ TEST(array_calculation_check, every_other_place) {
     expect_wrong_place("var x = a * b;", "11");
     expect_wrong_place("a = c ? a * b : b;", "11");
     expect_wrong_place("a = c ? b : a * b;", "15");
-    expect_wrong_place("u64 x = length(a * b);", "18");
+    expect_wrong_place("u64 x = lengthof(a * b);", "20");
     expect_wrong_place("v = (a * b)[0];", "8");
     expect_wrong_place("foreach (simd128<f32> x in a * b) { }", "30");
     expect_wrong_place("v = (a * b)[0] * 2;", "8");

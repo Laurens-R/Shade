@@ -479,7 +479,7 @@ TEST(expression_parser, reference_declared_with_a_value_in_a_for_loop) {
 
 TEST(expression_parser, invalid_variable_declaration) {
     for (const std::string_view declaration : {
-        "i32 5 = 1;", "i32 if = 1;", "i32 this = 1;", "i32 length = 1;", "i32 u8 = 1;", "i32 TRUE = 1;", "i32 + = 1;",
+        "i32 5 = 1;", "i32 if = 1;", "i32 this = 1;", "i32 lengthof = 1;", "i32 u8 = 1;", "i32 TRUE = 1;", "i32 + = 1;",
         "i32 e f = 1;", "i32 = 1;", "i32 e =;", "unknown e = 1;", "owned i32 e = 1;", "i32[0] e = 1;",
         "i32 5;", "i32 if;", "i32;", "i32 e f;", "i32 e, f;", "i32 e + 1;", "i32 e += 1;", "unknown e;", "owned i32 e;", "i32[0] e;", "i32 null;", "i32 null = 1;"
     }) {

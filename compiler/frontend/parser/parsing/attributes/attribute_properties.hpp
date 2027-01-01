@@ -30,6 +30,8 @@ namespace shade {
         std::span<const attribute_kind> excluded_kinds;
         /// The attribute itself decides what must be different each time.
         bool can_be_repeated = false;
+        /// Whether it has a type between the parentheses instead of arguments. Only possible for a struct.
+        bool needs_type = false;
     };
 } // shade
 

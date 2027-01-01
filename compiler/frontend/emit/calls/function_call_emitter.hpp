@@ -28,6 +28,9 @@ namespace shade {
         public:
             explicit function_call_emitter(function_context &context);
 
+            /// Whether the node creates a struct with a constructor.
+            static bool is_constructor_call(const ast_node &node);
+
             /// The result as the function gives it, so a reference is not followed. A struct or fixed array is stored at the address, or in a temporary place if there is none.
             emitted_value emit(const ast_node &node, std::optional<register_number> result_address = std::nullopt);
 

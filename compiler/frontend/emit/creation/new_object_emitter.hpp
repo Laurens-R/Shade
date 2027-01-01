@@ -36,6 +36,9 @@ namespace shade {
             void keep_argument(const emitted_argument &argument, slot_number flag);
             register_number emit_constructor(const ast_node &node, const ast_node &call);
             register_number emit_list(const ast_node &node, const ast_node &list);
+
+            /// For a list of an alias that is stored in a register, and for a conversion to an alias. See /docs/language/types/aliases.md.
+            register_number emit_alias(const ast_node &node, const ast_node &value);
             register_number emit_zero_value(const ast_node &node, const ast_node &value);
 
         public:

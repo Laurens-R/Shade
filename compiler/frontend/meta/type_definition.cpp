@@ -94,6 +94,10 @@ namespace shade {
             return p_known_layout->alignment;
         }
 
+        if (original_type) {
+            return original_type->get_alignment();
+        }
+
         if (is_struct) {
             size_t largest_alignment = 1;
 

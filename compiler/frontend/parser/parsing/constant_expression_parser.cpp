@@ -19,6 +19,7 @@
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_definition.hpp"
 #include "../scanning/parse_methods.hpp"
+#include "../scanning/parsed_ranges.hpp"
 #include "../scanning/range_keys.hpp"
 
 #include "expression_parser.hpp"
@@ -84,6 +85,24 @@ namespace shade {
         return parent != nullptr && parent->is_enum ? std::optional(next_index) : std::nullopt;
     }
 
+    std::optional<size_t> constant_expression_parser::find_end_of_alias_name(const std::vector<language_token> &tokens, const token_part &expression, const size_t name_index, const cstring &module_path, compile_context &context) {
+        const auto [path, to_token_index] = token_utils::read_path(tokens, name_index, expression.end_token_index - 1);
+        const auto type_end = type_expression_parser::find_end(tokens, name_index, expression.end_token_index - 1);
+
+        if (!type_end || *type_end >= expression.end_token_index || !tokens[*type_end].has_spelling(spelling::functions::begin_arguments)) {
+            return std::nullopt;
+        }
+
+        const bool has_arguments = *type_end > to_token_index + 1;
+        const size_t argument_count = has_arguments ? token_utils::count_generics(tokens, parsed_range{.key = range_keys::generic_range, .from_token_index = to_token_index + 1, .to_token_index = *type_end - 1}) : 0;
+        auto *const type = context.get_program_structure().find_type_definition(path, module_path, argument_count);
+        //the original type is also needed to parse the value
+        const bool is_alias = type != nullptr && !type->attributes.empty() && struct_parser::complete_fields(tokens, *type, context) && type->original_type;
+
+        //a constructor only runs while the program runs
+        return is_alias && type->find_constructors().empty() ? type_end : std::nullopt;
+    }
+
     std::optional<size_t> constant_expression_parser::find_unaccepted_name(const std::vector<language_token> &tokens, const token_part &expression, const bool is_default_value, const code_host &host, const std::optional<size_t> declared_before_token_index, compile_context &context) {
         const auto &module_path = expression_parser::get_host_module(host.type, host.environment, context).full_path;
         size_t token_index = expression.from_token_index;
@@ -129,7 +148,11 @@ namespace shade {
                 continue;
             }
 
-            const auto end_of_name = is_default_value ? find_end_of_name(tokens, expression, token_index) : std::nullopt;
+            auto end_of_name = is_default_value ? find_end_of_name(tokens, expression, token_index) : std::nullopt;
+
+            if (is_default_value && !end_of_name) {
+                end_of_name = find_end_of_alias_name(tokens, expression, token_index, module_path, context);
+            }
 
             if (!end_of_name) {
                 return token_index;

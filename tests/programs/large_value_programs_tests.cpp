@@ -64,7 +64,7 @@ TEST(large_value_programs, list) {
     expect_large_end(join(whole, "owned whole[] a := { get(1), get(3) }; a := { get(5) }; show(a[0]); a = { get(7) }; show(a[0]);"), "1 3 5 5 4 3 2 6 7 7 7 6 8 9 | 9 8 ");
     expect_large_end(join(plain, "owned plain[] a := { get(1), get(3) }; a = { get(5), a[0] }; show(a[0]); show(a[1]);"), "1 3 5 5 6 1 2 | ");
     //a list as an argument
-    expect_large_end(join(plain, "func last(plain[] a) -> i32 { return i32(a[length(a) - 1].list[N - 1]); } add(last({ get(1), get(3) }));"), "1 3 4 | ");
+    expect_large_end(join(plain, "func last(plain[] a) -> i32 { return i32(a[lengthof(a) - 1].list[N - 1]); } add(last({ get(1), get(3) }));"), "1 3 4 | ");
 }
 
 TEST(large_value_programs, new_with_a_list) {
@@ -140,7 +140,7 @@ TEST(large_value_programs, places_at_the_limit) {
     expect_end(get_source(list, limit, "owned ref item a := new { list = made }; add(a :== null ? 1 : 0);"), "1 9 | ", limit - 1);
     expect_end(get_source(list, limit + 1, "owned ref item a := new { list = made }; add(a :== null ? 1 : 0);"), no_memory, limit);
     expect_end(get_source(list, limit + 1, "owned ref item a := new { list = made }; add(a :== null ? 1 : 0);"), "1 9 | ", limit + 1);
-    expect_end(get_source(list, limit + 1, "owned item[] a := { { list = made } }; add(i32(length(a)));"), "1 9 | ", 2 * (limit + 1));
+    expect_end(get_source(list, limit + 1, "owned item[] a := { { list = made } }; add(i32(lengthof(a)));"), "1 9 | ", 2 * (limit + 1));
 }
 
 TEST(large_value_programs, struct_with_its_own_destructor) {

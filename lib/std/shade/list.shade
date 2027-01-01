@@ -46,33 +46,44 @@ module std {
                         tmp_smaller[i] <- data[i];
                     }
                     data <- tmp_smaller;
+                    size /= 2;
                 }
             }
 
             @macro
-            func get(u64 index) -> std::result<ref T> {
-                if(index >= cursor) {
-                    return result<ref T>(errors::index_out_of_bounds);
-                }
-
-                return result<ref T>(data[index]);
+            func get_size() -> u64 {
+                return cursor;
             }
 
-            func set(const u64 index, ref T element) -> std::result {
+            @macro 
+            func get_total_size() -> u64 {
+                return size;
+            }
+
+            @macro
+            func get(u64 index) -> ref T {
+                if(index >= cursor) {
+                    return null;
+                }
+
+                return data[index];
+            }
+
+            func set(const u64 index, const ref T element) -> std::result {
                 if(index >= cursor) {
                     return result(errors::index_out_of_bounds);
                 }
 
-                data[index] <- element;
+                data[index] = element;
                 return result_ok;
             }
 
-            func add(ref T element) {
-                if(cursor == (size - 1)) {
+            func add(const ref T element) {
+                if(cursor == (size)) {
                     grow();
                 }
 
-                data[cursor] <- element;
+                data[cursor] = element;
                 cursor++;
             }
 
@@ -83,6 +94,9 @@ module std {
 
                 if(index == cursor - 1) {
                     cursor--;
+                    if(optimize) {
+                        check_and_shrink();
+                    }
                     return result_ok;
                 }
 

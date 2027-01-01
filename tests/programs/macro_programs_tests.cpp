@@ -45,7 +45,7 @@ exit result * 10 + count;)", 123);
 TEST(macro_programs, loops_and_several_returns) {
     expect_exit_code(R"(
 @macro func find(i32[] list, i32 value) -> i32 {
-    for (i32 i = 0; i < i32(length(list)); ++i) {
+    for (i32 i = 0; i < i32(lengthof(list)); ++i) {
         if (list[i] == value) { return i; }
         if (list[i] > 100) { break; }
     }
@@ -88,7 +88,7 @@ TEST(macro_programs, texts) {
     expect_all_released(R"(
 @macro func repeat(string text, i32 count) -> string { string all = ""; for (i32 i = 0; i < count; ++i) { all += text; } return all; }
 @macro func choose(bool first, string a, string b) -> string { return first ? a : b; }
-func test() -> i32 { string a = repeat("ab", 3); string b = choose(length(a) == 6, a + "!", a); return i32(length(b)) * 10 + (b == "ababab!" ? 1 : 0); }
+func test() -> i32 { string a = repeat("ab", 3); string b = choose(lengthof(a) == 6, a + "!", a); return i32(lengthof(b)) * 10 + (b == "ababab!" ? 1 : 0); }
 exit test();)", 71);
 }
 

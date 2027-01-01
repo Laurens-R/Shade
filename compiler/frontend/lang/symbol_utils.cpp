@@ -28,7 +28,7 @@ namespace shade {
         spelling::loops::keyword_continue,
         spelling::actions::keyword_exit,
         spelling::functions::keyword_byte_length,
-        spelling::functions::keyword_length,
+        spelling::functions::keyword_lengthof,
         spelling::functions::keyword_simd_abs,
         spelling::functions::keyword_simd_all,
         spelling::functions::keyword_simd_any,

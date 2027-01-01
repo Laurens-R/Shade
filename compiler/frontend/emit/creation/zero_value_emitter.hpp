@@ -30,8 +30,8 @@ namespace shade {
             /// Whether every byte of the value is 0, and no constructor must run.
             [[nodiscard]] bool is_cleared(const type_expression &type) const;
 
-            /// For a type that is stored in one register.
-            register_number emit(const type_expression &type);
+            /// For a type that is stored in one register. The position is that of the call to a constructor.
+            register_number emit(const type_expression &type, const source_position &position);
 
             /// Writes the value to memory that has no value yet. The position is that of the calls to constructors.
             void emit_in_memory(const type_expression &type, register_number address, const source_position &position);

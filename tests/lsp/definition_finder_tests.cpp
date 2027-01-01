@@ -84,6 +84,23 @@ TEST(definition_finder, generic_structs) {
     EXPECT_EQ(find("struct box<T> {\n    T value;\n}\nfunc f(b§ox<i32> b) { }"), "main.shade 0:7-0:10");
 }
 
+//see /docs/compiler/parser/aliases.md
+TEST(definition_finder, aliases) {
+    const std::string pair = "@alias(f32[2]) struct pair {\n    f32 x;\n    f32 y;\n    func get() -> f32 { return y + this.x; }\n}\n";
+    const std::string vector = "@alias(simd128<T>) struct vector<T> {\n    T x;\n    T y;\n    T z;\n    T w;\n    func get() -> T { return y; }\n}\n";
+
+    EXPECT_EQ(find(pair + "func f(pair p) -> f32 { return p.y§; }"), "main.shade 2:8-2:9");
+    EXPECT_EQ(find(pair + "func f(pair[] p) { p[0].x§ = 1; }"), "main.shade 1:8-1:9");
+    EXPECT_EQ(find(pair + "func f(pair p) -> f32 { return p.ge§t(); }"), "main.shade 3:9-3:12");
+    EXPECT_EQ(find(pair + "pair p = { x§ = 1, y = 2 };"), find("struct pair {\n    f32 x;\n    f32 y;\n}\npair p = { x§ = 1, y = 2 };"));
+    EXPECT_EQ(find("@alias(f32[2]) struct pair {\n    f32 x;\n    f32 y;\n    func get() -> f32 { return y§ + this.x; }\n}"), "main.shade 2:8-2:9");
+    EXPECT_EQ(find(vector + "func f(vector<i32> v) -> i32 { return v.z§; }"), "main.shade 3:6-3:7");
+    EXPECT_EQ(find("struct header { u16 id; }\n@alias(u8[sizeof(he§ader)]) struct bytes { u8 a; u8 b; }"), "main.shade 0:7-0:13");
+    EXPECT_EQ(hover(pair + "func f(pair p) -> f32 { return p.y§; }"), "f32 y");
+    EXPECT_EQ(hover(pair + "func f(pa§ir p) { }"), "struct pair");
+    EXPECT_EQ(hover(vector + "func f(vector<i32> v) -> i32 { return v.z§; }"), "i32 z");
+}
+
 TEST(definition_finder, lambdas) {
     const std::string start = "func apply(ref func(i32) -> i32 f) { }\nfunc g(i32 outer) {\n    apply((i32 a) -> i32 { return ";
 

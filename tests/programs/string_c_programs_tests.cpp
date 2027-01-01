@@ -132,7 +132,7 @@ TEST(string_c_programs, struct_of_which_a_later_argument_replaces_the_text) {
 
 TEST(string_c_programs, struct_with_a_string_as_result) {
     //the result shares the text that C received
-    expect_checks("person p = { name = make(\"abc\"), id = 4 }; person q = return_text_and_id(p); p.name = null; fill(); check(q.name == \"abc\"); check(q.id == 4); check(length(return_text_and_id({ name = make(\"ab\") }).name) == 2); q = return_text_and_id(q); check(q.name == \"abc\"); return_text_and_id(q); check(return_text_and_id(person()).name == null);", 5);
+    expect_checks("person p = { name = make(\"abc\"), id = 4 }; person q = return_text_and_id(p); p.name = null; fill(); check(q.name == \"abc\"); check(q.id == 4); check(lengthof(return_text_and_id({ name = make(\"ab\") }).name) == 2); q = return_text_and_id(q); check(q.name == \"abc\"); return_text_and_id(q); check(return_text_and_id(person()).name == null);", 5);
     expect_checks("word w = return_only_text({ text = make(\"abc\") }); fill(); check(w.text == \"abc\"); w = return_only_text(w); check(w.text == \"abc\"); team t = return_team({ members = { { text = make(\"xy\") } }, id = 3 }); fill(); check(t.members[0].text == \"xy\"); check(t.id == 3);", 4);
 }
 

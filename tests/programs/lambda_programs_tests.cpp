@@ -75,7 +75,7 @@ check(next() == 1);
 check(next() == 2);
 check(n == 0);
 string s = text(1);
-ref func() -> u64 grow := [s]() -> u64 { s += "x"; s = s + "y"; return length(s); };
+ref func() -> u64 grow := [s]() -> u64 { s += "x"; s = s + "y"; return lengthof(s); };
 check(grow() == 8);
 check(grow() == 10);
 check(s == "text 1");)", 6);
@@ -128,7 +128,7 @@ h();
 check(s == "text 3!");
 check(f() == "text 3!");
 check(g() + f() == "text 1text 3!");
-ref func() -> u64 get_length := [s]() -> u64 { u64 result = 0; foreach (char c in s) { result += 1; } return result + byte_length(s) + length(s); };
+ref func() -> u64 get_length := [s]() -> u64 { u64 result = 0; foreach (char c in s) { result += 1; } return result + byte_length(s) + lengthof(s); };
 check(get_length() == 21);
 check(s[0] == 't');
 ref func() -> char first := () -> char { return s[0]; };
@@ -181,9 +181,9 @@ check(a[1] == 12);
 check(g(1) == 102);
 check(g(1) == 202);
 check(a[1] == 12);
-ref func() -> i64 sum := () -> i64 { i64 result = i64(length(a)); foreach (i32 x in a) { result += x; } return result; };
+ref func() -> i64 sum := () -> i64 { i64 result = i64(lengthof(a)); foreach (i32 x in a) { result += x; } return result; };
 check(sum() == 19);
-ref func() -> i64 sum_of_copy := [a]() -> i64 { i64 result = i64(length(a)); foreach (i32 x in a) { result += x; } return result; };
+ref func() -> i64 sum_of_copy := [a]() -> i64 { i64 result = i64(lengthof(a)); foreach (i32 x in a) { result += x; } return result; };
 a[0] = 0;
 check(sum_of_copy() == 19);
 check(sum() == 18);
@@ -210,14 +210,14 @@ ref func(i32) -> i32 g := [a](i32 i) -> i32 { a[i] += 100; return a[i]; };
 check(f(1) == 12);
 check(g(1) == 112);
 check(store[1] == 112);
-ref func() -> u64 get_length := [a]() -> u64 { return length(a); };
+ref func() -> u64 get_length := [a]() -> u64 { return lengthof(a); };
 check(get_length() == 3);)", 4);
     //the lambda refers to the array, and not to the variable
     expect_local_checks(R"(
 i32[3] store = { 1, 2, 3 };
 i32[] a := store;
 i32[2] other = { 8, 9 };
-ref func() -> i32 f := () -> i32 { return a[0] + i32(length(a)); };
+ref func() -> i32 f := () -> i32 { return a[0] + i32(lengthof(a)); };
 a := other;
 check(f() == 4);)", 1);
 }
@@ -231,7 +231,7 @@ check(f() == "text 1text 2");
 check(a[1] == "text 2");)", 2);
     expect_local_checks(R"(
 owned i32[] a := i32[4];
-ref func() -> u64 f := [ref a]() -> u64 { a[2] = 5; return length(a); };
+ref func() -> u64 f := [ref a]() -> u64 { a[2] = 5; return lengthof(a); };
 check(f() == 4);
 check(a[2] == 5);)", 2);
 }
@@ -384,7 +384,7 @@ check(p.name == "text 3" && p.id == 2);)", 4);
 }
 
 TEST(lambda_programs, constants_and_sizeof) {
-    expect_checks("struct pair { i32 a = 1; i64 b = 2; } func add(const ref i64 a, const ref i32 b) -> i64 { return a + b; } func size(const ref string s) -> u64 { return length(s); }", R"(
+    expect_checks("struct pair { i32 a = 1; i64 b = 2; } func add(const ref i64 a, const ref i32 b) -> i64 { return a + b; } func size(const ref string s) -> u64 { return lengthof(s); }", R"(
 const i32 five = 5;
 const i64 six = 6;
 const string word = "word";
@@ -632,7 +632,7 @@ TEST(lambda_programs, blocks_and_loops) {
     expect_checks(R"(
 for (i32 i = 0; i < 6; ++i) {
     string s = text(i);
-    ref func() f := [s, i]() { check(length(s) == 6 && i != 1); };
+    ref func() f := [s, i]() { check(lengthof(s) == 6 && i != 1); };
     if (i == 1) { continue; }
     f();
     if (i == 3) { ref func() g := [s]() { check(s == "text 3"); }; g(); break; }
@@ -650,7 +650,7 @@ i32 passes = 0;
 while (passes < 3) {
     passes += 1;
     string s = text(passes);
-    call([s]() { check(length(s) == 6); });
+    call([s]() { check(lengthof(s) == 6); });
 }
 if (true) { string s = text(1); call([s]() { check(s == "text 1"); }); } else { string s = text(2); call([s]() { check(false); }); })", 12);
 }
@@ -749,8 +749,8 @@ TEST(lambda_programs, lambda_in_the_array_of_a_foreach) {
     expect_checks("func numbers(ref func(i32) -> i32 f) -> owned i32[] { owned i32[] result := i32[3]; for (i32 i = 0; i < 3; ++i) { result[i] = f(i); } return result; }", R"(
 string s = text(1);
 i32 sum = 0;
-foreach (i32 x in numbers([s](i32 i) -> i32 { return i * i32(length(s)); })) {
-    ref func() -> bool f := [s, x]() -> bool { return length(s) == 6 && x < 13; };
+foreach (i32 x in numbers([s](i32 i) -> i32 { return i * i32(lengthof(s)); })) {
+    ref func() -> bool f := [s, x]() -> bool { return lengthof(s) == 6 && x < 13; };
     check(f());
     if (x == 6) { continue; }
     sum += x;
@@ -775,12 +775,12 @@ i32 i = 0;
 while (ask([i]() -> bool { return i < 3; })) { i += 1; }
 check(i == 3);
 string s = text(1);
-while (ask([s]() -> bool { return length(s) < 9; }) && i < 10) { s += "x"; }
-while (ask(i > 5 ? [s]() -> bool { return length(s) == 9; } : [s, i]() -> bool { return i < 6; }) && i < 8) { i += 1; }
+while (ask([s]() -> bool { return lengthof(s) < 9; }) && i < 10) { s += "x"; }
+while (ask(i > 5 ? [s]() -> bool { return lengthof(s) == 9; } : [s, i]() -> bool { return i < 6; }) && i < 8) { i += 1; }
 check(i == 8);
 check(s == "text 1xxx");
 i32 updates = 0;
-for (u64 j = 0; ask([s, j]() -> bool { return j < length(s); }); call([s, j]() { check(length(s) == 9 && j < 11); })) { updates += 1; j += 2; if (updates == 9) { break; } }
+for (u64 j = 0; ask([s, j]() -> bool { return j < lengthof(s); }); call([s, j]() { check(lengthof(s) == 9 && j < 11); })) { updates += 1; j += 2; if (updates == 9) { break; } }
 check(updates == 5);)", 9);
 }
 
@@ -791,7 +791,7 @@ string s = text(1);
 button b = { on_click := (i32 x) -> i32 { total += x; return total; }, name = text(2) };
 check(b.on_click(4) == 4);
 check(b.on_click(4) == 8);
-b.on_click := [s](i32 x) -> i32 { return x + i32(length(s)); };
+b.on_click := [s](i32 x) -> i32 { return x + i32(lengthof(s)); };
 check(b.on_click(1) == 7);
 (ref func() -> string)[2] items = { [s]() -> string { return s; }, () -> string { return "b"; } };
 check(items[0]() + items[1]() == "text 1b");
@@ -800,7 +800,7 @@ check(items[1]() == "text 1text 1");)", 5);
     expect_run(std::string(lambda_functions) + R"(
 i32 n = 2;
 string s = text(1);
-ref func(i32) -> i32 stored := [n, s](i32 x) -> i32 { n += 1; return x * n + i32(length(s)); };
+ref func(i32) -> i32 stored := [n, s](i32 x) -> i32 { n += 1; return x * n + i32(lengthof(s)); };
 func use() -> i32 { return stored(10); }
 check(use() == 36);
 check(use() == 46);
@@ -835,7 +835,7 @@ TEST(lambda_programs, forty_parameters) {
         parameters += std::format("{}{} p{}", separator, type, index);
         types += std::format("{}{}", separator, type);
         arguments += index % 3 == 2 ? std::format("{}text({})", separator, index) : std::format("{}{}", separator, index);
-        sum += index % 3 == 2 ? std::format(" + i64(length(p{}))", index) : std::format(" + i64(p{})", index);
+        sum += index % 3 == 2 ? std::format(" + i64(lengthof(p{}))", index) : std::format(" + i64(p{})", index);
     }
 
     //the numbers of 0 up to 39 without 2, 5 ... 38, and the lengths of 13 texts
@@ -880,7 +880,7 @@ ref func(i64) -> pair f := [n](i64 x) -> pair { return { a = n, b = x, c = 3 }; 
 check(f(8).b == 8 && f(8).a == 4);
 check(() -> i32[2] { return items; }()[1] == 2);
 ref func() -> i32[] g := () -> i32[] { return items; };
-check(length(g()) == 2);
+check(lengthof(g()) == 2);
 ref func() -> ref func(i32) -> i32 h := () -> ref func(i32) -> i32 { return twice; };
 check(h()(4) == 8);
 ref func() -> owned ref pair made := () -> owned ref pair { return new pair{ a = 9 }; };

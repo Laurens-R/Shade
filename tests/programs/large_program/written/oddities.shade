@@ -26,7 +26,7 @@ module oddities {
 
     func literals() {
         report::same(greeting, "a	b\\\"A€'3165", #);
-        report::same(length(greeting) * 100 + byte_length(greeting), 1214, #);
+        report::same(lengthof(greeting) * 100 + byte_length(greeting), 1214, #);
         report::same("one
  two", "one two", #);
         report::same("/* no comment */ // none", "/* no comment */ // none" /* one /* inside */ another */, #);
@@ -164,7 +164,7 @@ module oddities {
         middle[-1] += middle[2] * 10;
         report::same(values[1], 52, #);
         i32[] all := values;
-        ref i32 last := all[length(all) - 1];
+        ref i32 last := all[lengthof(all) - 1];
         last <- ref_of(values);
         last = -1;
         report::same(values[0] * 10 + values[4], -5, #);
@@ -232,7 +232,7 @@ module oddities {
 
     func arrays(u64 n) {
         owned i32[][] rows := i32[n][];
-        for (u64 r = 0; r < length(rows); r++) {
+        for (u64 r = 0; r < lengthof(rows); r++) {
             rows[r] := i32[r + 1];
             foreach (ref i32 cell in rows[r]) { cell = i32(r) * 10; }
             rows[r][r]++;
@@ -252,7 +252,7 @@ module oddities {
         deep[1][0] := { "x", "y" };
         string[] pair := deep[1][0];
         pair[0] += "z";
-        report::same(deep[1][0][0] + (deep[0][1] :== null) + length(deep[1]), "xztrue2", #);
+        report::same(deep[1][0][0] + (deep[0][1] :== null) + lengthof(deep[1]), "xztrue2", #);
 
         part one = { id = 1 };
         part two = { id = 2, children := null };

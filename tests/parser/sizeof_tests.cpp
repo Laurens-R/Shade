@@ -130,7 +130,7 @@ TEST(size_of, values) {
         {"u8(5)", "u8: 1"},
         {"c ? small : 1", "u8: 1"},
         {"sizeof(p)", "u64: 8"},
-        {"length(s)", "u64: 8"},
+        {"lengthof(s)", "u64: 8"},
         {"(i32[n])[4]", "i32: 4"},
         {"point { x = 1, y = 1 }", "point: 8"}
     }) {

@@ -160,7 +160,7 @@ namespace shade {
             case type_error_reason::no_matching_struct:
                 return "None of the structs with this name fits this list.";
             case type_error_reason::no_length:
-                return "`length` can only be used for an array or a string.";
+                return "`lengthof` can only be used for an array or a string.";
             case type_error_reason::no_members:
                 return "This value has no members. Only structs have them.";
             case type_error_reason::no_substring:

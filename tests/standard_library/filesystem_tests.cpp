@@ -161,7 +161,7 @@ std::result<owned string[]> empty = std::filesystem::list(in_folder("empty"));
         "describe(d, false) == d + \"/B.txt|\" + d + \"/e|\" + d + \"/h\\u{E9}.txt|\" + d + \"/one.txt|\"",
         "describe(d, true) == d + \"/B.txt|\" + d + \"/e|\" + d + \"/e/two.txt|\" + d + \"/h\\u{E9}.txt|\" + d + \"/one.txt|\"",
         "describe(d + \"/\", false) == describe(d, false)",
-        "empty.is_ok() && empty.value !== null && length(empty.value) == 0",
+        "empty.is_ok() && empty.value !== null && lengthof(empty.value) == 0",
         "std::filesystem::list(in_folder(\"none\")).error_code == std::filesystem::errors::not_found",
         "std::filesystem::list(in_folder(\"none\"), true).error_code == std::filesystem::errors::not_found",
         "std::filesystem::list(in_folder(\"a.txt\")).error_code == std::filesystem::errors::not_a_folder",
@@ -356,7 +356,7 @@ foreach (string path in around.value) { if (path == in_folder("./to_folder/one.t
         "std::filesystem::get_info(in_folder(\"to_folder\")).value.kind == std::filesystem::file_kind::folder",
         "std::filesystem::get_info(in_folder(\"to_file\")).value.size == 5",
         "std::filesystem::get_info(in_folder(\"to_nothing\")).error_code == std::filesystem::errors::not_found",
-        "length(inside.value) == 2 && around.is_ok() && !looks_behind_link",
+        "lengthof(inside.value) == 2 && around.is_ok() && !looks_behind_link",
         //the contents are copied, and not the link
         "std::filesystem::copy(in_folder(\"to_file\"), in_folder(\"b.txt\")).is_ok()",
         "std::filesystem::copy(in_folder(\"to_folder\"), in_folder(\"b\")).is_ok()",

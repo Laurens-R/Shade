@@ -540,7 +540,7 @@ TEST(type_expression_parser, use_of_a_pointer_to_a_pointer) {
 
     expect_errors(start + "p :== n; }", "2:3 `ptr ptr node` and `ptr node` cannot be converted to the same type.\n");
     expect_errors(start + "a :== p; }", "2:3 `node` and `ptr ptr node` cannot be converted to the same type.\n");
-    expect_errors(start + "length(p); }", "2:8 `length` can only be used for an array or a string.\n");
+    expect_errors(start + "lengthof(p); }", "2:10 `lengthof` can only be used for an array or a string.\n");
 
     //`const` holds for every level
     for (const std::string statement : {"p[0] := null;", "p[0][0] = 5;"}) {

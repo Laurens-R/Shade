@@ -294,7 +294,7 @@ fixed = { null, null, greeter("z") };
 fixed <- other;
 check(fixed[1]() == "hi text 1");
 (owned ref func() -> string)[] list := { greeter(text(3)), <- fixed[1], null };
-check(length(list) == 3 && list[1]() == "hi text 1");
+check(lengthof(list) == 3 && list[1]() == "hi text 1");
 i32 n = 0;
 foreach (ref func() -> string f in list) { if (f) { check(f() != ""); ++n; } }
 check(n == 2);
@@ -428,7 +428,7 @@ list<owned ref func()> handlers;
 handlers.add(() { total += 1; });
 handlers.add([]() { total += 10; });
 string s = text(1);
-handlers.add([s]() { total += i32(length(s)); });
+handlers.add([s]() { total += i32(lengthof(s)); });
 for (i32 i = 0; i < handlers.used; ++i) { handlers.get(i)(); }
 check(total == 17);
 owned ref func() f <- handlers.take(2);
@@ -454,7 +454,7 @@ TEST(owned_lambda_programs, lambda_that_replaces_itself) {
     expect_run(std::string(lambda_functions) + R"(
 owned ref func() f;
 i32 runs;
-func start(string s) { f := [s]() { ++runs; check(s != ""); string t = s + "x"; f := [t]() { ++runs; check(length(t) == 7); f := null; ++runs; }; ++runs; }; }
+func start(string s) { f := [s]() { ++runs; check(s != ""); string t = s + "x"; f := [t]() { ++runs; check(lengthof(t) == 7); f := null; ++runs; }; ++runs; }; }
 func main() { start(text(1)); f(); check(runs == 2); f(); check(runs == 4 && !f); start(text(2)); if (count != 4) { exit 1; } })", "exit code 0");
     //also a field, and an element
     expect_run(std::string(lambda_functions) + R"(
@@ -565,7 +565,7 @@ func run() {
     i32 n = 1000000;
     string s = text(1);
     (owned ref func() -> i32)[] list <- create_array<owned ref func() -> i32>(n);
-    for (i32 i = 0; i < n; ++i) { list[i] := [i, s]() -> i32 { return i + i32(length(s)); }; }
+    for (i32 i = 0; i < n; ++i) { list[i] := [i, s]() -> i32 { return i + i32(lengthof(s)); }; }
     check(list[n - 1]() == n + 5);
 }
 func main() { run(); if (count != 1) { exit 1; } })", "exit code 0");
@@ -619,7 +619,7 @@ TEST(owned_lambda_programs, errors_and_exit) {
     expect_runtime_error("func main() {\nowned ref func() f;\nf(); }", "main.shade:3: A value that is null is used.");
     expect_runtime_error("func none() -> owned ref func() { return null; }\nfunc main() {\nnone()(); }", "main.shade:3: A value that is null is used.");
     expect_runtime_error("func main() { i32 z = 0; owned ref func() -> i32 f := [z]() -> i32 {\nreturn 1 / z; };\nf(); }", "main.shade:2: An integer is divided by zero.");
-    expect_exit_code("func main() { string s = \"a\"; owned ref func() f := [s]() { exit i32(length(s)) + 6; }; f(); }", 7);
+    expect_exit_code("func main() { string s = \"a\"; owned ref func() f := [s]() { exit i32(lengthof(s)) + 6; }; f(); }", 7);
 }
 
 TEST(owned_lambda_programs, returned_lambda_without_an_owner) {

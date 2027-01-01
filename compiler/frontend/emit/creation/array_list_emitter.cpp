@@ -7,6 +7,7 @@
 #include <cstddef>
 
 #include "../../ast/ast_node.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../function_context.hpp"
 #include "first_value_emitter.hpp"
@@ -16,7 +17,7 @@ namespace shade {
     }
 
     void array_list_emitter::emit(const ast_node &node, const type_expression &type, const register_number address) {
-        const auto element_type = type.get_element_type();
+        const auto element_type = *type_checker::get_list_element_type(type);
         const size_t element_size = element_type.get_size();
 
         for (size_t index = 0; index < node.get_argument_node_count(); ++index) {

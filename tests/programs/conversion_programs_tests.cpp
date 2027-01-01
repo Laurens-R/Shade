@@ -241,6 +241,7 @@ TEST(conversion_programs, exit_code) {
 TEST(conversion_programs, size_of_a_type) {
     expect_exit_code_of_statements("exit i32(sizeof(bool) + sizeof(u8) * 10 + sizeof(i16) * 100 + sizeof(f32) * 1000 + sizeof(i64) * 10000);", 84211);
     expect_exit_code_of_statements("i32 i = 1; u64 size = sizeof(i++); exit i32(size) * 10 + i;", 41);
+    expect_exit_code("struct block { i32 x; u8[3] data; }\nblock b; exit i32(sizeof(block) * 1000 + sizeof(b) * 100 + sizeof(b.x) * 10 + sizeof(b.data));", 8843);
 }
 
 //see /docs/language/types/conversions.md#automatic-conversions

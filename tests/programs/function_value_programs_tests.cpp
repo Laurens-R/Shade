@@ -266,11 +266,11 @@ a = b;
 check(a[0] :== twice);
 check(change(a) == 3 && a[0]);
 owned (ref func(i32) -> i32)[] d := { triple, twice, (identity<i32>) };
-check(length(d) == 3 && d[0](1) + d[1](1) + d[2](1) == 6);
+check(lengthof(d) == 3 && d[0](1) + d[1](1) + d[2](1) == 6);
 check(first(d)(2) == 6);
 check(first(a)(2) == 4);
 d <- create<ref func(i32) -> i32>(i + 1);
-check(length(d) == 2 && !d[0] && !d[1]);
+check(lengthof(d) == 2 && !d[0] && !d[1]);
 d[1] := twice;
 (ref func(i32) -> i32)[] e := d;
 check(e[1](4) == 8);
@@ -426,10 +426,10 @@ check(numbers[1] == 2);
 ref func(string) -> string[2] j := get_texts;
 check(j("z")[1] == "z2");
 ref func(i32) -> owned i32[] k := get_list;
-check(length(k(4)) == 4);
+check(lengthof(k(4)) == 4);
 owned i32[] list <- k(5);
 list <- k(6);
-check(length(list) == 6);
+check(lengthof(list) == 6);
 ref func(string) -> owned ref person l := get_object;
 check(l("x").name == "xo");
 owned ref person object <- l("y");
@@ -487,9 +487,9 @@ i32 closed;
 struct pair { string a; string b; }
 func f1(string s, const ref string r, i8 a, f32 b, bool c, char d) -> string { return s + r + a + b + c + d; }
 func f2(person p, ref person q, owned ref person r, const ref i64 v) -> i64 { q.id += 1; return i64(p.id) * 1000 + i64(r.id) * 100 + v; }
-func f3(i32[2] a, i32[] b, owned i32[] c, string[2] d) -> i32 { a[0] = 50; b[0] = 60; return a[1] + i32(length(b)) * 10 + c[0] * 100 + i32(length(d[1])) * 1000; }
+func f3(i32[2] a, i32[] b, owned i32[] c, string[2] d) -> i32 { a[0] = 50; b[0] = 60; return a[1] + i32(lengthof(b)) * 10 + c[0] * 100 + i32(lengthof(d[1])) * 1000; }
 func f5(file f, owned ref file g) -> i32 { return f.id * 10 + g.id; }
-func f4(ptr i32 p, ref func(i32) -> i32 f, pair q) -> i32 { p[0] = f(p[0]); q.a = q.b + q.a; return i32(length(q.a)); }
+func f4(ptr i32 p, ref func(i32) -> i32 f, pair q) -> i32 { p[0] = f(p[0]); q.a = q.b + q.a; return i32(lengthof(q.a)); }
 )", R"(
 string t = "t";
 ref func(string, const ref string, i8, f32, bool, char) -> string a := f1;
@@ -528,7 +528,7 @@ TEST(function_value_programs, more_parameters_than_are_passed_directly) {
         types += separator + type;
         parameters += std::format("{}{} p{}", separator, type, index);
         arguments += separator + (index % 3 == 0 ? std::format("{}.5", value) : index % 3 == 1 ? std::format("{}", value) : std::format("t + \"{}\"", std::string(static_cast<size_t>(value % 7), 'x')));
-        const std::string number = index % 3 == 2 ? std::format("f64(length(p{}))", index) : std::format("f64(p{})", index);
+        const std::string number = index % 3 == 2 ? std::format("f64(lengthof(p{}))", index) : std::format("f64(p{})", index);
         sum += std::format(" + {} * {}.0", number, index + 1);
         expected += (index % 3 == 0 ? value + 0.5 : index % 3 == 1 ? value : value % 7 + 1) * value;
     }
@@ -598,9 +598,9 @@ f(fail());)", "main.shade:3: A value that is null is used.");
 TEST(function_value_programs, generic_code) {
     expect_checks(R"(
 func use<T>(ref func(T) -> T f, T x) -> T { return f(x); }
-func map<T, U>(T[] items, ref func(T) -> U f) -> owned U[] { owned U[] result := U[length(items)]; for (i32 i = 0; i < i32(length(items)); i++) { result[i] <- f(items[i]); } return result; }
+func map<T, U>(T[] items, ref func(T) -> U f) -> owned U[] { owned U[] result := U[lengthof(items)]; for (i32 i = 0; i < i32(lengthof(items)); i++) { result[i] <- f(items[i]); } return result; }
 func join(string s) -> string { return s + s; }
-func size(string s) -> i32 { return i32(length(s)); }
+func size(string s) -> i32 { return i32(lengthof(s)); }
 struct box<T> { T value; T[2] pair; func get() -> T { return value; } func set(T x) { value <- x; } }
 struct list<T> { owned T[] items; i32 used; func add(T x) { if (items :== null) { items := T[4]; } items[used] <- x; ++used; } func get(i32 i) -> T { return items[i]; } }
 struct event<T> { list<ref func(T)> handlers; func raise(T x) { for (i32 i = 0; i < handlers.used; i++) { handlers.items[i](x); } } }

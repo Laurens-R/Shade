@@ -49,7 +49,7 @@ def strategies(m):
         *rng.choice(
             [
                 ['    foreach (ref func(%s) -> %s step in steps) { x = step(x); }' % (A, A), '    return x;'],
-                ['    for (u64 i = 0; i < length(steps); ++i) { x = steps[i](x); }', '    return x;']
+                ['    for (u64 i = 0; i < lengthof(steps); ++i) { x = steps[i](x); }', '    return x;']
             ]
         ),
         '}'

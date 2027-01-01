@@ -53,7 +53,7 @@ Identifiers are case-sensitive.
 | Size of a type | `sizeof` |
 | Type modifiers | `owned` `const` `ref` `ptr` |
 | Current value | `this` |
-| Built-in functions | `length` `byte_length` `substring` |
+| Built-in functions | `lengthof` `byte_length` `substring` |
 | Built-in functions for [SIMD](types/simd.md) | `simd_load` `simd_store` `simd_select` `simd_any` `simd_all` `simd_shuffle` `simd_cast` `simd_min` `simd_max` `simd_abs` `simd_sqrt` `simd_floor` `simd_ceil` `simd_trunc` `simd_round` `simd_sum` |
 | SIMD types | `simd128` `simd256` |
 | Literals | `true` `false` `null` |

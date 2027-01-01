@@ -128,7 +128,7 @@ Only what numbers do not have is in new classes, in the folder `simd` of `compil
 | `v[2]` | the value, and `simd_extract` |
 | `v[i]` | `check_bounds`. The value is stored in a slot of its own, and the element is loaded from there. |
 | `v[2] = x`, `v[i] = x`, `v[i] += x` | as for an element of a [fixed array](structs-and-references.md): `element_emitter` gives the address of the element in `v`, with `check_bounds` if the index is not constant. Then a `store` of the number. |
-| `length(v)` | `constant` |
+| `lengthof(v)` | `constant` |
 | `simd_load(items, i)` | the checks below, `element_address` and a `load` of the SIMD type |
 | `simd_store(items, i, v)` | the same with a `store` |
 | `simd_cast` | `simd_reinterpret`, or nothing if the type of the register is the same |

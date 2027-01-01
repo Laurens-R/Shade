@@ -3,6 +3,7 @@
 //
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -10,6 +11,21 @@
 #include <benchmark/repeated_programs.hpp>
 
 #include "../programs/run_source.hpp"
+
+namespace {
+    /// The result of every repeated program with this in its name.
+    std::vector<std::string> run_programs(const std::string_view part_of_name) {
+        std::vector<std::string> results;
+
+        for (const auto &program : shade::benchmarks::repeated_programs) {
+            if (program.name.contains(part_of_name)) {
+                results.push_back(describe_run(std::string(program.source) + "\nexit result;", false));
+            }
+        }
+
+        return results;
+    }
+}
 
 //a program that ends too early, or that gives another result with the optimizer, would measure nothing
 TEST(repeated_programs, optimizer_does_not_change_the_result) {
@@ -26,14 +42,8 @@ TEST(repeated_programs, optimizer_does_not_change_the_result) {
 
 //otherwise the programs with SIMD would not measure the same calculation
 TEST(repeated_programs, simd_programs_give_the_same_result) {
-    std::vector<std::string> results;
-
-    for (const auto &program : shade::benchmarks::repeated_programs) {
-        if (program.name.contains("numbers")) {
-            results.push_back(describe_run(std::string(program.source) + "\nexit result;", false));
-        }
-    }
-
     //each element becomes twice the number that is added: 2 * 10 + 2 * 23
-    EXPECT_EQ(results, (std::vector<std::string>(4, "exit code 66")));
+    EXPECT_EQ(run_programs("numbers"), (std::vector<std::string>(4, "exit code 66")));
+    //2 * 10 + 2 * 55 + 2 * 3
+    EXPECT_EQ(run_programs("points"), (std::vector<std::string>(3, "exit code 136")));
 }

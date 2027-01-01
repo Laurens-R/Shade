@@ -86,7 +86,7 @@ TEST(simd_expression, elements) {
         {"a[0] += n;", "(+= (at a 0) f32(n))"},
         {"b[n]++;", "((at b n) ++)"},
         {"list[n][1] = 2;", "(= (at (at list n) 1) 2)"},
-        {"length(a);", "(length a)"},
+        {"lengthof(a);", "(lengthof a)"},
         {"var x = a[1];", "(define x (= x (at a 1)))"}
     });
     expect_messages({

@@ -141,8 +141,15 @@ namespace shade {
             static std::expected<integer, type_error> evaluate(const ast_node &node, const std::string_view type_name);
         };
 
+        /// Whether the node is a number or character. The token of an index is the name of a field, if that is the element of an alias.
         bool is_number_literal(const ast_node &node) {
-            return node.type == ast_node_types::constant_value && (node.token->kind == token_kind::number || node.token->kind == token_kind::character);
+            if (node.type != ast_node_types::constant_value) {
+                return false;
+            }
+
+            const bool is_index_of_field = node.token->kind == token_kind::name && node.related_type != nullptr && node.related_type->is_integer();
+
+            return node.token->kind == token_kind::number || node.token->kind == token_kind::character || is_index_of_field;
         }
 
         /// Whether the node is a `sizeof` of a type of which the size is known. That of a reference does not depend on what it refers to.

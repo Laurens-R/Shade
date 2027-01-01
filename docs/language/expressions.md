@@ -408,7 +408,7 @@ sizeof(ref point);  // 16
 
 string s = "hello";
 sizeof(s);          // 16: the size of the type string
-length(s);          // 5: the length of the text
+lengthof(s);        // 5: the length of the text
 ```
 
 For an expression, the complete type counts, including `ref`, `ptr` and `owned`. A variable therefore has the same size as the type in its declaration. A number literal has its [default type](types/conversions.md#types-of-literals).

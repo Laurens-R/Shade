@@ -113,7 +113,7 @@ std::result made = std::files::append_text(in_folder("d.txt"), "one");
 std::result appended = std::files::append_text(in_folder("d.txt"), " two");
 )", {
         "text.is_ok() && text.value == \"hello\"",
-        "bytes.is_ok() && length(bytes.value) == 5 && bytes.value[0] == 104 && bytes.value[4] == 111",
+        "bytes.is_ok() && lengthof(bytes.value) == 5 && bytes.value[0] == 104 && bytes.value[4] == 111",
         "written.is_ok() && replaced.is_ok() && written_bytes.is_ok() && made.is_ok() && appended.is_ok()"
     }, [](const source_folder &folder) {
         EXPECT_EQ(read_file(folder, "a.txt"), "hi");
@@ -131,7 +131,7 @@ std::result<string> text = std::files::read_text(in_folder("a.txt"));
 std::result<owned u8[]> bytes = std::files::read_bytes(in_folder("b"));
 )", {
         "text.is_ok() && text.value != null && byte_length(text.value) == 0",
-        "bytes.is_ok() && bytes.value !== null && length(bytes.value) == 0"
+        "bytes.is_ok() && bytes.value !== null && lengthof(bytes.value) == 0"
     }, expect_contents("a.txt", ""));
 }
 
@@ -147,8 +147,8 @@ owned u8[] bytes := u8[256];
 for (u64 i = 0; i < 256; ++i) { bytes[i] = u8(i); }
 std::files::write_bytes(in_folder("b"), bytes);
 std::result<owned u8[]> read = std::files::read_bytes(in_folder("b"));
-bool is_same = length(read.value) == 256;
-for (u64 i = 0; i < length(read.value); ++i) { if (read.value[i] != bytes[i]) { is_same = false; } }
+bool is_same = lengthof(read.value) == 256;
+for (u64 i = 0; i < lengthof(read.value); ++i) { if (read.value[i] != bytes[i]) { is_same = false; } }
 )", {"is_same"}, expect_contents("b", every_byte));
 }
 
@@ -174,11 +174,11 @@ TEST(standard_files, large_file) {
     //larger than every buffer
     expect_all(R"(
 owned u8[] bytes := u8[300000];
-for (u64 i = 0; i < length(bytes); ++i) { bytes[i] = u8(i % 251); }
+for (u64 i = 0; i < lengthof(bytes); ++i) { bytes[i] = u8(i % 251); }
 std::files::write_bytes(in_folder("b"), bytes);
 std::result<owned u8[]> read = std::files::read_bytes(in_folder("b"));
-bool is_same = length(read.value) == length(bytes);
-for (u64 i = 0; i < length(read.value); ++i) { if (read.value[i] != bytes[i]) { is_same = false; } }
+bool is_same = lengthof(read.value) == lengthof(bytes);
+for (u64 i = 0; i < lengthof(read.value); ++i) { if (read.value[i] != bytes[i]) { is_same = false; } }
 )", {"is_same"});
 }
 

@@ -43,7 +43,7 @@ The editor colours code with a TextMate grammar: a list of regular expressions. 
 | control flow, such as `if` and `return` | `keyword.control` |
 | declarations and modifiers, such as `struct`, `private` and `ref` | `storage.type`, `storage.modifier` |
 | `new` and `sizeof` | `keyword.operator.word` |
-| built-in functions: `length`, `byte_length`, `substring` and those of [SIMD](../language/types/simd.md) | `support.function` |
+| built-in functions: `lengthof`, `byte_length`, `substring` and those of [SIMD](../language/types/simd.md) | `support.function` |
 | primitive types, `simd128` and `simd256` | `support.type` |
 | `this` | `variable.language` |
 | attributes, such as `@external_c` | `entity.name.function.decorator` |

@@ -14,7 +14,7 @@ module script {
 
     private func read_while(string source, ref u64 at, ref func(char) -> bool accepts) -> string {
         u64 start = at;
-        while (at < length(source) && accepts(source[at])) { at++; }
+        while (at < lengthof(source) && accepts(source[at])) { at++; }
         return substring(source, start, at - start);
     }
 
@@ -22,7 +22,7 @@ module script {
         owned ref collections::list<token> tokens := new { };
         u64 at = 0;
 
-        while (at < length(source)) {
+        while (at < lengthof(source)) {
             char c = source[at];
             u64 start = at;
 
@@ -86,7 +86,7 @@ module script {
 
     private func measure(const ref node n) -> i32 {
         i32 deepest = 0;
-        for (u64 i = 0; i < length(n.children); i++) { deepest = collections::largest(deepest, measure(n.children[i])); }
+        for (u64 i = 0; i < lengthof(n.children); i++) { deepest = collections::largest(deepest, measure(n.children[i])); }
         return deepest + 1;
     }
 
@@ -119,7 +119,7 @@ module script {
         private func binary(u64 level) -> owned ref node {
             const string levels = "<|+-|*/%";
             owned string[] operators <- text::split(levels, '|');
-            if (level == length(operators)) { return primary(); }
+            if (level == lengthof(operators)) { return primary(); }
 
             owned ref node left <- binary(level + 1);
 
@@ -152,7 +152,7 @@ module script {
     }
 
     func show(const ref node n) -> string {
-        if (length(n.children) == 0) { return n.content; }
+        if (lengthof(n.children) == 0) { return n.content; }
         string result = "(" + n.content;
         foreach (const ref node child in n.children) { result += " " + show(child); }
         return result + ')';
@@ -166,7 +166,7 @@ module script {
         const ref node[] c := n.children;
         i64 first = evaluate(c[0], find);
         if (n.content == "?") { return evaluate(first ? c[1] : c[2], find); }
-        if (length(c) == 1) { return -first; }
+        if (lengthof(c) == 1) { return -first; }
 
         i64 second = evaluate(c[1], find);
         return n.content == "+" ? first + second
@@ -211,7 +211,7 @@ module script {
                 code.get(to_end).value = i64(code.size());
             } else {
                 foreach (const ref node child in n.children) { compile(child); }
-                code.add({ code = length(n.children) == 1 ? operation::negate : names.get(n.content) });
+                code.add({ code = lengthof(n.children) == 1 ? operation::negate : names.get(n.content) });
             }
 
             return this;
@@ -484,7 +484,7 @@ module geometry {
         ptr packed to := target;
         copy_c_bytes(ptr(between.bytes), ptr(u64_of(from)), sizeof(packed));
         report::same(between.bytes[0] + between.bytes[8], 4, #);
-        copy_c_bytes(ptr(u64_of(to)), ptr(between.bytes), length(between.bytes));
+        copy_c_bytes(ptr(u64_of(to)), ptr(between.bytes), lengthof(between.bytes));
         report::same(target.b * i32(target.e) + target.d, -1.75, #);
     }
 

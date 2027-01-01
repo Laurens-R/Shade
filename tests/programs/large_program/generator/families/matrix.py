@@ -28,13 +28,13 @@ def matrix(m):
         '    constructor(u64 r, u64 c) { rows = r; columns = c; cells := %s[r * c]; }' % q,
         '',
         '    constructor(u64 c, %s[] values) {' % q,
-        '        rows = length(values) / c;',
+        '        rows = lengthof(values) / c;',
         '        columns = c;',
-        '        cells := %s[length(values)];' % q,
+        '        cells := %s[lengthof(values)];' % q,
         *rng.choice(
             [
                 ['        cells = values;'],
-                ['        for (u64 i = 0; i < length(values); ++i) { cells[i] = values[i]; }']
+                ['        for (u64 i = 0; i < lengthof(values); ++i) { cells[i] = values[i]; }']
             ]
         ),
         '    }',
@@ -51,7 +51,7 @@ def matrix(m):
         '',
         '    func text() -> string {',
         '        string result = "";',
-        '        for (u64 i = 0; i < length(cells); i++) { result += cells[i] + ((i + 1) % columns ? " " : ";"); }',
+        '        for (u64 i = 0; i < lengthof(cells); i++) { result += cells[i] + ((i + 1) % columns ? " " : ";"); }',
         '        return result;',
         '    }',
         '}',
@@ -111,7 +111,7 @@ def matrix(m):
         *(
             ['foreach (%s[%d] row in plain) { foreach (%s cell in row) { sum += cell; } }' % (T, b, T)] if k < 0.4 else ['for (i32 r = 0; r < %d; r++) {' % a, '    for (u8 c = 0; c < %d; c++) { sum += plain[r][c]; }' % b, '}'] if k < 0.7 else [
                 'foreach (%s row in plain) {' % pick('var', 'var'),
-                '    for (u64 c = 0; c < length(row); ++c) { sum += row[c]; }',
+                '    for (u64 c = 0; c < lengthof(row); ++c) { sum += row[c]; }',
                 '}'
             ]
         )

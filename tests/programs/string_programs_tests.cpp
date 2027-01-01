@@ -127,12 +127,12 @@ TEST(string_programs, temporary_values_in_loops) {
 }
 
 TEST(string_programs, exit) {
-    expect_exit_code("func make(string s) -> string { const ptr u8 p := ptr(s); return string(p); } func main() { string a = make(\"1\"); exit i32(length(a)) + 4; }", 5);
-    expect_exit_code("func make(string s) -> string { const ptr u8 p := ptr(s); return string(p); } func main() { string a = make(\"1\"); if (length(a) == 1) { string b = a; exit 7; } }", 7);
+    expect_exit_code("func make(string s) -> string { const ptr u8 p := ptr(s); return string(p); } func main() { string a = make(\"1\"); exit i32(lengthof(a)) + 4; }", 5);
+    expect_exit_code("func make(string s) -> string { const ptr u8 p := ptr(s); return string(p); } func main() { string a = make(\"1\"); if (lengthof(a) == 1) { string b = a; exit 7; } }", 7);
 }
 
 TEST(string_programs, temporary_values) {
-    expect_order_of_statements("make(\"1\"); add(look(make(\"2\"))); add(i32(make(\"3\")[0]) - 48); add(i32(length(make(\"45\")))); add(i32(byte_length(pass(make(\"é\"))))); bool b = bool(make(\"1\")); add(i32(b)); add(i32(make(\"1\") == null));", 232210);
+    expect_order_of_statements("make(\"1\"); add(look(make(\"2\"))); add(i32(make(\"3\")[0]) - 48); add(i32(lengthof(make(\"45\")))); add(i32(byte_length(pass(make(\"é\"))))); bool b = bool(make(\"1\")); add(i32(b)); add(i32(make(\"1\") == null));", 232210);
     //only one of these texts is made
     expect_order_of_statements("bool c = order == 0; bool b = c && make(\"1\") != null; bool d = c || make(\"1\") != null; add(i32(b) + i32(d));", 2);
 }
@@ -144,8 +144,8 @@ TEST(string_programs, text_that_is_replaced_while_it_is_used) {
 }
 
 TEST(string_programs, length) {
-    expect_exit_code_of_statements("exit i32(length(\"héé\")) * 100 + i32(byte_length(\"héé\")) * 10 + i32(length(\"\")) + i32(byte_length(\"\"));", 350);
-    expect_exit_code("func make(string s) -> string { const ptr u8 p := ptr(s); return string(p); } func test(string s) -> i32 { return i32(length(s)) * 10 + i32(byte_length(s)); } func main() { exit test(\"a€😀\") + test(make(\"a€😀\")); }", 76);
+    expect_exit_code_of_statements("exit i32(lengthof(\"héé\")) * 100 + i32(byte_length(\"héé\")) * 10 + i32(lengthof(\"\")) + i32(byte_length(\"\"));", 350);
+    expect_exit_code("func make(string s) -> string { const ptr u8 p := ptr(s); return string(p); } func test(string s) -> i32 { return i32(lengthof(s)) * 10 + i32(byte_length(s)); } func main() { exit test(\"a€😀\") + test(make(\"a€😀\")); }", 76);
 }
 
 TEST(string_programs, characters_of_each_size) {
@@ -176,18 +176,18 @@ TEST(string_programs, index_of_every_integer_type) {
 }
 
 TEST(string_programs, null_character_in_a_text) {
-    expect_exit_code("func main() { string s = \"a\\0b\"; exit i32(length(s)) + i32(s[1] == '\\0') * 10 + i32(s[2] == 'b') * 20; }", 33);
+    expect_exit_code("func main() { string s = \"a\\0b\"; exit i32(lengthof(s)) + i32(s[1] == '\\0') * 10 + i32(s[2] == 'b') * 20; }", 33);
 }
 
 TEST(string_programs, literals_and_copies_need_no_memory) {
-    expect_run("func pass(string s) -> string { string t = s; return t; } func main() { string a = \"abc\"; string b = pass(a); a = b; b = \"d\"; exit i32(length(a)); }", "exit code 3", {.memory_limit = 0});
+    expect_run("func pass(string s) -> string { string t = s; return t; } func main() { string a = \"abc\"; string b = pass(a); a = b; b = \"d\"; exit i32(lengthof(a)); }", "exit code 3", {.memory_limit = 0});
 }
 
 TEST(string_programs, errors) {
-    expect_error_at_third_line("string s;\nlength(s);", null_error);
+    expect_error_at_third_line("string s;\nlengthof(s);", null_error);
     expect_error_at_third_line("string s;\nbyte_length(s);", null_error);
     expect_error_at_third_line("string s;\ns[0];", null_error);
-    expect_error_at_third_line("ref string s := null;\nlength(s);", null_error);
+    expect_error_at_third_line("ref string s := null;\nlengthof(s);", null_error);
     expect_error_at_third_line("ref string s := null;\ns = make(\"a\");", null_error);
     expect_error_at_third_line("string s = make(\"\");\ns[0];", bounds_error);
     expect_error_at_third_line("string s = make(\"abc\");\ns[3];", bounds_error);
@@ -206,7 +206,7 @@ TEST(string_programs, address_of_the_text) {
 }
 
 TEST(string_programs, text_of_c) {
-    expect_order_of_statements("const ptr u8 p := null; string s = string(p); add(s); u8[3] bytes = { 49, 50, 0 }; ptr u8 b := bytes[0]; s = string(b); bytes[0] = 51; add(s); add(i32(length(s)));", 912);
+    expect_order_of_statements("const ptr u8 p := null; string s = string(p); add(s); u8[3] bytes = { 49, 50, 0 }; ptr u8 b := bytes[0]; s = string(b); bytes[0] = 51; add(s); add(i32(lengthof(s)));", 912);
     expect_run("func main() {\nstring s = \"0123456789\"; const ptr u8 p := ptr(s);\nstring t = string(p); }", "runtime error: main.shade:3: There is no memory left.", {.memory_limit = 16});
 }
 

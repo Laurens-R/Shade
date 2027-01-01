@@ -19,7 +19,7 @@ Part 1 is described here, part 2 in [External functions](external-functions.md),
 
 ## Which functions
 
-Every function with a body is emitted, also if it is never called, because the [host](../../runtime/host-interface.md#calling-shade) can call it. Templates are skipped. An instance of a generic function is emitted if its body has been parsed.
+Every function with a body is emitted, also if it is never called. In a debug build, the [host](../../runtime/host-interface.md#calling-shade) can call all of them. In a release build, the optimizer removes the [functions without a use](../optimizer.md#7-functions-without-a-use). Templates are skipped. An instance of a generic function is emitted if its body has been parsed.
 
 ## Variables
 

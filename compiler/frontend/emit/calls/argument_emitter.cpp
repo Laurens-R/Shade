@@ -73,7 +73,9 @@ namespace shade {
         registers.push_back(copy);
     }
 
-    void argument_emitter::emit_for_c(const ast_node &node, const type_expression &type, std::vector<register_number> &registers, const bool can_be_replaced) {
+    void argument_emitter::emit_for_c(const ast_node &node, const type_expression &written_type, std::vector<register_number> &registers, const bool can_be_replaced) {
+        const auto type = type_checker::get_exchanged_type(written_type);
+
         if (type.is_dynamic_array()) {
             //C does not get the length
             registers.push_back(array_reference_emitter(p_context).emit(node).address);

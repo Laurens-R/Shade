@@ -132,7 +132,7 @@ TEST(increment, errors) {
         {"++ ++i;", error("3:1", not_assignable)},
         {"++-i;", error("3:1", not_assignable)},
         {"i32(i)++;", error("3:7", not_assignable)},
-        {"length(items)++;", error("3:14", not_assignable)},
+        {"lengthof(items)++;", error("3:16", not_assignable)},
         {"(c ? i : j)++;", error("3:12", not_assignable)},
         {"(c ? v : w).x++;", error("3:14", not_assignable)},
         {"{ 1 }[0]++;", ""},

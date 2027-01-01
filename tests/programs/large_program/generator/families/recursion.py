@@ -14,10 +14,10 @@ def recursion(m):
         m.add(
             '',
             'func %s(string left, string made, ref collections::list<string> all) {' % f,
-            '    if (!length(left)) { all.add(made); return; }',
+            '    if (!lengthof(left)) { all.add(made); return; }',
             '',
-            '    for (u64 i = 0; i < length(left); i++) {',
-            '        %s(substring(left, 0, i) + substring(left, i + 1, length(left) - i - 1), made + left[i], all);' % f,
+            '    for (u64 i = 0; i < lengthof(left); i++) {',
+            '        %s(substring(left, 0, i) + substring(left, i + 1, lengthof(left) - i - 1), made + left[i], all);' % f,
             '    }',
             '}'
         )

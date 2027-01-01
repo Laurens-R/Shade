@@ -41,3 +41,11 @@ func sqrt(ref f64 x) -> f64;
 constructor(i32 a) { this.x = a; }
 // <----------- storage.type.shade
 //                   ^^^^ variable.language.shade
+
+@alias(simd128<f32>)
+// <- punctuation.definition.decorator.shade
+//^^^^ entity.name.function.decorator.shade
+//     ^^^^^^^ support.type.shade
+//             ^^^ support.type.shade
+struct vec4 { f32 x; f32 y; f32 z; f32 w; }
+// <- storage.type.shade

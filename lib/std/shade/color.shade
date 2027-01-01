@@ -9,7 +9,7 @@ module std {
             u8 b;
             u8 a;
 
-
+            @macro
             constructor() {
                 r = 0;
                 g = 0;
@@ -17,7 +17,8 @@ module std {
                 a = 0;
             }
 
-            constructor(u8 r, u8 g, u8 b, u8 a) {
+            @macro
+            constructor(const u8 r, const u8 g, const u8 b, const u8 a) {
                 this.r = r;
                 this.g = g;
                 this.b = b;
@@ -26,14 +27,12 @@ module std {
 
             @macro
             func to_color_rgba_f32() -> color_rgba_f32 {
-                color_rgba_f32 result;
-
-                result.r = rgba_conversion_factor * r;
-                result.g = rgba_conversion_factor * g;
-                result.b = rgba_conversion_factor * b;
-                result.a = rgba_conversion_factor * a;
-
-                return result;
+                return color_rgba_f32(
+                    rgba_conversion_factor * r,
+                    rgba_conversion_factor * g,
+                    rgba_conversion_factor * b,
+                    rgba_conversion_factor * a
+                );
             }
         }
 
@@ -44,15 +43,24 @@ module std {
             f32 a;
 
             @macro
+            constructor() {
+                r = 0.0;
+                g = 0.0;
+                b = 0.0;
+                a = 0.0;
+            }
+
+            @macro
+            constructor(const f32 r, const f32 g, const f32 b, const f32 a) {
+                this.r = r;
+                this.g = g;
+                this.b = b;
+                this.a = a;
+            }
+
+            @macro
             func to_color_rgba() -> color_rgba {
-                color_rgba result;
-
-                result.r = r * 255;
-                result.g = g * 255;
-                result.b = b * 255;
-                result.a = a * 255;
-
-                return result;
+                return color_rgba(r * 255, g * 255, b * 255, a * 255);
             }
         }
 

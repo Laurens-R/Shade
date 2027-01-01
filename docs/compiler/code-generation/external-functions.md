@@ -37,7 +37,7 @@ An `external_function` has:
 
 A `function_declaration` contains types as text, such as `i32` or `const ref string`. That is the [name of a type](../type-checker.md) in the compiler, with the full path of everything in it. The runtime makes the same text for a C++ type, and compares the two. `const` before a parameter or result that is a copy is left out, because the caller does not notice it: it has a copy of its own. That also holds for one with a function type, and for the parameters and results in a function type at any depth: `const ref func(const i32) -> const i32` becomes `ref func(i32) -> i32`. A result such as `const ref point`, `const ptr i32` or `const i32[]` keeps its `const`, because that is about what it refers to.
 
-The program also gets a list of **functions for the host**: the declaration and the number of each function that [`find_function`](../../runtime/host-interface.md#calling-shade) can find. A `private` function, a function in a private module, a method, a lambda and a template are not in the list.
+The program also gets a list of **functions for the host**: the declaration and the number of each function that [`find_function`](../../runtime/host-interface.md#calling-shade) can find. A `private` function, a function in a private module, a method, a lambda and a template are not in the list. In a release build, the list only has the functions that [are still there](../optimizer.md#what-the-host-loses).
 
 The types of a `c_signature` are `i8` to `i64`, `u8` to `u64`, `f32`, `f64` and `bool`. A register has no sign, but C needs it for small integers.
 
@@ -52,7 +52,7 @@ The types of a `c_signature` are `i8` to `i64`, `u8` to `u64`, `f32`, `f64` and 
 
 ## In the emitter
 
-`function_call_emitter` emits the arguments from left to right, as for [every call](translation.md#calls), followed by `call_external`. `definition_numbers` gives each external function its number. All of them are in the bytecode, also those that are never called, because the host must supply them.
+`function_call_emitter` emits the arguments from left to right, as for [every call](translation.md#calls), followed by `call_external`. `definition_numbers` gives each external function its number. The emitter puts all of them in the bytecode, also those that are never called, because the host must supply them. In a release build, the optimizer removes the [C functions without a call](../optimizer.md#7-functions-without-a-use).
 
 `function_declarations` makes the declaration of a function, for both lists.
 

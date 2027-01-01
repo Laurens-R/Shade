@@ -60,11 +60,15 @@ namespace shade {
 
         //a reference to a value, such as the result of a call, is not a new value
         if (type_translator::get_address_level(*node.related_type_expression) == 0) {
+            //this can be an alias of which the target has the original type, or the other way around
+            const auto &value_type = *node.related_type_expression;
+
             switch (node.type) {
-                case ast_node_types::array_list: return array_list_emitter(p_context).emit(node, type, address);
+                case ast_node_types::array_list: return array_list_emitter(p_context).emit(node, value_type, address);
+                case ast_node_types::conversion: return emit_in_memory(node.get_child_node(0), type, address);
                 case ast_node_types::function_call: static_cast<void>(function_call_emitter(p_context).emit(node, address)); return;
-                case ast_node_types::initializer_list: return initializer_list_emitter(p_context).emit(node, type, address);
-                case ast_node_types::zero_value: return zero_value_emitter(p_context).emit_in_memory(type, address, function_context::get_position(*node.token));
+                case ast_node_types::initializer_list: return initializer_list_emitter(p_context).emit(node, value_type, address);
+                case ast_node_types::zero_value: return zero_value_emitter(p_context).emit_in_memory(value_type, address, function_context::get_position(*node.token));
                 case ast_node_types::conditional_expression:
                     conditional_expression_emitter(p_context).emit_branches(node, [&](const ast_node &branch) { emit_in_memory(branch, type, address); });
                     return;
@@ -95,6 +99,8 @@ namespace shade {
             }
 
             store(address, reference_emitter(p_context).emit(node, type));
+        } else if (function_call_emitter::is_constructor_call(node)) {
+            static_cast<void>(function_call_emitter(p_context).emit(node, address));
         } else {
             store(address, {p_context.expressions.emit_register(node)});
         }

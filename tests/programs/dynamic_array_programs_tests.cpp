@@ -56,33 +56,33 @@ func look(const ref file[] files) -> i32 { add(files[0].id); return files[0].id;
 }
 
 TEST(dynamic_array_programs, new_arrays) {
-    expect_order_of_statements("owned i32[] a := i32[3]; add(i32(length(a))); add(a[0] + a[1] + a[2]); a[1] = 4; a[2] = a[1] + 1; add(a[1]); add(a[2]);", 3045);
-    expect_order_of_statements("i32 n = 0; owned i32[] a := i32[n]; add(i32(length(a)) + 1); add(a :== null ? 1 : 2); owned i32[] b := i32[n]; add(a :== b ? 1 : 2);", 122);
+    expect_order_of_statements("owned i32[] a := i32[3]; add(i32(lengthof(a))); add(a[0] + a[1] + a[2]); a[1] = 4; a[2] = a[1] + 1; add(a[1]); add(a[2]);", 3045);
+    expect_order_of_statements("i32 n = 0; owned i32[] a := i32[n]; add(i32(lengthof(a)) + 1); add(a :== null ? 1 : 2); owned i32[] b := i32[n]; add(a :== b ? 1 : 2);", 122);
     expect_order_of_statements("owned i32[] a; add(a :== null ? 1 : 2); if (a) { add(3); } a := i32[1]; if (a) { add(4); }", 14);
-    expect_order_of_statements("u8 n = 200; owned u8[] a := u8[n]; add(length(a) == 200 ? 1 : 2); i64 m = 3; owned f64[] b := f64[m]; b[2] = 1.5; add(b[2] == 1.5 && b[1] == 0.0 ? 1 : 2);", 11);
+    expect_order_of_statements("u8 n = 200; owned u8[] a := u8[n]; add(lengthof(a) == 200 ? 1 : 2); i64 m = 3; owned f64[] b := f64[m]; b[2] = 1.5; add(b[2] == 1.5 && b[1] == 0.0 ? 1 : 2);", 11);
     expect_order_of_statements("add((i32[4])[2] + 1); i32[3];", 1);
-    expect_order_of_statements("owned i32[] a := { 1, 2, 3 }; add(a[0]); add(a[2]); add(i32(length(a)));", 133);
+    expect_order_of_statements("owned i32[] a := { 1, 2, 3 }; add(a[0]); add(a[2]); add(i32(lengthof(a)));", 133);
 }
 
 TEST(dynamic_array_programs, zero_value_of_the_elements) {
     expect_order("enum level { low = 3, high = 5 } func test() { owned level[] a := level[2]; add(a[1] == level::low ? 1 : 2); }", 1);
     expect_order("struct point { i32 x = 4; i32 y; } func test() { i32 n = 3; owned point[] a := point[n]; add(a[0].x); add(a[2].x); add(a[2].y); }", 440);
     expect_order("i32 count; struct item { i32 id; constructor() { ++count; id = count; } destructor() { add(id); } } func test() { i32 n = 3; owned item[] a := item[n]; add(a[0].id); add(5); }", 15321);
-    expect_order("i32 count; struct item { constructor() { ++count; } } func test() { i32 n = 3; owned item[] a := item[n]; add(count); add(i32(length(a))); }", 33);
+    expect_order("i32 count; struct item { constructor() { ++count; } } func test() { i32 n = 3; owned item[] a := item[n]; add(count); add(i32(lengthof(a))); }", 33);
     expect_order("i32 count; struct item { i32 id; constructor() { ++count; id = count; } destructor() { add(id); } } func test() { i32 n = 2; owned item[][2] a := item[n][2]; add(a[1][0].id); }", 34321);
 }
 
 TEST(dynamic_array_programs, rows) {
-    expect_order_of_statements("i32 n = 2; i32 m = 3; owned i32[][] a := i32[n][m]; a[0][2] = 4; a[1][0] = 5; add(i32(length(a))); add(i32(length(a[1]))); add(a[0][2]); add(a[1][0]); add(a[1][2]);", 23450);
-    expect_order_of_statements("i32 n = 2; owned i32[][4] a := i32[n][4]; a[1][3] = 6; add(i32(length(a))); add(i32(length(a[0]))); add(a[1][3]); add(a[0][3]);", 2460);
-    expect_order_of_statements("i32 n = 3; owned i32[][] a := i32[n][]; add(a[2] :== null ? 1 : 2); a[0] := { 1, 2, 3 }; a[1] := i32[5]; i32[] row := a[0]; row[1] = 9; add(a[0][1]); add(i32(length(a[1]))); a[0] := null; add(a[0] :== null ? 1 : 2);", 1951);
-    expect_order_of_statements("i32 n = 2; i32 m = 3; owned i32[][4][] a := i32[n][4][m]; a[1][3][2] = 7; add(a[1][3][2]); add(i32(length(a[0]))); add(i32(length(a[0][0])));", 743);
-    expect_order_of_statements("i32 n = 0; owned i32[][] a := i32[n][n]; add(i32(length(a)) + 1); owned i32[][] b := i32[2][n]; add(i32(length(b[1])) + 2);", 12);
-    expect_order_of_statements("i32 n = 2; owned i32[][][] a := i32[n][n + 1][n + 2]; a[1][2][3] = 8; add(a[1][2][3]); add(i32(length(a[0][0])));", 84);
+    expect_order_of_statements("i32 n = 2; i32 m = 3; owned i32[][] a := i32[n][m]; a[0][2] = 4; a[1][0] = 5; add(i32(lengthof(a))); add(i32(lengthof(a[1]))); add(a[0][2]); add(a[1][0]); add(a[1][2]);", 23450);
+    expect_order_of_statements("i32 n = 2; owned i32[][4] a := i32[n][4]; a[1][3] = 6; add(i32(lengthof(a))); add(i32(lengthof(a[0]))); add(a[1][3]); add(a[0][3]);", 2460);
+    expect_order_of_statements("i32 n = 3; owned i32[][] a := i32[n][]; add(a[2] :== null ? 1 : 2); a[0] := { 1, 2, 3 }; a[1] := i32[5]; i32[] row := a[0]; row[1] = 9; add(a[0][1]); add(i32(lengthof(a[1]))); a[0] := null; add(a[0] :== null ? 1 : 2);", 1951);
+    expect_order_of_statements("i32 n = 2; i32 m = 3; owned i32[][4][] a := i32[n][4][m]; a[1][3][2] = 7; add(a[1][3][2]); add(i32(lengthof(a[0]))); add(i32(lengthof(a[0][0])));", 743);
+    expect_order_of_statements("i32 n = 0; owned i32[][] a := i32[n][n]; add(i32(lengthof(a)) + 1); owned i32[][] b := i32[2][n]; add(i32(lengthof(b[1])) + 2);", 12);
+    expect_order_of_statements("i32 n = 2; owned i32[][][] a := i32[n][n + 1][n + 2]; a[1][2][3] = 8; add(a[1][2][3]); add(i32(lengthof(a[0][0])));", 84);
 }
 
 TEST(dynamic_array_programs, sizes_are_calculated_once_and_in_order) {
-    expect_order("func size(i32 n) -> i32 { add(n); return n; } func test() { owned i32[][] a := i32[size(3)][size(2)]; add(i32(length(a[2]))); }", 322);
+    expect_order("func size(i32 n) -> i32 { add(n); return n; } func test() { owned i32[][] a := i32[size(3)][size(2)]; add(i32(lengthof(a[2]))); }", 322);
 }
 
 TEST(dynamic_array_programs, invalid_sizes) {
@@ -122,7 +122,7 @@ TEST(dynamic_array_programs, bounds) {
 
 TEST(dynamic_array_programs, null) {
     expect_error_of_statements("i32[] a; a[0];", is_null);
-    expect_error_of_statements("i32[] a; length(a);", is_null);
+    expect_error_of_statements("i32[] a; lengthof(a);", is_null);
     expect_error_of_statements("i32[] a; foreach (i32 x in a) { }", is_null);
     expect_error_of_statements("i32[] a; i32[2] b; a = b;", is_null);
     expect_error_of_statements("i32[] a; i32[2] b; b = a;", is_null);
@@ -134,25 +134,25 @@ TEST(dynamic_array_programs, null) {
 }
 
 TEST(dynamic_array_programs, reference_to_another_array) {
-    expect_order_of_statements("i32[5] values; i32[] all := values; all[4] = 3; add(values[4]); add(i32(length(all)));", 35);
-    expect_order_of_statements("owned i32[] a <- make(3); i32[] b := a; b[0] = 7; add(a[0]); add(b :== a ? 1 : 2); i32[2] c = { 8, 9 }; b := c; add(b[1]); add(i32(length(b))); add(a[2]);", 71923);
-    expect_order_of_statements("i32[3][2] grid; i32[] row := grid[1]; row[0] = 5; add(grid[1][0]); i32[][2] rows := grid; add(rows[1][0]); add(i32(length(rows)));", 553);
+    expect_order_of_statements("i32[5] values; i32[] all := values; all[4] = 3; add(values[4]); add(i32(lengthof(all)));", 35);
+    expect_order_of_statements("owned i32[] a <- make(3); i32[] b := a; b[0] = 7; add(a[0]); add(b :== a ? 1 : 2); i32[2] c = { 8, 9 }; b := c; add(b[1]); add(i32(lengthof(b))); add(a[2]);", 71923);
+    expect_order_of_statements("i32[3][2] grid; i32[] row := grid[1]; row[0] = 5; add(grid[1][0]); i32[][2] rows := grid; add(rows[1][0]); add(i32(lengthof(rows)));", 553);
     expect_order("struct view { i32[] items; } func test() { owned i32[] a <- make(4); view v = { items := a }; add(v.items[3]); view w = v; w.items := null; add(v.items :== null ? 1 : 2); add(sum(v.items)); }", 430);
-    expect_order("i32[3] numbers; i32[] shared; func set() { shared := numbers; shared[1] = 4; } func test() { set(); add(numbers[1]); add(i32(length(shared))); }", 43);
+    expect_order("i32[3] numbers; i32[] shared; func set() { shared := numbers; shared[1] = 4; } func test() { set(); add(numbers[1]); add(i32(lengthof(shared))); }", 43);
 }
 
 TEST(dynamic_array_programs, conditional_expression) {
-    expect_order("func pick(bool c) { owned i32[] a <- make(2); i32[3] b = { 7, 8, 9 }; i32[] d := b; i32[] e := c ? a : d; add(e[1]); add(i32(length(c ? d : a))); add(sum(c ? a : null)); } func test() { pick(true); }", 233);
-    expect_order("func test() { bool c = order == 0; owned i32[] a <- c ? make(2) : i32[5]; add(i32(length(a))); a <- c ? null : make(1); add(a :== null ? 1 : 2); owned i32[] b <- make(4); a <- c ? b : make(9); add(i32(length(a))); add(sum(c ? make(3) : make(1))); }", 2146);
+    expect_order("func pick(bool c) { owned i32[] a <- make(2); i32[3] b = { 7, 8, 9 }; i32[] d := b; i32[] e := c ? a : d; add(e[1]); add(i32(lengthof(c ? d : a))); add(sum(c ? a : null)); } func test() { pick(true); }", 233);
+    expect_order("func test() { bool c = order == 0; owned i32[] a <- c ? make(2) : i32[5]; add(i32(lengthof(a))); a <- c ? null : make(1); add(a :== null ? 1 : 2); owned i32[] b <- make(4); a <- c ? b : make(9); add(i32(lengthof(a))); add(sum(c ? make(3) : make(1))); }", 2146);
     expect_order("func test() { bool c = order == 0; add(look(c ? make_files(1, 2) : make_files(3, 4))); add(5); owned ref file[] a <- make_files(6, 7); add(look(a)); }", 112156676);
 }
 
 TEST(dynamic_array_programs, parameters_and_results) {
-    expect_order_of_statements("owned i32[] a <- make(3); add(sum(a)); add(sum({ 1, 2 })); add(sum(i32[4])); add(sum(make(2))); add(i32(length(make(5)))); i32[2] b = { 4, 5 }; add(sum(b)); make(3);", 630359);
-    expect_order("func take(owned i32[] a) -> i32 { return i32(length(a)); } func test() { owned i32[] a <- make(3); add(take(<- a)); add(take(make(4))); add(take({ 1, 2 })); add(take(i32[1])); }", 3421);
+    expect_order_of_statements("owned i32[] a <- make(3); add(sum(a)); add(sum({ 1, 2 })); add(sum(i32[4])); add(sum(make(2))); add(i32(lengthof(make(5)))); i32[2] b = { 4, 5 }; add(sum(b)); make(3);", 630359);
+    expect_order("func take(owned i32[] a) -> i32 { return i32(lengthof(a)); } func test() { owned i32[] a <- make(3); add(take(<- a)); add(take(make(4))); add(take({ 1, 2 })); add(take(i32[1])); }", 3421);
     expect_order("func take(owned ref file[] a) { add(9); } func test() { owned ref file[] a <- make_files(1, 2); take(<- a); add(8); take({ new file(3) }); take(null); }", 9218939);
     expect_order("func through(owned ref file[] a) -> owned ref file[] { return a; } func test() { owned ref file[] a <- through(make_files(1, 2)); add(3); }", 321);
-    expect_order("struct list { owned i32[] items; func get() -> i32[] { return items; } func size() -> u64 { return length(items); } } func test() { list l = { items <- make(4) }; l.get()[2] = 9; add(l.items[2]); add(i32(l.size())); }", 94);
+    expect_order("struct list { owned i32[] items; func get() -> i32[] { return items; } func size() -> u64 { return lengthof(items); } } func test() { list l = { items <- make(4) }; l.get()[2] = 9; add(l.items[2]); add(i32(l.size())); }", 94);
     expect_order("func get(i32[] a := { 1, 2, 3 }) -> i32 { return sum(a); } func test() { add(get()); add(get({ 1 })); }", 61);
 }
 
@@ -200,7 +200,7 @@ TEST(dynamic_array_programs, replacing) {
     expect_order_of_statements("owned file[] a <- make_values(1, 2); a[0] = file(3); add(9); a[1] <- file(4); add(8);", 192843);
     //what the new array needs is calculated before the old one is released
     expect_order_of_statements("owned ref file[] a <- make_files(1, 2); a := { new file(a[1].id + 3) }; add(9);", 2195);
-    expect_order_of_statements("owned ref file[] a <- make_files(1, 2); a := owned ref file[length(a)]; add(i32(length(a))); a <- make_files(3, 4); add(9);", 212943);
+    expect_order_of_statements("owned ref file[] a <- make_files(1, 2); a := owned ref file[lengthof(a)]; add(i32(lengthof(a))); a <- make_files(3, 4); add(9);", 212943);
     expect_order_of_statements("shelf s = { files <- make_files(1, 2), values := null }; s.files <- make_files(3, 4); add(9); s = { files := null, values <- make_values(5, 6) }; add(8);", 21943865);
 }
 
@@ -327,15 +327,15 @@ TEST(dynamic_array_programs, temporary_arrays) {
     expect_order_of_statements("make_files(1, 2); add(9); make_values(3, 4); add(8); add(make_files(5, 6)[1].id);", 219438665);
     expect_order_of_statements("add(look(make_files(1, 2))); add(9); look({ file(3), file(4) }); add(8);", 112193843);
     expect_order("func total(const file[] files) -> i32 { add(9); return files[0].id + files[1].id; } func test() { add(total({ file(3), file(4) })); add(total(make_values(1, 2))); }", 97439321);
-    expect_order("func deep(const i32[][] rows) -> i32 { i32 total = 0; foreach (const i32[] row in rows) { total += i32(length(row)); } return total; } func test() { add(deep({ { 1, 2 }, { 3 }, i32[4] })); add(deep({ })); }", 70);
-    expect_order_of_statements("for (i32 i = 0; i < 2; ++i) { bool c = i == 0 && length(make_files(1, 2)) == 2 && look(make_values(3, 4)[0].id == 3 ? make_files(5, 6) : null) == 5; add(c ? 9 : 8); }", 565432198);
+    expect_order("func deep(const i32[][] rows) -> i32 { i32 total = 0; foreach (const i32[] row in rows) { total += i32(lengthof(row)); } return total; } func test() { add(deep({ { 1, 2 }, { 3 }, i32[4] })); add(deep({ })); }", 70);
+    expect_order_of_statements("for (i32 i = 0; i < 2; ++i) { bool c = i == 0 && lengthof(make_files(1, 2)) == 2 && look(make_values(3, 4)[0].id == 3 ? make_files(5, 6) : null) == 5; add(c ? 9 : 8); }", 565432198);
     expect_order_of_statements("const ref file f := make_files(1, 2)[0]; add(f.id); add(9);", 1921);
-    expect_order_of_statements("if (length(make_files(1, 2)) == 2) { add(9); }", 219);
-    expect_order_of_statements("i32 i = 0; while (i < 2 && length(make_files(1, 2)) == 2) { ++i; add(9); }", 219219);
+    expect_order_of_statements("if (lengthof(make_files(1, 2)) == 2) { add(9); }", 219);
+    expect_order_of_statements("i32 i = 0; while (i < 2 && lengthof(make_files(1, 2)) == 2) { ++i; add(9); }", 219219);
 }
 
 TEST(dynamic_array_programs, elements_without_bytes) {
-    expect_order("struct mark { destructor() { add(4); } } func test() { i32 n = 3; owned mark[] a := mark[n]; add(i32(length(a))); foreach (ref mark m in a) { add(1); } a[2] = mark { }; add(5); }", 311145444);
+    expect_order("struct mark { destructor() { add(4); } } func test() { i32 n = 3; owned mark[] a := mark[n]; add(i32(lengthof(a))); foreach (ref mark m in a) { add(1); } a[2] = mark { }; add(5); }", 311145444);
 }
 
 TEST(dynamic_array_programs, fields_of_a_constructor) {
@@ -368,8 +368,8 @@ struct list<T> {
     i32 count;
 
     func add(T value) {
-        if (u64(count) == length(items)) {
-            owned T[] bigger := T[length(items) * 2 + 1];
+        if (u64(count) == lengthof(items)) {
+            owned T[] bigger := T[lengthof(items) * 2 + 1];
             for (i32 i = 0; i < count; ++i) { bigger[i] <- items[i]; }
             items <- bigger;
         }
@@ -411,10 +411,10 @@ TEST(dynamic_array_programs, foreach_loops) {
     expect_order_of_statements("foreach (ref file f in make_files(1, 2)) { add(f.id); break; } add(9);", 1219);
     expect_order_of_statements("foreach (ref file f in { file(1), file(2) }) { if (f.id == 1) { continue; } add(f.id); } add(9);", 2219);
     expect_order("func find() -> i32 { foreach (ref file f in make_files(1, 2)) { return f.id; } return 0; } func test() { add(find()); }", 211);
-    expect_order_of_statements("owned i32[][] a := { { 1, 2 }, { }, { 3 } }; foreach (const i32[] row in a) { foreach (i32 x in row) { add(x); } add(i32(length(row))); }", 122031);
+    expect_order_of_statements("owned i32[][] a := { { 1, 2 }, { }, { 3 } }; foreach (const i32[] row in a) { foreach (i32 x in row) { add(x); } add(i32(lengthof(row))); }", 122031);
     expect_order_of_statements("owned ref file[][] a := { { new file(1), new file(2) }, { new file(3) } }; foreach (const ref file[] row in a) { foreach (const ref file f in row) { if (f.id == 2) { break; } add(f.id); } } add(9); foreach (ref file f in a[1]) { add(f.id); }", 1393321);
     expect_order_of_statements("bool c = order == 0; owned i32[] a <- make(2); foreach (i32 x in c ? a : null) { add(x); } foreach (i32 x in c ? make(3) : a) { add(x); }", 12123);
-    expect_order_of_statements("i32[2][3] grid = { { 1, 2, 3 }, { 4, 5, 6 } }; foreach (i32[] row in grid) { add(row[2]); add(i32(length(row))); } owned i32[][] a := { { 7, 8 } }; foreach (i32[2] row in a) { add(row[1]); }", 33638);
+    expect_order_of_statements("i32[2][3] grid = { { 1, 2, 3 }, { 4, 5, 6 } }; foreach (i32[] row in grid) { add(row[2]); add(i32(lengthof(row))); } owned i32[][] a := { { 7, 8 } }; foreach (i32[2] row in a) { add(row[1]); }", 33638);
     expect_error_of_statements("owned i32[][] a := { { 7, 8 } }; foreach (i32[3] row in a) { }", different);
 }
 
@@ -528,7 +528,7 @@ struct node {
 }
 )";
 
-    expect_order(std::string(node) + "func test() { node a; add(a.id); add(i32(length(a.next)) + 1); add(i32(length(a.others)) + 1); add(i32(length(a.pairs)) + 1); }", 3111);
-    expect_order(std::string(node) + "func test() { owned node[] a := node[2]; a[1].next := node[1]; add(a[1].next[0].id); add(i32(length(a[1].next[0].next)) + 1); add(i32(length(a[0].next)) + 1); }", 311);
-    expect_order_of_statements("owned i32[] a := i32[0]; add(i32(length(a)) + 1); add(a :== null ? 1 : 2);", 12);
+    expect_order(std::string(node) + "func test() { node a; add(a.id); add(i32(lengthof(a.next)) + 1); add(i32(lengthof(a.others)) + 1); add(i32(lengthof(a.pairs)) + 1); }", 3111);
+    expect_order(std::string(node) + "func test() { owned node[] a := node[2]; a[1].next := node[1]; add(a[1].next[0].id); add(i32(lengthof(a[1].next[0].next)) + 1); add(i32(lengthof(a[0].next)) + 1); }", 311);
+    expect_order_of_statements("owned i32[] a := i32[0]; add(i32(lengthof(a)) + 1); add(a :== null ? 1 : 2);", 12);
 }

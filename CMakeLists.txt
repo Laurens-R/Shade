@@ -237,6 +237,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/lang/path_utils.cpp
         compiler/frontend/parser/parsing/attribute_parser.cpp
         compiler/frontend/parser/parsing/attribute_parser.hpp
+        compiler/frontend/parser/parsing/attributes/alias_attribute.cpp
+        compiler/frontend/parser/parsing/attributes/alias_attribute.hpp
         compiler/frontend/parser/parsing/attributes/all_attributes.hpp
         compiler/frontend/parser/parsing/attributes/attribute_context.hpp
         compiler/frontend/parser/parsing/attributes/attribute_properties.hpp
@@ -1156,6 +1158,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/optimize/variables/joined_parts_tests.cpp
         tests/optimize/variables/slot_remover_tests.cpp
         tests/optimize/variables/slot_uses_tests.cpp
+        tests/emit/alias_emitter_tests.cpp
         tests/emit/array_copy_emitter_tests.cpp
         tests/emit/array_reference_emitter_tests.cpp
         tests/emit/bytecode_limit_check_tests.cpp
@@ -1198,6 +1201,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/compiler/compiler_tests.cpp
         tests/programs/added_numbers.hpp
         tests/programs/algorithm_programs_tests.cpp
+        tests/programs/alias_programs_tests.cpp
         tests/programs/array_programs_tests.cpp
         tests/programs/constructor_programs_tests.cpp
         tests/programs/destructor_programs_tests.cpp
@@ -1402,6 +1406,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/struct_parser_tests.cpp
         tests/parser/same_name_struct_tests.cpp
         tests/parser/constructor_tests.cpp
+        tests/parser/generic_alias_tests.cpp
         tests/parser/initializer_list_tests.cpp
         tests/parser/allocation_tests.cpp
         tests/parser/new_array_tests.cpp
@@ -1411,6 +1416,8 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/conditional_expression_tests.cpp
         tests/parser/increment_tests.cpp
         tests/parser/simd_array_calculation_tests.cpp
+        tests/parser/alias_array_tests.cpp
+        tests/parser/alias_expression_tests.cpp
         tests/parser/simd_expression_tests.cpp
         tests/parser/simd_type_tests.cpp
         tests/parser/sizeof_tests.cpp
@@ -1446,6 +1453,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/private_declaration_tests.cpp
         tests/parser/assignment_tests.cpp
         tests/parser/attribute_tests.cpp
+        tests/parser/attributes/alias_attribute_tests.cpp
         tests/parser/attributes/attribute_parser_tests.cpp
         tests/parser/attributes/attribute_target_tests.cpp
         tests/parser/attributes/macro_attribute_tests.cpp

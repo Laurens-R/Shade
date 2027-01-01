@@ -15,6 +15,7 @@
 #include "../../meta/type_expression.hpp"
 #include "../calls/argument_emitter.hpp"
 #include "../function_context.hpp"
+#include "../simd/simd_list_emitter.hpp"
 #include "../type_translator.hpp"
 #include "element_loop.hpp"
 #include "field_value_emitter.hpp"
@@ -76,9 +77,20 @@ namespace shade {
         element_loop(p_context).emit([length] { return length; }, [&](const register_number index) { emit_element(element_type, address, index, position); });
     }
 
-    register_number zero_value_emitter::emit(const type_expression &type) {
+    register_number zero_value_emitter::emit(const type_expression &type, const source_position &position) {
         auto &constants = p_context.builder.constants;
         const auto value_type = type_translator::get_type(type);
+
+        if (!is_cleared(type) && type.type->is_struct) {
+            if (type.type->find_constructors().empty()) {
+                return simd_list_emitter(p_context).emit_fields(type, nullptr);
+            }
+
+            const auto address = p_context.add_temporary(type);
+            emit_struct(type, address, position);
+
+            return p_context.builder.memory.load(value_type, address);
+        }
 
         if (is_simd(value_type)) {
             return p_context.builder.simd.constant(value_type, simd_data::create_repeated_row(value_type, 0));
@@ -97,7 +109,7 @@ namespace shade {
         auto &builder = p_context.builder;
 
         if (type_translator::get_storage(type) == storage_kind::one_register) {
-            builder.memory.store(address, emit(type));
+            builder.memory.store(address, emit(type, position));
             return;
         }
 

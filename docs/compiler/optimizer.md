@@ -54,12 +54,12 @@ class bytecode_optimizer {
 
 ## Rules for every pass
 
-A *pass* is one kind of change to a function. The result of the program must be [the same without it](code-generation.md#steps). The only exception is [how deep calls can go](#1-calls-replaced-by-the-function).
+A *pass* is one kind of change to a function. The result of the program must be [the same without it](code-generation.md#steps). There are two exceptions: [how deep calls can go](#1-calls-replaced-by-the-function), and [what the host can find and create](#what-the-host-loses).
 
 ### What a program can notice
 
 - **Runtime errors.** The first error stays the same, with the same file and line. A check never moves to a place before another effect, and never to a path that did not have it.
-- **Memory.** A `store` keeps its place relative to checks, calls and `exit`, because the host can see that memory after an error. The only exception is a [slot that nothing else can reach](#2-variables-in-registers).
+- **Memory.** A `store` keeps its place relative to checks, calls and `exit`, because the host can see that memory after an error. The only exception is a [slot that nothing else can reach](#2-variables-in-registers). A `store` that is [overwritten](#stores-that-are-overwritten) before the next check, call or end of the block can be removed, because nobody can see its value.
 - **Calls.** The host can do anything in a call, also call Shade again. After it, all memory that can be reached can have changed.
 - **Memory of the runtime.** Requests for blocks are not removed, added or moved: the host can [see and limit](../runtime/memory.md#showing-and-limiting-memory) them.
 - **Loops without an end.** A loop is not removed because it has no effect. It could run forever.
@@ -94,7 +94,7 @@ The functions are optimized in the order of their calls: a function comes after 
 | 4 | [Equal calculations and checks](#4-equal-calculations-and-checks) | `repeated` |
 | 5 | [Counting of texts](#5-counting-of-texts) | `texts` |
 | 6 | [Code without a use](#6-code-without-a-use) | `unused` |
-| 7 | [Functions without a use](#7-functions-without-a-use), once for the program | `unused` |
+| 7 | [Functions without a use](#7-functions-without-a-use), for the whole program: before pass 1, and again after pass 6 of the last function | `unused` |
 
 ## Files
 
@@ -106,6 +106,7 @@ The functions are optimized in the order of their calls: a function comes after 
 | | `function_rewriter` | Shared by all passes: replaces registers, and gives the registers, blocks, slots, operands and positions that are left new numbers without gaps |
 | | `instruction_effects`, `function_references` | What an instruction does, and which functions something refers to |
 | | `register_definitions`, `register_replacements` | The instruction that gives a register, and which register is used instead of another one |
+| | `memory_places` | Which bytes an instruction reads or writes, and whether two places can overlap. `load_reuser` and `overwritten_store_remover` use it. |
 | | `joined_comparison` | Whether the backend can make one operation of a comparison and the `branch` or `select` after it |
 | | `instruction_removals`, `added_constants` | Instructions that a pass removes, and constants that it adds |
 | `calls` | `call_order` | The order of the functions, and which ones call each other in a circle. `circle_finder` in `shared/utils` finds the circles, because the [code analysis](code-analysis.md#macros-that-call-themselves) needs them too. |
@@ -137,9 +138,12 @@ The functions are optimized in the order of their calls: a function comes after 
 | | `known_check_remover` | A check that can never fail because of its operands |
 | `texts` | `text_count_remover` | Pairs of "share a text" and "release a text" |
 | `unused` | `unused_code_remover` | Instructions and block parameters |
+| | `overwritten_store_remover` | Writes to memory that is written again before something can read it |
 | | `unused_slot_remover` | Slots that nothing reads, with their `store`s |
 | | `unused_function_remover` | Functions |
-| | `unused_data_remover` | Texts, signatures and rows of [SIMD data](code-generation/simd.md#simd-data) |
+| | `exchanged_types` | The types that the program can still exchange with the host |
+| | `unused_variable_remover` | Variables of modules that nothing reads, with their `store`s |
+| | `unused_data_remover` | Texts, signatures, C functions and rows of [SIMD data](code-generation/simd.md#simd-data) |
 
 The classes in `values` and `repeated` look at one instruction at a time. `value_simplifier` and `repetition_remover` go through the function once and ask each of them, so that separate files do not mean separate walks.
 
@@ -203,7 +207,7 @@ A function with [`@macro`](../language/attributes.md#macros) has the property [`
 - The pass adds up the macros of a caller before it replaces the first call. An ordinary function that comes earlier in the code can then not use their room.
 - Only a `call` that exists when this pass runs is replaced. One that [pass 3](#3-known-values-and-branches) makes out of a `call_address` stays, because it is a call of a function value in the source. It gives no warning.
 - The order of the functions already puts a macro in another macro before that one is copied. If each macro calls the previous one twice, the size doubles at each level, until a limit stops it.
-- The function itself is removed by [pass 7](#7-functions-without-a-use), unless something else still needs it, such as the host.
+- The function itself is removed by [pass 7](#7-functions-without-a-use), unless something else still needs it, such as its use as a value. A call in a function that is removed before pass 1 gives no warning.
 
 The code analysis reports a [macro that calls itself](code-analysis.md#macros-that-call-themselves). The bytecode can still have a circle that it does not report, through a lambda that is called where it is written. The macro is then part of a circle of calls, so all its calls stay, as for every other function, with a warning. A destructor makes no circle, because the function that releases a value gets the address of the step function.
 
@@ -311,17 +315,138 @@ The text still has the count that it had before the pair, so it exists until aft
 The pass starts with every instruction that a program can notice, and marks everything that these need. The rest is removed: instructions, block parameters with their arguments, and slots. Two variables of a loop that only need each other are therefore removed as well.
 
 - A `load` without a use is removed, and so is a call of a runtime function that [only reads](#changes-to-the-bytecode).
-- A `store` in a slot is removed if nothing reads that slot, and nothing else can reach it. This is done first, because the stored value can then be without a use as well.
+- A `store` in a slot is removed if nothing reads that slot, and nothing else can reach it. This is done before the rest, because the stored value can then be without a use as well.
+- A `store` that is [overwritten](#stores-that-are-overwritten) is removed before both, because its value or a slot that it reads can then be without a use.
+
+#### Stores that are overwritten
+
+A [constructor](code-generation/structs-and-references.md#constructors) first gives every field its default value or zero value, and then runs its body. If the body assigns the field, the first value is often never read:
+
+```shade
+@macro
+constructor() {
+    r = 0;
+    g = 0;
+    b = 0;
+    a = 0;
+}
+```
+
+If the fields are in a slot that [pass 2](#2-variables-in-registers) removes, nothing is left of this. In all other memory, such as that of an object made with `new`, an element of an array, or a slot that is used by `copy_memory`, each field is written twice. The same holds for the constructor itself, if one of its calls is not replaced.
+
+`overwritten_store_remover` removes a write if every byte of it is certainly written again before something can read it. This is known as *dead store elimination*. For this constructor, the result is:
+
+```text
+  block 0 (%0: address):
+    %1 = constant i8 0
+    %2 = offset_address %0, 1
+    %3 = offset_address %0, 2
+    %4 = offset_address %0, 3
+    store i8 %0, 0, %1
+    store i8 %2, 0, %1
+    store i8 %3, 0, %1
+    store i8 %4, 0, %1
+    return
+```
+
+The values play no part: the first `store` is also removed if the second one writes something else. The emitter keeps writing every field, because this can be expressed as a change to the bytecode, see [Where code is optimized](#where-code-is-optimized).
+
+The class goes through each block from the last instruction to the first. It remembers the *overwritten ranges*: the bytes that are written later in the block, before anything can read them. There are none at the end of a block, also not before a `return`.
+
+| Instruction | What happens |
+|---|---|
+| `store`, or `clear_memory` with a constant size | It is removed if all its bytes are in an overwritten range. Otherwise, its bytes become one. |
+| `copy_memory` with a constant size | The same for the bytes of its target. If it stays, the bytes of its source are then treated as those of a `load`. In this order, it is also right if the two overlap. |
+| `clear_memory` or `copy_memory` with another size | It stays, and its target adds nothing. The source of `copy_memory` counts as read, with an unknown size. |
+| `load` | The bytes that it can read are not overwritten anymore. |
+| a check, a call, or a runtime function that only reads | All ranges are forgotten. |
+| everything else | Nothing |
+
+- **Place.** A range has a start, a distance from it and a size. The start is the address that is left after every `offset_address` has been followed back, so it can also be an `element_address` with an unknown index. Two ranges can only be compared if they have the same register as their start.
+- **Joining.** Ranges with the same start that touch or overlap become one. A `clear_memory` of a complete struct is therefore removed if a `store` for each field follows. If there are bytes between the fields that nothing writes, it stays.
+- **Reading.** A `load` with the same start only takes its own bytes out of a range, so what is left of the range can still be used. A `load` with another start removes the whole range, unless `memory_places` is certain that the two are [in other memory](#what-a-pass-may-assume).
+- **Partly overwritten.** A write of which only some bytes are overwritten stays as it is. It is not made smaller.
+- **Number of ranges.** At most `maximum_overwritten_ranges` in `shared/limits.hpp` are remembered, because each instruction is compared with all of them. If there is no room, the oldest is forgotten. That is always safe, because a write then only stays. The first value is 32, as for `maximum_remembered_values`, and a [measurement](#measuring-overwritten-stores) decides.
+
+`memory_places` contains what `load_reuser` now does itself: following an address back, and deciding whether two places can overlap. It moves there, so that both classes use the same rules.
+
+The order matters. Passes 4 and 5 come first, because they remove a `load`, check or call that would otherwise stand between the two writes. `unused_slot_remover` comes after it, because a removed `copy_memory` can be the only one that read a slot.
+
+What stays:
+
+- **A check or call between the two writes.** In `constructor() { r = next(); }`, the called function could read `r`, and the host can see it if `next` gives an error.
+- **A field that must be released**, such as a `string`. Assigning it releases the old value, which is a `load` and a call.
+- **Writes in different blocks**, such as a field that is assigned in an `if`. See [Later](#later).
 
 ### 7. Functions without a use
 
-A function stays if it can be reached from one of these, through a `call` or `function_address`:
+Only what the program itself can reach stays. Every other function, method and constructor is removed, also if it is public. Nothing is kept for the host, or for code that could be added later, unless the source asks for it with [`@preserve`](../language/attributes.md#functions-that-stay). There is no option of the compiler for this: a release build always does it, and a debug build never does.
 
-- the start function and the end function
-- every function that the [host can call](../runtime/host-interface.md#calling-shade)
-- every function that another part of the [program](code-generation/bytecode.md#parts-of-a-program) refers to, such as a constructor in the description of a struct
+These are needed from the start:
 
-The others are removed, and the functions that are left get new numbers. Texts and signatures without a use are removed in the same way. External functions and variables of modules stay, because the host supplies the first and they are both part of what the program declares.
+- the start function, which also calls `main`
+- the end function
+- every function that is [preserved](code-generation/bytecode.md#functions)
+
+From there, everything is needed that a needed function refers to:
+
+| A needed function has | Then this is needed as well |
+|---|---|
+| a `call` or `function_address` | that function |
+| a `call_external` of a function of the host, or of a value of the host | what the host needs for the [types in its declaration](#types-that-are-exchanged) |
+
+The pass runs twice:
+
+1. **Before pass 1.** The other passes then spend no time on code that is removed anyway. It also counts the calls better: a call in a function without a use does not count anymore, so a function more often has only one call, and [pass 1](#1-calls-replaced-by-the-function) can then always replace it. That a function is preserved counts as a use, so this does not hold for a preserved function with one call: its code would exist twice.
+2. **After pass 6 of the last function.** Functions of which all calls have been replaced are now without a use. This often includes `main` itself, which then only exists in the start function.
+
+The functions that are left get new numbers. Then everything is removed that only the removed functions used:
+
+- **Lists of the program.** A function for the host, a function type, and the function of a constructor or zero value in the [description of a struct](code-generation/objects-and-ownership.md#in-the-bytecode) are never a reason to keep a function. They disappear together with it.
+- **Texts, signatures and SIMD data** that no instruction refers to.
+- **C functions** without a call. The runtime then does not search their library anymore. Nobody notices this, because a C function that is never called is [not reported](../language/functions.md#external-functions).
+
+These stay, because they are only data and `load` compares them with the host:
+
+- the declaration of each function with `@external_host`, because a missing one must be [reported, also if it is never called](../language/functions.md#external-functions)
+- the path, size and fields of each struct, and the description of each enum
+
+#### Types that are exchanged
+
+A program that calls a function of the host can give it an object, or get one. The host must then be able to release it. Without that, memory would be lost and destructors would not run, in a program that works in a debug build. For these types, the pass therefore keeps what the host needs to release them or to pass them on:
+
+- the step function of a struct, and the functions *release an object* and *release a value*
+- the function for a [function type](code-generation/functions-as-values.md#values-that-the-host-makes), and the functions that release a function value
+
+`exchanged_types` finds these types. They are all types in the declarations of:
+
+- the functions of the host, and the values of the host, that a needed function calls
+- the functions for the host that are preserved or needed for another reason, because `find_function` can still find those
+- the constructors that are needed for another reason, if their struct is exchanged
+
+It looks at any depth: the elements of an array, what a reference refers to, the parameters and result of a function type, and the fields of a struct. A new type can make a new function needed, and the other way around. Both are therefore handled with one list of what still has to be visited, and each is visited once.
+
+Constructors and zero values are not kept for these types. Without them, the host gets an error before it makes a value, so no memory is lost.
+
+#### What the host loses
+
+In a release build:
+
+- `find_function` only finds a function that is still there. It can also be gone if Shade does use it, because its calls can have been replaced. A function that the host has to find needs `@preserve`. A function that the program gives to the host as a value also stays, because its name as a value is a `function_address`.
+- `create_object`, `create_value` and `create_array` cannot use a constructor or zero value that is gone. They throw a `std::logic_error`, and never make a value without it.
+
+See [What a release build removes](../runtime/host-interface.md#what-a-release-build-removes).
+
+#### Variables of modules without a use
+
+`unused_variable_remover` removes a variable of a module if nothing reads it, with every `store`, `clear_memory` and `copy_memory` that writes to it. The rule is that of a [slot that nothing reads](#6-code-without-a-use), but for all functions together: every use of its address is, directly or through `offset_address` or `element_address`, the target of such an instruction.
+
+- If its address is stored, returned or given to a call, the variable stays. The host can therefore never see that one is missing.
+- A call that calculates the value stays, because it can have other effects. Only storing its result is removed.
+- A variable that must be released stays, because the end function reads it.
+- A variable of which a [state](code-generation/structs-and-references.md#variables-of-modules) is checked keeps that state.
+
+This runs after the second time of the pass above. The functions that it changed then get [pass 6](#6-code-without-a-use) again, because the values can now be without a use. That can remove the last use of a function or of another variable, so the two are repeated until nothing is removed, and at most `maximum_unused_removal_rounds` times, a constant in `shared/limits.hpp`. The first value is 4. Most programs need one round. `unused_data_remover` runs once, after the last one.
 
 ## Example
 
@@ -350,9 +475,10 @@ function 0 "sum" (i32) -> i32
 
 ## Changes to the bytecode
 
-The optimizer has no instructions of its own. It needs three things that the bytecode tells it:
+The optimizer has no instructions of its own. It needs four things that the bytecode tells it:
 
 - **Which functions are macros.** Each function has the property [`is_macro`](code-generation/bytecode.md#functions).
+- **Which functions are preserved.** Each function has the property [`is_preserved`](code-generation/bytecode.md#functions).
 - **Which functions count texts.** `bytecode_program` has their numbers, as it has for "release an object". The verifier checks their signatures.
 - **What an instruction does.** Each instruction has an `effect` in its [properties](code-generation/code-organisation.md#properties-of-an-instruction):
 
@@ -396,6 +522,24 @@ They are measured with and without `select_maker`. If the second one becomes slo
 
 `maximum_select_instruction_count` is 4. An `if` that cannot be predicted is then more than twice as fast. One of which the side almost never runs is about 5% slower, because its calculations now always run. With 8, that is up to 18%.
 
+### Measuring overwritten stores
+
+The [repeated programs](benchmarks.md#repeated-programs) get two programs for this:
+
+- an array of a small struct that gets a new value for each element, from a constructor that assigns every field
+- objects with more fields that are made with `new`, from a constructor that assigns every field
+
+They are measured with and without `overwritten_store_remover`. The time from source to a program that can run is measured for the mixed program, with 8, 32 and 128 for `maximum_overwritten_ranges`. It must stay within the 15% above.
+
+### Measuring removed functions
+
+The size of the bytecode and the time from source to a program that can run are compared with those before this change, for:
+
+- each [kind of program](benchmarks.md#kinds-of-programs). Less code makes the optimizer and the backend faster, but a function that is replaced because it has only one call makes its caller larger, for which the backend needs more time.
+- a small program that imports the whole standard library and uses one function of it
+
+The repeated programs show whether the larger functions are also faster.
+
 ## Order of building
 
 Each step is complete with its tests and a measurement before the next one starts.
@@ -407,6 +551,8 @@ Each step is complete with its tests and a measurement before the next one start
 5. Pass 1 and 7, which make functions larger and need the others to clean up after them.
 6. Pass 5, which finds most of its pairs after pass 1.
 7. `select`: first the instruction in the bytecode, then `select` and `select_if` in the machine layer for both processors, then the backend, and then `select_simplifier` and `select_maker` with the measurement.
+8. Overwritten stores: first `memory_places`, with `load_reuser` giving the same results as before, and then `overwritten_store_remover` with the measurement.
+9. Functions without a use: first `@preserve`, in the parser and as a property of the function. Then the changes to the [description of a struct](code-generation/objects-and-ownership.md#in-the-bytecode), its verifier and the errors of the host interface. Then `exchanged_types` and the new rule in `unused_function_remover`, before pass 1 and after pass 6. Then the C functions, and then `unused_variable_remover`. The measurement is last.
 
 ## Tests
 
@@ -438,6 +584,34 @@ For [`select`](#values-chosen-without-a-branch), these tests are needed:
 - `tests/programs`: the smallest and largest of two numbers for every number type, with the limits of the type, infinity, NaN and -0, `min(max(a, low), high)`, and a `ref`
 - `random_programs`: conditional expressions and an `if` that only gives a variable a value
 
+For [overwritten stores](#stores-that-are-overwritten), these tests are needed:
+
+- `memory_places`: the same address, distances after each other, an element with an unknown index, two slots, a slot and a parameter, and a distance before the start
+- `overwritten_store_remover`: the constructor above, with equal and with other values, and a field that is written three times
+- `overwritten_store_remover`: each combination of `store`, `clear_memory` and `copy_memory` as the first and the second write. Also a `clear_memory` that several `store`s overwrite together, and an element with an unknown index.
+- `overwritten_store_remover`: a `load` of another field in between, and a `copy_memory` of which the source and target overlap or are equal
+- `overwritten_store_remover`: what must not change: a `load` of the same bytes or a part of them, a `load` through another address, a check, a call, a runtime function that reads, a second write that is smaller, bytes between the fields, a size that is not constant, the same place through two registers with an unknown index, and a second write in another block
+- `overwritten_store_remover`: one range more than `maximum_overwritten_ranges`
+- `bytecode_optimizer`: a check, `load` or call that an earlier pass removes between the two writes, and a slot that is only read by a `copy_memory` that is removed
+- `tests/programs`: constructors that assign all fields, some fields, and a field that uses another one, for a local variable, an element and `new`. Also a runtime error between the two writes, after which the host reads the first value.
+- `random_programs`: structs with a constructor that assigns some of its fields, in an array and with `new`
+
+For [functions without a use](#7-functions-without-a-use), these tests are needed:
+
+- `unused_function_remover`: a public function, method, constructor and zero value without a use, functions that only call each other, and a function that is only used by one that is removed. All disappear, with their place in the lists of the program.
+- `unused_function_remover`: what must stay: a function that is only used as a value, a destructor of an object that is released, and a lambda
+- `unused_function_remover`: a preserved function, method, `private` function and instance without a use, with everything that they use. Also a preserved macro and a preserved small function of which all calls are replaced.
+- `call_replacer`: a large preserved function with one call, which stays a call
+- `tests/emit`: `is_preserved` for a function, a method and an instance, and not for a lambda in a preserved function
+- `exchanged_types`: a type as a parameter and as a result, in an array, behind a `ref`, in a function type, in a field of a field, and in two structs that refer to each other. Also a function of the host that is declared but not called, which keeps nothing.
+- `unused_variable_remover`: a variable that is only written, one that is read in another function, one of which the address is stored or passed to a call, one that must be released, and one that is only used to calculate another one without a use. Also one round more than `maximum_unused_removal_rounds`.
+- `unused_data_remover`: a C function with and without a call, and a function of the host without a call, which stays
+- `bytecode_optimizer`: a function with two calls of which one is in a function without a use, and a macro that only stays in such a function, which gives no warning
+- `tests/runtime`: in a release build, `find_function` for a function that is gone and for a preserved one, each way to create a value of which the constructor or zero value is gone, and a function value that the host keeps and calls after `run`
+- `tests/runtime`: in a release build, objects with a destructor that go to the host and come from it, as a parameter, a result, in an array and through a function value. The number of blocks that are left is 0, and the same destructors run as in a debug build.
+
+Existing tests in `tests/runtime` and `tests/programs` use `find_function` or create values with a constructor that Shade does not use. The functions that the host finds get `@preserve`. Where the host creates a value, the test uses a debug build.
+
 After a change to the optimizer, also run the 60,000 programs of the test that is normally disabled: `--gtest_also_run_disabled_tests --gtest_filter=*random_programs*`. A mistake that they find gets a test of its own for the pass.
 
 The [verifier](code-generation/bytecode.md#verification) runs after each pass, in the tests and in a debug build of the compiler.
@@ -449,7 +623,10 @@ These are not part of the first version. Each one needs a measurement that shows
 - moving calculations and checks out of a loop, and removing the checks of an index that a loop keeps within its bounds
 - dividing a slot that is used by `copy_memory`, so that small structs are in registers as well
 - equal `load`s in different blocks
+- a `store` that is overwritten in every block that follows, and one in a slot that is not read anymore before the function returns
+- a `store` of the value that the memory already has
 - pairs of text counts in different blocks or around a call
+- parameters and results of a function that no call needs
 - a division by another constant as a multiplication, which needs a new instruction
 - a `select` for choices inside each other
 - one instruction for the smallest or largest of two floating-point numbers. x64 has `minsd` and `maxsd`, which give the same as `a < b ? a : b` and `a > b ? a : b`, also for NaN and -0. ARM64 has no instruction with the same result for NaN.

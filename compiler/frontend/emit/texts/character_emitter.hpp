@@ -11,7 +11,7 @@ namespace shade {
     class function_context;
     struct ast_node;
 
-    /// Emits a character of a string, and the length of one. See /docs/compiler/code-generation/strings.md#indexes-length-and-conversions.
+    /// Emits a character of a string, and the length of one. See /docs/compiler/code-generation/strings.md#indexes-lengthof-and-conversions.
     class character_emitter {
         private:
             function_context &p_context;
@@ -22,7 +22,7 @@ namespace shade {
             /// The value of `s[i]`.
             register_number emit(const ast_node &node);
 
-            /// The number of characters, for `length`.
+            /// The number of characters, for `lengthof`.
             register_number emit_length(const ast_node &node);
 
             /// The number of bytes, for `byte_length`.

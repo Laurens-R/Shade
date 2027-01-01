@@ -115,7 +115,7 @@ Of a generic struct, only the methods and constructors that are used are checked
 struct list<T> {
     owned T[] items;
 
-    func count() -> u64 { return length(items); }
+    func count() -> u64 { return lengthof(items); }
     func sort() { }     // compares elements with <
 }
 

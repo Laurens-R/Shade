@@ -27,8 +27,8 @@ struct node {
 ## The rules that go wrong most often
 
 1. **Three assignment operators.** `=` works on the value, `:=` on the address, `<-` moves. References, pointers and dynamic arrays are *never* declared with `=`. See [References](#references-and-ownership).
-2. **The standard library is small.** No lists, maps, or parsing of numbers yet. Built in are only `length`, `byte_length`, `substring` and `sizeof`. There is no built-in `print`: import `std::console`, see [Running](#running). Write the rest yourself or call C.
-3. **`length(x)` is a function and gives a `u64`.** An `i32` and a `u64` do not mix: `i < length(a)` with an `i32 i` is an error. Use `u64` for indexes.
+2. **The standard library is small.** No lists, maps, or parsing of numbers yet. Built in are only `lengthof`, `byte_length`, `substring` and `sizeof`. There is no built-in `print`: import `std::console`, see [Running](#running). Write the rest yourself or call C.
+3. **`lengthof(x)` is a function and gives a `u64`.** An `i32` and a `u64` do not mix: `i < lengthof(a)` with an `i32 i` is an error. Use `u64` for indexes.
 4. **Integers only widen automatically.** `i64` to `i32`, or signed to unsigned, needs `i32(x)` or `u64(x)`. A float converts to an integer automatically, and is **rounded** (half to even), not truncated.
 5. **Braces are always required**, also for one statement. All three parts of a `for` are required.
 6. **No trailing commas**, in any list.
@@ -130,14 +130,13 @@ std::filesystem::remove_all("output");
 std::math::vec2f position = { x = 1.0, y = 2.0 };
 std::math::vec2f target = { x = 4.0, y = 6.0 };
 f32 distance = std::math::distance(position, target);                   // 5.0
-position = std::math::move_towards(position, target, 2.5);
+position = position.move_towards(target, 2.5);
 position = std::math::add(position, { x = 0.0, y = 1.0 });
 ```
 
-- `add`, `sub`, `mul` and `div` (`mul` and `div` also with a number), `negate`, `dot`, `cross`, `perpendicular`.
-- `length_of` (`length` is built in, so it cannot be the name), `length_squared`, `distance`, `distance_squared`, `normalize`, `with_length`, `limit_length`.
-- `angle`, `angle_between`, `rotate`, `rotate_around`, `vec2f_from_angle`, `lerp`, `move_towards`, `project`, `reject`, `reflect`, `equals`, `is_near`.
-- `min`, `max`, `clamp`, `abs`, `floor`, `ceil`, `trunc` and `round` for x and y separately.
+- Methods, which return a new value and never change the vector: `length()` (`lengthof` is for arrays and strings), `length_squared()`, `normalize()`, `with_length(l)`, `limit_length(l)`, `negate()`, `perpendicular()`, `angle()`, `rotate(angle)`, `rotate_around(center, angle)`, `move_towards(target, distance)`, `project(onto)`, `reject(onto)`, `reflect(normal)`, `equals(other)`, `is_near(other, distance)`.
+- Functions: `add`, `sub`, `mul` and `div` (`mul` and `div` also with a number), `dot`, `cross`, `distance`, `distance_squared`, `angle_between`, `lerp`, `vec2f_zero`, `vec2f_identity`, `vec2f_from_angle`.
+- Functions for x and y separately: `min`, `max`, `clamp`, `abs`, `floor`, `ceil`, `trunc` and `round`.
 
 A program can only use the functions of its host. Another host program than `shade` can supply other functions, which are declared with `@external_host`.
 
@@ -177,11 +176,11 @@ By convention, names are `lower_case_with_underscores`, also for structs and enu
 - Escapes: `\n \t \r \0 \\ \" \' \x41 \u{20AC}`. A newline inside a string literal is allowed, but is not part of the value: use `\n`.
 - Comments: `//` and `/* */`, which can be nested.
 - A literal takes the type that is required: `u8 a = 10;`. One that does not fit is an error, and so is a float literal for an integer (`i32 a = 2.0;`).
-- Keywords that cannot be names include `in`, `new`, `length`, `substring`, `exit`, `ref`, `ptr`, `owned`, `this`, `module`.
+- Keywords that cannot be names include `in`, `new`, `lengthof`, `substring`, `exit`, `ref`, `ptr`, `owned`, `this`, `module`.
 
 ### Conversions
 
-Automatic: to a wider integer that holds every value; integer to float; float to integer (rounded); `f32` and `f64` both ways; number to and from `bool`; number, `bool` or `char` to `string`. Conditions accept numbers (not 0), and strings, pointers and references (not null, so `""` is true: test `length(s) == 0`).
+Automatic: to a wider integer that holds every value; integer to float; float to integer (rounded); `f32` and `f64` both ways; number to and from `bool`; number, `bool` or `char` to `string`. Conditions accept numbers (not 0), and strings, pointers and references (not null, so `""` is true: test `lengthof(s) == 0`).
 
 Everything else is explicit, with the type as a function: `i32(x)`, `u8(x)`, `char(n)`, `u32(c)`, `color(1)`, `i32(color::red)`. An explicit integer conversion keeps the lowest bits. **Text never converts to a number.**
 
@@ -280,14 +279,14 @@ if (a :== null) { }                 // ok, and so is: if (!a)
 ```shade
 i32[3] fixed = { 1, 2, 3 };
 owned i32[] list := { 1, 2, 3 };
-owned i32[] zeros := i32[length(list)];     // any integer size
+owned i32[] zeros := i32[lengthof(list)];   // any integer size
 i32[] view := list;                         // borrows; also possible for `fixed`
 i32[2][3] grid;                             // 2 rows of 3
 owned i32[][] rows := i32[4][5];            // error: this is an i32[][5]
 owned ref node[] nodes := { new node(1), new node(2) };
 owned ref node[] empty := owned ref node[8];    // 8 times null
 
-for (u64 i = 0; i < length(list); ++i) { list[i] *= 2; }
+for (u64 i = 0; i < lengthof(list); ++i) { list[i] *= 2; }
 foreach (i32 v in list) { print(v); }       // v is a copy
 foreach (ref i32 v in list) { v = 0; }      // changes the elements
 foreach (var n in nodes) { print(n.value); }    // var gives a ref
@@ -297,7 +296,7 @@ foreach (var n in nodes) { print(n.value); }    // var gives a ref
 - `=` copies elements between arrays of the same length. `:=` and `<-` replace the array.
 - `owned ref node[]` owns the array and the nodes. `owned (ref node)[]` owns only the array.
 - An array with owned elements can only be lent as `const ref node[]`.
-- Count down with `for (u64 i = length(a); i > 0; --i) { a[i - 1]; }`, because a `u64` is never negative.
+- Count down with `for (u64 i = lengthof(a); i > 0; --i) { a[i - 1]; }`, because a `u64` is never negative.
 - A `foreach` over elements that cannot be copied needs `var` or `ref`.
 
 ## Strings
@@ -306,7 +305,7 @@ foreach (var n in nodes) { print(n.value); }    // var gives a ref
 
 ```shade
 string s = "héllo";
-length(s);                  // 5 characters, a u64
+lengthof(s);                // 5 characters, a u64
 byte_length(s);             // 6 bytes
 char c = s[1];              // 'é'
 substring(s, 1, 3);         // "éll": start and count, not start and end
@@ -491,8 +490,8 @@ struct box<T> {
 
 func largest<T>(T a, T b) -> T { return a > b ? a : b; }
 func map<T, U>(T[] items, ref func(T) -> U change) -> owned U[] {
-    owned U[] result := U[length(items)];
-    for (u64 i = 0; i < length(items); ++i) { result[i] <- change(items[i]); }
+    owned U[] result := U[lengthof(items)];
+    for (u64 i = 0; i < lengthof(items); ++i) { result[i] <- change(items[i]); }
     return result;
 }
 
@@ -531,7 +530,7 @@ print(square_root(2.0));
 - Variable arguments: `ref func printf(string format, ...) -> i32;`. A literal such as `5` is an `i64` there, so write `i32(5)` for `%d`.
 - `ptr i32 p := x;` is the address of `x`, and `p[i]` indexes without a check. `ptr(n)` is the raw address `n`.
 
-`@macro` before a function, method or constructor places its code at each call in a release build. It cannot be recursive. These three attributes are the only ones.
+`@macro` before a function, method or constructor places its code at each call in a release build. It cannot be recursive. `@alias(simd128<f32>)` or `@alias(u32[4])` before a struct makes its fields names for the elements of that type, in the same order: `v.x` is `v[0]`. The struct can then do everything that the type can. These four attributes are the only ones.
 
 ## Patterns
 
@@ -546,7 +545,7 @@ struct list<T> {
     func get(u64 index) -> ref T { return items[index]; }
 
     func add(T value) {
-        u64 room = items :== null ? 0 : length(items);
+        u64 room = items :== null ? 0 : lengthof(items);
 
         if (count == room) {
             owned T[] larger := T[room == 0 ? 4 : room * 2];
@@ -577,7 +576,7 @@ print(nodes.get(0).value);
 
 ```shade
 func parse(string text, ref i64 result) -> bool {
-    if (text == null || length(text) == 0) { return false; }
+    if (text == null || lengthof(text) == 0) { return false; }
 
     i64 value = 0;
 
@@ -614,11 +613,11 @@ while (current !== null) {
 | `Could not parse expression. Unknown token found.` | missing braces around a body, or syntax of another language |
 | `Expected an expression.` | a trailing comma |
 | `Expected a declaration or statement...` | a missing `;` or bracket, or a keyword that does not exist |
-| `` `i32` and `u64` cannot be converted to the same type `` | an `i32` next to `length(...)`: make the variable a `u64` |
+| `` `i32` and `u64` cannot be converted to the same type `` | an `i32` next to `lengthof(...)`: make the variable a `u64` |
 | `... cannot be converted to ... automatically` | a narrowing integer conversion: write `i32(x)` |
 | `... needs an address. Use :=` | `=` in the declaration of a reference |
 | ``needs `:=` for `null` and `new`, and `<-` for every other value`` | `:=` with an existing owner or the result of a call |
 | `... needs an owner` | `new` or a new array for a type without `owned` |
 | `A value that is null is used.` (runtime) | a `ref`, array or `string` without a value: its zero value is `null` |
 
-Before you finish, check every `=` next to a `ref`, `ptr`, `owned` or `[]`, every index and `length` for `u64`, and every body for braces. If the `shade` command is available, run the code.
+Before you finish, check every `=` next to a `ref`, `ptr`, `owned` or `[]`, every index and `lengthof` for `u64`, and every body for braces. If the `shade` command is available, run the code.

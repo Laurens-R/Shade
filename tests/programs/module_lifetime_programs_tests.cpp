@@ -48,7 +48,7 @@ TEST(module_lifetime_programs, function_replaces_a_variable_before_its_declarati
     expect_end(std::string(source) + "owned ref file a <- create(3); add(9);", "1 0 2 9 | 3 ");
     expect_end(std::string(source) + "file b = file(8); owned ref file a := c ? new file(3) : null; add(9);", "1 0 2 9 | 3 8 ");
     expect_end("bool c = true; func set(i32 n) { if (c) { a := { file(n), file(n + 1) }; } } set(1); add(0); owned file[] a := { file(3) }; add(9); set(4);", "0 2 1 9 3 | 5 4 ");
-    expect_end("bool c = true; func set() { if (c) { a := i32[3]; a[0] = 7; } } set(); owned i32[] a := i32[2]; add(i32(length(a))); set(); add(a[0]);", "2 7 | ");
+    expect_end("bool c = true; func set() { if (c) { a := i32[3]; a[0] = 7; } } set(); owned i32[] a := i32[2]; add(i32(lengthof(a))); set(); add(a[0]);", "2 7 | ");
 }
 
 TEST(module_lifetime_programs, function_replaces_an_owned_field_before_the_declaration) {
@@ -209,8 +209,8 @@ TEST(module_lifetime_programs, released_struct_that_needs_a_constructor) {
     //its constructor does not run again, because nothing would release what it makes
     constexpr std::string_view type = "struct list { owned i32[] items; constructor() { items := i32[4]; } } ";
 
-    expect_end(std::string(type) + "list a; func see() { add(i32(length(a.items))); } see();", "4 | ");
-    expect_end(std::string(type) + "struct s { destructor() { see(); } } s first; list a; func see() {\nadd(i32(length(a.items))); }", "| main.shade:3: A module variable is used before it has a value. ");
+    expect_end(std::string(type) + "list a; func see() { add(i32(lengthof(a.items))); } see();", "4 | ");
+    expect_end(std::string(type) + "struct s { destructor() { see(); } } s first; list a; func see() {\nadd(i32(lengthof(a.items))); }", "| main.shade:3: A module variable is used before it has a value. ");
 }
 
 TEST(module_lifetime_programs, destructor_at_the_end_changes_the_variable_that_is_released) {
@@ -277,7 +277,7 @@ TEST(module_lifetime_programs, other_code_stores_an_array_while_a_variable_is_re
 
     expect_end(source + "owned part[] a := { part(10) }; a := { part(4), part(5) }; add(0);", "10 2 0 | 5 4 ");
     expect_end(source + "func give() -> owned part[] { return { part(4) }; } owned part[] a := { part(10) }; a <- give(); add(0);", "10 2 0 | 4 ");
-    expect_end("bool c; struct item { i32 id; constructor() { id = 5; if (c) { c = false; a := i32[3]; } } } struct holder { owned i32[] b; } owned i32[] a := i32[2]; owned item[] d; c = true; d := item[2]; add(i32(length(a)));", "3 | ");
+    expect_end("bool c; struct item { i32 id; constructor() { id = 5; if (c) { c = false; a := i32[3]; } } } struct holder { owned i32[] b; } owned i32[] a := i32[2]; owned item[] d; c = true; d := item[2]; add(i32(lengthof(a)));", "3 | ");
     //the constructor for the elements stores another array in the same variable
     expect_end("struct item { i32 id; constructor() { id = 5; if (c) { c = false; a := { }; } } destructor() { add(id); } } bool c = true; owned item[] a; func main() { a := item[2]; add(0); }", "0 | 5 5 ");
 }
@@ -394,7 +394,7 @@ TEST(module_lifetime_programs, use_of_a_large_variable_makes_no_copy) {
     expect_large_end("struct made { owned ref file f; i32 id; constructor() { id = 5; } } made[N] a; a[N - 1].f := new file(1); a[N - 1].id = 6; made[N] b <- a; add(b[N - 1].id); func get() -> i32 { return a[N - 1].id; } func is_empty() -> bool { return a[N - 1].f :== null; } add(get()); add(is_empty() ? 1 : 0);", "6 5 1 | 1 ");
     expect_large_end("struct whole { i32 id = 3; box[N] list; } whole a; a.id = 4; a.list[N - 1].f := new file(1); whole b <- a; func get() -> i32 { return a.id; } add(get()); add(b.id);", "3 4 | 1 ");
     expect_large_end("box[N] a; i32 count = 0; foreach (ref box b in a) { ++count; } add(count);", "1234567 | ");
-    expect_large_end("func fill(i32[] list) { list[N - 1] = 5; } func sum(i32[] list) -> i32 { return i32(length(list)) + list[N - 1]; } i32[N] a; fill(a); add(sum(a));", "1234572 | ");
+    expect_large_end("func fill(i32[] list) { list[N - 1] = 5; } func sum(i32[] list) -> i32 { return i32(lengthof(list)) + list[N - 1]; } i32[N] a; fill(a); add(sum(a));", "1234572 | ");
     expect_large_end("i32[N] a; i32[N] b; a[N - 1] = 5; b[N - 1] = 6; bool c = true; a = c ? b : a; add(a[N - 1]);", "6 | ");
     expect_large_end("struct whole { i32[N] list; i32 id; } whole a; a.list[N - 1] = 5; whole b = a; func get() -> i32 { return b.list[N - 1]; } add(get()); a.id = 7; b = a; add(b.id);", "5 7 | ");
 }

@@ -10,6 +10,7 @@
 
 #include "../../ast/ast_node.hpp"
 #include "../../lexer/language_token.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../array_reference_emitter.hpp"
 #include "../assignments/array_copy_emitter.hpp"
@@ -207,7 +208,7 @@ namespace shade {
     void foreach_emitter::emit(const ast_node &node) {
         const auto &variable = node.get_argument_node(0);
         const auto &array = node.get_argument_node(1);
-        const auto &array_type = *array.related_type_expression;
+        const auto array_type = type_checker::get_original_type(*array.related_type_expression);
 
         if (!array_type.is_array() && type_translator::is_text(array_type.get_underlying_type())) {
             emit_text_loop(node);

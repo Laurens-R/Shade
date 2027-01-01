@@ -82,9 +82,11 @@ Most code of the large program runs once, so a large part of its time is not the
 
 Four of them do the same [calculation](../language/types/simd.md) with an array of 1024 numbers: one number at a time, with `simd128`, with `simd256`, and as a calculation with arrays. They show how much faster SIMD makes a loop.
 
+Three others do that calculation with an array of 256 points of four numbers: with four separate fields, with an [alias](../language/types/aliases.md) of `simd128<f32>`, and with a method of that alias. The method must take about as long as the operators, because its `this` is only a reference until its code replaces the call.
+
 ### Requirements
 
-The generated sources must not have errors, because the code analysis skips code with errors. It must also be possible to load and run them. Tests in `tests/benchmark` check this for each kind of program. For the repeated programs, they also check that the result is the same with and without the optimizer, and the same for the four programs about SIMD.
+The generated sources must not have errors, because the code analysis skips code with errors. It must also be possible to load and run them. Tests in `tests/benchmark` check this for each kind of program. For the repeated programs, they also check that the result is the same with and without the optimizer, and the same for the programs that do the same calculation.
 
 ## Rules
 

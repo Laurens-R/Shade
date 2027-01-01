@@ -183,22 +183,35 @@ def lanes(module):
     total = module.names.new(pick('add_up', 'total_by_groups'))
     compound = pick('+', '-', '^' if lanes.is_integer else '+')
 
+    #a struct with names for the elements can be used wherever the type itself can
+    alias = module.names.new(pick('named_lanes', 'row_of_numbers', 'group')) if chance(0.5) else None
+
+    if alias:
+        module.add(
+            '',
+            '@alias(%s)' % simd_type,
+            'struct %s { %s }' % (alias, ' '.join('%s at_%d;' % (element, i) for i in range(lanes.count)))
+        )
+
+    def either():
+        return alias if alias and chance(0.5) else simd_type
+
     module.add(
         '',
-        'func %s(%s a, %s b, %s x) -> %s { return %s; }' % (one, simd_type, pick('const ', '') + simd_type, element, simd_type, text),
+        'func %s(%s a, %s b, %s x) -> %s { return %s; }' % (one, either(), pick('const ', '') + either(), element, either(), text),
         '',
         '/// The same for a complete array.',
-        'func %s(%s[] target, const %s[] a, %s b, %s x) {' % (all_of_them, simd_type, simd_type, simd_type, element),
+        'func %s(%s[] target, const %s[] a, %s b, %s x) {' % (all_of_them, either(), either(), either(), element),
         '    target = %s;' % text,
         '    target %s= a;' % compound,
         '}',
         '',
         'func %s(const %s[] numbers) -> %s {' % (total, element, element),
-        '    %s sums;' % simd_type,
+        '    %s sums;' % either(),
         '    i32 i = 0;',
-        '    for (i = 0; i + %d <= i32(length(numbers)); i += %d) { sums += simd_load<%s>(numbers, i); }' % (lanes.count, lanes.count, simd_type),
+        '    for (i = 0; i + %d <= i32(lengthof(numbers)); i += %d) { sums += simd_load<%s>(numbers, i); }' % (lanes.count, lanes.count, simd_type),
         '    %s result = simd_sum(sums);' % element,
-        '    while (i < i32(length(numbers))) { result += numbers[i++]; }',
+        '    while (i < i32(lengthof(numbers))) { result += numbers[i++]; }',
         '    return result;',
         '}'
     )
@@ -217,18 +230,19 @@ def lanes(module):
             raise Rejected()
         test.known(text, value, element)
 
-    test.add_shade('%s[%d] rows = {' % (simd_type, len(rows)))
+    test.add_shade('%s[%d] rows = {' % (either(), len(rows)))
     for i, row in enumerate(rows):
         test.add_shade('    %s%s' % (written(row), '' if i == len(rows) - 1 else ','))
-    test.add_shade('};', 'const %s b = %s;' % (simd_type, written(b)))
-    test.add_shade('const %s one = %s(rows[%d], b, %s);' % (simd_type, one, len(rows) - 1, lit(element, x)))
+    test.add_shade('};', 'const %s b = %s;' % (either(), written(b)))
+    type_of_one = either()
+    test.add_shade('const %s one = %s(rows[%d], b, %s);' % (type_of_one, one, len(rows) - 1, lit(element, x)))
 
     for i in rng.sample(range(lanes.count), 2):
-        known('one[%d]' % i, results[-1][i])
+        known('one.at_%d' % i if type_of_one == alias else 'one[%d]' % i, results[-1][i])
     known('simd_sum(one)', lanes.sum(results[-1]))
 
     add = {'+': lambda p, q: p + q, '-': lambda p, q: p - q, '^': lambda p, q: p ^ q}[compound]
-    test.add_shade('%s[%d] results;' % (simd_type, len(rows)), '%s(results, rows, b, %s);' % (all_of_them, lit(element, x)))
+    test.add_shade('%s[%d] results;' % (either(), len(rows)), '%s(results, rows, b, %s);' % (all_of_them, lit(element, x)))
     for i, row in enumerate(rows):
         changed = [lanes.fit(add(p, q)) for p, q in zip(results[i], row)]
         known('simd_sum(results[%d])' % i, lanes.sum(changed))

@@ -52,8 +52,8 @@ namespace shade {
         const auto &index_node = node.get_argument_node(0);
         const auto elements = emit_elements(node.get_child_node(0));
         const auto index = emit_index(index_node);
-        //the bounds of a constant index in a SIMD value have been checked already
-        const bool needs_check = !(type_checker::is_simd_element(node) && constant_evaluator::is_constant(index_node));
+        //the bounds of a constant index in a SIMD value or an alias have been checked already
+        const bool needs_check = node.get_child_node(0).related_type_expression->is_array() || !constant_evaluator::is_constant(index_node);
 
         if (const auto length = needs_check ? emit_length(elements) : std::nullopt) {
             p_context.set_position(*node.token);

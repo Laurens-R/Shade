@@ -1,6 +1,6 @@
 // SYNTAX TEST "source.shade" "expressions"
 
-    m::largest<box<i32>>(a, b) + length(c);
+    m::largest<box<i32>>(a, b) + lengthof(c);
 //     ^^^^^^^ entity.name.function.shade
 //                 ^^^ support.type.shade
 //                       ^ - entity.name.function.shade

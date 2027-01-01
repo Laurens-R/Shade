@@ -46,7 +46,7 @@ simd128<i32> c = simd128<i32>(5);   // 5, 5, 5, 5
 
 ## Elements
 
-`v[i]` is the element at index `i`. It can be read and changed. The index follows the rules of an [array](arrays.md#using-an-array), also for its bounds. `length(v)` gives the number of elements, as a `u64`.
+`v[i]` is the element at index `i`. It can be read and changed. The index follows the rules of an [array](arrays.md#using-an-array), also for its bounds. `lengthof(v)` gives the number of elements, as a `u64`.
 
 An element has no address, because the value is usually in a register. A `ref` or `ptr` can therefore not refer to it. `foreach` cannot be used.
 
@@ -71,12 +71,12 @@ Use these for a few elements. Changing each element separately is slower than us
 func scale(f32[] items, f32 factor) {
     u64 i = 0;
 
-    while (i + 4 <= length(items)) {
+    while (i + 4 <= lengthof(items)) {
         simd_store(items, i, simd_load<simd128<f32>>(items, i) * factor);
         i += 4;
     }
 
-    while (i < length(items)) {     // the last 3 elements at most
+    while (i < lengthof(items)) {     // the last 3 elements at most
         items[i] *= factor;
         i++;
     }

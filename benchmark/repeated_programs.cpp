@@ -5,7 +5,7 @@
 #include "repeated_programs.hpp"
 
 namespace shade::benchmarks {
-    const std::array<repeated_program, 14> repeated_programs = {{
+    const std::array<repeated_program, 17> repeated_programs = {{
         {"calculations", R"(
             func calculate(i32 count) -> i32 {
                 i32 total = 0;
@@ -61,7 +61,7 @@ namespace shade::benchmarks {
         {"sorting", R"(
             func run(i32[] values, i32 rounds) -> i32 {
                 i32 total = 0;
-                i32 count = i32(length(values));
+                i32 count = i32(lengthof(values));
                 for (i32 round = 0; round < rounds; ++round) {
                     for (i32 i = 0; i < count; ++i) { values[i] = (i * 7919 + round) % 1009; }
                     for (i32 i = 1; i < count; ++i) {
@@ -89,7 +89,7 @@ namespace shade::benchmarks {
                     string other = part;
                     if (other == "number 42") { total++; }
                     text = i % 50 == 0 ? part : text + ",";
-                    total += i32(length(text));
+                    total += i32(lengthof(text));
                 }
                 return total;
             }
@@ -172,12 +172,12 @@ namespace shade::benchmarks {
         )"},
         {"numbers one at a time", R"(
             func scale(f32[] items, const f32[] other, f32 factor) {
-                for (u64 i = 0; i < length(items); ++i) { items[i] = items[i] * factor + other[i]; }
+                for (u64 i = 0; i < lengthof(items); ++i) { items[i] = items[i] * factor + other[i]; }
             }
             func run(i32 count) -> f32 {
                 owned f32[] items := f32[1024];
                 owned f32[] other := f32[1024];
-                for (u64 i = 0; i < length(other); ++i) { other[i] = f32(i % 100); }
+                for (u64 i = 0; i < lengthof(other); ++i) { other[i] = f32(i % 100); }
                 for (i32 round = 0; round < count; ++round) { scale(items, other, 0.5); }
                 return items[10] + items[1023];
             }
@@ -185,14 +185,14 @@ namespace shade::benchmarks {
         )"},
         {"the same numbers with simd128", R"(
             func scale(f32[] items, const f32[] other, f32 factor) {
-                for (u64 i = 0; i + 4 <= length(items); i += 4) {
+                for (u64 i = 0; i + 4 <= lengthof(items); i += 4) {
                     simd_store(items, i, simd_load<simd128<f32>>(items, i) * factor + simd_load<simd128<f32>>(other, i));
                 }
             }
             func run(i32 count) -> f32 {
                 owned f32[] items := f32[1024];
                 owned f32[] other := f32[1024];
-                for (u64 i = 0; i < length(other); ++i) { other[i] = f32(i % 100); }
+                for (u64 i = 0; i < lengthof(other); ++i) { other[i] = f32(i % 100); }
                 for (i32 round = 0; round < count; ++round) { scale(items, other, 0.5); }
                 return items[10] + items[1023];
             }
@@ -200,14 +200,14 @@ namespace shade::benchmarks {
         )"},
         {"the same numbers with simd256", R"(
             func scale(f32[] items, const f32[] other, f32 factor) {
-                for (u64 i = 0; i + 8 <= length(items); i += 8) {
+                for (u64 i = 0; i + 8 <= lengthof(items); i += 8) {
                     simd_store(items, i, simd_load<simd256<f32>>(items, i) * factor + simd_load<simd256<f32>>(other, i));
                 }
             }
             func run(i32 count) -> f32 {
                 owned f32[] items := f32[1024];
                 owned f32[] other := f32[1024];
-                for (u64 i = 0; i < length(other); ++i) { other[i] = f32(i % 100); }
+                for (u64 i = 0; i < lengthof(other); ++i) { other[i] = f32(i % 100); }
                 for (i32 round = 0; round < count; ++round) { scale(items, other, 0.5); }
                 return items[10] + items[1023];
             }
@@ -221,6 +221,60 @@ namespace shade::benchmarks {
                 for (i32 i = 0; i < 1024; ++i) { other[i / 8][i % 8] = f32(i % 100); }
                 for (i32 round = 0; round < count; ++round) { scale(items, other, 0.5); }
                 return items[1][2] + items[127][7];
+            }
+            i32 result = i32(run(2000));
+        )"},
+        {"points with four fields", R"(
+            struct point { f32 x; f32 y; f32 z; f32 w; }
+            func scale(point[] items, const point[] other, f32 factor) {
+                for (u64 i = 0; i < lengthof(items); ++i) {
+                    items[i].x = items[i].x * factor + other[i].x;
+                    items[i].y = items[i].y * factor + other[i].y;
+                    items[i].z = items[i].z * factor + other[i].z;
+                    items[i].w = items[i].w * factor + other[i].w;
+                }
+            }
+            func run(i32 count) -> f32 {
+                owned point[] items := point[256];
+                owned point[] other := point[256];
+                for (i32 i = 0; i < 256; ++i) { other[i] = { x = f32(i % 100), y = 1, z = 2, w = 3 }; }
+                for (i32 round = 0; round < count; ++round) { scale(items, other, 0.5); }
+                return items[10].x + items[255].x + items[1].w;
+            }
+            i32 result = i32(run(2000));
+        )"},
+        {"the same points as an alias of simd128", R"(
+            @alias(simd128<f32>) struct point { f32 x; f32 y; f32 z; f32 w; }
+            func scale(point[] items, const point[] other, f32 factor) {
+                for (u64 i = 0; i < lengthof(items); ++i) { items[i] = items[i] * factor + other[i]; }
+            }
+            func run(i32 count) -> f32 {
+                owned point[] items := point[256];
+                owned point[] other := point[256];
+                for (i32 i = 0; i < 256; ++i) { other[i] = { x = f32(i % 100), y = 1, z = 2, w = 3 }; }
+                for (i32 round = 0; round < count; ++round) { scale(items, other, 0.5); }
+                return items[10].x + items[255].x + items[1].w;
+            }
+            i32 result = i32(run(2000));
+        )"},
+        {"the same points with a method of the alias", R"(
+            @alias(simd128<f32>) struct point {
+                f32 x; f32 y; f32 z; f32 w;
+                func move(const ref point by, f32 factor) { this = this * factor + by; }
+            }
+            func scale(point[] items, const point[] other, f32 factor) {
+                for (u64 i = 0; i < lengthof(items); ++i) {
+                    point item = items[i];
+                    item.move(other[i], factor);
+                    items[i] = item;
+                }
+            }
+            func run(i32 count) -> f32 {
+                owned point[] items := point[256];
+                owned point[] other := point[256];
+                for (i32 i = 0; i < 256; ++i) { other[i] = { x = f32(i % 100), y = 1, z = 2, w = 3 }; }
+                for (i32 round = 0; round < count; ++round) { scale(items, other, 0.5); }
+                return items[10].x + items[255].x + items[1].w;
             }
             i32 result = i32(run(2000));
         )"}

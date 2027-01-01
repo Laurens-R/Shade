@@ -6,7 +6,7 @@
 | Q13 (part) | What is a dynamic array? | An array whose size is chosen at runtime, when it is created. The size cannot change afterwards. | 2026-12-19 |
 | Q13 (part) | How is an array value created? | With a list, `{ 1, 2, 3 }`, or with `i32[n]` for `n` zeros. A list for a fixed array must have exactly the right number of elements. | 2026-12-19 |
 | Q13 (part) | How is an array copied and released? | `=` copies all elements of fixed and dynamic arrays, `<-` moves. An array is released automatically when it goes out of scope. | 2026-12-19 |
-| Q13 (part) | How is the length of an array obtained? | `length(items)`, a `u64`. `length` is a reserved name. | 2026-12-19 |
+| Q13 (part) | How is the length of an array obtained? | **Name replaced by Q524.** `length(items)`, a `u64`. `length` is a reserved name. | 2026-12-19 |
 | Q13 (part) | Can an array have more than one dimension? | Yes, as arrays of arrays, with any number and combination of `[]` and `[n]`. Indexes follow the order of the brackets. | 2026-12-19 |
 | Q13 (part) | What can be the size of a fixed array? | Any integer value of at least 1 that is known during compilation, including calculations with literals and `const` variables. | 2026-12-19 |
 | Q13 (part) | How does `T[n]` create an array of arrays? | All brackets directly after the type name are sizes: `i32[n][m]`. Indexing a new array directly needs parentheses. | 2026-12-19 |
@@ -88,3 +88,4 @@
 | Q318 | Does an `owned ref` that a call returns need a `<-` in an array list? | No, and neither as an argument: there is no variable that cannot be used afterwards. See [Arrays](../../docs/language/types/arrays.md#arrays). | 2026-12-23 |
 | Q404 | In which order does `=` replace the elements of an array if they have a destructor? | The new elements are stored first, by swapping each one with the old one, and then the old ones are released. Swapping the addresses of the arrays is not possible, because other references must see the new elements. `<-` does that. | 2026-12-24 |
 | Q414 | Is it an error if the value moves a field that is used in the target, as in `x.next.value = take(<- x.next);`? | Yes, a compile error, as for a variable. Only what is written is compared. | 2026-12-24 |
+| Q524 | What is the keyword for the number of elements of an array, or characters of a string? | `lengthof`, instead of `length`. `length` is an ordinary name now. Older answers still use the old name. `byte_length` has not changed. See [Using an array](../../docs/language/types/arrays.md#using-an-array). | 2027-01-01 |

@@ -107,7 +107,7 @@ The parser goes through the tokens from left to right. For each token, the first
 6. **`.`, `[` or `(` directly after an operand**: takes that operand from the list, and replaces it by the whole chain that starts there, see [Chains](chains.md#chains).
 7. **`this`**: becomes a `this_reference`. It is an error outside a method.
 8. **Name of a primitive type, `ptr` or an enum, with a `(` after it**: becomes an explicit conversion, see [Explicit conversions](#explicit-conversions). For an enum, the name is a path, and found as a type.
-9. **`length`, `byte_length` or `substring` with a `(` after it**: becomes a `length_of_statement`, `byte_length` or `substring`, see [Length](#length).
+9. **`lengthof`, `byte_length` or `substring` with a `(` after it**: becomes a `length_of_statement`, `byte_length` or `substring`, see [Length](#length).
 10. **`sizeof` with a `(` after it**: becomes a `sizeof_statement`, see [Size of a type](#size-of-a-type).
 11. **`?`**: takes everything before it as its condition, see [Conditional expressions](#conditional-expressions).
 12. **Variable**: becomes a reference to the variable that is found. A reference to a [constant](constants.md#using-a-constant) has its value in `constant_value`. A path that is not a variable, and of which the part before the last `::` is an enum, becomes an `enum_value` instead, see [Enum values](#enum-values).
@@ -165,16 +165,16 @@ For an enum, such as `color(1)`, the node has the enum as its type. Without a va
 
 ### Length
 
-`parse_length` handles `length(items)`. As for an explicit conversion, there must be exactly one value between the parentheses, which is parsed as a sub-expression, and a `<-` is an error there:
+`parse_length` handles `lengthof(items)`. As for an explicit conversion, there must be exactly one value between the parentheses, which is parsed as a sub-expression, and a `<-` is an error there:
 
 ```text
-length(items)   length_of_statement "length"     u64
-                └─ variable_reference "items"     i32[]
+lengthof(items)   length_of_statement "lengthof"    u64
+                  └─ variable_reference "items"     i32[]
 ```
 
 - The type is always `u64`, also in a template and for a fixed array. The type checker only decides with [`check_length`](../type-checker.md#length) whether the value has a length. An error is logged at the first token of the value.
-- `length` is a keyword, so a variable or function cannot hide it. Without a `(` after it, it is an unexpected token.
-- It is not a constant, also if the value is a fixed array: `i32[n][length(row)]` is an `i32[][]`. The [specification](../../language/types/arrays.md#arrays) only allows literals, `sizeof` and `const` variables in a size that is known during compilation.
+- `lengthof` is a keyword, so a variable or function cannot hide it. Without a `(` after it, it is an unexpected token.
+- It is not a constant, also if the value is a fixed array: `i32[n][lengthof(row)]` is an `i32[][]`. The [specification](../../language/types/arrays.md#arrays) only allows literals, `sizeof` and `const` variables in a size that is known during compilation.
 - The value is always calculated, also if its type already gives the length. A later step can leave that out if it makes no difference.
 
 `parse_length` also handles `byte_length(s)`, with the same rules and [`check_byte_length`](../type-checker.md#length). `parse_substring` handles `substring(s, start, count)`. It needs exactly three values, and gives a `string`. A character literal for the start or count becomes an `i64`.
@@ -198,7 +198,7 @@ Both operators give an `increment` node with the operator as its `value`. Child 
 
 ### Size of a type
 
-`parse_sizeof` handles `sizeof(point)` and `sizeof(p)`. The parentheses are handled in the same way as for [`length`](#length). What is between them is the first of these that applies:
+`parse_sizeof` handles `sizeof(point)` and `sizeof(p)`. The parentheses are handled in the same way as for [`lengthof`](#length). What is between them is the first of these that applies:
 
 | Between the parentheses | Meaning |
 |---|---|

@@ -13,6 +13,11 @@ namespace shade {
     }
 
     std::optional<simd_type> simd_type::find(const type_definition &definition) {
+        //the original type of an alias is never an alias itself
+        if (definition.original_type) {
+            return definition.original_type->is_array() ? std::nullopt : find(*definition.original_type->type);
+        }
+
         if (definition.primitive_type != primitive_types::simd || definition.generic_type == nullptr) {
             return std::nullopt;
         }

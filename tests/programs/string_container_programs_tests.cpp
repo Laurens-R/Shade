@@ -99,7 +99,7 @@ TEST(string_container_programs, moves) {
 
 TEST(string_container_programs, arguments_and_results) {
     expect_checks("person p = make_person(\"p1\"); check(change(p) == 7); check(p.name, \"p1\"); check(change(<- p) == 7); check(change(make_person(\"p2\")) == 7); check(change({ name = make(\"p3\"), id = 1 }) == 7);", 5);
-    expect_checks("person p = same(same(make_person(\"p1\"))); check(p.name, \"p1\"); check(same(p).name, \"p1\"); check(make_person(\"p2\").name, \"p2\"); string[2] a = same(make_pair(\"a1\", \"a2\")); check(a[1], \"a2\"); check(same(a)[0], \"a1\"); check(make_pair(\"a3\", \"a4\")[1], \"a4\"); check(length(make_pair(\"a3\", \"é\")[1]) == 1);", 7);
+    expect_checks("person p = same(same(make_person(\"p1\"))); check(p.name, \"p1\"); check(same(p).name, \"p1\"); check(make_person(\"p2\").name, \"p2\"); string[2] a = same(make_pair(\"a1\", \"a2\")); check(a[1], \"a2\"); check(same(a)[0], \"a1\"); check(make_pair(\"a3\", \"a4\")[1], \"a4\"); check(lengthof(make_pair(\"a3\", \"é\")[1]) == 1);", 7);
     expect_checks("couple c = { first = make_person(\"g1\"), home = make(\"g2\"), second = person() }; func get_first() -> person { return c.first; } func get_home() -> string { return c.home; } func get(ref couple a) -> couple { return a; }", "person p = get_first(); p.name = make(\"p1\"); check(c.first.name, \"g1\"); check(get_home(), \"g2\"); check(get_home(), \"g2\"); couple d = get(c); d.home = null; check(c.home, \"g2\"); check(d.first.name, \"g1\");", 5);
 }
 
@@ -159,7 +159,7 @@ TEST(string_container_programs, fixed_arrays) {
 }
 
 TEST(string_container_programs, elements_as_values) {
-    expect_checks("string[2] a = make_pair(\"aé\", \"b\"); check(length(a[0]) == 2); check(byte_length(a[0]) == 3); check(a[0][1] == 'é'); a[1] += \"2\"; check(a[1], \"b2\"); a[1] += a[1]; check(length(a[1]) == 4); a[0] = a[0] + a[1]; check(length(a[0]) == 6); i32 i = 0; a[i++] += 5; check(i == 1); check(a[0][6] == '5'); a[0] = 12; check(a[0], \"12\"); a[1] = 'x'; check(length(a[1]) == 1);", 10);
+    expect_checks("string[2] a = make_pair(\"aé\", \"b\"); check(lengthof(a[0]) == 2); check(byte_length(a[0]) == 3); check(a[0][1] == 'é'); a[1] += \"2\"; check(a[1], \"b2\"); a[1] += a[1]; check(lengthof(a[1]) == 4); a[0] = a[0] + a[1]; check(lengthof(a[0]) == 6); i32 i = 0; a[i++] += 5; check(i == 1); check(a[0][6] == '5'); a[0] = 12; check(a[0], \"12\"); a[1] = 'x'; check(lengthof(a[1]) == 1);", 10);
 }
 
 TEST(string_container_programs, dynamic_arrays) {
@@ -181,7 +181,7 @@ TEST(string_container_programs, foreach) {
     constexpr std::string_view array = "string[3] a = { make(\"a1\"), make(\"a1\"), make(\"a1\") }; ";
 
     expect_checks(std::string(array) + "foreach (string s in a) { a[0] = null; a[1] = \"a1\"; a[2] = \"a1\"; s = a[1]; check(s, \"a1\"); } foreach (const ref string s in a) { check(s == null || s == \"a1\"); } foreach (ref string s in a) { s = make(\"a2\"); } foreach (var s in a) { check(s, \"a2\"); }", 9);
-    expect_checks(std::string(array) + "string last; foreach (string s in a) { last = s; if (last == null) { continue; } s += \"b\"; check(length(s) == 3); break; } check(last, \"a1\"); i32 n = 0; foreach (bool b in a) { n += i32(b); } check(n == 3);", 3);
+    expect_checks(std::string(array) + "string last; foreach (string s in a) { last = s; if (last == null) { continue; } s += \"b\"; check(lengthof(s) == 3); break; } check(last, \"a1\"); i32 n = 0; foreach (bool b in a) { n += i32(b); } check(n == 3);", 3);
     expect_checks("owned string[] a <- make_list(\"a1\", \"a2\"); string s; foreach (string t in a) { s = t; t = null; } check(s, \"a2\"); foreach (ref string t in a) { t = s; } check(a[0], \"a2\"); foreach (string t in make_list(\"b1\", \"b1\")) { check(t, \"b1\"); }", 4);
     expect_checks("person[2] a = { make_person(\"a1\"), make_person(\"a1\") }; foreach (person p in a) { check(p.name, \"a1\"); p.name = null; } foreach (ref person p in a) { check(p.name, \"a1\"); p.name = make(\"a2\"); } foreach (const ref person p in a) { check(p.name, \"a2\"); }", 6);
     expect_checks("string[2][2] a = { make_pair(\"a1\", \"a2\"), make_pair(\"a1\", \"a2\") }; foreach (string[2] r in a) { check(r[1], \"a2\"); r[0] = null; } foreach (string[] r in a) { check(r[0], \"a1\"); } owned string[][] b := { make_list(\"b1\", \"b2\") }; foreach (string[2] r in b) { r[0] = null; check(r[1], \"b2\"); } check(b[0][0], \"b1\");", 6);
@@ -194,7 +194,7 @@ TEST(string_container_programs, temporary_values) {
 }
 
 TEST(string_container_programs, generic_types) {
-    constexpr std::string_view declarations = "struct pair<T> { T a; T b; constructor(T x, T y) { a = x; b <- y; } func swap() { T t <- a; a <- b; b <- t; } func get_first() -> T { return a; } } struct list<T> { owned T[] items; i32 count; func add(T item) { if (items :== null) { items := T[1]; } if (count == i32(length(items))) { owned T[] more := T[length(items) * 2]; for (i32 i = 0; i < count; i++) { more[i] <- items[i]; } items <- more; } items[count++] <- item; } func at(i32 i) -> ref T { return items[i]; } } func twice<T>(T t) -> T[2] { return { t, t }; } func exchange<T>(ref T a, ref T b) { T t = a; a = b; b = t; }";
+    constexpr std::string_view declarations = "struct pair<T> { T a; T b; constructor(T x, T y) { a = x; b <- y; } func swap() { T t <- a; a <- b; b <- t; } func get_first() -> T { return a; } } struct list<T> { owned T[] items; i32 count; func add(T item) { if (items :== null) { items := T[1]; } if (count == i32(lengthof(items))) { owned T[] more := T[lengthof(items) * 2]; for (i32 i = 0; i < count; i++) { more[i] <- items[i]; } items <- more; } items[count++] <- item; } func at(i32 i) -> ref T { return items[i]; } } func twice<T>(T t) -> T[2] { return { t, t }; } func exchange<T>(ref T a, ref T b) { T t = a; a = b; b = t; }";
 
     expect_checks(declarations, "pair<string> p = pair<string>(make(\"p1\"), make(\"p2\")); p.swap(); check(p.a, \"p2\"); check(p.get_first(), \"p2\"); pair<string> q = p; p.a = null; check(q.a, \"p2\"); string[2] t = twice<string>(make(\"t1\")); check(t[1], \"t1\"); string a = make(\"a1\"); string b = make(\"b1\"); exchange<string>(a, b); check(a, \"b1\"); check(b, \"a1\");", 6);
     expect_checks(declarations, "pair<person> p = pair<person>(make_person(\"p1\"), make_person(\"p2\")); p.swap(); check(p.a.name, \"p2\"); check(p.get_first().name, \"p2\"); person[2] t = twice<person>(p.b); check(t[1].name, \"p1\"); exchange<person>(p.a, t[0]); check(p.a.name, \"p1\"); check(t[0].name, \"p2\");", 5);

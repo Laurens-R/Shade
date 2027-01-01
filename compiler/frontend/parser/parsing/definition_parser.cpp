@@ -302,6 +302,8 @@ namespace shade {
 
                 if (attributes != nullptr) {
                     attributes->type = added_type;
+                    //an attribute can determine the layout, which is needed before the other arguments are parsed
+                    added_type->attributes = attributes->attributes;
                 }
 
                 register_definitions(construct.child_results, tokens, context, parent_module, added_type, definitions);
@@ -458,6 +460,11 @@ namespace shade {
     /// Parses the arguments of all attributes, and stores the attributes in their definitions and in the instances that already exist.
     static void parse_attributes(std::vector<registered_attributes> &all_attributes, const std::vector<language_token> &tokens, compile_context &context) {
         for (auto &registered : all_attributes) {
+            //the types between the parentheses have been added there
+            if (registered.target == attribute_target::struct_type && registered.type != nullptr) {
+                registered.attributes = registered.type->attributes;
+            }
+
             const attribute_declaration declaration = {.target = registered.target, .ranges = *registered.declaration, .function = registered.function};
             attribute_parser::parse_arguments(tokens, registered.ranges, registered.attributes, *registered.module, declaration, context);
 
@@ -703,6 +710,10 @@ namespace shade {
             return !function_parser::parse_signature(tokens, *function.ranges, context, *function.definition);
         });
         report_same_functions(functions, tokens, context);
+
+        for (const auto &type : definitions.types) {
+            attribute_parser::check_methods(*type.definition, context);
+        }
 
         instances.are_signatures_known = true;
         instance_parser::fill_instances(context);

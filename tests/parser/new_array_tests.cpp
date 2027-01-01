@@ -343,7 +343,7 @@ TEST(new_arrays, size_must_be_an_integer) {
         }
     }
 
-    for (const std::string_view size : {"n", "u", "w", "r", "q", "n + 1", "i32(x)", "i32(c)", "i32(e)", "a[0]", "length(a)", "b ? n : 1", "'a'", "b ? 'a' : 'b'", "1 << n"}) {
+    for (const std::string_view size : {"n", "u", "w", "r", "q", "n + 1", "i32(x)", "i32(c)", "i32(e)", "a[0]", "lengthof(a)", "b ? n : 1", "'a'", "b ? 'a' : 'b'", "1 << n"}) {
         SCOPED_TRACE(size);
         const parsed_source source(shade::cstring((std::string(code) + "\nfunc f" + std::string(signature) + " { i32[" + std::string(size) + "]; i32[" + std::string(size) + "][4]; }").c_str()));
         EXPECT_EQ(source.describe_errors(), "");

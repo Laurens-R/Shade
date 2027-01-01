@@ -146,7 +146,7 @@ geometry::area(10, 20);
 - Each argument is an [expression](expressions.md). Arguments are separated by a comma.
 - An argument cannot contain an assignment or a declaration.
 - The function can be named by a [path](modules.md#paths).
-- In a release build, the code of a function with [`@macro`](attributes.md#macros) is put at the place of its calls.
+- In a release build, the code of a function with [`@macro`](attributes.md#macros) is put at the place of its calls. A function that the program does not use is removed, unless it has [`@preserve`](attributes.md#functions-that-stay).
 - If functions call each other so deeply that there is no room left for another call, it is a runtime error. All calls together can use 768 KiB of memory, on every platform.
 
 ## Overloading
@@ -163,11 +163,12 @@ The overload for a call is chosen as follows:
 1. Only overloads to which every argument can be [converted automatically](types/conversions.md#automatic-conversions) are considered.
 2. The overload with the best conversions is used, in this order:
    1. exactly the same type; a number literal counts as its [default type](types/conversions.md#types-of-literals), and [`ptr(...)`](types/references.md#raw-addresses) as every type of `ptr`
-   2. a number to a number type in which it always fits; for a literal, a type in which its value fits
-   3. any other conversion between numbers and `bool`, and conversions to `bool`
-   4. a conversion to `string`, also of a `char`
-   5. an integer literal as a raw address, for a `ptr` parameter
-   6. a [new object](structs.md#objects-with-their-own-memory) for a `ref` parameter, which only borrows it. An `owned ref` parameter is therefore better.
+   2. an [alias](types/aliases.md#conversions) to its original type, or the other way around
+   3. a number to a number type in which it always fits; for a literal, a type in which its value fits
+   4. any other conversion between numbers and `bool`, and conversions to `bool`
+   5. a conversion to `string`, also of a `char`
+   6. an integer literal as a raw address, for a `ptr` parameter
+   7. a [new object](structs.md#objects-with-their-own-memory) for a `ref` parameter, which only borrows it. An `owned ref` parameter is therefore better.
 3. With several arguments, an overload is better if it is at least as good for every argument, and better for at least one.
 4. If no overload matches, or if none is better than all others, it is a compile error.
 

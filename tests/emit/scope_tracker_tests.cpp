@@ -382,7 +382,7 @@ TEST(scope_tracker, code_that_runs_several_times_with_new_values) {
         EXPECT_TRUE(is_refused(std::format("bool c; while ({}) {{ }}", condition))) << condition;
     }
 
-    for (const auto *const condition : {"look(viewer { f := g })", "move(make())", "holder(make()).ok()", "count({ n := 5 })", "count({ n := make().id + 1 })", "rows()[length(rows())][0] == make().id", "count({ n := i32(make().id) })", "count({ n := -make().id })", "wide({ n := make().id })", "sum({ n := null })", "see({ f := g.id == 1 ? g : null })", "holder(make()).f.id == holder(g).f.id", "one(make().id == 1 ? file { id = 1 } : file { id = 2 })", "length(files()) == length(rows()[0])", "first(files())", "first({ make(), { id = 1 } })"}) {
+    for (const auto *const condition : {"look(viewer { f := g })", "move(make())", "holder(make()).ok()", "count({ n := 5 })", "count({ n := make().id + 1 })", "rows()[lengthof(rows())][0] == make().id", "count({ n := i32(make().id) })", "count({ n := -make().id })", "wide({ n := make().id })", "sum({ n := null })", "see({ f := g.id == 1 ? g : null })", "holder(make()).f.id == holder(g).f.id", "one(make().id == 1 ? file { id = 1 } : file { id = 2 })", "lengthof(files()) == lengthof(rows()[0])", "first(files())", "first({ make(), { id = 1 } })"}) {
         EXPECT_FALSE(is_refused(std::format("func test(ref file g) {{ while ({}) {{ }} }}", condition))) << condition;
         EXPECT_FALSE(is_refused(std::format("file h; ref file g := h; while ({}) {{ }}", condition))) << condition;
     }

@@ -557,18 +557,49 @@ namespace shade {
             return std::nullopt;
         }
 
+        auto &field = *this_node->related_type->find_field(name);
+
+        if (this_node->related_type->original_type) {
+            return create_element_of_alias(*this_node, field, tokens[token_index], context);
+        }
+
         ast_node node;
         node.type = ast_node_types::member_access;
         node.token = &tokens[token_index];
         node.value = name;
         node.add_child_node(*this_node);
-        set_field_type(node, *this_node->related_type->find_field(name), *this_node->related_type_expression);
+        set_field_type(node, field, *this_node->related_type_expression);
 
         return node;
     }
 
+    ast_node expression_parser::create_element_of_alias(const ast_node &value, const variable_definition &field, const language_token &name_token, compile_context &context) {
+        const type_checker checker(context.get_program_structure());
+        const auto create_element = [&](const ast_node &container, const size_t index) {
+            ast_node index_node;
+            index_node.type = ast_node_types::constant_value;
+            index_node.token = &name_token;
+            index_node.value = cstring::from_u64(index);
+            set_type(index_node, type_expression{.type = context.get_program_structure().get_type_definition(spelling::types::signed_int_64)});
+
+            ast_node node;
+            node.type = ast_node_types::subscript;
+            node.token = &name_token;
+            node.add_child_node(container);
+            node.add_argument_node(std::move(index_node));
+            set_type(node, *checker.get_element_type(container));
+
+            return node;
+        };
+
+        //the index of a `ptr` is that of the whole value, so the alias itself is its first element
+        return create_element(value.related_type_expression->is_ptr() ? create_element(value, 0) : value, field.index);
+    }
+
     std::optional<ast_node> expression_parser::create_variable_node(const found_variable &variable, const std::vector<language_token> &tokens, const size_t token_index, const name_scope &scope, compile_context &context) {
-        if (variable.place == variable_place::field && get_surroundings(scope)) {
+        const auto *const function = variable.place == variable_place::field ? get_source_function(scope) : nullptr;
+
+        if (function != nullptr && (get_surroundings(scope) || function->related_type->original_type)) {
             return create_field_node(variable.name, tokens, token_index, scope, context);
         }
 
@@ -996,7 +1027,7 @@ namespace shade {
     }
 
     expression_parser::built_in_function_parser expression_parser::find_built_in_function(const language_token &token) {
-        if (token.has_spelling(spelling::functions::keyword_length) || token.has_spelling(spelling::functions::keyword_byte_length)) {
+        if (token.has_spelling(spelling::functions::keyword_lengthof) || token.has_spelling(spelling::functions::keyword_byte_length)) {
             return parse_length;
         }
 
@@ -2294,7 +2325,9 @@ namespace shade {
             return true;
         }
 
-        if (!is_stored_directly || !type.type->is_primitive) {
+        const bool is_conversion = is_stored_directly && (type.type->is_primitive || (values.size() == 1 && type_checker::is_conversion_to_alias(*values.front(), type)));
+
+        if (!is_conversion) {
             return apply_constructor(node, type, values, scope, context);
         }
 
@@ -2581,6 +2614,11 @@ namespace shade {
 
         if (field->is_private && !type_checker::can_access_private(*type, scope.function)) {
             return log_error(name_index, private_member_message);
+        }
+
+        if (type->original_type) {
+            value = create_element_of_alias(value, *field, name_token, context);
+            return next_index;
         }
 
         set_field_type(node, *field, *value.related_type_expression);

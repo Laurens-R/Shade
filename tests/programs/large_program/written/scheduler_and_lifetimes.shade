@@ -120,7 +120,7 @@ module scheduler {
 
         report::same(log, "~late", #);
 
-        heap<string> words = heap<string>((ref string a, ref string b) -> bool { return length(a) < length(b) || (length(a) == length(b) && a < b); });
+        heap<string> words = heap<string>((ref string a, ref string b) -> bool { return lengthof(a) < lengthof(b) || (lengthof(a) == lengthof(b) && a < b); });
         foreach (string word in text::split("pear fig apple kiwi date plum banana", ' ')) { words.push(word); }
         string order = "";
         while (words.size()) { order += words.pop() + (words.size() ? "," : "."); }
@@ -162,7 +162,7 @@ module lifetimes {
     func make(string name) -> owned ref token { return new token(name); }
     func value(string name) -> token { token t = token(name + "!"); t.name = name; return t; }
     func pass(owned ref token t) -> owned ref token { t.name += "+"; return t; }
-    func look(const ref token t) -> u64 { return length(t.name); }
+    func look(const ref token t) -> u64 { return lengthof(t.name); }
 
     func leave(i32 how) -> i32 {
         token outer = token("o");

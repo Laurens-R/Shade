@@ -200,7 +200,7 @@ func main() {
 
 TEST(character_programs, literal_as_an_exit_code_and_size) {
     expect_exit_code_of_statements("exit 'a';", 97);
-    expect_exit_code_of_statements("owned u8[] a := u8['b']; exit i32(length(a));", 98);
+    expect_exit_code_of_statements("owned u8[] a := u8['b']; exit i32(lengthof(a));", 98);
 }
 
 TEST(character_programs, conversion_reads_a_reference_or_pointer) {
@@ -239,9 +239,9 @@ const i8 small = i8(letter);
 enum kind { first = i32('a'), second }
 struct part { char c = char(0xD800); i32 n = i32(letter) + 1; }
 func get(char c = char(98), u8 n = u8('€')) -> i32 { return i32(c) + i32(n); }
-func size<T>() -> i32 { u8[i32(char(sizeof(T))) + i32('a')] a; return i32(length(a)); }
+func size<T>() -> i32 { u8[i32(char(sizeof(T))) + i32('a')] a; return i32(lengthof(a)); }
 func main() {
     u8[code] a; part p; i64 n = 233;
-    exit i32(length(a) == 233) + i32(small == -23) * 2 + i32(i32(kind::second) == 98) * 4 + i32(p.c == '\u{FFFD}' && p.n == 234) * 8 + i32(get() == 270) * 16 + i32(size<i64>() == 105) * 32 + i32(char(n) == letter) * 64;
+    exit i32(lengthof(a) == 233) + i32(small == -23) * 2 + i32(i32(kind::second) == 98) * 4 + i32(p.c == '\u{FFFD}' && p.n == 234) * 8 + i32(get() == 270) * 16 + i32(size<i64>() == 105) * 32 + i32(char(n) == letter) * 64;
 })", 127);
 }

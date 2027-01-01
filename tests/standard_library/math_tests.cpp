@@ -51,7 +51,7 @@ namespace {
 
                 for (const auto &condition : p_conditions) {
                     //the exit code would not have room for the number of the condition
-                    source += "if (!(" + condition + ")) { string nothing; exit i32(length(nothing)); }\n";
+                    source += "if (!(" + condition + ")) { string nothing; exit i32(lengthof(nothing)); }\n";
                 }
 
                 for (const bool is_debug_build : {true, false}) {

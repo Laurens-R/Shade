@@ -19,6 +19,7 @@ import "$lib/std/vec2f.shade";
 module std {
     module math {
         const f32 f32_largest = 3.4028235e+38;
+        const vec2f fixed = { x = 3.0, y = 4.0 };
 
         func v(f32 x, f32 y) -> vec2f { return { x = x, y = y }; }
         func is(vec2f a, f32 x, f32 y) -> bool { return a.x == x && a.y == y; }
@@ -55,72 +56,72 @@ TEST(standard_linear, calculating) {
         "is(div(v(3.0, 10.0), v(2.0, 5.0)), 1.5, 2.0)",
         "is(mul(v(1.0, -2.0), 3.0), 3.0, -6.0)",
         "is(div(v(3.0, -6.0), 2.0), 1.5, -3.0)",
-        "is(negate(v(1.0, -2.0)), -1.0, 2.0)",
+        "is(v(1.0, -2.0).negate(), -1.0, 2.0)",
         "dot(v(1.0, 2.0), v(3.0, 5.0)) == 13.0",
         "dot(v(1.0, 2.0), v(-2.0, 1.0)) == 0.0",
         "cross(v(1.0, 0.0), v(0.0, 1.0)) == 1.0 && cross(v(0.0, 1.0), v(1.0, 0.0)) == -1.0",
         "cross(v(2.0, 3.0), v(4.0, 5.0)) == -2.0",
-        "is(perpendicular(v(3.0, 4.0)), -4.0, 3.0)",
+        "is(v(3.0, 4.0).perpendicular(), -4.0, 3.0)",
         "is(mul(v(1.0, 2.0), { x = 2.0, y = 2.0 }), 2.0, 4.0)"
     });
 }
 
 TEST(standard_linear, lengths) {
     expect_all({
-        "length_of(v(3.0, -4.0)) == 5.0 && length_squared(v(3.0, -4.0)) == 25.0",
-        "length_of(vec2f_zero()) == 0.0",
+        "v(3.0, -4.0).length() == 5.0 && v(3.0, -4.0).length_squared() == 25.0",
+        "vec2f_zero().length() == 0.0",
         "distance(v(1.0, 1.0), v(4.0, 5.0)) == 5.0 && distance_squared(v(1.0, 1.0), v(4.0, 5.0)) == 25.0",
-        "near(normalize(v(3.0, -4.0)), 0.6, -0.8)",
-        "is(normalize(v(0.0, -7.0)), 0.0, -1.0)",
-        "near(with_length(v(3.0, 4.0), 10.0), 6.0, 8.0)",
-        "near(limit_length(v(3.0, 4.0), 2.5), 1.5, 2.0)",
-        "is(limit_length(v(3.0, 4.0), 5.0), 3.0, 4.0) && is(limit_length(v(3.0, 4.0), 9.0), 3.0, 4.0)",
-        "is(limit_length(v(3.0, 4.0), 0.0), 0.0, 0.0)"
+        "near(v(3.0, -4.0).normalize(), 0.6, -0.8)",
+        "is(v(0.0, -7.0).normalize(), 0.0, -1.0)",
+        "near(v(3.0, 4.0).with_length(10.0), 6.0, 8.0)",
+        "near(v(3.0, 4.0).limit_length(2.5), 1.5, 2.0)",
+        "is(v(3.0, 4.0).limit_length(5.0), 3.0, 4.0) && is(v(3.0, 4.0).limit_length(9.0), 3.0, 4.0)",
+        "is(v(3.0, 4.0).limit_length(0.0), 0.0, 0.0)"
     });
 }
 
 TEST(standard_linear, no_direction) {
     expect_all({
-        "is(normalize(vec2f_zero()), 0.0, 0.0)",
-        "is(with_length(vec2f_zero(), 5.0), 0.0, 0.0)",
-        "is(limit_length(vec2f_zero(), 5.0), 0.0, 0.0)",
-        "angle(vec2f_zero()) == 0.0",
-        "is(project(v(1.0, 2.0), vec2f_zero()), 0.0, 0.0) && is(reject(v(1.0, 2.0), vec2f_zero()), 1.0, 2.0)"
+        "is(vec2f_zero().normalize(), 0.0, 0.0)",
+        "is(vec2f_zero().with_length(5.0), 0.0, 0.0)",
+        "is(vec2f_zero().limit_length(5.0), 0.0, 0.0)",
+        "vec2f_zero().angle() == 0.0",
+        "is(v(1.0, 2.0).project(vec2f_zero()), 0.0, 0.0) && is(v(1.0, 2.0).reject(vec2f_zero()), 1.0, 2.0)"
     });
 }
 
 TEST(standard_linear, large_and_small) {
     //the squares of these do not fit in an `f32`
     expect_all({
-        "length_of(v(3e30, 4e30)) == 5e30",
-        "length_of(v(3e-30, 4e-30)) == 5e-30",
-        "near(normalize(v(3e30, 4e30)), 0.6, 0.8) && near(normalize(v(3e-30, -4e-30)), 0.6, -0.8)",
-        "near(normalize(v(f32_largest, f32_largest)), 0.70710678, 0.70710678)",
+        "v(3e30, 4e30).length() == 5e30",
+        "v(3e-30, 4e-30).length() == 5e-30",
+        "near(v(3e30, 4e30).normalize(), 0.6, 0.8) && near(v(3e-30, -4e-30).normalize(), 0.6, -0.8)",
+        "near(v(f32_largest, f32_largest).normalize(), 0.70710678, 0.70710678)",
         "distance(v(-3e30, 0.0), v(0.0, 4e30)) == 5e30",
         "near(angle_between(v(1e30, 0.0), v(0.0, 1e30)), pi_half)",
-        "near(div(project(v(3e30, 4e30), v(1e30, 0.0)), 1e30), 3.0, 0.0)"
+        "near(div(v(3e30, 4e30).project(v(1e30, 0.0)), 1e30), 3.0, 0.0)"
     });
 }
 
 TEST(standard_linear, angles) {
     expect_all({
-        "angle(v(2.0, 0.0)) == 0.0",
-        "near(angle(v(1.0, 1.0)), pi_quarter)",
-        "near(angle(v(-1.0, 1.0)), 3.0 * pi_quarter)",
-        "near(angle(v(-1.0, -1.0)), -3.0 * pi_quarter)",
-        "near(angle(v(1.0, -1.0)), -pi_quarter)",
-        "near(angle(v(-1.0, 0.0)), pi)",
+        "v(2.0, 0.0).angle() == 0.0",
+        "near(v(1.0, 1.0).angle(), pi_quarter)",
+        "near(v(-1.0, 1.0).angle(), 3.0 * pi_quarter)",
+        "near(v(-1.0, -1.0).angle(), -3.0 * pi_quarter)",
+        "near(v(1.0, -1.0).angle(), -pi_quarter)",
+        "near(v(-1.0, 0.0).angle(), pi)",
         "near(angle_between(v(1.0, 0.0), v(0.0, 5.0)), pi_half)",
         "near(angle_between(v(0.0, 5.0), v(1.0, 0.0)), -pi_half)",
         //the short way around, also past the negative x-axis
         "near(angle_between(v(-1.0, 1.0), v(-1.0, -1.0)), pi_half)",
         "angle_between(v(2.0, 3.0), v(2.0, 3.0)) == 0.0",
-        "near(rotate(v(1.0, 2.0), pi_half), -2.0, 1.0)",
-        "near(rotate(v(1.0, 2.0), pi), -1.0, -2.0)",
-        "near(rotate(v(1.0, 2.0), -pi_half), 2.0, -1.0)",
-        "is(rotate(v(1.0, 2.0), 0.0), 1.0, 2.0)",
-        "near(rotate_around(v(2.0, 1.0), v(1.0, 1.0), pi_half), 1.0, 2.0)",
-        "near(angle(vec2f_from_angle(2.5)), 2.5)"
+        "near(v(1.0, 2.0).rotate(pi_half), -2.0, 1.0)",
+        "near(v(1.0, 2.0).rotate(pi), -1.0, -2.0)",
+        "near(v(1.0, 2.0).rotate(-pi_half), 2.0, -1.0)",
+        "is(v(1.0, 2.0).rotate(0.0), 1.0, 2.0)",
+        "near(v(2.0, 1.0).rotate_around(v(1.0, 1.0), pi_half), 1.0, 2.0)",
+        "near(vec2f_from_angle(2.5).angle(), 2.5)"
     });
 }
 
@@ -130,14 +131,14 @@ TEST(standard_linear, moving) {
         //exact, although these numbers have no exact value
         "is(lerp(v(0.1, 0.7), v(0.3, 1e10), 0.0), 0.1, 0.7) && is(lerp(v(0.1, 1e10), v(0.3, 0.7), 1.0), 0.3, 0.7)",
         "is(lerp(v(1.0, 2.0), v(3.0, 6.0), 2.0), 5.0, 10.0) && is(lerp(v(1.0, 2.0), v(3.0, 6.0), -1.0), -1.0, -2.0)",
-        "near(move_towards(v(0.0, 0.0), v(3.0, 4.0), 2.5), 1.5, 2.0)",
-        "is(move_towards(v(0.0, 0.0), v(3.0, 4.0), 5.0), 3.0, 4.0) && is(move_towards(v(0.0, 0.0), v(3.0, 4.0), 99.0), 3.0, 4.0)",
-        "is(move_towards(v(1.0, 2.0), v(3.0, 4.0), 0.0), 1.0, 2.0) && is(move_towards(v(3.0, 4.0), v(3.0, 4.0), 1.0), 3.0, 4.0)",
-        "near(project(v(3.0, 4.0), v(10.0, 0.0)), 3.0, 0.0) && near(reject(v(3.0, 4.0), v(10.0, 0.0)), 0.0, 4.0)",
-        "near(project(v(2.0, 0.0), v(-1.0, -1.0)), 1.0, 1.0) && near(reject(v(2.0, 0.0), v(-1.0, -1.0)), 1.0, -1.0)",
-        "is(reflect(v(1.0, -1.0), v(0.0, 1.0)), 1.0, 1.0)",
-        "is(reflect(v(1.0, -1.0), v(0.0, -1.0)), 1.0, 1.0)",
-        "is(reflect(v(3.0, 2.0), v(-1.0, 0.0)), -3.0, 2.0)"
+        "near(v(0.0, 0.0).move_towards(v(3.0, 4.0), 2.5), 1.5, 2.0)",
+        "is(v(0.0, 0.0).move_towards(v(3.0, 4.0), 5.0), 3.0, 4.0) && is(v(0.0, 0.0).move_towards(v(3.0, 4.0), 99.0), 3.0, 4.0)",
+        "is(v(1.0, 2.0).move_towards(v(3.0, 4.0), 0.0), 1.0, 2.0) && is(v(3.0, 4.0).move_towards(v(3.0, 4.0), 1.0), 3.0, 4.0)",
+        "near(v(3.0, 4.0).project(v(10.0, 0.0)), 3.0, 0.0) && near(v(3.0, 4.0).reject(v(10.0, 0.0)), 0.0, 4.0)",
+        "near(v(2.0, 0.0).project(v(-1.0, -1.0)), 1.0, 1.0) && near(v(2.0, 0.0).reject(v(-1.0, -1.0)), 1.0, -1.0)",
+        "is(v(1.0, -1.0).reflect(v(0.0, 1.0)), 1.0, 1.0)",
+        "is(v(1.0, -1.0).reflect(v(0.0, -1.0)), 1.0, 1.0)",
+        "is(v(3.0, 2.0).reflect(v(-1.0, 0.0)), -3.0, 2.0)"
     });
 }
 
@@ -153,8 +154,25 @@ TEST(standard_linear, separate) {
 
 TEST(standard_linear, comparing) {
     expect_all({
-        "equals(v(1.0, 2.0), v(1.0, 2.0)) && !equals(v(1.0, 2.0), v(1.0, 2.5)) && !equals(v(1.0, 2.0), v(1.5, 2.0))",
-        "is_near(v(1.0, 1.0), v(4.0, 5.0), 5.0) && !is_near(v(1.0, 1.0), v(4.0, 5.0), 4.9)",
-        "is_near(v(1.0, 2.0), v(1.0, 2.0), 0.0)"
+        "v(1.0, 2.0).equals(v(1.0, 2.0)) && !v(1.0, 2.0).equals(v(1.0, 2.5)) && !v(1.0, 2.0).equals(v(1.5, 2.0))",
+        "v(1.0, 1.0).is_near(v(4.0, 5.0), 5.0) && !v(1.0, 1.0).is_near(v(4.0, 5.0), 4.9)",
+        "v(1.0, 2.0).is_near(v(1.0, 2.0), 0.0)"
+    });
+}
+
+TEST(standard_linear, methods_on_a_const_vector) {
+    //a method that changes its struct would be a compile error here
+    expect_all({
+        "is(fixed.negate(), -3.0, -4.0) && is(fixed.perpendicular(), -4.0, 3.0)",
+        "fixed.length() == 5.0 && fixed.length_squared() == 25.0",
+        "near(fixed.with_length(10.0), 6.0, 8.0) && near(fixed.normalize(), 0.6, 0.8)",
+        "near(fixed.limit_length(2.5), 1.5, 2.0) && is(fixed.limit_length(5.0), 3.0, 4.0)",
+        "near(fixed.angle(), 0.92729522)",
+        "near(fixed.rotate(pi_half), -4.0, 3.0) && near(fixed.rotate_around(v(2.0, 4.0), pi_half), 2.0, 5.0)",
+        "near(fixed.move_towards(vec2f_zero(), 2.5), 1.5, 2.0)",
+        "near(fixed.project(v(10.0, 0.0)), 3.0, 0.0) && near(fixed.reject(v(10.0, 0.0)), 0.0, 4.0)",
+        "is(fixed.reflect(v(-1.0, 0.0)), -3.0, 4.0)",
+        "fixed.equals(fixed) && fixed.is_near(v(0.0, 0.0), 5.0)",
+        "is(fixed, 3.0, 4.0)"
     });
 }

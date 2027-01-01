@@ -63,7 +63,7 @@ func test() { for (i64 i = 0; i < 3; i += 1) { txt r = t("p"); txt a = { s = "th
 TEST(moved_capture_programs, returned_struct_with_a_lambda) {
     constexpr std::string_view holder = "struct holder { owned ref func() -> i64 h := null; string s; }\n";
     expect_output(std::string(holder) + R"(
-func t(i64 x) -> holder { string s = "a" + x; holder n = { h := [x]() -> i64 { return x; }, s = s }; guard g = { f := () { print(n.h :== null ? 0 : 1); n.h := [s]() -> i64 { return i64(length(s)); }; print(n.h()); } }; return n; }
+func t(i64 x) -> holder { string s = "a" + x; holder n = { h := [x]() -> i64 { return x; }, s = s }; guard g = { f := () { print(n.h :== null ? 0 : 1); n.h := [s]() -> i64 { return i64(lengthof(s)); }; print(n.h()); } }; return n; }
 func test() { holder r = t(7); print(r.h()); print(r.s); })", "0 2 7 a7 ");
 }
 
@@ -104,7 +104,7 @@ TEST(moved_capture_programs, returned_reference) {
     //the lambda refers to the object, which the caller owns now
     expect_output("func t(owned ref noisy n) -> owned ref noisy { guard g = { f := () { print(n.id); n.id = 5; } }; return n; }\nfunc test() { owned ref noisy r <- t(new noisy(1)); print(r.id); }", "1 5 105 ");
     expect_output("func t() -> owned i64[] { owned i64[] n := { 1, 2 }; guard g = { f := () { print(n[1]); n[1] = 5; } }; return n; }\nfunc test() { owned i64[] r <- t(); print(r[1]); }", "2 5 ");
-    expect_output("func t(owned ref func() -> i64 n) -> owned ref func() -> i64 { guard g = { f := () { print(n()); } }; return n; }\nfunc test() { string s = \"a\" + 1; owned ref func() -> i64 r <- t([s]() -> i64 { return i64(length(s)); }); print(r()); }", "2 2 ");
+    expect_output("func t(owned ref func() -> i64 n) -> owned ref func() -> i64 { guard g = { f := () { print(n()); } }; return n; }\nfunc test() { string s = \"a\" + 1; owned ref func() -> i64 r <- t([s]() -> i64 { return i64(lengthof(s)); }); print(r()); }", "2 2 ");
     expect_output("func t(ref noisy n) -> ref noisy { guard g = { f := () { print(n.id); n.id = 5; } }; return n; }\nfunc test() { noisy a = noisy(1); ref noisy r := t(a); print(r.id); }", "1 5 105 ");
 }
 

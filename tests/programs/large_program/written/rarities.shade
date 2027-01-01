@@ -36,9 +36,9 @@ module rarities {
  go on at the
  next line";
         report::same(long, "a text can go on at the next line", #);
-        report::same(length("a\0b\0"), 4, #);
+        report::same(lengthof("a\0b\0"), 4, #);
         report::same(count_c_bytes("a\0b\0"), 1, #);
-        report::same(byte_length("€\0\u{1F600}") * 10 + length("€\0\u{1F600}"), 83, #);
+        report::same(byte_length("€\0\u{1F600}") * 10 + lengthof("€\0\u{1F600}"), 83, #);
         report::same('\'' == "it's"[2] && '\"' == '"' && "\'" == "'", TRUE, #);
         report::same("\x41\u{42}\u{0043}" + '\x44' + '\u{45}', "ABCDE", #);
         report::same("tab\there\r\n" != "tab	here\r\n", FALSE, #);
@@ -97,10 +97,10 @@ module rarities {
         u8 n = 0;
         foreach (var plane in cube) { foreach (var row in plane) { foreach (ref u8 cell in row) { cell = n++; } } }
         report::same(cube[1][2][3] + cube[1][0][0] * 100, (23 + 1200) % 256, #); //still a u8
-        report::same(sizeof(cube) + length(cube) + length(cube[0]) + length(cube[0][0]), 33, #);
+        report::same(sizeof(cube) + lengthof(cube) + lengthof(cube[0]) + lengthof(cube[0][0]), 33, #);
 
         owned string[][] ragged := string[3][];
-        for (u64 i = 0; i < length(ragged); ++i) { ragged[i] := string[i + 1]; ragged[i][i] = text::repeat("*", i32(i) + 1); }
+        for (u64 i = 0; i < lengthof(ragged); ++i) { ragged[i] := string[i + 1]; ragged[i][i] = text::repeat("*", i32(i) + 1); }
         report::same(ragged[2][2] + ragged[0][0] + (ragged[1][0] == null ? "none" : "text"), "****none", #);
 
         const i32[2][2] table = { { 1, 2 }, { 3, 4 } };

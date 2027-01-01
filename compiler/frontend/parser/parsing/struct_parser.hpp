@@ -18,9 +18,10 @@
 namespace shade {
     class struct_parser {
         private:
-            static void parse_field(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type);
-            /// After an error, a field with a wrong type or default value is still added. One without a valid name, or with the name of another field, is left out.
-            static void parse_fields(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type);
+            /// Returns false if the field is left out because of an error.
+            static bool parse_field(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type);
+            /// After an error, a field with a wrong type or default value is still added. One without a valid name, or with the name of another field, is left out. Returns false if that happens.
+            static bool parse_fields(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type);
             /// Calculates the final offsets, and checks the size.
             static void finish_layout(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type);
         public:

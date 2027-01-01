@@ -178,6 +178,7 @@ function "<host func(i32) -> i32>" (i32, object) -> i32, reports at the caller
 
 - These are all function types in the declarations of external functions, of functions for the host, and of the fields and constructors in the [list of structs](structs-and-references.md#types-in-the-bytecode), at any depth. The host has no way to give Shade a value with another type.
 - A program without such types gets none of this.
+- In a release build, only the functions for types that the program can still [exchange with the host](../optimizer.md#types-that-are-exchanged) stay.
 - One more function releases such a value: *release a value of the host*, with the parameters of a step function. It only calls the runtime, which runs the destructor in C++.
 
 `call_external` is used, because it already does everything that is needed: it passes the arguments through memory, and ends the program if the C++ function has failed. An `external_function` gets two new kinds for it, for which the runtime supplies the target itself.
@@ -193,7 +194,7 @@ function "<host func(i32) -> i32>" (i32, object) -> i32, reports at the caller
 
 No new instruction is needed. `call_address` and `function_address` exist.
 
-A lambda and a function around an external one are not in the list of functions for the host. The functions *release an object* and *release a function value* are always there if the host can use a function type, because it can own one.
+A lambda and a function around an external one are not in the list of functions for the host. The functions *release an object* and *release a function value* are always there if the list has a function type, because the host can then own a value of it.
 
 ## In the backend
 

@@ -19,6 +19,7 @@
 #include "../../meta/variable_definition.hpp"
 #include "../scanning/range_keys.hpp"
 
+#include "attribute_parser.hpp"
 #include "expression_parser.hpp"
 #include "host_type.hpp"
 #include "instance_parser.hpp"
@@ -89,12 +90,12 @@ namespace shade {
         return false;
     }
 
-    void struct_parser::parse_field(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type) {
+    bool struct_parser::parse_field(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type) {
         const auto statement_range = ranges.get_captured_range(range_keys::statement_expression);
         const bool is_private = ranges.contains_key(range_keys::private_keyword);
 
         if (!statement_range) {
-            return;
+            return true;
         }
 
         //the last token of the range is the `;`
@@ -102,20 +103,20 @@ namespace shade {
 
         //a `;` without a field does nothing
         if (field_part.is_empty() && !is_private) {
-            return;
+            return true;
         }
 
         auto field = typed_declaration_parser::parse(tokens, field_part, declaration_kinds::field, context, type.module_path, {.type = &type, .function = nullptr});
 
         if (field.name.is_empty()) {
-            return;
+            return false;
         }
 
         const auto &name_token = tokens[field.name_token_index];
 
         if (type.find_field(field.name) != nullptr) {
             context.log_error(name_token.position, "A field with this name already exists in this struct.");
-            return;
+            return false;
         }
 
         if (field.type.contains_by_value(type)) {
@@ -128,14 +129,20 @@ namespace shade {
         type.fields.back().is_private = is_private;
         type.fields.back().name_position = name_token.position;
         type.fields.back().declaration_end_token_index = field_part.end_token_index;
+
+        return true;
     }
 
-    void struct_parser::parse_fields(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type) {
+    bool struct_parser::parse_fields(const std::vector<language_token> &tokens, const parsed_ranges &ranges, compile_context &context, type_definition &type) {
+        bool has_all_fields = true;
+
         for (const auto &member : ranges.child_results) {
             if (member.type_key == range_keys::statement_type_key) {
-                parse_field(tokens, member, context, type);
+                has_all_fields = parse_field(tokens, member, context, type) && has_all_fields;
             }
         }
+
+        return has_all_fields;
     }
 
     bool struct_parser::complete_fields(const std::vector<language_token> &tokens, type_definition &type, compile_context &context) {
@@ -160,7 +167,8 @@ namespace shade {
         if (generic_type != nullptr) {
             instance_parser::fill_fields(type, context);
         } else {
-            parse_fields(tokens, *type.related_token_capture, context, type);
+            type.has_missing_fields = !parse_fields(tokens, *type.related_token_capture, context, type);
+            attribute_parser::complete_struct(tokens, type, context);
         }
 
         type.are_fields_known = true;

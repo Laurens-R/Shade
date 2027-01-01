@@ -58,7 +58,7 @@ TEST(temporary_programs, fields_and_methods) {
     expect_order_of_statements("i32 x = make(1).id + create(2).id; add(x); i32 y = file(4).get() + create(5).get(); add(y);", 213549);
     expect_order_of_statements("add(make_holder(3).f.id); add(make_pair().files[1].id); add(make_pair().numbers[0]);", 33221321);
     expect_order_of_statements("add(make(1).plus(create(2))); add(create(3).self().self().id);", 32133);
-    expect_order_of_statements("u64 x = length(make_files()); add(i32(x));", 3213);
+    expect_order_of_statements("u64 x = lengthof(make_files()); add(i32(x));", 3213);
 }
 
 TEST(temporary_programs, reference_parameters) {

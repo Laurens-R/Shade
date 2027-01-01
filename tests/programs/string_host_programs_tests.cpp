@@ -180,7 +180,7 @@ TEST(string_host_programs, parameters) {
 }
 
 TEST(string_host_programs, results) {
-    expect_checks("check(create(1) == \"text 1\"); string s = give_back(create(2)); s = give_back(s); check(s == \"text 2\"); create(3); check(give_back(null) == null); check(give_back(\"literal\") == \"literal\"); check(length(give_back(s) + give_back(s)) == 12);", 5);
+    expect_checks("check(create(1) == \"text 1\"); string s = give_back(create(2)); s = give_back(s); check(s == \"text 2\"); create(3); check(give_back(null) == null); check(give_back(\"literal\") == \"literal\"); check(lengthof(give_back(s) + give_back(s)) == 12);", 5);
 }
 
 TEST(string_host_programs, text_that_the_host_keeps) {
@@ -193,7 +193,7 @@ TEST(string_host_programs, text_that_the_host_keeps) {
 }
 
 TEST(string_host_programs, arrays_and_references) {
-    expect_checks("owned string[] lines <- read_lines(\"a.txt\"); check(length(lines) == 3); check(lines[0] == \"a.txt\"); check(lines[1] == \"a.txt!\"); check(lines[2] == null); string last = create(1); replace_all(lines, last); check(last == null); check(lines[0] == \"text 1\" && lines[2] == \"text 1\"); string[2] pair = { create(5), \"b\" }; last = create(3); replace_all(pair, last); check(pair[1] == \"text 3\");", 7);
+    expect_checks("owned string[] lines <- read_lines(\"a.txt\"); check(lengthof(lines) == 3); check(lines[0] == \"a.txt\"); check(lines[1] == \"a.txt!\"); check(lines[2] == null); string last = create(1); replace_all(lines, last); check(last == null); check(lines[0] == \"text 1\" && lines[2] == \"text 1\"); string[2] pair = { create(5), \"b\" }; last = create(3); replace_all(pair, last); check(pair[1] == \"text 3\");", 7);
     expect_checks("check(read_lines(create(1))[1] == \"text 1!\"); string[2] names = swap({ create(1), \"b\" }); check(names[0] == \"b\"); check(names[1] == \"text 1\"); names = swap(names); check(names[0] == \"text 1\"); swap(names);", 4);
 }
 

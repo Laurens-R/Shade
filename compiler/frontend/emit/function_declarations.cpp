@@ -16,6 +16,9 @@
 
 namespace shade {
     void function_declarations::remove_unnoticed_constants(type_expression &type, const bool is_passed) {
+        //the host gets the elements of an alias of an array
+        type = type_checker::get_exchanged_type(type);
+
         if (type.function != nullptr) {
             auto function = *type.function;
 

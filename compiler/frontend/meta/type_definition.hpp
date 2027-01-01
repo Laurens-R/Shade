@@ -118,6 +118,9 @@ namespace shade {
             /// Whether `fields` is complete. Only used for a struct.
             bool are_fields_known = false;
 
+            /// Whether a field is not in `fields`, because of an error in it.
+            bool has_missing_fields = false;
+
             /// Used for a struct, and for an enum: it is `in_progress` while the names of an enum are parsed, and `known` afterwards.
             layout_state layout = layout_state::unknown;
 
@@ -129,6 +132,9 @@ namespace shade {
 
             /// The attributes before the declaration, in the order of the source.
             std::vector<attribute_instance> attributes;
+
+            /// Only set for an alias: the built-in type of which the fields name the elements, such as `simd128<f32>`. See /docs/compiler/parser/aliases.md#the-original-type.
+            std::optional<type_expression> original_type;
 
             /// The name of the type without the path, such as `file`.
             cstring name = cstring::empty();

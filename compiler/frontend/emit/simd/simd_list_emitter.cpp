@@ -4,6 +4,7 @@
 
 #include "simd_list_emitter.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstddef>
@@ -18,6 +19,7 @@
 #include "../../meta/constant_evaluator.hpp"
 #include "../../meta/type_definition.hpp"
 #include "../../meta/type_expression.hpp"
+#include "../../meta/variable_definition.hpp"
 #include "../function_context.hpp"
 #include "../type_translator.hpp"
 
@@ -49,20 +51,17 @@ namespace shade {
     simd_list_emitter::simd_list_emitter(function_context &context) : p_context(context) {
     }
 
-    register_number simd_list_emitter::emit(const ast_node &list) {
+    register_number simd_list_emitter::emit_elements(const std::vector<element> &elements, const bytecode_type type) {
         auto &simd = p_context.builder.simd;
-        const auto type = type_translator::get_type(*list.related_type_expression);
         const auto shape = get_simd_shape(type);
         std::vector<uint8_t> row(shape.size);
         std::vector<std::pair<uint32_t, register_number>> other_values;
 
-        for (size_t index = 0; index < shape.element_count; ++index) {
-            const auto &element = list.get_argument_node(index);
-
-            if (const auto constant = find_constant(element)) {
+        for (const auto &[index, number] : elements) {
+            if (const auto constant = find_constant(*number)) {
                 simd_data::write_element(row, shape.element, index, *constant);
             } else {
-                other_values.emplace_back(static_cast<uint32_t>(index), p_context.expressions.emit_register(element));
+                other_values.emplace_back(static_cast<uint32_t>(index), p_context.expressions.emit_register(*number));
             }
         }
 
@@ -73,6 +72,33 @@ namespace shade {
         }
 
         return value;
+    }
+
+    register_number simd_list_emitter::emit(const ast_node &list) {
+        std::vector<element> elements;
+
+        for (size_t index = 0; index < list.get_argument_node_count(); ++index) {
+            elements.push_back({.index = index, .number = &list.get_argument_node(index)});
+        }
+
+        return emit_elements(elements, type_translator::get_type(*list.related_type_expression));
+    }
+
+    register_number simd_list_emitter::emit_fields(const type_expression &alias, const ast_node *const list) {
+        std::vector<element> elements;
+
+        for (size_t index = 0; list != nullptr && index < list->get_argument_node_count(); ++index) {
+            const auto &assignment = list->get_argument_node(index);
+            elements.push_back({.index = assignment.get_child_node(0).variable.index, .number = &assignment.get_child_node(1)});
+        }
+
+        for (const auto &field : alias.type->fields) {
+            if (field.variable_expression != nullptr && !std::ranges::contains(elements, field.index, &element::index)) {
+                elements.push_back({.index = field.index, .number = field.variable_expression.get()});
+            }
+        }
+
+        return emit_elements(elements, type_translator::get_type(alias));
     }
 
     std::optional<register_number> simd_list_emitter::emit_repeated_constant(const ast_node &number, const bytecode_type type) {

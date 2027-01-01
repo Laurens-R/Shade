@@ -69,7 +69,7 @@ TEST(text_count_emitter, release_a_text) {
 }
 
 TEST(text_count_emitter, functions_are_only_made_once_if_they_are_used) {
-    const emitted_source none("func test() { length(\"a\"); }");
+    const emitted_source none("func test() { lengthof(\"a\"); }");
     EXPECT_EQ(count_functions(none, "share a text"), 0);
     EXPECT_EQ(count_functions(none, "release a text"), 0);
 

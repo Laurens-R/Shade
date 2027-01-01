@@ -22,11 +22,11 @@ def ring(m):
         '    u32 used = 0;',
         '',
         '    func push(T value) -> bool {',
-        '        bool is_full = used == length(items);',
-        '        items[(start + used) %% %s] = value;' % pick('u32(length(items))', str(n)),
+        '        bool is_full = used == lengthof(items);',
+        '        items[(start + used) %% %s] = value;' % pick('u32(lengthof(items))', str(n)),
         *rng.choice(
             [
-                ['        if (is_full) { start = (start + 1) % u32(length(items)); } else { used++; }'],
+                ['        if (is_full) { start = (start + 1) % u32(lengthof(items)); } else { used++; }'],
                 ['        used += !is_full;', '        start = (start + is_full) %% %d;' % n]
             ]
         ),

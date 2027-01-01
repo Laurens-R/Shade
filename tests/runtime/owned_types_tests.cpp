@@ -73,7 +73,7 @@ func make_array(i32 count) -> owned file[] {
 }
 func make_value(i32 id) -> file { return { id = id }; }
 func take_object(owned ref file f) -> i32 { return f :== null ? -1 : f.id; }
-func take_array(owned file[] f) -> i32 { return f :== null ? -1 : i32(length(f)); }
+func take_array(owned file[] f) -> i32 { return f :== null ? -1 : i32(lengthof(f)); }
 func take_value(file f) -> i32 { return f.id; }
 func borrow(file[] f) -> i32 { return f :== null ? -1 : f[0].id; }
 func make_folder() -> folder { return { id = 1, first := new file{ id = 2 }, others <- make_array(2) }; }
@@ -85,7 +85,7 @@ func take_grid(file[2][2] f) -> i32 { return f[1][0].id; }
 func make_objects() -> owned ref file[2] { return { new file{ id = 1 }, new file{ id = 2 } }; }
 func take_objects(owned ref file[2] f) -> i32 { return f[1].id; }
 func make_rows() -> owned file[2][] { return { make_array(2), null }; }
-func take_rows(owned file[2][] f) -> i32 { return i32(length(f[0])); }
+func take_rows(owned file[2][] f) -> i32 { return i32(lengthof(f[0])); }
 func make_folders() -> folder[2] { return { make_folder(), { id = 3, first := null, others := null } }; }
 func take_folders(i8 a, folder[2] f, i8 b) -> i32 { return f[0].first.id * 100 + f[1].id * 10 + i32(a + b); }
 func sum(const i32[] numbers) -> i32 {

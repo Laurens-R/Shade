@@ -56,7 +56,7 @@ namespace shade {
                 size_t next_token_index;
             };
 
-            /// Parses a built-in function, such as `length(…)`, that starts at the given token. Returns the first token after it, or nothing after logging an error.
+            /// Parses a built-in function, such as `lengthof(…)`, that starts at the given token. Returns the first token after it, or nothing after logging an error.
             using built_in_function_parser = std::optional<size_t> (*)(ast_node &node, const std::vector<language_token> &tokens, size_t from_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
 
             /// The comparison operators are the only ones that cannot be chained.
@@ -89,6 +89,9 @@ namespace shade {
             static std::optional<ast_node> create_variable_node(const found_variable &variable, const std::vector<language_token> &tokens, size_t token_index, const name_scope &scope, compile_context &context);
             /// The node for a field of the object that `this` refers to.
             static std::optional<ast_node> create_field_node(const cstring &name, const std::vector<language_token> &tokens, size_t token_index, const name_scope &scope, compile_context &context);
+            /// The element of an alias that has the name of this field. See /docs/compiler/parser/aliases.md.
+            static ast_node create_element_of_alias(const ast_node &value, const variable_definition &field, const language_token &name_token, compile_context &context);
+
             /// The node for `this`, which a lambda captures first. Returns nothing after logging an error.
             static std::optional<ast_node> create_this_node(const std::vector<language_token> &tokens, size_t token_index, const name_scope &scope, compile_context &context);
             /// Whether a variable can be used at this place: it is not private, and has its value. Returns false after logging an error.
@@ -142,7 +145,7 @@ namespace shade {
             static std::optional<size_t> parse_sizeof(ast_node &node, const std::vector<language_token> &tokens, size_t sizeof_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Makes an `i64` of a character literal, for a place that only takes an integer.
             static void convert_character_to_number(ast_node &value, compile_context &context);
-            /// Parses the `length(…)` or `byte_length(…)` that starts at the given token. Returns the first token after it, or nothing after logging an error.
+            /// Parses the `lengthof(…)` or `byte_length(…)` that starts at the given token. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_length(ast_node &node, const std::vector<language_token> &tokens, size_t length_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Parses the `substring(…)` that starts at the given token. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_substring(ast_node &node, const std::vector<language_token> &tokens, size_t substring_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);

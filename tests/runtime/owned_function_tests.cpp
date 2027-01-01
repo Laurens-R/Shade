@@ -104,7 +104,7 @@ func pass(owned ref widget w) -> owned ref widget { w.id++; return w; }
 func make_widget(i32 id) -> owned ref widget { return new widget{ id = id, click := [id](ref widget w) -> i32 { return w.id * 100 + id; }, pass := pass }; }
 func make_owner() -> owned ref func(string, owned i32[], owned ref point, point, i8) -> string {
     string s = text(0);
-    return [s](string a, owned i32[] b, owned ref point c, point d, i8 e) -> string { return s + a + string(length(b)) + string(c.x) + string(d.y) + string(e); };
+    return [s](string a, owned i32[] b, owned ref point c, point d, i8 e) -> string { return s + a + string(lengthof(b)) + string(c.x) + string(d.y) + string(e); };
 }
 func turn(point p) -> point { return { x = p.y, y = p.x }; }
 func get_turn() -> ref func(point) -> point { return turn; }

@@ -19,7 +19,7 @@ from modules import Module, make_enum, make_function, make_record
 FOLDER = pathlib.Path(__file__).resolve().parent.parent
 
 # In this order: every part can use the modules of the parts before it.
-WRITTEN_PARTS = ['foundation', 'foundation_tests', 'languages_and_ledgers', 'scheduler_and_lifetimes', 'oddities', 'program_state_and_c', 'rarities', 'simd']
+WRITTEN_PARTS = ['foundation', 'foundation_tests', 'languages_and_ledgers', 'scheduler_and_lifetimes', 'oddities', 'program_state_and_c', 'rarities', 'simd', 'aliases']
 
 # Some checks in the written parts are in a function or loop that runs more than once. This is how many more of them run than there are in the text.
 REPEATED_CHECKS = 49
@@ -162,7 +162,7 @@ def add_tests(module):
     elif way < 0.55:
         lines += ['', '    // This module tests itself where it is written.'] + ['    ' + call for call in calls] + ['}']
     elif way < 0.75:
-        loop = rng.choice(['foreach (ref func() run in tests) { run(); }', 'for (u64 i = 0; i < length(tests); i++) { tests[i](); }'])
+        loop = rng.choice(['foreach (ref func() run in tests) { run(); }', 'for (u64 i = 0; i < lengthof(tests); i++) { tests[i](); }'])
         lines += ['', '    func test() {', '        owned (ref func())[] tests := { %s };' % ', '.join(module.tests), '        ' + loop, '    }', '}']
         statements = ['%s::test();' % module.name]
     else:

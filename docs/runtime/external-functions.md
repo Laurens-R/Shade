@@ -27,7 +27,7 @@ All errors are returned together with those of the [other steps](loading-and-run
 
 ## Finding a C function
 
-`load` searches all C functions of the program, also those that are never called. Their addresses are then fixed values in the code, so a call costs nothing extra.
+`load` searches all C functions in the bytecode. In a debug build, these are also the ones that are never called. In a release build, the optimizer has [removed those](../compiler/optimizer.md#7-functions-without-a-use). Their addresses are then fixed values in the code, so a call costs nothing extra.
 
 1. Choose the library: that of the current platform, or otherwise the one without a platform.
 2. Add the extension of the platform to the name.
@@ -87,7 +87,7 @@ If the host does not use them, nothing happens. A program can therefore have suc
 
 ## Calling Shade
 
-`find_function<R(A...)>(path)` searches the [functions for the host](../compiler/code-generation/external-functions.md#in-the-bytecode) in the bytecode, by the same texts as above. `load` keeps this list. It can be called in every state after a successful `load`, and otherwise throws a `std::logic_error`.
+`find_function<R(A...)>(path)` searches the [functions for the host](../compiler/code-generation/external-functions.md#in-the-bytecode) in the bytecode, by the same texts as above. `load` keeps this list. In a release build, it only has the functions that [are still there](host-interface.md#what-a-release-build-removes). It can be called in every state after a successful `load`, and otherwise throws a `std::logic_error`.
 
 A `shade::function` contains only the 16 bytes of a [function value](../compiler/function-values.md). For one that `find_function` returns, the object address is null. A call does this:
 
@@ -237,7 +237,7 @@ The object is a block of the [memory manager](memory.md), so Shade can release i
 | 40 | the callable itself |
 
 - The call address is the [function that the compiler made](../compiler/code-generation/functions-as-values.md#values-that-the-host-makes) for this type. `create_function` finds it by the text of the type.
-- If the program has no function type for the host with that text, the host could not give the value to Shade in any way. That is a mistake in the host, and throws a `std::logic_error`, as for a struct that is not registered.
+- If the program has no function type for the host with that text, the host could not give the value to Shade in any way. In a release build, this also holds for a type that only occurs in code [without a use](../compiler/optimizer.md#types-that-are-exchanged). That is a mistake in the host, and throws a `std::logic_error`, as for a struct that is not registered.
 - If the callable can be called with a `shade::runtime &` before the other arguments, it receives the runtime, as a [registered function](host-interface.md#host-functions). This is tried first, so a lambda with only `auto...` as its parameters gets the runtime too. Write the types of the parameters if it must not.
 - The callable is moved to the block. It does not have to be possible to copy it, so it can contain an owned type. Its alignment can be at most 8, which is checked when the host is compiled.
 - If the result is a `shade::reference`, the callable must return a `shade::reference`, a reference of C++ or `nullptr`. One that returns a new value does not compile, because that value no longer exists after the call.

@@ -220,7 +220,7 @@ std::string describe_nodes(const size_t node_count, const auto &get_node) {
 /// - `i32[n][4]` becomes `(new owned i32[][4] n 4)`
 /// - `++a` becomes `(++ a)`, and `a++` becomes `(a ++)`
 /// - `sizeof(a)` becomes `(sizeof i32)`, with the type of `a`
-/// - `length(a)` becomes `(length a)`, also for `byte_length` and `substring`, and `a ? b : c` becomes `(? a b c)`
+/// - `lengthof(a)` becomes `(lengthof a)`, also for `byte_length` and `substring`, and `a ? b : c` becomes `(? a b c)`
 /// - a function that is used as a value becomes its name, without `[]`
 /// - a conversion becomes `i64(a)`, also if it is not written in the source
 /// - `simd_min(a, b)` becomes `simd_min[a b]`, and `simd_shuffle(a, { 1, 0 })` becomes `simd_shuffle[a @1 0]` with its positions
@@ -260,7 +260,7 @@ inline std::string describe_node(const shade::ast_node &node) {
         case ast_node_types::array_list: return (node.related_type_expression == nullptr ? "" : describe_type_of(node)) + "{" + arguments() + "}";
         case ast_node_types::lambda: return "(lambda" + (node.get_argument_node_count() == 0 ? "" : " " + arguments()) + ")";
         case ast_node_types::increment: return node.is_postfix ? "(" + children() + " " + value + ")" : "(" + value + " " + children() + ")";
-        case ast_node_types::length_of_statement: return "(length " + children() + ")";
+        case ast_node_types::length_of_statement: return "(lengthof " + children() + ")";
         case ast_node_types::byte_length: return "(byte_length " + children() + ")";
         case ast_node_types::substring: return "(substring " + children() + ")";
         case ast_node_types::sizeof_statement: return "(sizeof " + (node.measured_type == nullptr ? "<unknown>" : describe_type(*node.measured_type)) + ")";

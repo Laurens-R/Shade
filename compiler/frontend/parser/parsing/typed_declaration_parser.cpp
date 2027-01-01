@@ -28,9 +28,18 @@ namespace shade {
                || (kind != declaration_kinds::parameter && token.has_spelling(spelling::variables::move_assignment));
     }
 
-    /// Whether a default value can contain a list, a new array or a `sizeof`, so that it needs the contents of other structs. One with a SIMD type is parsed at the same moment, because only `parse_default_value` accepts a type.
+    /// Whether a default value can contain a list, a new array, a `sizeof` or a conversion to an alias, so that it needs the contents of other structs. One with a SIMD type is parsed at the same moment, because only `parse_default_value` accepts a type.
     static bool must_be_parsed_later(const std::vector<language_token> &tokens, const token_part &value) {
-        return std::ranges::any_of(std::views::iota(value.from_token_index, value.end_token_index), [&tokens](const size_t token_index) {
+        return std::ranges::any_of(std::views::iota(value.from_token_index, value.end_token_index), [&tokens, &value](const size_t token_index) {
+            const size_t next_index = token_index + 1;
+
+            //the name of a generic alias ends with its arguments
+            const bool can_be_type = token_utils::is_identifier(tokens[token_index]) || tokens[token_index].has_spelling(spelling::generics::generic_end);
+
+            if (can_be_type && next_index < value.end_token_index && tokens[next_index].has_spelling(spelling::functions::begin_arguments)) {
+                return true;
+            }
+
             return std::ranges::any_of(std::array{spelling::scopes::begin_body, spelling::types::array_index_begin, spelling::types::dynamic_array, spelling::functions::keyword_sizeof, spelling::types::simd_128, spelling::types::simd_256}, [&tokens, token_index](const std::string_view spelling) {
                 return tokens[token_index].has_spelling(spelling);
             });

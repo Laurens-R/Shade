@@ -32,7 +32,7 @@ The lexer follows [Lexical structure](../docs/language/lexical-structure.md) sin
 
 | Gap | Location | Source |
 |---|---|---|
-| `length` in a constant expression (array size, default value) gives the error for a name, as in `u64 a = length("abc")` for a field. Constants and `sizeof` are accepted. An array size also does not accept `bool`s and comparisons, such as `i32[5 + true]`. | `compiler/frontend/parser/parsing/constant_expression_parser.cpp` | run |
+| `lengthof` in a constant expression (array size, default value) gives the error for a name, as in `u64 a = lengthof("abc")` for a field. Constants and `sizeof` are accepted. An array size also does not accept `bool`s and comparisons, such as `i32[5 + true]`. | `compiler/frontend/parser/parsing/constant_expression_parser.cpp` | run |
 | A local variable, parameter or field with `ref`, `ptr` or `[]` can refer to an array that only becomes too large when the fields of a later struct are known. This is not reported. | `compiler/frontend/parser/parsing/struct_parser.cpp` | read |
 
 ## Expressions and statements

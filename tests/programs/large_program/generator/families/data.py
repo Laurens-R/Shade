@@ -192,7 +192,7 @@ def visit(e, kind, items, x, n, can_change, for_lambda=True):
     k = rng.random()
     order = '%s'
     if kind in ('fixed', 'dynamic', 'owned_refs', 'loose_refs'):
-        size = str(n) if kind == 'fixed' and chance(0.5) else 'length(%s)' % items
+        size = str(n) if kind == 'fixed' and chance(0.5) else 'lengthof(%s)' % items
         if k < 0.35:
             return (['foreach (%sref %s %s in %s) {' % (C, N, x, items)], ['}'], order, False)
         if k < 0.5:
@@ -221,7 +221,7 @@ def visit(e, kind, items, x, n, can_change, for_lambda=True):
             )
         return (
             [
-                'for (i32 %s = i32(length(%s)) - 1; %s >= 0; %s--) {' % (i, items, i, i),
+                'for (i32 %s = i32(lengthof(%s)) - 1; %s >= 0; %s--) {' % (i, items, i, i),
                 '    %sref %s %s := %s[%s];' % (C, N, x, items, i)
             ],
             ['}'],
@@ -469,7 +469,7 @@ def pipeline(m, e):
         t.add_shade('ref func(%s) -> bool is_wanted := (%s x) -> bool { return %s; };' % (e.name, e.name, p.shade))
         t.add_shade('owned %s[] wanted <- collections::filter(%s, is_wanted);' % (e.name, v))
         t.add_python('wanted=[x.clone() for x in %s if %s]' % (v, p.python))
-        t.check('length(wanted)', 'len(wanted)', 'u64')
+        t.check('lengthof(wanted)', 'len(wanted)', 'u64')
         t.check(
             'collections::reduce(%s, i64(1), (i64 sum, %s x) -> i64 { return sum + %s; })' % (v, e.name, g.at(11)),
             '__import__("functools").reduce(lambda s,x: W("i64",s+%s),%s,1)' % (g.python, v),
@@ -539,7 +539,7 @@ def records_as_text(m, e):
                     '    }'
                 ],
                 [
-                    '    for (u64 i = 0; i < length(items); ++i) {',
+                    '    for (u64 i = 0; i < lengthof(items); ++i) {',
                     '        result += items[i].%s + "%s";' % (e.n, b),
                     '        result += items[i].%s + "%s" + i32(items[i].%s) + "%s" + items[i].%s;' % (e.q, b, e.k, b, e.a),
                     '        result += "%s";' % a,
@@ -553,10 +553,10 @@ def records_as_text(m, e):
         '',
         'func %s(string source) -> owned %s[] {' % (r, N),
         "    owned string[] rows <- text::split(source, '%s');" % a,
-        '    owned %s[] result := %s[length(rows) - 1];' % (N, N),
+        '    owned %s[] result := %s[lengthof(rows) - 1];' % (N, N),
         '    bool is_valid;',
         '',
-        '    for (u64 i = 0; i < length(result); i++) {',
+        '    for (u64 i = 0; i < lengthof(result); i++) {',
         "        owned string[] parts <- text::split(rows[i], '%s');" % b,
         '        result[i] = {',
         '            %s = parts[0],' % e.n,

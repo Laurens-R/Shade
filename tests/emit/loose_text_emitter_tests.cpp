@@ -6,7 +6,7 @@
 
 #include "emitted_source.hpp"
 
-//see /docs/compiler/code-generation/strings.md#indexes-length-and-conversions
+//see /docs/compiler/code-generation/strings.md#indexes-lengthof-and-conversions
 TEST(loose_text_emitter, signed_integer) {
     expect_code("func test(i8 a) -> string { return a; }", "test", R"(  block 0 (%0: i8):
     %1 = slot_address 0

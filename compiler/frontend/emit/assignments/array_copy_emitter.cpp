@@ -65,7 +65,7 @@ namespace shade {
 
         auto &builder = p_context.builder;
         const auto &type = *value.related_type_expression;
-        const size_t count = is_list ? value.get_argument_node_count() : type.array_parts.front().size;
+        const size_t count = is_list ? value.get_argument_node_count() : *type_checker::get_known_element_count(type);
         const auto elements = temporaries.get_new_value(multiply_size(element_type.get_size(), count), element_type.get_alignment());
 
         if (is_list) {
@@ -155,7 +155,7 @@ namespace shade {
     void array_copy_emitter::emit(const ast_node &assignment) {
         const auto &target_node = assignment.get_child_node(0);
         const auto &value = assignment.get_child_node(1);
-        const auto element_type = target_node.related_type_expression->get_element_type();
+        const auto element_type = type_checker::get_original_type(*target_node.related_type_expression).get_element_type();
         const source_position position = function_context::get_position(*assignment.token);
 
         const auto target = array_reference_emitter(p_context).emit_checked(target_node);
@@ -176,7 +176,8 @@ namespace shade {
         temporaries.give_back();
     }
 
-    void array_copy_emitter::emit_first_value(const ast_node &value, const type_expression &type, const register_number address) {
+    void array_copy_emitter::emit_first_value(const ast_node &value, const type_expression &written_type, const register_number address) {
+        const auto type = type_checker::get_original_type(written_type);
         const auto element_type = type.get_element_type();
         const source_position position = function_context::get_position(*value.token);
         temporary_places temporaries(p_context, position);

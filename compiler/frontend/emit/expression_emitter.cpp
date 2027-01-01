@@ -88,6 +88,11 @@ namespace shade {
             return {.value = stored_value_emitter(p_context).emit(node), .size = std::nullopt};
         }
 
+        //a constructor always writes to memory, also for an alias that is in a register afterwards
+        if (function_call_emitter::is_constructor_call(node) && !is_in_memory(node)) {
+            return {.value = p_context.builder.memory.load(type_translator::get_type(*node.related_type_expression), p_context.places.emit(node)), .size = std::nullopt};
+        }
+
         return node.type == ast_node_types::function_call ? function_call_emitter(p_context).emit(node) : conditional_expression_emitter(p_context).emit(node);
     }
 
@@ -115,7 +120,7 @@ namespace shade {
                 }
 
                 return {.value = p_context.places.emit(node), .size = std::nullopt};
-            case ast_node_types::initializer_list: return {.value = p_context.places.emit(node), .size = std::nullopt};
+            case ast_node_types::initializer_list: return {.value = is_in_memory(node) ? p_context.places.emit(node) : simd_list_emitter(p_context).emit_fields(*node.related_type_expression, &node), .size = std::nullopt};
             case ast_node_types::constant_value:
             case ast_node_types::sizeof_statement: return {.value = literal_emitter(p_context).emit(node), .size = std::nullopt};
             case ast_node_types::conversion: return {.value = conversion_emitter(p_context).emit(node), .size = std::nullopt};
@@ -146,7 +151,7 @@ namespace shade {
             case ast_node_types::member_access:
             case ast_node_types::this_reference:
             case ast_node_types::variable_reference: return {.value = stored_value_emitter(p_context).emit(node), .size = std::nullopt};
-            case ast_node_types::zero_value: return {.value = is_in_memory(node) ? p_context.places.emit(node) : zero_value_emitter(p_context).emit(*node.related_type_expression), .size = std::nullopt};
+            case ast_node_types::zero_value: return {.value = is_in_memory(node) ? p_context.places.emit(node) : zero_value_emitter(p_context).emit(*node.related_type_expression, function_context::get_position(*node.token)), .size = std::nullopt};
             default: throw compiler_exception(std::format("expression_emitter: an expression of kind {} is not supported yet.", std::to_underlying(node.type)));
         }
     }

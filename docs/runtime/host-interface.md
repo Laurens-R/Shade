@@ -188,8 +188,44 @@ if (update) {
 
 - The types must be exactly those of the function in Shade. They also choose between overloads. If nothing matches, the result is empty. If two functions match, because they [are the same for C++](external-functions.md#functions-that-are-the-same-for-c), `find_function` throws a `std::logic_error`.
 - A `private` function, a function in a private module, a method, a template of a generic function and a function with a [SIMD type](../language/types/simd.md) in its signature cannot be found.
-- The compiler therefore keeps every other function in the bytecode, also if Shade never calls it.
+- In a debug build, every other function can be found, also if Shade never calls it. In a release build, a function needs [`@preserve`](../language/attributes.md#functions-that-stay) to be found, see [What a release build removes](#what-a-release-build-removes).
 - A Shade function can call a host function that calls Shade again. All these calls count for the [largest depth](../language/functions.md#calling-a-function).
+
+### What a release build removes
+
+A release build only contains [what the program itself can reach](../compiler/optimizer.md#7-functions-without-a-use). The compiler does not know what the host will use, and keeps nothing for it, except for functions with [`@preserve`](../language/attributes.md#functions-that-stay).
+
+| The host uses | In a release build |
+|---|---|
+| `find_function` | With `@preserve`, the function is always found. Without it, the result is empty if the function is gone. That is certain if Shade never uses it. It can also happen if Shade does, because the calls of a function can be replaced by its code. |
+| `create_object` or `create_value` with a constructor | throws a `std::logic_error` if the constructor is gone: ``the program does not contain this constructor, because a release build removes what Shade does not use`` |
+| `create_object`, `create_value` or `create_array` with a zero value | the same for the zero value. For a struct without a constructor, the function that writes it is only made for the host, so it is always gone. The host can give complete values instead, as in `create_object<point>(point{})`. |
+| one of these for a struct that must be released, but that the program does not exchange with the host | throws a `std::logic_error` before anything is made, because the host could not release it |
+| `create_function` | throws a `std::logic_error` if the program does not exchange the function type with the host |
+
+Everything else works as in a debug build. This includes every value that a function of the host receives or returns, and its release with the destructors in Shade. `load` compares the same functions and types.
+
+There are two ways to let the host call a function of Shade:
+
+```shade
+@external_host
+func set_listener(ref func(i32) listener);
+
+@preserve
+func update(f64 seconds) {          // 1. the host finds it by its path
+    // ...
+}
+
+func on_key(i32 key) {              // 2. the program gives it to the host
+    // ...
+}
+
+set_listener(on_key);
+```
+
+The second one needs no `@preserve`, because the program uses the function itself. The host can keep this `shade::function` and call it as long as the program exists, also after `run`.
+
+A preserved function that makes an object and returns it replaces `create_object` for a struct with a constructor. Numbers, texts and enums need no function for their zero value, so `create_array` works for them as before.
 
 ## Errors and `exit`
 

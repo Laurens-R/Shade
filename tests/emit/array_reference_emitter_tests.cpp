@@ -56,7 +56,7 @@ TEST(array_reference_emitter, index) {
 }
 
 TEST(array_reference_emitter, length) {
-    expect_code("func test(i32[] a) -> u64 {\nreturn length(a); }", "test", R"(  block 0 (%0: address, %1: i64):
+    expect_code("func test(i32[] a) -> u64 {\nreturn lengthof(a); }", "test", R"(  block 0 (%0: address, %1: i64):
     %2 = slot_address 0
     store address %2, 0, %0
     store i64 %2, 8, %1
@@ -99,7 +99,7 @@ TEST(array_reference_emitter, branches) {
 }
 
 TEST(array_reference_emitter, temporary_array) {
-    expect_code("func make() -> owned i32[] { return null; }\nfunc test() -> u64 {\nreturn length(make()); }", "test", R"(  block 0:
+    expect_code("func make() -> owned i32[] { return null; }\nfunc test() -> u64 {\nreturn lengthof(make()); }", "test", R"(  block 0:
     %0, %1 = call 0 at 0:3
     %2 = slot_address 0
     store address %2, 0, %0

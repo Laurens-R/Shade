@@ -101,7 +101,7 @@ def machine(m):
                 ['foreach (char event in "%s") { accepted += %s.feed(event); }' % (txt, v)],
                 [
                     'const string events = "%s";' % txt,
-                    'for (u64 i = 0; i < length(events); i++) {',
+                    'for (u64 i = 0; i < lengthof(events); i++) {',
                     '    if (%s.feed(events[i])) { accepted++; }' % v,
                     '}'
                 ],

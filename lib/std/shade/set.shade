@@ -12,6 +12,10 @@ module std {
             func has(const TKey key) -> bool {
                 return false;
             }
+
+            func keys() -> TKey[] {
+                return null;
+            }
         }
     }
 }

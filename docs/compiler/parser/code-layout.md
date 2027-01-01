@@ -93,7 +93,7 @@ Every subsystem has its own folder in `tests`. The tests of the parser are in `t
 | `assignment_tests.cpp` | `=`, `:=`, `<-` and the compound operators, their targets, and moved arguments |
 | `inferred_type_tests.cpp` | Variables that are declared with `var` |
 | `initializer_list_tests.cpp` | Initializer lists, with and without a name, and lists with the elements of an array |
-| `new_array_tests.cpp`, `length_tests.cpp` | New arrays such as `i32[n]`, and `length` |
+| `new_array_tests.cpp`, `length_tests.cpp` | New arrays such as `i32[n]`, and `lengthof` |
 | `increment_tests.cpp`, `sizeof_tests.cpp` | `++` and `--`, and `sizeof` in values, array sizes, fields and generic code |
 | `conditional_expression_tests.cpp` | `? :` |
 | `foreach_tests.cpp` | `foreach` |

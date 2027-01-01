@@ -196,7 +196,7 @@ exit i32(r :== null) + i32(p !== null) * 2 + i32(q :== null) * 4 + i32(t :== (c 
 //see /docs/language/types/references.md#null: it only has a type if something around it determines one
 TEST(reference_programs, conditional_expression_with_only_null_and_no_type) {
     for (const std::string_view statement : {
-        "c ? null : null;", "var a = c ? null : null;", "if (c ? null : null) { }", "length(c ? null : null);", "foreach (char x in c ? null : null) { }", "bool b = bool(c ? null : null);", "string s = string(c ? null : null);",
+        "c ? null : null;", "var a = c ? null : null;", "if (c ? null : null) { }", "lengthof(c ? null : null);", "foreach (char x in c ? null : null) { }", "bool b = bool(c ? null : null);", "string s = string(c ? null : null);",
         "string s = \"a\" + (c ? null : null);", "string s = \"a\"; s += c ? null : null;", "ptr i32 p := ptr(c ? null : null);", "substring(c ? null : null, 0, 1);", "i32 n = c ? null : null;", "i32[2] a = c ? null : null;", "(c ? null : null) == (c ? null : null);", "bool b = !(c ? null : null);"
     }) {
         SCOPED_TRACE(statement);

@@ -8,7 +8,7 @@ This document describes part 3 of the [order of building](translation.md#order-o
 |---|---|
 | enums: values, comparisons, conversions | |
 | structs: fields, methods, `this`, constructors, initializer lists, copies | a struct with a destructor, or with something that must be released (part 4) |
-| fixed arrays: lists, elements, copies, `length`, `foreach` | `T[]`, also one that refers to a fixed array (part 4) |
+| fixed arrays: lists, elements, copies, `lengthof`, `foreach` | `T[]`, also one that refers to a fixed array (part 4) |
 | `ref` and `ptr`: `:=`, `:==`, `!==`, null, parameters, results, `ptr(...)` with an integer | `owned ref`, `new` and `<-` (part 4), `ptr(...)` with a string (part 5) |
 
 - Everything that is built later still gives a `compiler_exception` in the emitter.
@@ -199,7 +199,7 @@ For a fixed array, `foreach` becomes a loop with an index of the type `i64` in a
 
 No `check_bounds` is needed. The number of elements of a fixed array never changes, so reading it again for each pass makes no difference.
 
-`length` of a fixed array is a `constant`. The array itself is still emitted, because it can contain a call.
+`lengthof` of a fixed array is a `constant`. The array itself is still emitted, because it can contain a call.
 
 ## Types in the bytecode
 
@@ -299,7 +299,7 @@ Each step is tested with complete programs before the next one starts.
 2. The three kinds of values, and `ref` and `ptr` to numbers: places, `:=`, `:==`, parameters and results.
 3. Structs without constructors: fields, initializer lists, zero values, copies, parameters and results.
 4. Methods, `this` and constructors.
-5. Fixed arrays: lists, elements, `length` and `foreach`.
+5. Fixed arrays: lists, elements, `lengthof` and `foreach`.
 6. Structs, addresses and arrays for C, see [External functions](external-functions.md#structs-and-addresses).
 7. The list of types, and the [types of the host](../../runtime/external-functions.md#types-of-part-3).
 

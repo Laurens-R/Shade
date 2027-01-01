@@ -74,14 +74,14 @@ func literal() -> string { return "literal"; }
 func nothing() -> string { return null; }
 func get_kept() -> string { return kept; }
 func keep(string s) { kept = s; }
-func size(string s) -> i64 { return s == null ? -1 : i64(length(s)); }
+func size(string s) -> i64 { return s == null ? -1 : i64(lengthof(s)); }
 func join(i8 a, string b, f64 c, string d) -> string { return a + b + c + d; }
 func read_reference(const ref string s) -> string { return s; }
 func change(ref string s) { s += "!"; }
 func join_all(const string[] texts) -> string { string all = ""; foreach (string text in texts) { all += text == null ? "?" : text; } return all; }
 func change_first(string[] texts) { texts[0] = make("new"); }
 func make_all(i32 count) -> owned string[] { owned string[] all := string[count]; for (i32 i = 0; i < count; i++) { all[i] = "text " + i; } return all; }
-func take_all(owned string[] texts) -> i32 { return i32(length(texts)); }
+func take_all(owned string[] texts) -> i32 { return i32(lengthof(texts)); }
 func make_pair() -> string[2] { return { make("a"), "b" }; }
 func join_pair(string[2] pair) -> string { string all = pair[0] + pair[1]; pair[0] = make("other"); return all; }
 func make_person(string name) -> person { return { name = make(name), id = 5 }; }

@@ -89,7 +89,8 @@ namespace shade {
         if (type.type->is_struct) {
             check_struct(*type.type, checked_structs);
 
-            return storage_kind::in_memory;
+            //an alias of a SIMD type is stored as that type
+            return simd_type::find(*type.type) ? storage_kind::one_register : storage_kind::in_memory;
         }
 
         return is_text(type) ? storage_kind::text : storage_kind::one_register;
@@ -102,6 +103,10 @@ namespace shade {
 
         if (type.is_ptr()) {
             return bytecode_type::address;
+        }
+
+        if (const auto simd = simd_type::find(*type.type)) {
+            return get_simd_type(get_type(type_checker::get_literal_type(type)), simd->get_size());
         }
 
         switch (get_primitive_type(*type.type)) {
@@ -117,11 +122,6 @@ namespace shade {
             case primitive_types::u64: return bytecode_type::i64;
             case primitive_types::f32: return bytecode_type::f32;
             case primitive_types::f64: return bytecode_type::f64;
-            case primitive_types::simd: {
-                const auto simd = *simd_type::find(*type.type);
-
-                return get_simd_type(get_type(type_checker::get_literal_type(type)), simd.get_size());
-            }
             default: throw_not_supported(type);
         }
     }

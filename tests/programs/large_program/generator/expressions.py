@@ -115,7 +115,7 @@ class ExpressionWriter:
             return (str(i), str(i))
         f = rng.choice(a.forms)
         e = self.gen('u64' if chance(0.5) else pick('u8', 'u16', 'u32'), 0)
-        return ('%s %% length(%s)' % (e.at(11), f), '%s%%len(%s)' % (e.python, a.python))
+        return ('%s %% lengthof(%s)' % (e.at(11), f), '%s%%len(%s)' % (e.python, a.python))
 
     def call(self, t, d):
         c = [f for f in self.scope.functions if f.result_type == t]
@@ -270,10 +270,10 @@ class ExpressionWriter:
             )
         if k < 0.91:
             a = self.gen('string', d - 1)
-            f = pick('length', 'text::checksum')
+            f = pick('lengthof', 'text::checksum')
             return Expression(
                 '%s(%s(%s))' % (t, f, a.shade),
-                'W(%r,%s(%s))' % (t, 'len' if f == 'length' else 'CHK', a.python),
+                'W(%r,%s(%s))' % (t, 'len' if f == 'lengthof' else 'CHK', a.python),
                 t
             )
         if k < 0.93 and t != 'u64':
@@ -446,7 +446,7 @@ class ExpressionWriter:
         v = self.var('string')
         if v and chance(0.6):
             return Expression(
-                'substring(%s, 0, length(%s) / %d)' % (v.shade, v.shade, c + 1),
+                'substring(%s, 0, lengthof(%s) / %d)' % (v.shade, v.shade, c + 1),
                 '%s[0:len(%s)//%d]' % (v.python, v.python, c + 1),
                 'string'
             )

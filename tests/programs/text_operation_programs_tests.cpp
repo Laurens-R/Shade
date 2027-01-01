@@ -21,8 +21,8 @@ namespace {
 i32 count;
 func make(string s) -> string { const ptr u8 p := ptr(s); return string(p); }
 func same(string a, string b) -> bool {
-    if (length(a) != length(b) || byte_length(a) != byte_length(b)) { return false; }
-    for (u64 i = 0; i < length(a); i++) { if (a[i] != b[i]) { return false; } }
+    if (lengthof(a) != lengthof(b) || byte_length(a) != byte_length(b)) { return false; }
+    for (u64 i = 0; i < lengthof(a); i++) { if (a[i] != b[i]) { return false; } }
     const ptr u8 bytes := ptr(a);
     return bytes[byte_length(a)] == 0;
 }
@@ -66,14 +66,14 @@ TEST(text_operation_programs, joining) {
     expect_all("string a = make(\"ab\"); string b = make(\"€\"); expect(a + b, \"ab€\"); expect(a + b + a, \"ab€ab\"); expect(a + (b + a) + (a + b), \"ab€abab€\"); expect(a, \"ab\"); expect(b, \"€\");", 5);
     expect_all("string a = make(\"é\"); expect(a + \"b\", \"éb\"); expect(\"b\" + a, \"bé\"); expect(\"x\" + \"y\" + a + \"z\" + (\"😀\" + \"w\"), \"xyéz😀w\"); expect(a + a + a, \"ééé\"); string b = a + \"!\"; a = null; expect(b, \"é!\");", 5);
     expect_all("string a = make(\"\"); expect(a + \"\", \"\"); expect(a + a, \"\"); expect(\"\" + a + \"x\", \"x\"); expect(\"\" + make(\"y\"), \"y\"); expect(make(\"a\") + make(\"b\") + make(\"c\"), \"abc\");", 5);
-    expect_all("string a = \"x\\0y\"; string b = a + 1 + a; expect(b, \"x\\0y1x\\0y\"); expect(length(b) == 7); expect(b[1] == '\\0' && b[5] == '\\0');", 3);
+    expect_all("string a = \"x\\0y\"; string b = a + 1 + a; expect(b, \"x\\0y1x\\0y\"); expect(lengthof(b) == 7); expect(b[1] == '\\0' && b[5] == '\\0');", 3);
 }
 
 TEST(text_operation_programs, joining_in_every_place) {
     expect_all("func get(string a, i32 n) -> string { return a + n; } func look(const ref string s) -> string { return s; }",
-               "string a = make(\"a\"); expect(get(a, 5), \"a5\"); expect(look(a + 1), \"a1\"); expect(get(a + \"b\", -1), \"ab-1\"); const ref string r := a + 7; make(\"x\"); expect(r, \"a7\"); a + \"unused\"; expect(length(a + \"é\") == 2); expect((a + \"é\")[1] == 'é'); string s <- a + 3; expect(s, \"a3\"); expect(bool(a + 1));", 8);
+               "string a = make(\"a\"); expect(get(a, 5), \"a5\"); expect(look(a + 1), \"a1\"); expect(get(a + \"b\", -1), \"ab-1\"); const ref string r := a + 7; make(\"x\"); expect(r, \"a7\"); a + \"unused\"; expect(lengthof(a + \"é\") == 2); expect((a + \"é\")[1] == 'é'); string s <- a + 3; expect(s, \"a3\"); expect(bool(a + 1));", 8);
     expect_all("bool c = count == 0; string a = make(\"a\"); expect(c ? a + 1 : \"b\", \"a1\"); expect((c ? 5 : a) + a, \"5a\"); expect((c ? a : 5) + 'x', \"ax\"); expect(a + (c ? 'y' : a), \"ay\"); expect(!c ? a + 1 : a + 2.5, \"a2.5\"); string d = c ? 7 : a; expect(d, \"7\"); a = c ? a + a : a; expect(a, \"aa\"); expect(!c && a + 1 == \"aa1\" ? a + 3 : a + 4, \"aa4\");", 8);
-    expect_all("string a = make(\"a\"); i32 i = 0; while (a + i != \"a3\") { i++; } expect(i == 3); for (string s = \"\"; length(s) < 5; s = s + i) { expect(i == 3); }", 6);
+    expect_all("string a = make(\"a\"); i32 i = 0; while (a + i != \"a3\") { i++; } expect(i == 3); for (string s = \"\"; lengthof(s) < 5; s = s + i) { expect(i == 3); }", 6);
 }
 
 //see /docs/language/types/primitive-types.md#operators
@@ -143,7 +143,7 @@ TEST(text_operation_programs, comparing_as_a_condition) {
 
 TEST(text_operation_programs, substring) {
     expect_all("string s = \"héllo\"; expect(substring(s, 0, 2), \"hé\"); expect(substring(s, 5, 0), \"\"); expect(substring(s, 1, 1), \"é\"); expect(substring(s, 2, 3), \"llo\"); expect(substring(s, 0, 5), s); expect(substring(s, 0, 0), \"\"); expect(substring(\"\", 0, 0), \"\");", 7);
-    expect_all("string s = make(\"aé€😀b\"); expect(substring(s, 0, 1), \"a\"); expect(substring(s, 1, 1), \"é\"); expect(substring(s, 2, 1), \"€\"); expect(substring(s, 3, 1), \"😀\"); expect(substring(s, 1, 3), \"é€😀\"); expect(substring(s, 3, 2), \"😀b\"); string t = substring(s, 2, 2); s = null; expect(t + 1, \"€😀1\"); expect(length(t) == 2);", 8);
+    expect_all("string s = make(\"aé€😀b\"); expect(substring(s, 0, 1), \"a\"); expect(substring(s, 1, 1), \"é\"); expect(substring(s, 2, 1), \"€\"); expect(substring(s, 3, 1), \"😀\"); expect(substring(s, 1, 3), \"é€😀\"); expect(substring(s, 3, 2), \"😀b\"); string t = substring(s, 2, 2); s = null; expect(t + 1, \"€😀1\"); expect(lengthof(t) == 2);", 8);
     expect_all("string s = make(\"abcdef\"); expect(substring(s, 2, 3), \"cde\"); expect(substring(s, 6, 0), \"\"); expect(substring(substring(s, 1, 4), 1, 2), \"cd\"); expect(substring(s + 'é', 5, 2), \"fé\"); s = substring(s, 1, 2); expect(s, \"bc\"); expect(substring(string(12345), 1, 2), \"23\"); expect(substring(\"a\\0b\", 1, 2), \"\\0b\"); substring(s, 0, 1);", 7);
 }
 
@@ -184,7 +184,7 @@ TEST(text_operation_programs, text_that_is_replaced_during_a_loop) {
 TEST(text_operation_programs, leaving_a_loop) {
     expect_all("string t = \"\"; foreach (char a in make(\"123\")) { string k = make(\"k\"); if (a == '2') { continue; } foreach (char b in make(\"xyz\") + a) { string m = k + b; if (b == 'y') { continue; } if (b == 'z') { break; } t += a + m; } } expect(t, \"1kx3kx\");", 1);
     expect_all("func find(string s, char wanted) -> string { i32 i = 0; foreach (char c in s + \"!\") { string t = i + make(\"\"); if (c == wanted) { return t; } i++; } return \"none\"; }", "expect(find(\"aé😀b\", '😀'), \"2\"); expect(find(make(\"abc\"), 'x'), \"none\"); expect(find(\"\", '!'), \"0\");", 3);
-    expect_exit_code("func main() { string s = \"ab\"; s += s; foreach (char c in s + 'c') { string t = s + c; if (c == 'c') { exit i32(length(t)); } } }", 5);
+    expect_exit_code("func main() { string s = \"ab\"; s += s; foreach (char c in s + 'c') { string t = s + c; if (c == 'c') { exit i32(lengthof(t)); } } }", 5);
 }
 
 //see /docs/language/statements.md#errors: no other type fits a `char`
@@ -237,9 +237,9 @@ TEST(text_operation_programs, text_of_floating_point_numbers) {
 TEST(text_operation_programs, text_of_other_values) {
     expect_all("bool t = count == 0; bool f = !t; string s = t; expect(s, \"true\"); s = f; expect(s, \"false\"); expect(s + t + f, \"falsetruefalse\"); expect(string(t), \"true\"); s = true; expect(s, \"true\"); s += f; expect(s, \"truefalse\"); const bool less = 1 < 2; expect(\"\" + less, \"true\"); s = null; s = t; expect(s == \"true\");", 8);
     expect_all("char a = 'a'; char e = 'é'; char u = '€'; char o = '😀'; char z = '\\0'; string s = e; expect(s, \"é\"); expect(\"\" + a + e + u + o + z, \"aé€😀\\0\"); expect(string(o), \"😀\"); s = \"é€\"; expect(s[1] + s, \"€é€\"); s = 'x'; expect(s, \"x\"); s = '€'; expect(s, \"€\"); expect(\"\" + char(0xD800), \"\\u{FFFD}\");", 7);
-    expect_all("func give(string s) -> string { return s; } func number() -> string { i32 n = 7; return n; } func character() -> string { return 'c'; } func look(const ref string s) -> u64 { return length(s); }",
+    expect_all("func give(string s) -> string { return s; } func number() -> string { i32 n = 7; return n; } func character() -> string { return 'c'; } func look(const ref string s) -> u64 { return lengthof(s); }",
                "i32 n = 12; expect(give(n), \"12\"); expect(give(5), \"5\"); expect(give('b'), \"b\"); expect(give(2.5), \"2.5\"); expect(number(), \"7\"); expect(character(), \"c\"); expect(look(n) == 2); expect(look(false) == 5); expect(look(12.25) == 5); const ref string r := n; n = 3; expect(r, \"12\"); ref i32 m := n; expect(\"\" + m, \"3\"); ptr i32 p := n; expect(string(p) + p, \"33\");", 12);
-    expect_all("enum e { a, b = 7 } struct point { i32 x; f32 y; }", "point p = { x = 4, y = 0.1 }; expect(\"(\" + p.x + \", \" + p.y + ')', \"(4, 0.1)\"); expect(\"\" + i32(e::b), \"7\"); i32[2] items = { 8, 9 }; string s <- items[1]; expect(s, \"9\"); expect(\"\" + sizeof(point) + length(items), \"82\"); i32 n = 5; string t <- n; expect(t, \"5\");", 5);
+    expect_all("enum e { a, b = 7 } struct point { i32 x; f32 y; }", "point p = { x = 4, y = 0.1 }; expect(\"(\" + p.x + \", \" + p.y + ')', \"(4, 0.1)\"); expect(\"\" + i32(e::b), \"7\"); i32[2] items = { 8, 9 }; string s <- items[1]; expect(s, \"9\"); expect(\"\" + sizeof(point) + lengthof(items), \"82\"); i32 n = 5; string t <- n; expect(t, \"5\");", 5);
     //each text has a place of its own, also in the parts of one expression
     expect_all("i32 a = 1; f64 b = 2.5; char c = '€'; u8 d = 200; expect(\"\" + a + b + c + d + (a + 1) + (\"\" + c + b) + a, \"12.5€2002€2.51\"); expect(string(a) + string(b) == \"\" + a + b);", 2);
 }
@@ -293,7 +293,7 @@ TEST(text_operation_programs, requests_for_memory) {
         {"string a = \"abc\";\na += 5;", 4},
         {"string a = \"abcdef\";\nsubstring(a, 1, 4);", 4},
         {"string a = \"ébcdef\";\nstring b = substring(a, 0, 4);", 5},
-        {"i32 n = 12345;\nlength(string(n));", 5},
+        {"i32 n = 12345;\nlengthof(string(n));", 5},
         {"i32 n = 123;\nconst ref string a := n;", 3},
         {"bool c = true; i32 n = 123;\nstring a = c ? n : \"a\";", 3},
         {"i32[1] n = { 123 };\nforeach (string a in n) { }", 3},
@@ -315,7 +315,7 @@ TEST(text_operation_programs, memory_in_a_loop) {
 }
 
 TEST(text_operation_programs, long_texts) {
-    expect_all("string a = \"é\"; for (i32 i = 0; i < 16; i++) { a += a; } expect(length(a) == 65536); expect(byte_length(a) == 131072); string b = a + 'x'; expect(b > a); expect(substring(b, 65535, 2), \"éx\"); u64 n = 0; foreach (char c in b) { n++; } expect(n == 65537); expect(substring(b, 0, 65536) == a);", 6);
+    expect_all("string a = \"é\"; for (i32 i = 0; i < 16; i++) { a += a; } expect(lengthof(a) == 65536); expect(byte_length(a) == 131072); string b = a + 'x'; expect(b > a); expect(substring(b, 65535, 2), \"éx\"); u64 n = 0; foreach (char c in b) { n++; } expect(n == 65537); expect(substring(b, 0, 65536) == a);", 6);
 
     std::string sum = "a";
 
@@ -323,5 +323,5 @@ TEST(text_operation_programs, long_texts) {
         sum += " + a + 1";
     }
 
-    expect_all("string a = make(\"a\"); string b = " + sum + "; expect(length(b) == 1001); expect(b[1000] == '1' && b[999] == 'a');", 2);
+    expect_all("string a = make(\"a\"); string b = " + sum + "; expect(lengthof(b) == 1001); expect(b[1000] == '1' && b[999] == 'a');", 2);
 }

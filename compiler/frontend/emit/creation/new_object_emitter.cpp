@@ -142,6 +142,20 @@ namespace shade {
         return object;
     }
 
+    register_number new_object_emitter::emit_alias(const ast_node &node, const ast_node &value) {
+        const auto &type = *value.related_type_expression;
+        //the value is calculated before there is memory for the object, as the values of a list are
+        const auto result = p_context.expressions.emit_register(value);
+
+        return emit_object(node, type, [&](const register_number address) {
+            if (type_translator::get_storage(type) == storage_kind::in_memory) {
+                first_value_emitter(p_context).copy(type, address, result);
+            } else {
+                p_context.builder.memory.store(address, result);
+            }
+        });
+    }
+
     register_number new_object_emitter::emit_zero_value(const ast_node &node, const ast_node &value) {
         const auto &type = *value.related_type_expression;
 
@@ -156,7 +170,8 @@ namespace shade {
 
         switch (value.type) {
             case ast_node_types::function_call: return emit_constructor(node, value);
-            case ast_node_types::initializer_list: return emit_list(node, value);
+            case ast_node_types::conversion: return emit_alias(node, value);
+            case ast_node_types::initializer_list: return type_translator::get_storage(*value.related_type_expression) == storage_kind::in_memory ? emit_list(node, value) : emit_alias(node, value);
             case ast_node_types::zero_value: return emit_zero_value(node, value);
             default: throw compiler_exception("new_object_emitter: this is not the value of a struct.");
         }

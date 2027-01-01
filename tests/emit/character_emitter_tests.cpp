@@ -6,9 +6,9 @@
 
 #include "emitted_source.hpp"
 
-//see /docs/compiler/code-generation/strings.md#indexes-length-and-conversions
+//see /docs/compiler/code-generation/strings.md#indexes-lengthof-and-conversions
 TEST(character_emitter, length) {
-    expect_code("func test(const ref string s) -> u64 {\nreturn length(s);\n}", "test", R"(  block 0 (%0: address, %1: i64):
+    expect_code("func test(const ref string s) -> u64 {\nreturn lengthof(s);\n}", "test", R"(  block 0 (%0: address, %1: i64):
     %2 = slot_address 0
     store address %2, 0, %0
     store i64 %2, 8, %1
@@ -40,7 +40,7 @@ TEST(character_emitter, byte_length) {
 }
 
 TEST(character_emitter, constant_text) {
-    expect_code("func test() -> u64 {\nreturn length(\"hé\");\n}", "test", R"(  block 0:
+    expect_code("func test() -> u64 {\nreturn lengthof(\"hé\");\n}", "test", R"(  block 0:
     %0 = data_address 0
     %1 = constant i64 3
     check_null %0 at 0:2

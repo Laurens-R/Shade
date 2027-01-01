@@ -20,7 +20,7 @@ def generic_tools(m):
         *rng.choice(
             [
                 ['    foreach (T x in items) { result += test(x); }'],
-                ['    for (u64 i = 0; i < length(items); i++) { if (test(items[i])) { result++; } }']
+                ['    for (u64 i = 0; i < lengthof(items); i++) { if (test(items[i])) { result++; } }']
             ]
         ),
         '    return result;',
@@ -29,12 +29,12 @@ def generic_tools(m):
         'func %s<T>(T value, T low, T high) -> T { return value < low ? low : value > high ? high : value; }' % b,
         '',
         'func %s<A, B, C>(A[] a, B[] b, ref func(A, B) -> C combine) -> owned C[] {' % z,
-        '    owned C[] result := C[collections::smallest(length(a), length(b))];',
-        '    for (u64 i = 0; i < length(result); i++) { result[i] <- combine(a[i], b[i]); }',
+        '    owned C[] result := C[collections::smallest(lengthof(a), lengthof(b))];',
+        '    for (u64 i = 0; i < lengthof(result); i++) { result[i] <- combine(a[i], b[i]); }',
         '    return result;',
         '}',
         '',
-        'func %s<T>(T[] items) -> ref T { return items[length(items) - 1]; }' % last,
+        'func %s<T>(T[] items) -> ref T { return items[lengthof(items) - 1]; }' % last,
         '',
         'struct %s<T> {' % W_,
         '    private T value;',

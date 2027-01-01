@@ -24,6 +24,8 @@ Discussed with the user on 2026-12-25. There is no design in `/docs` yet, and no
 - Runtime: `load` is now allowed once, module variables are one piece of memory, and a runtime error ends the program. All three change.
 - Memory: the code of module-level statements could be released after it has run, except lambdas.
 
+- Optimizer: a release build removes [everything that the program does not use](../docs/compiler/optimizer.md#7-functions-without-a-use) (Q537), so a later input could not call it. The design of sessions must decide how the definitions that later inputs can use stay, such as by emitting a function again when an input first uses it.
+
 ## What the design of `import` already prepares
 
 Parts and files are only ever added, so a new input gets the next numbers. The set of loaded files can stay for the whole session.

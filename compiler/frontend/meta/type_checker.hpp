@@ -148,6 +148,18 @@ namespace shade {
             /// The number of elements of a fixed array or SIMD value. Empty if it is only known while the program runs, or after monomorphizing.
             static std::optional<uint64_t> get_known_element_count(const type_expression &type);
 
+            /// The type of which an alias gives names to the elements, with the same modifiers. Every other type stays as it is, and so does a `ptr` to an alias of an array. See /docs/language/types/aliases.md.
+            static type_expression get_original_type(const type_expression &type);
+
+            /// The type with which C and the host get a value: for an alias or an array of one, the original type. A `ref` or `ptr` to one value stays as it is, because it only is an address.
+            static type_expression get_exchanged_type(const type_expression &type);
+
+            /// Whether this type with one value between parentheses is a conversion, and not a call to a constructor of the alias.
+            static bool is_conversion_to_alias(const ast_node &value, const type_expression &type);
+
+            /// Whether an alias can give names to the elements of this type: a SIMD type, or a fixed array of numbers, `bool` or `char`. Also true for an element that is a generic parameter.
+            static bool can_have_alias(const type_expression &type);
+
             /// Whether a SIMD type is somewhere in the type, also behind a reference. The host and C cannot use such a type.
             static bool contains_simd(const type_expression &type);
 
@@ -247,7 +259,7 @@ namespace shade {
             /// The type of `value[i]`.
             [[nodiscard]] std::expected<type_expression, type_error> get_element_type(const ast_node &value) const;
 
-            /// Whether `length` can be used for a value.
+            /// Whether `lengthof` can be used for a value.
             static std::expected<void, type_error> check_length(const ast_node &value);
 
             /// Whether `byte_length` can be used for a value.
@@ -263,7 +275,7 @@ namespace shade {
             static std::expected<void, type_error> check_attribute_type(const ast_node &value, const type_expression &target);
 
             /// Whether an external function can have a parameter or return value with this type. One that is not implemented in C belongs to the host. See /docs/compiler/type-checker.md#types-of-external-functions.
-            static std::expected<void, type_error> check_external_type(const type_expression &type, bool is_return_type, bool is_implemented_in_c);
+            static std::expected<void, type_error> check_external_type(const type_expression &written_type, bool is_return_type, bool is_implemented_in_c);
 
             /// The type that C receives for an argument for `...`, see /docs/language/functions.md#variable-arguments. An address keeps its type, and that of `null` is a `ptr` without a type.
             [[nodiscard]] std::expected<type_expression, type_error> get_variable_argument_type(const ast_node &value) const;
@@ -272,7 +284,7 @@ namespace shade {
             static std::expected<void, type_error> check_c_value_count(size_t count);
 
             /// The number of values of a parameter, argument or result for the limit of a C function. A struct can take several registers.
-            static size_t get_c_value_count(const type_expression &type);
+            static size_t get_c_value_count(const type_expression &written_type);
 
             /// The type of the elements that a `foreach` goes through: those of an array, or the characters of a string.
             [[nodiscard]] std::expected<type_expression, type_error> get_foreach_type(const ast_node &value) const;

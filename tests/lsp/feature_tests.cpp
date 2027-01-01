@@ -109,6 +109,10 @@ TEST(document_outline, all_definitions) {
               "a 0:4-0:5, m 1:0-4:1 (point 2:4-2:59 (x 2:23-2:24, get 2:26-2:57), color 3:4-3:22 (red 3:17-3:20)), f 5:0-5:23");
 }
 
+TEST(document_outline, aliases) {
+    EXPECT_EQ(outline({{"main.shade", "@alias(u32[2])\nstruct pair { u32 x; u32 y; }"}}), "pair 0:0-1:29 (x 1:18-1:19, y 1:25-1:26)");
+}
+
 TEST(document_outline, kinds_and_names) {
     marked_program program("struct point { i32 x; constructor() { } func get() { } }");
     const auto items = document_outline::get(program.get_analysis(), program.get_path("main.shade"));
@@ -153,6 +157,11 @@ TEST(completion_list, members) {
     EXPECT_EQ(complete(point + "func f(point p) { p.ge§ }"), "i32 x, func point::get() -> i32");
     EXPECT_EQ(complete(point + "func f(point[] p) { p.§ }"), "");
     EXPECT_EQ(complete("struct point { i32 x; private i32 y; func get() { this.§ } }"), "i32 x, private i32 y, func point::get()");
+}
+
+TEST(completion_list, members_of_an_alias) {
+    EXPECT_EQ(complete("@alias(u32[2]) struct pair { u32 x; u32 y; func get() -> u32 { return x; } }\nfunc f(pair p) { p.§ }"), "u32 x, u32 y, func pair::get() -> u32");
+    EXPECT_EQ(complete("@alias(simd128<T>) struct two<T> { T x; T y; }\nfunc f(two<f64> v) { v.§ }"), "f64 x, f64 y");
 }
 
 TEST(completion_list, paths) {

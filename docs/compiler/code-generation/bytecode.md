@@ -13,7 +13,7 @@ This document describes the contents of the bytecode: the parts of a program, th
 | module variables | the size, alignment and [path](../../language/modules.md#paths) of each one. Their memory is filled with zeros when the program is loaded. |
 | constant data | the texts of string literals, each followed by a null character, and with two [numbers](strings.md#how-a-string-is-stored) in front of it. The texts cannot be changed. The bytecode only contains the texts, which must be valid UTF-8: the [backend](backend.md#constant-data) adds the rest. |
 | external functions | the declaration, signature and libraries of each function with `@external_c` or `@external_host`, see [External functions](external-functions.md#in-the-bytecode) |
-| functions for the host | the declaration of each function that the host can call |
+| functions for the host | the declaration of each function that the host can call. In a release build, only those that [are still there](../optimizer.md#what-the-host-loses). |
 | function types | for each function type that the host can use: its text, and the function that calls [a value of the host](functions-as-values.md#values-that-the-host-makes) with it. Also the number of the function that releases such a value. |
 | SIMD data | the constants and positions of the SIMD instructions, see [SIMD data](simd.md#simd-data) |
 | types | what the [host interface](../../runtime/host-interface.md#requirements-for-other-designs) needs to compare, create and release structs and enums: for each struct its fields, step function, number of steps, constructors with their parameter types, and the function that writes its zero value. For each enum its names and zero value. |
@@ -50,6 +50,7 @@ A function has:
 - blocks: a list, of which the first one is where the function starts. No instruction can jump to the first block.
 - whether it *reports at the caller*: its errors then have the position of the call of this function, see [Position of an error](functions-as-values.md#position-of-an-error).
 - whether it is a *macro*, as `is_macro`. `bytecode_emitter` copies this from the attribute [`@macro`](../../language/attributes.md#macros) of the function, or of the instance. Only the [optimizer](../optimizer.md#macros) uses it. The text shows it as `macro`, after the results. A test in `tests/emit` checks it for a function, a method, a constructor and an instance, and that a lambda in a macro is not one.
+- whether it is *preserved*, as `is_preserved`. This is copied in the same way from [`@preserve`](../../language/attributes.md#functions-that-stay), and only the [optimizer](../optimizer.md#7-functions-without-a-use) uses it. The text shows it as `preserved`, after `macro`.
 
 A struct or fixed array is passed as an address:
 
@@ -287,5 +288,5 @@ A verifier checks whether the bytecode of a function is correct. It runs in the 
 - Each check and each call has a position.
 - Only an external function of C has a `c_signature`, so only a call of such a function can have variable arguments. The alignment of a struct in it is at most 8. See [External functions](external-functions.md#verification).
 - The start function and the end function have no parameters and no results.
-- The functions for releasing and creating values, which the host uses, have the parameters that belong to them. *Release an object* exists if a struct in the list needs a release, or if the host can use a function type. *Release a value of the host* exists if there is a function for such a type.
+- The functions for releasing and creating values, which the host uses, have the parameters that belong to them. *Release an object* and *release a value* exist if a struct in the list has a step function, and the first one also if the list of function types is not empty. A step function can only exist if the number of steps is not 0. In a debug build, it must then exist. *Release a value of the host* exists if there is a function for such a type.
 - The signature of a host function, of a function that the host can call, of the functions for a value of the host and of a constructor in a struct description fits the types in its declaration. `host_function_verifier` checks this.

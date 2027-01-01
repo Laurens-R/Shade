@@ -71,7 +71,7 @@ They are ordinary functions, so that each use only needs a call. The optimizer c
 
 ### Reading a text
 
-An operand of `+` or a comparison, an index, `length`, `byte_length`, `substring` and an argument for C only read a text. They do not change the count.
+An operand of `+` or a comparison, an index, `lengthof`, `byte_length`, `substring` and an argument for C only read a text. They do not change the count.
 
 There is one exception. Operands are read [from left to right](../../language/expressions.md#order-of-evaluation), so in `a + f()` the function can give `a` another text, and release the one that was read. The same holds for `s[f()]` and `substring(s, f(), 1)`. If a later operand or argument contains a call or moves a variable, a text that comes from a variable, field or element is therefore shared, as a temporary value. This costs no copy. A `new`, a list and the zero value of a struct count as a call, because they can run a constructor.
 
@@ -96,11 +96,11 @@ There is one exception. Operands are read [from left to right](../../language/ex
 
 Bytes are compared as unsigned numbers. If one text is the start of the other, the shorter one is less.
 
-## Indexes, `length` and conversions
+## Indexes, `lengthof` and conversions
 
 | Code | Bytecode |
 |---|---|
-| `length(s)` | `check_null`, and a `load` of the number of characters in front of the text |
+| `lengthof(s)` | `check_null`, and a `load` of the number of characters in front of the text |
 | `byte_length(s)` | `check_null`, and the length |
 | `s[i]` | `check_null`, and `check_bounds` with the number of characters. If that is equal to the length in bytes, a `load` of the byte. Otherwise `get_character`. |
 | a `string` as `bool` | a comparison of the address with 0. A `ref string` is followed first, because the string itself can be null. |
@@ -186,7 +186,7 @@ Without this limit, a list of constants that each double the previous one could 
 | | `text_join_emitter` | `+` and `+=` |
 | | `text_comparison_emitter` | The comparisons |
 | | `loose_text_emitter` | The text of a number, `bool` or `char`, and a real text of a loose one |
-| | `character_emitter` | `s[i]`, `length` and `byte_length` |
+| | `character_emitter` | `s[i]`, `lengthof` and `byte_length` |
 | | `substring_emitter` | `substring` |
 | | `character_loop_emitter` | `foreach` with a string |
 | | `constant_texts` | The constant data, with each text once |
@@ -197,7 +197,7 @@ Without this limit, a list of constants that each double the previous one could 
 
 1. The specification in the lexer, parser and type checker: the type `char`, the types of character literals, `byte_length`, `substring`, `foreach` with a string, and `s[i]` as a value of the type `char`. With `char` in the emitter, for the host and in `print`, because it needs no memory.
 2. The count in the constant data, and the functions for text in the runtime.
-3. Literals, local variables, parameters, results, sharing, moving, releasing, `length`, an index, null, and `string(raw)`, which gives the tests texts that are made while the program runs.
+3. Literals, local variables, parameters, results, sharing, moving, releasing, `lengthof`, an index, null, and `string(raw)`, which gives the tests texts that are made while the program runs.
 4. Joining, comparing, `substring`, `foreach`, and the text of numbers and characters. `number_text` moves to `shared`, so that the compiler can also calculate `"a" + 0.5`.
 5. Structs, arrays and variables of modules with strings.
 6. C, the types of the host, and `print`.

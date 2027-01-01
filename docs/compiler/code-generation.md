@@ -32,7 +32,7 @@ Shade is always compiled to machine code, and never interpreted. The machine cod
 
 No code is generated if the program has an error, and templates of generic code are skipped.
 
-Step 2 is optional. A debug build skips it. The program must give the same results with and without it. Only [how deep calls can go](optimizer.md#1-calls-replaced-by-the-function) may differ.
+Step 2 is optional. A debug build skips it. The program must give the same results with and without it. Only [how deep calls can go](optimizer.md#1-calls-replaced-by-the-function) and [what the host can find and create](optimizer.md#what-the-host-loses) may differ.
 
 ## Bytecode
 

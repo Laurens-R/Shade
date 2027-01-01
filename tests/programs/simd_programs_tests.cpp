@@ -80,7 +80,7 @@ namespace {
 
 TEST(simd_programs, operators_calculate_each_element) {
     for_each_type([](const element_type &type, const std::string &simd, const size_t count, const std::string &arrays) {
-        std::string statements = arrays + std::format("for (i32 first = 0; first + {1} <= i32(length(left)); first += {1}) {{\n{0} a = simd_load<{0}>(left, first); {0} b = simd_load<{0}>(right, first);\n", simd, count);
+        std::string statements = arrays + std::format("for (i32 first = 0; first + {1} <= i32(lengthof(left)); first += {1}) {{\n{0} a = simd_load<{0}>(left, first); {0} b = simd_load<{0}>(right, first);\n", simd, count);
         size_t code = 1;
 
         for (const auto operation : type.operators) {
@@ -217,7 +217,7 @@ TEST(simd_programs, ways_to_create_a_value) {
     expect_exit_code_of_statements("f64 x = 6.6; simd128<i32> v = simd128<i32>(x); exit simd_sum(v);", 28);
     expect_exit_code_of_statements("const i32 x = 3; simd128<i32> v = { x, x + 1, -x, 0 }; exit simd_sum(v) * 10 + v[1];", 44);
     expect_exit_code_of_statements("simd128<f32> v = { 0.1, -0.1, 1, 2 }; f32 x = 0.1; exit v[0] == x && v[1] == -x && v[2] == 1.0;", 1);
-    expect_exit_code_of_statements("simd128<i32> v = simd128<i32>(3); exit i32(length(v)) * 10 + i32(length(simd256<u8>()));", 72);
+    expect_exit_code_of_statements("simd128<i32> v = simd128<i32>(3); exit i32(lengthof(v)) * 10 + i32(lengthof(simd256<u8>()));", 72);
 }
 
 TEST(simd_programs, values_in_a_list_are_evaluated_in_order) {
@@ -364,7 +364,7 @@ TEST(simd_programs, a_value_can_be_chosen) {
 TEST(simd_programs, default_value_and_generic_function) {
     expect_exit_code("func sum(simd128<i32> v = { 1, 2, 3, 4 }, simd128<i32> w = simd128<i32>(2)) -> i32 { return simd_sum(v + w); } func main() { exit sum(); }", 18);
     expect_exit_code("func twice<T>(T v) -> T { return v + v; } func main() { exit simd_sum(twice<simd128<i32>>({ 1, 2, 3, 4 })); }", 20);
-    expect_exit_code("func total<T>(T[] items) -> T { simd128<T> sum; i32 i = 0; while (i + i32(length(sum)) <= i32(length(items))) { sum += simd_load<simd128<T>>(items, i); i += i32(length(sum)); } return simd_sum(sum); } func main() { i32[9] items = { 1, 2, 3, 4, 5, 6, 7, 8, 100 }; exit total<i32>(items); }", 36);
+    expect_exit_code("func total<T>(T[] items) -> T { simd128<T> sum; i32 i = 0; while (i + i32(lengthof(sum)) <= i32(lengthof(items))) { sum += simd_load<simd128<T>>(items, i); i += i32(lengthof(sum)); } return simd_sum(sum); } func main() { i32[9] items = { 1, 2, 3, 4, 5, 6, 7, 8, 100 }; exit total<i32>(items); }", 36);
 }
 
 TEST(simd_programs, the_host_cannot_use_a_type_with_a_simd_value) {

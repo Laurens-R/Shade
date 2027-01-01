@@ -30,7 +30,7 @@ if (!a.is_ok() || a.error_code != 0 || a.error_text != null) { exit 1; }
 a.error_code = 5;
 a.error_text = "five";
 if (a.is_ok()) { exit 2; }
-exit i32(a.error_code) + i32(length(a.error_text));
+exit i32(a.error_code) + i32(lengthof(a.error_text));
 )", "exit code 9");
 }
 
@@ -95,7 +95,7 @@ func use() {
     std::result<owned i32[]> numbers;
     numbers.value := { 1, 2, 3 };
     owned i32[] taken <- numbers.value;
-    released += i32(length(taken)) * 100;
+    released += i32(lengthof(taken)) * 100;
 }
 
 use();

@@ -7,12 +7,14 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <string_view>
 #include <vector>
 
 #include <shared/utils/cstring.hpp>
 
 #include "attribute_kind.hpp"
+#include "type_expression.hpp"
 
 namespace shade {
     struct type_definition;
@@ -34,8 +36,12 @@ namespace shade {
         cstring name = cstring::empty();
         /// In the order of the source. An argument that the parser fills in comes last.
         std::vector<attribute_argument> arguments;
+        /// The type between the parentheses, as in `@alias(u32[4])`. Empty if the attribute has none, or if it is wrong.
+        std::optional<type_expression> type;
         /// The position of the `@`.
         size_t token_index = 0;
+        /// The first token after the attribute.
+        size_t end_token_index = 0;
         /// Whether it exists, fits the declaration and can be combined with the attributes before it. An error in an argument does not change this.
         bool is_valid = false;
 

@@ -28,6 +28,7 @@
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_error.hpp"
 
+#include "attributes/alias_attribute.hpp"
 #include "constant_expression_parser.hpp"
 #include "error_marker.hpp"
 #include "expression_parser.hpp"
@@ -270,6 +271,20 @@ namespace shade {
 
             instance.fields.push_back(field);
         }
+
+        if (!instance.generic_type->original_type) {
+            return;
+        }
+
+        const auto &generic_original_type = *instance.generic_type->original_type;
+        auto original_type = generic_original_type;
+        original_type.replace_with(fill_in(generic_original_type));
+        validate_type(original_type, generic_original_type, fill_in, context);
+        use_instances(original_type, tokens[generic_original_type.token_index_from], context);
+
+        if (original_type.is_valid) {
+            alias_attribute::complete_instance(tokens, original_type, instance, context);
+        }
     }
 
     void instance_parser::fill_methods(type_definition &instance, compile_context &context) {
@@ -283,9 +298,11 @@ namespace shade {
             context.get_program_structure().add_function_to_type(instance, method);
         }
 
+        const generic_use_scope use_scope(context, generic_use_scope::create_use(instance));
+        alias_attribute::check_methods(instance, context);
+
         //nothing in the source calls a destructor, so it is checked for every instance
         if (auto *const destructor = instance.find_destructor()) {
-            const generic_use_scope use_scope(context, generic_use_scope::create_use(instance));
             use_function({.function = destructor, .generic_arguments = std::nullopt}, get_tokens(context)[destructor->related_token_capture->range_from_index], nullptr, context);
         }
     }

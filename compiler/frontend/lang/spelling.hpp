@@ -54,6 +54,7 @@ namespace shade {
             inline constexpr std::string_view external_host = "external_host";
             inline constexpr std::string_view external_c = "external_c";
             inline constexpr std::string_view macro = "macro";
+            inline constexpr std::string_view alias = "alias";
             inline constexpr std::string_view argument_library = "library";
             inline constexpr std::string_view argument_name = "name";
             inline constexpr std::string_view argument_platform = "platform";
@@ -105,7 +106,7 @@ namespace shade {
             inline constexpr std::string_view variable_arguments = "...";
             inline constexpr std::string_view main_function = "main";
             inline constexpr std::string_view keyword_byte_length = "byte_length";
-            inline constexpr std::string_view keyword_length = "length";
+            inline constexpr std::string_view keyword_lengthof = "lengthof";
             inline constexpr std::string_view keyword_simd_abs = "simd_abs";
             inline constexpr std::string_view keyword_simd_all = "simd_all";
             inline constexpr std::string_view keyword_simd_any = "simd_any";

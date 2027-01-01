@@ -7,7 +7,6 @@
 #include <shared/bytecode/bytecode_type.hpp>
 
 #include "../../meta/type_expression.hpp"
-#include "../creation/zero_value_emitter.hpp"
 #include "../function_context.hpp"
 #include "../type_translator.hpp"
 
@@ -20,9 +19,13 @@ namespace shade {
         const auto to_type = type_translator::get_value_type(to);
 
         if (to_type == bytecode_type::boolean) {
-            const auto zero = zero_value_emitter(p_context).emit(from.get_underlying_type());
+            const auto from_type = type_translator::get_value_type(from);
 
-            return is_floating_point(type_translator::get_value_type(from)) ? builder.comparisons.float_not_equal(value, zero) : builder.comparisons.not_equal(value, zero);
+            if (is_floating_point(from_type)) {
+                return builder.comparisons.float_not_equal(value, builder.constants.floating_point(from_type, 0));
+            }
+
+            return builder.comparisons.not_equal(value, from_type == bytecode_type::address ? builder.constants.address(0) : builder.constants.integer(from_type, 0));
         }
 
         if (is_floating_point(to_type)) {

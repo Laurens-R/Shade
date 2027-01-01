@@ -65,13 +65,15 @@ namespace shade {
                 return {};
             }
 
-            const auto fixed_array = std::ranges::find_if(function.arguments, [](const function_argument &argument) { return argument.type.is_valid && argument.type.is_array() && !argument.type.is_dynamic_array(); });
+            for (const auto &argument : function.arguments) {
+                const auto type = type_checker::get_exchanged_type(argument.type);
 
-            if (fixed_array == function.arguments.end()) {
-                return {};
+                if (type.is_valid && type.is_array() && !type.is_dynamic_array()) {
+                    return fail(type_error_reason::external_fixed_array, nullptr, function.name, type.get_borrowed_type().get_name());
+                }
             }
 
-            return fail(type_error_reason::external_fixed_array, nullptr, function.name, fixed_array->type.get_borrowed_type().get_name());
+            return {};
         }
 
         /// Whether the type itself is a generic parameter, so that it can still become any type.
@@ -114,15 +116,37 @@ namespace shade {
             return definition != nullptr && definition->is_enum;
         }
 
-        /// Whether the type is a `simd128` or `simd256`, of which the elements can still depend on a generic parameter.
-        bool is_simd(const type_expression &type) {
+        /// Whether the type is an alias, or a reference to one. See /docs/language/types/aliases.md.
+        bool is_alias(const type_expression &type) {
             const auto *definition = get_single_type(type);
+            return definition != nullptr && definition->original_type;
+        }
+
+        /// The original type of an alias, without the modifiers of the alias itself. Must only be used for an alias, or an array of one.
+        type_expression find_original_type(const type_expression &type) {
+            const auto &original_type = *type.type->original_type;
+
+            if (type.generic_arguments.empty()) {
+                return original_type;
+            }
+
+            //in generic code, a type such as `vector<T>` refers to the generic struct itself
+            auto filled_in_type = original_type;
+            filled_in_type.replace_with(type.type->fill_in_generics(original_type, type.generic_arguments));
+
+            return filled_in_type;
+        }
+
+        /// Whether the type is a `simd128` or `simd256`, or an alias of one. Its elements can still depend on a generic parameter.
+        bool is_simd(const type_expression &type) {
+            const auto *definition = get_single_type(is_alias(type) ? *type.type->original_type : type);
             return type.is_valid && definition != nullptr && definition->primitive_type == primitive_types::simd;
         }
 
         /// The type of the elements of a SIMD type. Those of a constant are constant too, as in an array.
         type_expression get_simd_element(const type_expression &type) {
-            auto element_type = type.get_generic_arguments().front();
+            const auto simd = is_alias(type) ? find_original_type(type) : type;
+            auto element_type = simd.get_generic_arguments().front();
             element_type.is_const = element_type.is_const || type.is_const;
 
             return element_type;
@@ -165,6 +189,44 @@ namespace shade {
             return first.has_same_name(second);
         }
 
+        /// Whether the type is an alias, or an array of one at any depth.
+        bool has_alias(const type_expression &type) {
+            return type.type != nullptr && type.type->original_type;
+        }
+
+        /// The same as `get_original_type`, but also for the elements of an array: `vec4[]` becomes `simd128<f32>[]`, and `version[8]` becomes `u32[8][4]`. Elements that are addresses stay as they are.
+        type_expression remove_alias(const type_expression &type) {
+            if (!type.is_array() || !has_alias(type) || type.has_address_elements()) {
+                return type_checker::get_original_type(type);
+            }
+
+            const auto original_type = find_original_type(type);
+            auto result = type;
+            result.type = original_type.type;
+            result.generic_arguments = original_type.generic_arguments;
+            result.array_parts.append_range(original_type.array_parts);
+
+            return result;
+        }
+
+        /// Whether both types have the same original type, so that only the names of the elements can differ. Also true if they are the same.
+        bool has_same_original_type(const type_expression &first, const type_expression &second) {
+            return is_same_type(type_checker::get_original_type(first), type_checker::get_original_type(second));
+        }
+
+        /// The type of two values without references, or two arrays, together: that with an alias if the other one has its original type. Empty if they are different in any other way, also for two aliases.
+        std::optional<type_expression> find_shared_type(const type_expression &first, const type_expression &second) {
+            if (is_same_type(first, second)) {
+                return first;
+            }
+
+            if (has_alias(first) == has_alias(second) || !is_same_type(remove_alias(first), remove_alias(second))) {
+                return std::nullopt;
+            }
+
+            return has_alias(first) ? first : second;
+        }
+
         /// Whether a value can be moved to the target, or go directly into it if it is new. The target can be constant if the value is not.
         bool has_type_of_owner(const type_expression &type, const type_expression &target) {
             if (!type.is_dynamic_array() || !target.is_dynamic_array() || type.is_const) {
@@ -174,17 +236,17 @@ namespace shade {
             auto owned_type = target;
             owned_type.is_const = false;
 
-            return is_same_type(type, owned_type);
+            return find_shared_type(type, owned_type).has_value();
         }
 
-        /// Whether both refer to the same type. A constant array stays constant if it is borrowed, but that plays no part here.
+        /// Whether both refer to the same type, or to an alias and its original type. A constant array stays constant if it is borrowed, but that plays no part here.
         bool refers_to_same_type(const type_expression &first, const type_expression &second) {
             auto first_type = first.get_underlying_type();
             auto second_type = second.get_underlying_type();
             first_type.is_const = false;
             second_type.is_const = false;
 
-            return is_same_type(first_type, second_type);
+            return find_shared_type(first_type, second_type).has_value();
         }
 
         /// Two different types can still become the same one if one of them has a generic parameter in it.
@@ -364,7 +426,7 @@ namespace shade {
                 return {.is_valid = false};
             }
 
-            auto type = *value.related_type_expression;
+            auto type = type_checker::get_exchanged_type(*value.related_type_expression);
 
             if (type.is_ptr()) {
                 return type;
@@ -440,6 +502,7 @@ namespace shade {
                    || value.type == ast_node_types::initializer_list
                    || value.type == ast_node_types::alloc
                    || type_checker::is_new_array(value)
+                   || value.type == ast_node_types::array_list
                    || value.type == ast_node_types::lambda;
         }
 
@@ -513,6 +576,11 @@ namespace shade {
         bool can_refer_to_list(const ast_node &value, const type_expression &target) {
             const bool is_moved = value.type == ast_node_types::move;
 
+            //the same as for the list of any other struct
+            if (is_alias(target)) {
+                return !target.is_owned && !(is_moved && is_reference(target));
+            }
+
             //a SIMD value is an ordinary value, so only a `const ref` can refer to a temporary one
             if (is_simd(target)) {
                 return !target.is_owned && !target.is_ptr() && (!target.is_ref || (target.is_const && !is_moved));
@@ -523,7 +591,7 @@ namespace shade {
 
         /// Whether an array can be used for a dynamic array that does not own it. See /docs/language/types/arrays.md#ownership.
         bool can_lend(const ast_node &value, const type_expression &target) {
-            const auto &type = *value.related_type_expression;
+            const auto type = type_checker::get_original_type(*value.related_type_expression);
 
             if (!type.is_array()) {
                 return false;
@@ -533,7 +601,7 @@ namespace shade {
             const bool needs_constant = borrowed_type.is_const || type_checker::is_constant_variable(value);
             borrowed_type.is_const = target.is_const;
 
-            return (!needs_constant || target.is_const) && is_same_type(borrowed_type, target.get_borrowed_type());
+            return (!needs_constant || target.is_const) && find_shared_type(borrowed_type, target.get_borrowed_type()).has_value();
         }
 
         /// Whether the operator is a shift, of which the right operand has a type of its own.
@@ -859,6 +927,11 @@ namespace shade {
                 parameter_element_type.is_const = parameter.elements.is_const;
                 element_type.is_const = element_type.is_const && !(parameter.is_const && !parameter.elements.is_const);
 
+                //a parameter such as `simd128<T>[]` only knows the original type of an alias
+                if (!is_alias(parameter_element_type) && (is_simd(parameter_element_type) || parameter_element_type.is_array())) {
+                    element_type = type_checker::get_original_type(element_type);
+                }
+
                 return match(parameter_element_type, element_type, node);
             }
 
@@ -896,6 +969,8 @@ namespace shade {
         /// How good the conversion of an argument is. See /docs/language/functions.md#overloading.
         enum class conversion_level {
             same_type,
+            /// Between an alias and its original type.
+            alias,
             always_fits,
             number_or_bool,
             text,
@@ -1133,7 +1208,10 @@ namespace shade {
         }
 
         /// Whether the elements of an array are the same as those of a dynamic one, or the other way around, so that `=` can copy them.
-        bool has_same_elements(const type_expression &type, const type_expression &target) {
+        bool has_same_elements(const type_expression &written_type, const type_expression &written_target) {
+            const auto type = type_checker::get_original_type(written_type);
+            const auto target = type_checker::get_original_type(written_target);
+
             return type.is_array() && target.is_array() && (type.is_dynamic_array() || target.is_dynamic_array()) && refers_to_same_type(type.get_borrowed_type(), target.get_borrowed_type());
         }
 
@@ -1162,8 +1240,9 @@ namespace shade {
                 return fail(is_constant && !target.is_const ? type_error_reason::constant_reference : type_error_reason::temporary_reference, &value, target.get_name());
             }
 
-            const bool is_lent = target.is_dynamic_array() && !target.is_owned && type.is_array();
-            const bool is_same = is_lent ? refers_to_same_type(type.get_borrowed_type(), target) : refers_to_same_type(type, target) && type.pointer_count <= 1 && target.pointer_count <= 1;
+            const auto original_type = type_checker::get_original_type(type);
+            const bool is_lent = target.is_dynamic_array() && !target.is_owned && original_type.is_array();
+            const bool is_same = is_lent ? refers_to_same_type(original_type.get_borrowed_type(), target) : refers_to_same_type(type, target) && type.pointer_count <= 1 && target.pointer_count <= 1;
 
             if (is_same && !target.is_const && type_checker::is_constant_variable(value)) {
                 return fail(type_error_reason::constant_reference, &value, target.get_name());
@@ -1309,6 +1388,18 @@ namespace shade {
             //`null` takes every type that can be null itself, and an address every `ptr`
             if (!value_type || is_same_type(*value_type, target_type)) {
                 return conversion_level::same_type;
+            }
+
+            if (find_shared_type(*value_type, target_type)) {
+                return conversion_level::alias;
+            }
+
+            //a fixed array that is lent to a `T[]` fits better if the elements have exactly the same type
+            if (value_type->is_array() && target_type.is_dynamic_array()) {
+                auto lent_type = value_type->get_borrowed_type();
+                lent_type.is_const = target_type.is_const;
+
+                return is_same_type(lent_type, target_type) ? conversion_level::always_fits : conversion_level::number_or_bool;
             }
 
             if (is_string(target_type)) {
@@ -1537,6 +1628,10 @@ namespace shade {
 
             visited_types.push_back(type.type);
 
+            if (type.type->original_type && is_in_type(*type.type->original_type)) {
+                return true;
+            }
+
             return type.type->primitive_type == primitive_types::simd || std::ranges::any_of(type.type->fields, is_in_type, &variable_definition::type_declaration);
         }
 
@@ -1630,11 +1725,13 @@ namespace shade {
                     return std::unexpected(result.error());
                 }
 
-                if (common_type && !is_same_type(*common_type, *type)) {
+                const auto shared_type = common_type ? find_shared_type(*common_type, *type) : *type;
+
+                if (!shared_type) {
                     return fail(type_error_reason::no_common_type, nullptr, common_type->get_name(), type->get_name());
                 }
 
-                common_type = *type;
+                common_type = shared_type;
             }
 
             if (has_unknown_type) {
@@ -1715,7 +1812,7 @@ namespace shade {
             }
 
             const auto needed_type = get_simd_element(type);
-            auto element_type = *items.related_type_expression;
+            auto element_type = type_checker::get_original_type(*items.related_type_expression);
 
             if (element_type.is_array()) {
                 element_type = element_type.get_element_type();
@@ -1771,7 +1868,33 @@ namespace shade {
         return type != nullptr && !type->is_ptr() && is_simd(*type);
     }
 
+    type_expression type_checker::get_original_type(const type_expression &type) {
+        //an array has no `ptr` to it, so the elements can only be reached through the alias
+        if (!is_alias(type) || (type.is_ptr() && type.type->original_type->is_array())) {
+            return type;
+        }
+
+        auto original_type = find_original_type(type);
+        original_type.token_index_from = type.token_index_from;
+        original_type.token_index_to = type.token_index_to;
+        original_type.is_owned = type.is_owned;
+        original_type.is_const = type.is_const;
+        original_type.pointer_count = type.pointer_count;
+        original_type.is_ref = type.is_ref;
+        original_type.is_valid = type.is_valid && original_type.is_valid;
+
+        return original_type;
+    }
+
+    type_expression type_checker::get_exchanged_type(const type_expression &type) {
+        return is_reference(type) && !type.is_array() ? type : remove_alias(type);
+    }
+
     std::optional<uint64_t> type_checker::get_known_element_count(const type_expression &type) {
+        if (is_alias(type)) {
+            return get_known_element_count(find_original_type(type));
+        }
+
         if (type.is_array()) {
             const auto &part = type.array_parts.front();
 
@@ -1805,6 +1928,25 @@ namespace shade {
         }
 
         return std::nullopt;
+    }
+
+    bool type_checker::can_have_alias(const type_expression &type) {
+        if (type.is_owned || type.is_const || type.is_ref || type.is_ptr()) {
+            return false;
+        }
+
+        if (is_simd(type)) {
+            return true;
+        }
+
+        if (type.array_parts.size() != 1 || type.is_dynamic_array() || type.has_address_elements() || type.elements.is_owned || type.elements.is_const) {
+            return false;
+        }
+
+        const auto &element = *type.type;
+        const bool is_bool_or_character = element.primitive_type == primitive_types::boolean || element.primitive_type == primitive_types::character;
+
+        return element.is_integer() || element.is_floating_point() || is_bool_or_character || element.is_generic_parameter();
     }
 
     bool type_checker::contains_simd(const type_expression &type) {
@@ -1925,7 +2067,8 @@ namespace shade {
         //an enum is never converted to another enum
         const bool is_to_enum = is_enum(target) && (is_number(*value_type) || is_same_type(*value_type, target));
         const bool is_character_code = (is_integer(*value_type) && is_character(target)) || (is_character(*value_type) && is_integer(target));
-        const bool is_possible = target.is_raw_address() ? is_integer(*value_type) : is_between_numbers || is_to_enum || is_character_code || can_convert(value, target);
+        const bool is_between_aliases = is_alias(target) && has_same_original_type(*value_type, target);
+        const bool is_possible = target.is_raw_address() ? is_integer(*value_type) : is_between_numbers || is_to_enum || is_character_code || is_between_aliases || can_convert(value, target);
 
         if (!is_possible) {
             //an array or struct never converts to a primitive type, whatever the generic parameters in it are
@@ -1961,9 +2104,32 @@ namespace shade {
             return fail(type_error_reason::depends_on_generic);
         }
 
-        const bool is_possible = simd_rules::can_convert(*simd_type::find(*value_type.type), *simd_type::find(*target.type));
+        const bool is_between_aliases = !is_same_type(value_type, target) && has_same_original_type(value_type, target);
+        const bool is_possible = is_between_aliases || simd_rules::can_convert(*simd_type::find(*value_type.type), *simd_type::find(*target.type));
 
         return is_possible ? std::expected<void, type_error>{} : fail(type_error_reason::explicit_conversion_not_possible, &value, value_type.get_name(), target.get_name());
+    }
+
+    bool type_checker::is_conversion_to_alias(const ast_node &value, const type_expression &type) {
+        if (!is_alias(type)) {
+            return false;
+        }
+
+        const auto constructors = type.type->find_constructors();
+
+        if (constructors.empty()) {
+            return true;
+        }
+
+        //a calculation with arrays converts each element, but a constructor can also have an array as its parameter
+        if (const auto element_type = get_simd_array_element(value)) {
+            const bool has_array_parameter = std::ranges::any_of(constructors, [](const function_definition *constructor) { return !constructor->arguments.empty() && constructor->arguments.front().type.is_array(); });
+            return !has_array_parameter && !is_same_type(*element_type, type) && has_same_original_type(*element_type, type);
+        }
+
+        const auto value_type = get_value_type(value);
+
+        return value_type && !is_same_type(*value_type, type) && has_same_original_type(*value_type, type);
     }
 
     bool type_checker::is_simd_calculation(const ast_node &node) {
@@ -2080,7 +2246,7 @@ namespace shade {
         }
 
         const auto target_type = target.get_underlying_type();
-        const bool is_same = is_same_type(*value_type, target_type);
+        const bool is_same = find_shared_type(*value_type, target_type).has_value();
 
         //not even a `const ref` can refer to it, because it would keep the old number
         if (is_reference(target) && is_simd_element(value)) {
@@ -2157,14 +2323,24 @@ namespace shade {
             return std::unexpected(result.error());
         }
 
-        const bool has_only_arrays = !types.empty() && literals.empty() && std::ranges::all_of(types, &type_expression::is_dynamic_array);
+        if (!types.empty() && literals.empty()) {
+            const bool has_only_arrays = std::ranges::all_of(types, &type_expression::is_dynamic_array);
+            //these are still references, so the result is constant if one of them is
+            const bool is_constant = has_only_arrays && std::ranges::any_of(types, &type_expression::is_const);
+            std::optional<type_expression> shared_type;
 
-        //these are still references, so the result is constant if one of them is
-        if (has_only_arrays && std::ranges::all_of(types, [&types](const type_expression &type) { return refers_to_same_type(type, types.front()); })) {
-            auto array_type = types.front();
-            array_type.is_const = std::ranges::any_of(types, &type_expression::is_const);
+            for (auto type : types) {
+                type.is_const = has_only_arrays ? is_constant : type.is_const;
+                shared_type = shared_type ? find_shared_type(*shared_type, type) : type;
 
-            return array_type;
+                if (!shared_type) {
+                    break;
+                }
+            }
+
+            if (shared_type) {
+                return *shared_type;
+            }
         }
 
         if (!types.empty()) {
@@ -2172,10 +2348,6 @@ namespace shade {
             const auto other_type = std::ranges::find_if(types, [&first_type](const type_expression &type) {
                 return !is_same_type(first_type, type);
             });
-
-            if (other_type == types.end() && literals.empty()) {
-                return first_type;
-            }
 
             const auto is_calculable = [](const type_expression &type) {
                 return is_number(type) || is_bool(type);
@@ -2333,7 +2505,7 @@ namespace shade {
         const bool has_same_address = has_raw_address(first) == has_raw_address(second) && refers_to_same_type(first_type, second_type);
 
         if (is_reference(first_type) && is_same_kind(first_type, second_type) && has_same_address) {
-            auto type = first_type;
+            auto type = has_alias(second_type) ? second_type : first_type;
             type.is_const = first_type.is_const || second_type.is_const;
 
             return type;
@@ -2715,7 +2887,7 @@ namespace shade {
             default: break;
         }
 
-        const auto type = get_simd_type_for_function(function, *values.front());
+        auto type = get_simd_type_for_function(function, *values.front());
 
         if (!type) {
             return std::unexpected(type.error());
@@ -2728,9 +2900,13 @@ namespace shade {
                 return std::unexpected(other_type.error());
             }
 
-            if (!is_same_type(*type, *other_type)) {
+            const auto shared_type = find_shared_type(*type, *other_type);
+
+            if (!shared_type) {
                 return fail(type_error_reason::no_common_type, nullptr, type->get_name(), other_type->get_name());
             }
+
+            type = *shared_type;
         }
 
         const std::vector<type_expression> value_types(values.size());
@@ -2771,7 +2947,7 @@ namespace shade {
 
         const auto needed_type = get_mask_type(*type);
 
-        if (!is_same_type(*mask_type, needed_type)) {
+        if (!has_same_original_type(*mask_type, needed_type)) {
             return fail(type_error_reason::simd_mask, &mask, needed_type.get_name(), mask_type->get_name());
         }
 
@@ -2951,13 +3127,16 @@ namespace shade {
 
             //the value itself can be a reference or not, but a reference keeps it `const`
             auto parameter = parameter_type.get_underlying_type();
-            auto argument = *value_type;
+            //a parameter such as `T[]` or `simd128<T>` only knows the original type of an alias
+            const bool uses_original_type = parameter.is_array() || (is_simd(parameter) && !is_alias(parameter));
+            const auto passed_type = uses_original_type ? get_original_type(*value->related_type_expression) : *value->related_type_expression;
+            auto argument = uses_original_type ? get_original_type(*value_type) : *value_type;
 
             if (parameter_type.is_owned && parameter_type.is_dynamic_array()) {
                 parameter = parameter_type;
                 argument = *value->related_type_expression;
-            } else if (parameter_type.is_dynamic_array() && argument.is_array()) {
-                argument = value->related_type_expression->get_borrowed_type();
+            } else if (parameter_type.is_dynamic_array() && passed_type.is_array()) {
+                argument = passed_type.get_borrowed_type();
                 argument.is_const = argument.is_const || is_constant_variable(*value) || parameter_type.is_const;
             } else {
                 argument.is_const = has_address && is_constant_variable(*value) && !parameter_type.is_const;
@@ -3226,18 +3405,24 @@ namespace shade {
     }
 
     bool type_checker::is_new_array(const ast_node &value) {
-        //the list of a SIMD value creates no array
-        return value.type == ast_node_types::array_alloc || (value.type == ast_node_types::array_list && !is_simd_value(value));
+        //the list of a SIMD value or an alias creates no array
+        const bool is_other_value = is_simd_value(value) || (value.related_type_expression != nullptr && is_alias(*value.related_type_expression));
+
+        return value.type == ast_node_types::array_alloc || (value.type == ast_node_types::array_list && !is_other_value);
     }
 
     bool type_checker::is_array_list(const ast_node &list, const type_expression &type) {
         const bool is_empty_list = list.type == ast_node_types::initializer_list && list.value.is_empty() && list.get_argument_node_count() == 0;
 
-        return list.type == ast_node_types::array_list || (is_empty_list && (type.is_array() || is_simd(type)));
+        return list.type == ast_node_types::array_list || (is_empty_list && !is_alias(type) && (type.is_array() || is_simd(type)));
     }
 
     std::expected<void, type_error> type_checker::check_list_elements(const type_expression &type, const ast_node &list) {
-        if (!type.is_array() && !is_simd(type)) {
+        if (is_alias(type) && !type.type->find_constructors().empty()) {
+            return fail(type_error_reason::list_for_constructor, nullptr, type.get_name());
+        }
+
+        if (!type.is_array() && !is_simd(type) && !is_alias(type)) {
             return fail(type_error_reason::elements_for_other_type, nullptr, type.get_name());
         }
 
@@ -3251,6 +3436,10 @@ namespace shade {
     }
 
     std::optional<type_expression> type_checker::get_list_element_type(const type_expression &type) {
+        if (is_alias(type)) {
+            return get_list_element_type(find_original_type(type));
+        }
+
         if (type.is_array()) {
             return type.get_element_type();
         }
@@ -3584,8 +3773,10 @@ namespace shade {
     std::expected<type_expression, type_error> type_checker::get_element_type(const ast_node &value) const {
         const auto *type = value.related_type_expression;
 
-        if (type != nullptr && !type->array_parts.empty()) {
-            return type->get_element_type();
+        if (type != nullptr) {
+            if (const auto original_type = get_original_type(*type); original_type.is_array()) {
+                return original_type.get_element_type();
+            }
         }
 
         if (type != nullptr && type->is_ptr() && !type->is_raw_address()) {
@@ -3616,7 +3807,7 @@ namespace shade {
         }
 
         const auto type = get_value_type(value);
-        const bool has_length = type && (is_string(*type) || is_simd(*type) || !type->array_parts.empty());
+        const bool has_length = type && (is_string(*type) || is_simd(*type) || get_original_type(*type).is_array());
 
         return has_length ? std::expected<void, type_error>{} : fail(type_error_reason::no_length);
     }
@@ -3658,10 +3849,12 @@ namespace shade {
         return type->has_same_name(target) ? std::expected<void, type_error>{} : fail(type_error_reason::attribute_argument_type, nullptr, type->get_name(), target.get_name());
     }
 
-    std::expected<void, type_error> type_checker::check_external_type(const type_expression &type, const bool is_return_type, const bool is_implemented_in_c) {
-        if (contains_simd(type)) {
-            return fail(type_error_reason::simd_exchanged, nullptr, type.get_name());
+    std::expected<void, type_error> type_checker::check_external_type(const type_expression &written_type, const bool is_return_type, const bool is_implemented_in_c) {
+        if (contains_simd(written_type)) {
+            return fail(type_error_reason::simd_exchanged, nullptr, written_type.get_name());
         }
+
+        const auto type = get_exchanged_type(written_type);
 
         //the host follows the rules of Shade for everything else
         if (!is_implemented_in_c) {
@@ -3742,7 +3935,8 @@ namespace shade {
         return !type.is_ptr() && (is_bool(type) || is_small_integer) ? smallest_integer : type;
     }
 
-    size_t type_checker::get_c_value_count(const type_expression &type) {
+    size_t type_checker::get_c_value_count(const type_expression &written_type) {
+        const auto type = get_exchanged_type(written_type);
         const bool is_address = type.is_ref || type.is_ptr() || type.is_array();
 
         return !is_address && type.type != nullptr && type.type->is_struct ? limits::c_struct_value_count : 1;
@@ -3755,7 +3949,7 @@ namespace shade {
     std::expected<type_expression, type_error> type_checker::get_foreach_type(const ast_node &value) const {
         const auto *type = value.related_type_expression;
 
-        if (type != nullptr && !type->array_parts.empty()) {
+        if (type != nullptr && get_original_type(*type).is_array()) {
             return get_element_type(value);
         }
 
@@ -4562,6 +4756,10 @@ namespace shade {
         }
 
         const auto &type = *variable.related_type_expression;
+
+        if (kind == capture_kind::reference && is_simd_element(variable)) {
+            return fail(type_error_reason::simd_element_referenced, nullptr, combine_modifiers({.is_ref = true}, type)->get_name());
+        }
 
         //nothing else can refer to a whole fixed array, so this is not the type of an ordinary reference
         if (kind != capture_kind::copy && type.is_array() && !type.is_dynamic_array()) {

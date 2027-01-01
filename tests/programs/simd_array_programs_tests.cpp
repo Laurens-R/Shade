@@ -13,8 +13,8 @@
 namespace {
     /// Gives each element of an array another value.
     constexpr std::string_view arrays = R"(
-func fill(simd128<i32>[] items, i32 first) { for (i32 i = 0; i < i32(length(items)); i++) { items[i] = { first + i, first + i * 2, first - i, i }; } }
-func fill(simd256<f32>[] items, f32 first) { for (i32 i = 0; i < i32(length(items)); i++) { for (i32 j = 0; j < 8; j++) { items[i][j] = first + i * 8 + j; } } }
+func fill(simd128<i32>[] items, i32 first) { for (i32 i = 0; i < i32(lengthof(items)); i++) { items[i] = { first + i, first + i * 2, first - i, i }; } }
+func fill(simd256<f32>[] items, f32 first) { for (i32 i = 0; i < i32(lengthof(items)); i++) { for (i32 j = 0; j < 8; j++) { items[i][j] = first + i * 8 + j; } } }
 )";
 
     /// Compares a calculation with arrays with a loop that does the same for each element, for arrays with 0, 1 and many elements.

@@ -23,6 +23,7 @@ That a declaration has an attribute says nothing by itself. In particular, it do
 | `name` | The name after the `@`, such as `external_c`. Only for errors: all other code uses `kind`. |
 | `arguments` | A list of `attribute_argument`, in the order of the source. An argument that the parser fills in comes last. |
 | `token_index` | The position of the `@`, which `error_marker` needs |
+| `type` | The [type between the parentheses](#a-type-as-the-argument). Empty if the attribute has none, or if it is wrong. |
 | `is_valid` | Whether it exists, fits the declaration and can be combined with the attributes before it. Step 1 decides this once, and step 3 only reads it. |
 
 | Field of an `attribute_argument` | Contents |
@@ -40,16 +41,20 @@ That a declaration has an attribute says nothing by itself. In particular, it do
 | `@external_host` | `external_host_attribute` | `function` | `external_function_emitter` |
 | `@external_c` | `external_c_attribute` | `function` | `function_parser` and `type_checker` for the types of C, and `external_function_emitter` |
 | `@macro` | `macro_attribute` | `function`, `method`, `constructor` | `macro_circle_check` for a [macro that calls itself](../code-analysis.md#macros-that-call-themselves), and `bytecode_emitter`, which copies it to a [property of the function](../code-generation/bytecode.md#functions) |
+| `@preserve` | `preserve_attribute` | `function`, `method` | `bytecode_emitter`, which copies it to a [property of the function](../code-generation/bytecode.md#functions) |
+| `@alias` | `alias_attribute` | `struct_type` | see [Aliases](aliases.md) |
 
 | Other files in that folder | Contents |
 |---|---|
-| `all_attributes.hpp` | `using all_attributes = std::tuple<external_host_attribute, external_c_attribute, macro_attribute>;` |
+| `all_attributes.hpp` | `using all_attributes = std::tuple<external_host_attribute, external_c_attribute, macro_attribute, preserve_attribute, alias_attribute>;` |
 | `attribute_properties.hpp` | The [properties](#properties) that each class has |
 | `attribute_target.hpp` | The [targets](#targets) |
 | `attribute_context.hpp` | What a [function of a class](#functions) gets: the tokens, the ranges, the attributes of the declaration, the function that is declared, and the `compile_context` for errors |
 | `external_declaration` | What `@external_host` and `@external_c` have in common, see [External functions](#external-functions) |
 
 The `excluded_kinds` of `macro_attribute` are `external_host` and `external_c`. Its `check_declaration` reports `main` in the global module, because no call in the source could be replaced by its code. The parser never puts the body of a macro anywhere else: that is done by the [optimizer](../optimizer.md#macros).
+
+`preserve_attribute` has the same `excluded_kinds`, and no functions of its own. It is therefore only a `.hpp` file. `main` can have it, although it changes nothing there.
 
 `attribute_kind` is in `compiler/frontend/meta/attribute_kind.hpp`, because it is stored and later steps need it. The classes are only used by the parser.
 
@@ -64,6 +69,7 @@ Each class has a constant `properties`, which `attribute_parser` uses for the ru
 | `arguments` | For each argument: its name, the type that the value must have, and whether it is required |
 | `excluded_kinds` | The attributes that the same declaration cannot have. It is enough if one of the two names the other, so that a new attribute does not change the file of an existing one. |
 | `can_be_repeated` | Whether a declaration can have it more than once. The class then decides itself what must be different. |
+| `needs_type` | Whether it has a type between the parentheses instead of arguments |
 
 A `static_assert` in `all_attributes.hpp` checks that each `attribute_kind` except `unknown` has exactly one class, in the same order, and that no two have the same name.
 
@@ -78,6 +84,8 @@ A rule that only one attribute has is a function of its class. A class only has 
 | `check_declaration` | In step 1, after all attributes of the declaration are known. Only once for an attribute that is repeated. | `external_host_attribute` and `external_c_attribute`: [the declaration of an external function](#external-functions). `macro_attribute`: the function is not `main`. |
 | `check_argument` | In step 3, for each argument that exists, and has a value of the right type that is not empty | `external_c_attribute`: the `platform` is one of the names in [`shared/platform.hpp`](../code-generation/external-functions.md#platforms) |
 | `complete` | In step 3, after all arguments of the attribute, if each of them has a name | `external_c_attribute`: adds the `name`, and compares the platform with the attributes before it |
+| `complete_struct` | In step 2, after the fields of the struct and the type between the parentheses | `alias_attribute`: the [original type](aliases.md#the-original-type) |
+| `check_methods` | In step 3, when the signatures of all functions are known | `alias_attribute`: the constructors and the destructor |
 
 They are only called for an attribute that `is_valid`.
 
@@ -123,6 +131,14 @@ The content between the parentheses is divided at each `,` outside brackets. Eac
 - An error in an attribute marks the declaration after it with `has_errors`, although its position is before that declaration. Without a declaration, it marks the definition around it, as described in [Definitions with an error](ast.md#definitions-with-an-error).
 - An instance of a generic struct or function has the attributes of its template. They are not parsed again.
 
+### A type as the argument
+
+An attribute with the property `needs_type` has one type between the parentheses, as in `@alias(u32[4])`. `attribute_parser::complete_struct` parses it, and stores it in `type` of the `attribute_instance`.
+
+- This is done in step 2, by `struct_parser::complete_fields`, because the type can determine the layout of the struct. The names of the attributes are therefore already in `type_definition` after step 1. Only a struct can have such an attribute.
+- The tokens between the parentheses must be exactly one type. `type_expression_parser::parse_complete` gives the errors, as for every other type.
+- Step 3 skips the attribute, also if it is not valid. The type is no value, so parsing it as one would give a second error.
+
 ## External functions
 
 An external function is an ordinary `function_definition` with `is_external`, and is registered with `add_function_to_module`. `function_parser::parse_signature` parses it as every other function. Overloading, default values, `private`, name conflicts and [use as a value](../function-values.md) therefore need no rules of their own.
@@ -160,6 +176,7 @@ A function with a body and `external_host` or `external_c` is an ordinary functi
 | Function with `...` as a value, C function with a `T[n]` as a value | the use | the name of the function |
 | Attribute in the wrong place | step 1, if no declaration follows in the same scope | the `@` |
 | Argument without a name, Argument is given twice, Argument is not constant, Wrong arguments, Empty argument | step 3 | the argument, or the name of the attribute if an argument is missing |
+| Missing type | step 2 | the name of the attribute |
 | Missing body | step 1, for a function without a body and without one of the two attributes | the name of the function |
 | External function with a body | step 1 | the name of the function |
 | Wrong declaration of an external function | step 1 | the `ref`, or the `func` if the `ref` is missing |
@@ -178,3 +195,10 @@ A function with a body and `external_host` or `external_c` is an ordinary functi
 - the error together with `@external_host` and `@external_c`, in both orders. For a function without a body, that is the only error.
 - the error for an argument, and for `@macro` twice
 - a function without a body that only has `@macro`, which misses its body
+
+`preserve_attribute_tests.cpp` tests:
+
+- `@preserve` before a function, method, `private` function and generic function, in an instance of a generic struct and function, and together with `@macro` in both orders
+- the error before a constructor, destructor, struct, enum, field and variable of a module
+- the error together with `@external_host` and `@external_c`, in both orders
+- the error for an argument, and for `@preserve` twice

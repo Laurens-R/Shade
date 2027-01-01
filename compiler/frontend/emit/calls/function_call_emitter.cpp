@@ -23,6 +23,12 @@ namespace shade {
     function_call_emitter::function_call_emitter(function_context &context) : p_context(context) {
     }
 
+    bool function_call_emitter::is_constructor_call(const ast_node &node) {
+        const auto *const function = node.related_function_definition;
+
+        return node.type == ast_node_types::function_call && function != nullptr && function->kind == function_kind::constructor;
+    }
+
     std::vector<register_number> function_call_emitter::write_call(const ast_node &node, const std::vector<register_number> &arguments, const std::vector<c_value_type> &variable_types) {
         const auto &function = *node.related_function_definition;
         p_context.set_position(*node.token);
@@ -38,7 +44,7 @@ namespace shade {
 
         //empty for the call of a value
         const auto *const function = node.related_function_definition;
-        const bool is_constructor = function != nullptr && function->kind == function_kind::constructor;
+        const bool is_constructor = is_constructor_call(node);
         const bool is_result_in_memory = is_constructor || type_translator::has_result_in_memory(function != nullptr ? function->return_type : *node.related_type_expression);
 
         if (is_result_in_memory && !result_address) {

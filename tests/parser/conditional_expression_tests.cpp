@@ -73,7 +73,7 @@ TEST(conditional_expressions, nodes) {
         {"twice(c ? a : b);", "twice[(? c a b)]"},
         {"items[c ? a : b];", "(at items (? c a b))"},
         {"i32[c ? a : b];", "(new owned i32[] (? c a b))"},
-        {"length(c ? items : items);", "(length (? c items items))"},
+        {"lengthof(c ? items : items);", "(lengthof (? c items items))"},
         {"(c ? p : q).x;", "(? c p q).x"},
         {"(c ? twice : triple)(5);", "(call (? c twice triple) 5)"},
         //in statements
@@ -230,7 +230,7 @@ TEST(conditional_expressions, null_branches) {
         {"(c ? null : null).x;", error("3:18", "This value has no members. Only structs have them.")},
         {"(c ? null : null) == null;", error("3:4", unknown_null)},
         {"(c ? null : null) + 1;", error("3:4", unknown_null)},
-        {"length(c ? null : null);", error("3:8", "`length` can only be used for an array or a string.")},
+        {"lengthof(c ? null : null);", error("3:10", "`lengthof` can only be used for an array or a string.")},
         {"foreach (i32 x in c ? null : null) { }", error("3:19", "A `foreach` can only go through the elements of an array or the characters of a string.")}
     }) {
         SCOPED_TRACE(body);
@@ -447,7 +447,7 @@ TEST(conditional_expressions, constant_expressions) {
 }
 
 TEST(conditional_expressions, damaged_source_does_not_crash) {
-    const parsed_source undamaged("struct p { i32 x; } func f(bool c, p a, i32[] b) -> u64 { p d = c ? a : { x = c ? 1 : 2 }; owned i32[] e := c ? { 1 } : null; (c ? d : a).x; return length(c ? b : e); }");
+    const parsed_source undamaged("struct p { i32 x; } func f(bool c, p a, i32[] b) -> u64 { p d = c ? a : { x = c ? 1 : 2 }; owned i32[] e := c ? { 1 } : null; (c ? d : a).x; return lengthof(c ? b : e); }");
     ASSERT_EQ(undamaged.describe_errors(), "");
     const auto &tokens = undamaged.tokens;
 

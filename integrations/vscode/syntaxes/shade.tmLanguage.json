@@ -246,7 +246,7 @@
                 },
                 {
                     "name": "support.function.shade",
-                    "match": "\\b(length|byte_length|substring|simd_abs|simd_all|simd_any|simd_cast|simd_ceil|simd_floor|simd_load|simd_max|simd_min|simd_round|simd_select|simd_shuffle|simd_sqrt|simd_store|simd_sum|simd_trunc)\\b"
+                    "match": "\\b(lengthof|byte_length|substring|simd_abs|simd_all|simd_any|simd_cast|simd_ceil|simd_floor|simd_load|simd_max|simd_min|simd_round|simd_select|simd_shuffle|simd_sqrt|simd_store|simd_sum|simd_trunc)\\b"
                 },
                 {
                     "name": "support.type.shade",

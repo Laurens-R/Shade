@@ -30,6 +30,11 @@ namespace shade {
         const auto &from = *operand.related_type_expression;
         const auto &to = *node.related_type_expression;
 
+        //only an alias of an array and its original type can be converted without a register
+        if (type_translator::get_storage(to) == storage_kind::in_memory) {
+            return p_context.places.emit(node);
+        }
+
         if (reference_conversion_emitter::uses_address(from, to)) {
             return reference_conversion_emitter(p_context).emit(operand);
         }

@@ -442,11 +442,11 @@ module part_$ {
     }
 
     func get_middle(string text) -> string {
-        if (length(text) < 3) {
+        if (lengthof(text) < 3) {
             return text;
         }
 
-        return substring(text, 1, length(text) - 2);
+        return substring(text, 1, lengthof(text) - 2);
     }
 
     func repeat(string text, i32 count) -> string {
@@ -475,7 +475,7 @@ module part_$ {
         i64 total = count_letter(text, 'a');
 
         foreach (string name in names) {
-            total += choose(name) + i64(length(name));
+            total += choose(name) + i64(lengthof(name));
         }
 
         return total + (text[0] == 'p' ? 1 : 0);
@@ -627,7 +627,7 @@ module part_$ {
 
         total += apply(twice, 4) + apply(add, 5) + first.click(2);
 
-        return total + i64(length(label(size)));
+        return total + i64(lengthof(label(size)));
     }
 }
 )";
@@ -687,7 +687,7 @@ module part_$ {
         small s = use(small(), { a = size });
         large l = use(large(), { a = size });
         i64 total = use(size, 2) + i64(use(0.5, f64(size)));
-        total += use(i64(size), 3) + i64(use(u8(1), u8(2))) + i64(length(use("a", "bc")));
+        total += use(i64(size), 3) + i64(use(u8(1), u8(2))) + i64(lengthof(use("a", "bc")));
 
         return total + s.a + l.a;
     }

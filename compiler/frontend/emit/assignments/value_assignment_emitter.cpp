@@ -67,7 +67,7 @@ namespace shade {
 
         const bool has_array_value = value.type != ast_node_types::null_value && value.related_type_expression->is_dynamic_array();
 
-        if (type.is_dynamic_array() || (type.is_array() && has_array_value)) {
+        if (type.is_dynamic_array() || has_array_value) {
             array_copy_emitter(p_context).emit(node);
             return;
         }

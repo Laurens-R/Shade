@@ -102,7 +102,7 @@ TEST(ownership_check, returned_array_without_an_owner) {
     expect_analysis_errors(std::format("{}func f() {{ const i32[] a := make(); }}", types), "2:29 A new array needs an owner, and `const i32[]` does not own its array. Use a type with `owned`.\n");
 
     expect_valid("func f() { owned i32[] a <- make(); a <- make(); a = make(); owned const i32[] b <- make(); }");
-    expect_valid("func f(i32[] a) { a = make(); a := same(make()); i32 x = make()[0]; u64 y = length(make()); make(); }");
+    expect_valid("func f(i32[] a) { a = make(); a := same(make()); i32 x = make()[0]; u64 y = lengthof(make()); make(); }");
     expect_valid("func f(bool c, i32[] b) { sum(make()); sum(c ? make() : i32[2]); text t = text(make()); }");
     expect_valid("func f() { owner o = { a <- make() }; owned i32[][] r <- { make(), make() }; foreach (i32[] row in rows()) { } foreach (i32 x in make()) { } i32[2] a = make(); }");
 }

@@ -41,7 +41,7 @@ The type checker answers the questions that the parser needs to give every expre
 | `check_list_fields` | Can an initializer list with these fields create this struct? | [Creating a struct value](../language/structs.md#creating-a-struct-value) |
 | `check_list_elements` | Can a list with this number of elements create this array? | [Arrays](../language/types/arrays.md#arrays) |
 | `check_array_size` | Can a new array have this size? | [Arrays](../language/types/arrays.md#arrays) |
-| `check_length` | Can `length` be used for this value? | [Arrays](../language/types/arrays.md#arrays) |
+| `check_length` | Can `lengthof` be used for this value? | [Arrays](../language/types/arrays.md#arrays) |
 | `check_byte_length`, `check_substring`, `check_text_position` | Can `byte_length` or `substring` be used for this value, and can this value be the start or count of a `substring`? | [Strings](../language/types/primitive-types.md#strings) |
 | `is_character_literal` | Is this a character literal that has not become a number or a text? | [Types of literals](../language/types/conversions.md#types-of-literals) |
 | `is_character_of_text` | Is this the character `s[i]` of a string, which is a value and not a place? | [Strings](../language/types/primitive-types.md#strings) |

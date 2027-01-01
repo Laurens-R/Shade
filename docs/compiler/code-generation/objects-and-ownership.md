@@ -9,7 +9,7 @@ This document describes part 4 of the [order of building](translation.md#order-o
 | `new`, `owned ref` and `:=` with a new object | |
 | destructors, and structs that contain something that must be released | |
 | `<-` for every type of this part and before | moving a `string` (part 5) or function value (part 6) |
-| `T[]` and `owned T[]`: new arrays, lists, elements, copies, `length`, `foreach` | arrays of strings (part 5) and of function values (part 6) |
+| `T[]` and `owned T[]`: new arrays, lists, elements, copies, `lengthof`, `foreach` | arrays of strings (part 5) and of function values (part 6) |
 | a `T[]` for C, and the [types of the host](../../runtime/external-functions.md#types-of-part-4) for all of this | |
 
 ## How a value is stored
@@ -30,7 +30,7 @@ This adds to the [kinds of part 3](structs-and-references.md#how-a-value-is-stor
 | Expression | Place |
 |---|---|
 | `a[i]` with a `T[]` | the address and length of `a`, `check_null`, the index, `check_bounds` with the length, and `element_address` |
-| `length(a)` with a `T[]` | `check_null`, and the length |
+| `lengthof(a)` with a `T[]` | `check_null`, and the length |
 | a `T[n]` that is used as a `T[]` | the place of the array, and a `constant` with `n` |
 
 `foreach` calculates the expression after `in` once. If that is a variable, field or element, its address and length are read again before each pass, because the body can [replace the array](../../language/statements.md#foreach). An array that is null by then is a runtime error. A new array that it goes through is released after the loop.
@@ -258,7 +258,8 @@ If `new` finds no memory, its arguments or the values of its list are temporary 
 | `runtime_function` | the [functions of the memory manager](../../runtime/memory.md#functions-for-the-generated-code), with their signatures |
 | `runtime_error_kind` | `no_memory_left`, `target_released` |
 
-- The functions in `struct_description` exist for each struct in the list, because the [host](../../runtime/host-interface.md#creating-values) can create and release every one of them.
+- The emitter makes the functions in `struct_description` for each struct in the list, because the [host](../../runtime/host-interface.md#creating-values) can create and release every one of them in a debug build.
+- In a release build, the optimizer removes those [without a use](../optimizer.md#7-functions-without-a-use). The description still says what the struct has: the number of steps, the constructors with their parameter types, and `has_zero_value` stay. Only the number of the function is then empty, for a step function, a constructor or a zero value. A struct must be released if its number of steps is not 0, also without a step function.
 - The instruction `call_runtime` of the [bytecode](bytecode.md#calls) is built now. `call_address` and `function_address` exist, but were not used until now.
 
 ## C

@@ -73,7 +73,7 @@ namespace shade {
         if (!type.is_dynamic_array()) {
             const auto address = reference_emitter(p_context).emit_address(node, 1, false);
 
-            return {.address = address, .length = constants.integer(bytecode_type::i64, type.array_parts.front().size)};
+            return {.address = address, .length = constants.integer(bytecode_type::i64, *type_checker::get_known_element_count(type))};
         }
 
         if (place_emitter::is_stored(node) && !has_owner) {

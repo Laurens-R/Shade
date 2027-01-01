@@ -53,7 +53,8 @@ parameter           = type_expression identifier [ ( "=" | ":=" ) expression ] ;
 generic_parameters  = "<" identifier { "," identifier } ">" ;
 
 attribute           = "@" identifier
-                      [ "(" [ attribute_argument { "," attribute_argument } ] ")" ] ;
+                      [ "(" ( type_expression
+                            | [ attribute_argument { "," attribute_argument } ] ) ")" ] ;
 attribute_argument  = identifier "=" expression ;             (* a constant expression *)
 ```
 
@@ -152,7 +153,7 @@ primary             = literal
                     | path [ generic_arguments ]                   (* arguments: a generic function as a value *)
                     | function_call
                     | conversion
-                    | "length" "(" expression ")"
+                    | "lengthof" "(" expression ")"
                     | "byte_length" "(" expression ")"
                     | "substring" "(" expression "," expression "," expression ")"
                     | "sizeof" "(" ( type_expression | expression ) ")"

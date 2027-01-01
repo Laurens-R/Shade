@@ -25,6 +25,8 @@ struct point {
 
 Structs can have generic parameters. See [Generics](generics.md).
 
+A struct can also give names to the elements of a SIMD type or fixed array. See [Aliases](types/aliases.md).
+
 ## Fields
 
 A field is written like a variable declaration, with an optional default value.

@@ -17,7 +17,7 @@ namespace shade {
     /// How the host sees the functions of a program. See /docs/compiler/code-generation/external-functions.md#in-the-bytecode.
     class function_declarations {
         private:
-            /// Leaves out the `const` of each parameter and result that is a copy, also in a function type. The caller has a copy of its own, so it does not notice that `const`.
+            /// Leaves out the `const` of each parameter and result that is a copy, also in a function type. The caller has a copy of its own, so it does not notice that `const`. An alias becomes its original type.
             static void remove_unnoticed_constants(type_expression &type, bool is_passed);
 
         public:

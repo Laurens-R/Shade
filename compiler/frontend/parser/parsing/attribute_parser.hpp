@@ -24,6 +24,7 @@
 
 namespace shade {
     struct module_definition;
+    struct type_definition;
 
     /// The attributes before a declaration. It handles all of them in the same way: the rules of one attribute are in its own class, see `all_attributes`. See /docs/compiler/parser/attributes.md.
     class attribute_parser {
@@ -40,6 +41,12 @@ namespace shade {
         public:
             /// Creates the attributes with their names, and reports what is wrong with them or with the declaration that they are before.
             static std::vector<attribute_instance> parse_names(const std::vector<language_token> &tokens, std::span<const parsed_ranges> ranges, const attribute_declaration &declaration, compile_context &context);
+
+            /// Parses the type between the parentheses of each attribute of a struct that needs one, and lets the attribute complete the struct with it. The fields must be known.
+            static void complete_struct(const std::vector<language_token> &tokens, type_definition &type, compile_context &context);
+
+            /// Lets each attribute of a struct check its methods. The signatures of all functions must be known.
+            static void check_methods(type_definition &type, compile_context &context);
 
             /// Adds the arguments to the attributes that `parse_names` has created. The constants of all modules must be known before this.
             static void parse_arguments(const std::vector<language_token> &tokens, std::span<const parsed_ranges> ranges, std::vector<attribute_instance> &attributes, module_definition &module, const attribute_declaration &declaration, compile_context &context);

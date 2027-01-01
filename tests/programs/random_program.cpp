@@ -38,12 +38,12 @@ struct object {
     destructor() { record(i64(id)); record_text(label); }
     func get_id() -> i32 { return id; }
 }
-func shorten(string text) -> string { if (length(text) > 40) { return substring(text, 3, 10); } return text; }
+func shorten(string text) -> string { if (lengthof(text) > 40) { return substring(text, 3, 10); } return text; }
 func choose_text(bool condition, string a, string b) -> string { return condition ? a : b; }
 func change_point(point p, i32 distance) -> point { p.move(distance); p.name = shorten(p.name + "+"); return p; }
 func move_point(ref point p, i32 distance) { p.move(distance); p.number = p.number * 1.5 - 1.0; }
 func apply(ref func(i32) -> i32 change, i32 value) -> i32 { return change(value) + change(value + 1); }
-func sum_list(const i64[] items) -> i64 { i64 total = 0; for (i32 i = 0; i < i32(length(items)); ++i) { total += items[i]; } return total; }
+func sum_list(const i64[] items) -> i64 { i64 total = 0; for (i32 i = 0; i < i32(lengthof(items)); ++i) { total += items[i]; } return total; }
 func make_object(i32 n) -> owned ref object { owned ref object made := new object(n); if (n % 3 == 0) { made.next := new object(n + 1); } return made; }
 func take_object(owned ref object taken) -> i32 { return taken :== null ? -1 : taken.id; }
 )";
@@ -258,7 +258,7 @@ std::string random_program::create_integer(const value_kind kind, const size_t d
         }
         case 14:
             switch (get_below(5)) {
-                case 0: return std::format("{}(length({}))", type, create_text(depth - 1));
+                case 0: return std::format("{}(lengthof({}))", type, create_text(depth - 1));
                 case 1: return std::format("{}(u32(({} + \"x\")[0]))", type, create_text(depth - 1));
                 case 2: return std::format("{}(color({} & 3))", type, create_value(value_kind::i32, depth - 1));
                 case 3: return std::format("{}(sum_list({}))", type, "module_list");

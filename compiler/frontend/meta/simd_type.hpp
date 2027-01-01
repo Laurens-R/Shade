@@ -29,7 +29,7 @@ namespace shade {
 
             simd_type(size_t size, primitive_types element);
 
-            /// Empty if the definition is another type, or a generic one such as `simd128<T>`.
+            /// Empty if the definition is another type, or a generic one such as `simd128<T>`. For an alias, this is its original type.
             static std::optional<simd_type> find(const type_definition &definition);
 
             /// The size of a SIMD type in bytes, which is also known if the elements are not.

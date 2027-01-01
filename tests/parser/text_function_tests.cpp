@@ -62,7 +62,7 @@ TEST(text_functions, byte_length) {
 //see /docs/language/types/primitive-types.md#a-part-of-a-string
 TEST(text_functions, substring) {
     expect_descriptions({
-        {"substring(s, 0, 2);", "(substring s 0 2)"}, {"substring(t, u, n);", "(substring t u n)"}, {"substring(\"abc\", n + 1, length(s));", "(substring \"abc\" (+ n 1) (length s))"}, {"substring(substring(s, 0, 2), 1, 1)[0];", "(at (substring (substring s 0 2) 1 1) 0)"}, {"s = \"a\" + substring(s, 'a', 1);", "(= s (+ \"a\" (substring s 97 1)))"}, {"length(substring(s, 5, 0));", "(length (substring s 5 0))"},
+        {"substring(s, 0, 2);", "(substring s 0 2)"}, {"substring(t, u, n);", "(substring t u n)"}, {"substring(\"abc\", n + 1, lengthof(s));", "(substring \"abc\" (+ n 1) (lengthof s))"}, {"substring(substring(s, 0, 2), 1, 1)[0];", "(at (substring (substring s 0 2) 1 1) 0)"}, {"s = \"a\" + substring(s, 'a', 1);", "(= s (+ \"a\" (substring s 97 1)))"}, {"lengthof(substring(s, 5, 0));", "(lengthof (substring s 5 0))"},
         //the text can be null, so this is only known when the program runs
         {"substring(null, 0, 1);", error("2:11", no_substring)}, {"substring(items, 0, 1);", error("2:11", no_substring)}, {"substring(c, 0, 1);", error("2:11", no_substring)},
         {"substring(s, x, 1);", error("2:14", no_integer)}, {"substring(s, 1.5, 1);", error("2:14", no_integer)}, {"substring(s, 0, b);", error("2:17", no_integer)}, {"substring(s, 0, c);", error("2:17", no_integer)}, {"substring(s, s, 1);", error("2:14", no_integer)},

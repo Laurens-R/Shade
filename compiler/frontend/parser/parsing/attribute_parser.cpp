@@ -17,6 +17,7 @@
 #include "../../meta/module_definition.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
+#include "../../meta/type_definition.hpp"
 #include "../../meta/type_error.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../scanning/range_keys.hpp"
@@ -25,6 +26,7 @@
 
 #include "constant_expression_parser.hpp"
 #include "expression_parser.hpp"
+#include "type_expression_parser.hpp"
 
 namespace shade {
     /// Returns nullptr if there is no attribute with this name.
@@ -104,7 +106,7 @@ namespace shade {
         std::vector<attribute_instance> attributes;
 
         for (size_t index = 0; index < ranges.size(); ++index) {
-            attributes.push_back({.token_index = ranges[index].range_from_index});
+            attributes.push_back({.token_index = ranges[index].range_from_index, .end_token_index = ranges[index].range_to_index});
             const attribute_context attribute = {.tokens = tokens, .declaration = declaration, .ranges = ranges, .attributes = attributes, .index = index, .context = context};
             const auto &name_token = attribute.get_name_token();
             const auto *const properties = find_properties(name_token.text);
@@ -128,6 +130,45 @@ namespace shade {
         }
 
         return attributes;
+    }
+
+    void attribute_parser::complete_struct(const std::vector<language_token> &tokens, type_definition &type, compile_context &context) {
+        for (auto &attribute : type.attributes) {
+            if (!attribute.is_valid || !find_properties(attribute.name)->needs_type) {
+                continue;
+            }
+
+            //the type is between the `(` after the name and the `)` at the end
+            const size_t name_index = attribute.token_index + 1;
+            const token_part type_part = {name_index + 2, attribute.end_token_index - 1};
+
+            if (attribute.end_token_index <= type_part.from_token_index || type_part.is_empty()) {
+                context.log_error(tokens[name_index].position, cstring(std::format("The attribute `{}` needs a type between parentheses.", attribute.name.to_c_string())));
+                continue;
+            }
+
+            attribute.type = type_expression_parser::parse_complete(tokens, type_part, context, type.module_path, {.type = &type, .function = nullptr});
+
+            if (!attribute.type) {
+                continue;
+            }
+
+            visit_class(attribute.kind, [&tokens, &attribute, &type, &context]<typename attribute_type>(const std::type_identity<attribute_type>) {
+                if constexpr (requires { &attribute_type::complete_struct; }) {
+                    attribute_type::complete_struct(tokens, attribute, type, context);
+                }
+            });
+        }
+    }
+
+    void attribute_parser::check_methods(type_definition &type, compile_context &context) {
+        for (const auto &attribute : type.attributes) {
+            visit_class(attribute.kind, [&type, &context]<typename attribute_type>(const std::type_identity<attribute_type>) {
+                if constexpr (requires { &attribute_type::check_methods; }) {
+                    attribute_type::check_methods(type, context);
+                }
+            });
+        }
     }
 
     void attribute_parser::parse_argument(const attribute_context &context, const token_part &part, const attribute_properties *properties, const code_host &host) {
@@ -218,7 +259,14 @@ namespace shade {
         for (size_t index = 0; index < attributes.size(); ++index) {
             const auto &attribute = attributes[index];
             const attribute_context current = {.tokens = tokens, .declaration = declaration, .ranges = ranges, .attributes = attributes, .index = index, .context = context};
-            const auto *const properties = attribute.is_valid ? find_properties(attribute.name) : nullptr;
+            const auto *const known_properties = find_properties(attribute.name);
+
+            //a type is no value, and it has already been parsed if it is needed
+            if (known_properties != nullptr && known_properties->needs_type) {
+                continue;
+            }
+
+            const auto *const properties = attribute.is_valid ? known_properties : nullptr;
 
             if (const auto arguments_range = ranges[index].get_captured_range(range_keys::attribute_arguments)) {
                 const token_part arguments = {arguments_range->from_token_index + 1, arguments_range->to_token_index};

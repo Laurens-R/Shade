@@ -65,7 +65,7 @@ For a `string`, only access to its content counts as using it:
 |---|---|
 | copying, moving, passing as an argument, returning | allowed; the new value is null too |
 | `==` and `!=` | allowed; a null `string` only equals another one that is null, so it does not equal `""` |
-| `length`, `byte_length`, `substring`, indexing, `foreach` | runtime error |
+| `lengthof`, `byte_length`, `substring`, indexing, `foreach` | runtime error |
 | `+` `+=` `<` `>` `<=` `>=` | runtime error |
 
 ```shade
@@ -73,10 +73,10 @@ string a;           // null
 string b = a;       // ok: b is null
 a == "x";           // false
 a += "x";           // runtime error
-length(a);          // runtime error
+lengthof(a);        // runtime error
 ```
 
-A dynamic array that is null can be passed, returned and moved, as every reference. `length`, indexing, `foreach` and `=` use the array, so they are a runtime error.
+A dynamic array that is null can be passed, returned and moved, as every reference. `lengthof`, indexing, `foreach` and `=` use the array, so they are a runtime error.
 
 The compiler does not have to check at every access. It can leave out a check if an earlier one already covers it, for example when several fields of the same object are used in a row.
 
@@ -312,7 +312,7 @@ c[2] = 5;               // error: the value cannot be changed through a const pt
 
 - The index must be an [integer](arrays.md#using-an-array). It is never checked against bounds, because a `ptr` does not know how many values there are. Using an address without a valid value has no defined result.
 - The value behaves as every other element: with `ptr point q`, `q[1].x` is a field of the second `point`, and `ref point r := q[1];` refers to it.
-- `length` and `foreach` cannot be used, because the number of values is not known.
+- `lengthof` and `foreach` cannot be used, because the number of values is not known.
 - A `ref` has no index. It always refers to one value.
 
 ### Pointers to pointers

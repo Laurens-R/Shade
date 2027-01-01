@@ -9,6 +9,7 @@
 #include <shared/bytecode/bytecode_type.hpp>
 
 #include "../compiler_exception.hpp"
+#include "../meta/type_checker.hpp"
 #include "../meta/type_definition.hpp"
 #include "../meta/type_expression.hpp"
 #include "../meta/variable_definition.hpp"
@@ -36,7 +37,8 @@ namespace shade {
         return true;
     }
 
-    c_value_type c_type_translator::get_type(const type_expression &type) {
+    c_value_type c_type_translator::get_type(const type_expression &written_type) {
+        const auto type = type_checker::get_exchanged_type(written_type);
         const auto storage = type_translator::get_storage(type);
 
         //an array and a text are passed as their address, as in C. A function value is only possible as a field.

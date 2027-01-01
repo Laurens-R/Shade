@@ -57,7 +57,7 @@ namespace shade {
             void emit_replacement(const ast_node &value, const type_expression &type, register_number address, const variable_identity &variable, const source_position &position);
 
             /// Copies a `T[]` to a `T[n]` that has no value yet.
-            void emit_first_value(const ast_node &value, const type_expression &type, register_number address);
+            void emit_first_value(const ast_node &value, const type_expression &written_type, register_number address);
 
             /// The same for the elements themselves, which stay where they are.
             void copy_first_value(const type_expression &type, register_number address, const emitted_array &source, const source_position &position);

@@ -513,7 +513,7 @@ TEST(expression_emitter, comparisons_of_simd_values) {
 
 TEST(expression_emitter, zero_value_and_length_of_a_simd_value) {
     expect_code("func test() -> simd256<f32> { return simd256<f32>(); }", "test", "  block 0:\n    %0 = simd_constant f32x8 0\n    return %0\n");
-    expect_code("func test(simd128<i16> v) -> u64 { return length(v); }", "test", R"(  block 0 (%0: i16x8):
+    expect_code("func test(simd128<i16> v) -> u64 { return lengthof(v); }", "test", R"(  block 0 (%0: i16x8):
     %1 = slot_address 0
     store i16x8 %1, 0, %0
     %2 = slot_address 0

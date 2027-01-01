@@ -41,7 +41,7 @@ A `string` holds Unicode text as UTF-8 bytes.
 - A text never changes. Every operation that gives another text makes a new one.
 - A variable can get another string with `=`. This does not affect other variables that had the same text.
 - `=` does not copy the text: both strings use the same one. Its memory is released when no string uses it anymore. A string therefore never has to be passed as a `const ref` to avoid a copy.
-- One extra null character is always stored after the text, so that the string can be passed to C. It does not count in `length` and cannot be accessed.
+- One extra null character is always stored after the text, so that the string can be passed to C. It does not count in `lengthof` and cannot be accessed.
 - If there is no memory left for the text, it is a runtime error.
 
 ```shade
@@ -51,17 +51,17 @@ a += "!";           // a is "hello!", b is still "hello"
 a[0] = 'j';         // error: a text cannot be changed
 ```
 
-`length`, an index and `substring` count whole characters. `s[i]` is a [`char`](#characters):
+`lengthof`, an index and `substring` count whole characters. `s[i]` is a [`char`](#characters):
 
 ```shade
 string s = "héllo";
-length(s);          // 5
+lengthof(s);        // 5
 s[1];               // 'é'
 byte_length(s);     // 6: é takes two bytes
 ```
 
 - `s[i]` is a value, and not a place in the text. A `ref` or `ptr` cannot refer to it, except for a `const ref`, which gets a [copy](references.md#assigning-to-references).
-- `length` takes the same time for every text. So do `s[i]` and the search for the start of a `substring`, if the text only has ASCII characters. In any other text, they read from the start to that character. Use [`foreach`](#characters-of-a-string) to go through a long text.
+- `lengthof` takes the same time for every text. So do `s[i]` and the search for the start of a `substring`, if the text only has ASCII characters. In any other text, they read from the start to that character. Use [`foreach`](#characters-of-a-string) to go through a long text.
 - `byte_length(s)` gives the number of bytes as a `u64`, without the null character. It is meant for C, together with the [bare address](references.md#the-bare-address-of-a-string-or-array) from `ptr(s)`, which also gives access to the single bytes.
 
 ### Characters of a string
@@ -151,7 +151,7 @@ f32 a = 123456789;
 | Text is changed | A character of a string is the target of an assignment, `++` or `--` | compile |
 | Reference to a character of a string | A `ref` that is not `const`, or a `ptr`, would refer to `s[i]` | compile |
 | Constant text is too long | A text that the compiler calculates from [constants](../variables.md#constants) is longer than 16 MiB | compile |
-| Index out of bounds | The index in `s[i]` is negative, or not less than `length(s)`. The null character after the text cannot be accessed either. | compile, runtime |
+| Index out of bounds | The index in `s[i]` is negative, or not less than `lengthof(s)`. The null character after the text cannot be accessed either. | compile, runtime |
 | Part does not exist | `start` or `count` of `substring` is negative, or the text has fewer characters | runtime |
 | Invalid use of `byte_length` | It does not have one argument, or that is not a string | compile |
 | Invalid use of `substring` | It does not have three arguments, the first one is not a string, or one of the others is not an integer | compile |

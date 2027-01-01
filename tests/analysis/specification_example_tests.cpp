@@ -76,7 +76,7 @@ TEST(specification_examples, valid_conversions) {
 //see /docs/language/types/primitive-types.md
 TEST(specification_examples, valid_texts) {
     expect_valid("char a = 'é'; char b = '😀'; bool d = a == 'é'; u32 e = u32(a); a = char(233);");
-    expect_valid("string a = \"hello\"; string b = a; a += \"!\"; string t = \"héllo\"; u64 d = length(t); char e = t[1]; u64 g = byte_length(t); const ref char h := t[0];");
+    expect_valid("string a = \"hello\"; string b = a; a += \"!\"; string t = \"héllo\"; u64 d = lengthof(t); char e = t[1]; u64 g = byte_length(t); const ref char h := t[0];");
     expect_valid("string result = \"\"; foreach (char x in \"héllo\") { if (x != 'l') { result += x; } }");
     expect_valid("string a = substring(s, 0, 2); a = substring(s, 5, 0); a = substring(s, 4, 9); a = substring(s, i, l);");
     expect_valid("string a = \"total: \" + 5; a = 1 + 2 + \"a\"; a = \"a\" + 'b'; u8 e = 'b'; a = \"a\" + e; a = \"a\" + char(e); a = string('b'); a = string(e); a = 'b';");

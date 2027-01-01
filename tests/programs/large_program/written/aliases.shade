@@ -1,0 +1,110 @@
+// Names for the elements of SIMD types and fixed arrays.
+module named {
+    @alias(simd128<f32>)
+    struct vec4 {
+        f32 x;
+        f32 y;
+        f32 z;
+        f32 w = 1.0;
+
+        func dot(const ref vec4 other) -> f32 { return simd_sum(this * other); }
+        func scale(f32 factor) -> ref vec4 { this *= factor; return this; }
+        func turned() -> vec4 { return { -y, x, this.z, this.w }; }
+    }
+
+    @alias(simd128<f32>) struct color { f32 red; f32 green; f32 blue; f32 alpha; }
+
+    @alias(u8[4])
+    struct address {
+        u8 a = 10;
+        u8 b;
+        u8 c;
+        u8 d;
+
+        constructor() { d = 1; }
+        constructor(u8 c, u8 d) { this.c = c; this.d = d; }
+
+        func text() -> string { return i32(a) + "." + i32(b) + "." + i32(c) + "." + i32(d); }
+    }
+
+    @alias(simd128<T>)
+    struct two<T> {
+        T low;
+        T high;
+
+        func swap() -> two<T> { return { high, low }; }
+    }
+
+    @alias(T[3])
+    struct triple<T> { T first; T second; T third; }
+
+    struct body<T> {
+        vec4[2] places = { { x = 1.0, y = 2.0, z = 3.0 }, vec4(2.0) };
+        triple<T> counts;
+        address home;
+    }
+
+    func total(const simd128<f32>[] rows) -> f32 { f32 result = 0.0; foreach (const ref vec4 row in rows) { result += row.x + row.w; } return result; }
+    func sum<T>(const T[] items) -> T { T result = 0; foreach (T item in items) { result += item; } return result; }
+    func biggest<T>(const triple<T>[] items) -> T { T result = items[0].first; foreach (const ref triple<T> item in items) { if (item.third > result) { result = item.third; } } return result; }
+    func clear(ref simd128<f32> v) { v[1] = 0.0; }
+    func kind(vec4 v) -> string { return "alias"; }
+    func kind(simd128<f32> v) -> string { return "original"; }
+
+    func counter(triple<i32> start) -> owned ref func() -> i32 {
+        return [start]() -> i32 { start.second += start.first; return start.second; };
+    }
+
+    func test() {
+        vec4 a = { w = 4.0, x = 1.0, z = 3.0, y = 2.0 };
+        const vec4 unit;
+        report::same(a.dot(a) + unit.w, 31.0, #);
+        a.scale(2.0).y += 1.0;
+        report::same(a.y * 10.0 + a[3], 58.0, #);
+        report::same(a.turned().x + (a + unit).w, 4.0, #);
+
+        simd128<f32> plain = a;
+        plain[0] = 7.0;
+        const color painted = color(plain);
+        report::same(painted.red + painted.alpha, 15.0, #);
+        report::same(kind(a) + kind(plain) + kind(a * plain), "aliasoriginalalias", #);
+        clear(a);
+        report::same(a.x + a.y, 2.0, #);
+
+        owned vec4[] many := vec4[5];
+        many[3].x = 6.0;
+        many = many * 2.0 + a;
+        report::same(total(many), 10.0 + 12.0 + 50.0, #);
+        owned simd128<f32>[] moved <- many;
+        vec4[] again := moved;
+        again[0].w = 0.0;
+        report::same(moved[0][3] + moved[1][3], 10.0, #);
+
+        address local = address(168, 7);
+        u8[4] written = { 1, 2, 3, 4 };
+        address[2] both = { local, written };
+        both[0].b = 192;
+        report::same(both[0].text() + " " + both[1].text() + " " + address().text(), "10.192.168.7 1.2.3.4 10.0.0.1", #);
+        u8[4] bytes = both[1];
+        report::same(sum<u8>(local) + bytes[3], 189, #);
+
+        two<f64> halves = { high = 0.5, low = 2.5 };
+        two<i64> numbers = { 3, 4 };
+        report::same(halves.swap().low + (halves * halves).low, 6.75, #);
+        report::same((numbers + numbers.swap()).high * 10 + numbers.low, 73, #);
+
+        body<u16> moon;
+        owned ref body<u16> sun := new body<u16>();
+        moon.counts = { 1, 2, 3 };
+        sun.counts.third = 9;
+        sun.places[1].z = 0.25;
+        report::same(moon.places[0].w + sun.places[1].z + sun.places[1].w, 3.25, #);
+        report::same(biggest<u16>({ moon.counts, sun.counts }) + moon.home.a, 19, #);
+
+        owned ref func() -> i32 next <- counter({ 5, 1, 0 });
+        next();
+        report::same(next(), 11, #);
+    }
+}
+
+named::test();

@@ -11,7 +11,7 @@ namespace shade {
     class function_context;
     struct ast_node;
 
-    /// Emits `length`.
+    /// Emits `lengthof`.
     class length_emitter {
         private:
             function_context &p_context;

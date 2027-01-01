@@ -45,7 +45,7 @@ TEST(array_programs, length) {
     expect_exit_code_of_statements(R"(
 i32[7] a;
 i32[2][3] b;
-exit i32(length(a)) * 100 + i32(length(b)) * 10 + i32(length(b[0]));)", 723);
+exit i32(lengthof(a)) * 100 + i32(lengthof(b)) * 10 + i32(lengthof(b[0]));)", 723);
 }
 
 TEST(array_programs, index_above_the_last_element) {
@@ -304,7 +304,7 @@ TEST(array_programs, constant_index_and_size_are_calculated_in_their_own_type) {
     expect_exit_code_of_statements(R"(
 i32[6] a = { 1, 2, 3, 4, 5, 6 };
 u8[~u8(250)] b;
-exit a[~u8(250)] * 10 + i32(length(b));)", 65);
+exit a[~u8(250)] * 10 + i32(lengthof(b));)", 65);
 }
 
 //see /docs/language/generics/using-parameters.md#sizes-that-depend-on-a-generic-parameter
@@ -315,7 +315,7 @@ func count<T>(T x) -> i32 {
     const u64 last = size * 2 - 1;
     u8[size * 2] bytes;
     bytes[last] = 7;
-    return i32(length(bytes)) * 10 + bytes[last];
+    return i32(lengthof(bytes)) * 10 + bytes[last];
 }
 i16 a; f64 b;
 exit count(a) * 1000 + count(b);)", 47167);

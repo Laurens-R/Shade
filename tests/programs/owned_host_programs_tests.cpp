@@ -247,8 +247,8 @@ TEST(owned_host_programs, host_releases_its_parameters) {
 
 TEST(owned_host_programs, host_creates_values) {
     expect_finished("{ owned ref file a <- create(5); if (a.id != 5) { return 1; } } if (order != 5) { return 2; } create(6); return order == 56 ? 0 : 3;");
-    expect_finished("{ owned ref file[] files <- create_files(3); if (length(files) != 3 || files[2].id != 3) { return 1; } } return order == 321 ? 0 : 2;");
-    expect_finished("owned i32[] numbers <- create_numbers(4); numbers[3] = 5; return length(numbers) == 4 && sum(numbers) == 5 ? 0 : 1;");
+    expect_finished("{ owned ref file[] files <- create_files(3); if (lengthof(files) != 3 || files[2].id != 3) { return 1; } } return order == 321 ? 0 : 2;");
+    expect_finished("owned i32[] numbers <- create_numbers(4); numbers[3] = 5; return lengthof(numbers) == 4 && sum(numbers) == 5 ? 0 : 1;");
 }
 
 TEST(owned_host_programs, value_with_a_destructor) {

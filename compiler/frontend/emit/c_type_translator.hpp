@@ -21,7 +21,7 @@ namespace shade {
 
         public:
             /// Throws a `compiler_exception` for a type that is not supported yet.
-            static c_value_type get_type(const type_expression &type);
+            static c_value_type get_type(const type_expression &written_type);
     };
 } // shade
 

@@ -249,7 +249,7 @@ print(get_limit());     // 10
 
 `main` has no parameters and no return type: `func main() { }` is the only form. An exit code is set with [`exit`](statements.md#ending-the-program).
 
-The [host](functions.md#exchanging-values-with-the-host) can keep the program after that, and call its public functions. The variables of modules then keep their value until the host ends the program. See [Host interface](../runtime/host-interface.md#calling-shade).
+The [host](functions.md#exchanging-values-with-the-host) can keep the program after that, and call its functions. In a release build, such a function needs [`@preserve`](attributes.md#functions-that-stay). The variables of modules then keep their value until the host ends the program. See [Host interface](../runtime/host-interface.md#calling-shade).
 
 For a program of several files, the order in the [big source](#importing-files) counts.
 

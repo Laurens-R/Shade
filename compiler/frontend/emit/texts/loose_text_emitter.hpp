@@ -15,7 +15,7 @@ namespace shade {
     struct source_position;
     struct type_expression;
 
-    /// Emits the text of a number, `bool` or `char`. See /docs/compiler/code-generation/strings.md#indexes-length-and-conversions.
+    /// Emits the text of a number, `bool` or `char`. See /docs/compiler/code-generation/strings.md#indexes-lengthof-and-conversions.
     class loose_text_emitter {
         private:
             function_context &p_context;
