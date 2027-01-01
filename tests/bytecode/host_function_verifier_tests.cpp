@@ -65,6 +65,24 @@ TEST(host_function_verifier, registers_of_each_type) {
     }
 }
 
+TEST(host_function_verifier, simd_types) {
+    //the host has no type for them, whatever the declaration says
+    EXPECT_EQ(find_error({"simd128<f32>"}, "", {.parameters = {bytecode_type::f32x4}}), "External function \"draw\": The type `simd128<f32>` does not exist.");
+    EXPECT_EQ(find_error({}, "simd256<i32>", {.results = {bytecode_type::i32x8}}), "External function \"draw\": The type `simd256<i32>` does not exist.");
+    EXPECT_EQ(find_error({"f32"}, "", {.parameters = {bytecode_type::f32x4}}), wrong_signature);
+    EXPECT_EQ(find_error({}, "i32", {.results = {bytecode_type::i32x8}}), wrong_signature);
+
+    shade::bytecode_program program;
+    program.functions = {{.signature = {.parameters = {bytecode_type::f32x4}}}};
+    program.callable_functions = {{.declaration = {.path = "scale", .parameter_types = {"simd128<f32>"}}}};
+    EXPECT_EQ(shade::host_function_verifier::find_error(program).value_or(""), "Function \"scale\" for the host: The type `simd128<f32>` does not exist.");
+
+    program.callable_functions.clear();
+    program.functions[0].signature.has_object = true;
+    program.function_types = {{.name = "func(simd128<f32>)"}};
+    EXPECT_EQ(shade::host_function_verifier::find_error(program).value_or(""), "Function type `func(simd128<f32>)` for the host: The type `simd128<f32>` does not exist.");
+}
+
 TEST(host_function_verifier, order_of_the_parameters) {
     const std::vector<std::string> types = {"i8", "ref i32", "f64"};
     EXPECT_EQ(find_error(types, "m::point", {.parameters = {bytecode_type::address, bytecode_type::i8, bytecode_type::address, bytecode_type::i64, bytecode_type::f64}}), "");

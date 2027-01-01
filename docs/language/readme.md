@@ -9,7 +9,7 @@ Everything stated in this specification is defined behaviour. If something is no
 | Chapter | Contents |
 |---|---|
 | [Lexical structure](lexical-structure.md) | source files, comments, identifiers, keywords, literals, tokens |
-| [Types](types.md) | primitive types, strings, enums, arrays, references, null, conversions, layout |
+| [Types](types.md) | primitive types, strings, SIMD types, enums, arrays, references, null, conversions, layout |
 | [Modules](modules.md) | modules, paths, name lookup, module-level statements |
 | [Structs](structs.md) | structs, fields, methods, constructors and destructors, `new`, copying and moving |
 | [Functions](functions.md) | function definitions, parameters, calls, overloading, lambdas, external functions |

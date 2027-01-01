@@ -5,8 +5,11 @@
 #include "machine_code_generator.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <utility>
 #include <vector>
+
+#include <shared/bytecode/simd_usage.hpp>
 
 #include "../../backend_exception.hpp"
 #include "lowering/entry_lowering.hpp"
@@ -24,7 +27,7 @@ namespace shade {
 
         auto state = std::make_unique<execution_state>();
         program_memory memory(program);
-        machine_code code(*state);
+        machine_code code(*state, simd_usage::uses_simd(program));
         call_positions positions;
         std::vector<bytecode_position> failure_positions;
         std::vector<machine_function> functions;
@@ -44,11 +47,11 @@ namespace shade {
         runtime_call_adapter runtime_calls(runtime_functions, code);
         const program_lowering_context context{.program = program, .memory = memory, .functions = functions, .targets = targets, .origins = origins, .code = code, .positions = positions, .failure_positions = failure_positions, .host_calls = host_calls, .runtime_calls = runtime_calls};
         entry_lowering entries(context);
-        std::vector<machine_function> function_entries;
+        std::vector<std::optional<machine_function>> function_entries;
 
         for (size_t index = 0; index < program.functions.size(); index++) {
             function_lowering::lower(context, create_number<function_number>(index));
-            function_entries.push_back(entries.get_entry(program.functions[index].signature));
+            function_entries.push_back(entries.find_entry(program.functions[index].signature));
         }
 
         host_calls.lower();
@@ -59,7 +62,7 @@ namespace shade {
 
         for (size_t index = 0; index < functions.size(); index++) {
             const auto &signature = program.functions[index].signature;
-            addresses.push_back({.function = code.get_address(functions[index]), .entry = code.get_address(function_entries[index]), .parameter_count = signature.parameters.size(), .has_object = signature.has_object, .result_count = signature.results.size()});
+            addresses.push_back({.function = code.get_address(functions[index]), .entry = function_entries[index] ? std::optional(code.get_address(*function_entries[index])) : std::nullopt, .parameter_count = signature.parameters.size(), .has_object = signature.has_object, .result_count = signature.results.size()});
         }
 
         return std::make_unique<machine_program>(machine_program_parts{.state = std::move(state), .memory = std::move(memory), .code = std::move(executable), .positions = std::move(positions), .failure_positions = std::move(failure_positions), .functions = std::move(addresses), .origins = std::move(origins)});

@@ -1,0 +1,56 @@
+module std {
+    module hashing {
+
+        //Secure contains hashing functions which are considered "safe" for todays standards
+        module secure {
+            func hash_sha265(string data) -> u64 {
+                return 0;
+            }
+
+            func hash_sha512(string data) -> u64 {
+                return 0;
+            }
+
+            func hash_sha265(ref u8[] data, u64 size) -> u64 {
+                return 0;
+            }
+
+            func hash_sha512(ref u8[] data, u64 size) -> u64 {
+                return 0;
+            }
+        }
+
+        //Weak constains hashing functions which are considered less secure but still included
+        //because they still appear in the real world.
+        module weak {
+            func hash_sha1(string data) -> u64 {
+                return 0;
+            }
+
+            func hash_md5(string data) -> u64 {
+                return 0;
+            }
+
+            func hash_sha1(ref u8[] data, u64 size) -> u64 {
+                return 0;
+            }
+
+            func hash_md5(ref u8[] data, u64 size) -> u64 {
+                return 0;
+            }
+        }
+
+        //Collections contains hashing fuctions which are not secure perse, but the priority is
+        //on speed and the least amount of collision. For realtime scenarios like games or where security
+        //is not the point.
+        module realtime {
+            func hash_fast(string data) -> u64 {
+                return 0;
+            }
+
+            func hash_fast(ref u8[] data, u64 size) -> u64 {
+                return 0;
+            }
+        }
+    }
+}

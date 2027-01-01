@@ -137,14 +137,14 @@ TEST(program_checker, size_of_the_variables_of_modules) {
 }
 
 TEST(program_checker, alignment_of_the_variables_of_modules) {
-    for (const size_t alignment : {1, 2, 4, 8}) {
+    for (const size_t alignment : {1, 2, 4, 8, 16}) {
         const shade::bytecode_program program{.module_variables = {{.path = "a", .size = 8, .alignment = alignment}}};
         EXPECT_TRUE(program_checker::find_errors(program).empty()) << alignment;
     }
 
-    const std::string text = "The alignment of the variable is wrong. It must be a power of two, and at most 8.";
+    const std::string text = "The alignment of the variable is wrong. It must be a power of two, and at most 16.";
 
-    for (const size_t alignment : {size_t{0}, size_t{3}, size_t{6}, size_t{16}, SIZE_MAX}) {
+    for (const size_t alignment : {size_t{0}, size_t{3}, size_t{6}, size_t{32}, SIZE_MAX}) {
         const shade::bytecode_program program{.module_variables = {{.path = "a", .size = 8, .alignment = 8}, {.path = "b", .size = 8, .alignment = alignment}, {.path = "c", .size = 8, .alignment = alignment}}};
         const std::vector<load_error> expected = {{.kind = load_error_kind::invalid_bytecode, .text = text, .path = "b"}, {.kind = load_error_kind::invalid_bytecode, .text = text, .path = "c"}};
         EXPECT_EQ(program_checker::find_errors(program), expected) << alignment;
@@ -163,15 +163,15 @@ TEST(program_checker, alignment_of_stack_slots) {
     built_function test;
     test.builder.block_ends.return_values();
 
-    for (const size_t alignment : {1, 2, 4, 8}) {
+    for (const size_t alignment : {1, 2, 4, 8, 16}) {
         test.builder.add_slot(alignment, alignment);
     }
 
     EXPECT_TRUE(program_checker::find_errors(test.program).empty());
 
-    const std::vector<load_error> expected = {{.kind = load_error_kind::invalid_bytecode, .text = "The alignment of stack slot 1 is wrong. It must be a power of two, and at most 8.", .path = "test"}};
+    const std::vector<load_error> expected = {{.kind = load_error_kind::invalid_bytecode, .text = "The alignment of stack slot 1 is wrong. It must be a power of two, and at most 16.", .path = "test"}};
 
-    for (const size_t alignment : {size_t{0}, size_t{3}, size_t{6}, size_t{16}, SIZE_MAX}) {
+    for (const size_t alignment : {size_t{0}, size_t{3}, size_t{6}, size_t{32}, SIZE_MAX}) {
         test.function().slots[1].alignment = alignment;
         EXPECT_EQ(program_checker::find_errors(test.program), expected) << alignment;
     }
@@ -188,4 +188,20 @@ TEST(program_checker, constant_data_is_utf_8) {
         {.kind = load_error_kind::invalid_bytecode, .text = "Text 3 of the constant data is not valid UTF-8.", .path = ""}
     };
     EXPECT_EQ(program_checker::find_errors(program), expected);
+}
+
+TEST(program_checker, simd_needs_a_processor_that_supports_it) {
+    built_function without;
+    without.builder.block_ends.return_values();
+    EXPECT_TRUE(program_checker::find_errors(without.program, {.supports_simd = false}).empty());
+
+    //the type of the largest and of the smallest value, which both need it
+    for (const auto type : {bytecode_type::f32x4, bytecode_type::i8x32}) {
+        built_function test({.parameters = {type}});
+        test.builder.block_ends.return_values();
+        EXPECT_TRUE(program_checker::find_errors(test.program, {.supports_simd = true}).empty());
+
+        const std::vector<load_error> expected = {{.kind = load_error_kind::processor_is_not_supported, .text = "The program uses SIMD, which needs a processor with AVX2.", .path = ""}};
+        EXPECT_EQ(program_checker::find_errors(test.program, {.supports_simd = false}), expected);
+    }
 }

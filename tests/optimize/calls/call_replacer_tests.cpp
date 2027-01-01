@@ -463,6 +463,18 @@ TEST(call_replacer, other_functions_and_the_slots_of_the_caller) {
     too_large.expect_remaining({3}, remaining_call_reason::too_much_stack_for_function);
 }
 
+//they can be on the stack, also in a function without slots
+TEST(call_replacer, simd_registers_and_the_slots_of_the_caller) {
+    for (const bool fits : {true, false}) {
+        function_with_call test([](function_builder &builder) {
+            (void) builder.simd.splat(bytecode_type::i32x8, builder.get_parameter(shade::block_number{0}, 0));
+            builder.block_ends.return_values({builder.get_parameter(shade::block_number{0}, 0)});
+        });
+        test.test.builder.add_slot(shade::limits::maximum_replacing_stack_size - 1 - 32 + (fits ? 0 : 1), 1);
+        EXPECT_EQ(test.is_replaced(), fits);
+    }
+}
+
 //the macro comes later in the code, but gets the room first
 TEST(call_replacer, macros_take_the_slots_of_the_caller_first) {
     constexpr size_t size = 50;

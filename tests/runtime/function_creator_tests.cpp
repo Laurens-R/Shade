@@ -216,7 +216,7 @@ func refer(ref func(const ref point) -> const ref point f) -> i32 { point p = { 
     /// Is a template, because libc++ gives a `std::function` an alignment of 16 on x64, for which `create_function` does not compile.
     template <typename callable_type>
     void test_standard_function() {
-        if constexpr (alignof(callable_type) <= shade::limits::maximum_alignment) {
+        if constexpr (alignof(callable_type) <= shade::limits::maximum_external_alignment) {
             use([](runtime &runtime) {
                 const std::string text = "a text that does not fit in the string itself";
                 const callable_type with_data = [text](const int32_t number) { return static_cast<int32_t>(text.size()) + number; };

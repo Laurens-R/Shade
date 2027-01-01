@@ -94,7 +94,7 @@ namespace shade {
                 using parts = function_parts<type>;
                 static_assert(parts::template can_call<callable_type>, "The callable cannot be called with the parameters of the function type, or its result does not fit.");
                 static_assert(!parts::template returns_new_value<callable_type>, "A callable that returns a new value cannot be used where the result is a shade::reference, because that value no longer exists after the call. Return a reference to an object that still exists.");
-                static_assert(alignof(callable_type) <= limits::maximum_alignment, "The alignment of the callable is too large: a block of Shade has an alignment of 8.");
+                static_assert(alignof(callable_type) <= limits::maximum_external_alignment, "The alignment of the callable is too large: it can be at most 8.");
 
                 const auto call_address = get_call_address<type>();
                 auto *const object = allocate(sizeof(callable_type));

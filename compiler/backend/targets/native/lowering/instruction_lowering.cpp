@@ -16,6 +16,7 @@
 #include <shared/bytecode/instructions/float_instructions.hpp>
 #include <shared/bytecode/instructions/integer_instructions.hpp>
 #include <shared/bytecode/instructions/memory_instructions.hpp>
+#include <shared/bytecode/instructions/simd_instructions.hpp>
 #include <shared/bytecode/opcode.hpp>
 
 #include "block_end_lowering.hpp"
@@ -27,6 +28,7 @@
 #include "float_lowering.hpp"
 #include "integer_lowering.hpp"
 #include "memory_lowering.hpp"
+#include "simd_lowering.hpp"
 
 namespace shade {
     namespace {
@@ -48,6 +50,7 @@ namespace shade {
             add_domain(float_instructions::properties, &float_lowering::lower);
             add_domain(comparison_instructions::properties, &comparison_lowering::lower);
             add_domain(conversion_instructions::properties, &conversion_lowering::lower);
+            add_domain(simd_instructions::properties, &simd_lowering::lower);
             add_domain(check_instructions::properties, &check_lowering::lower);
             add_domain(call_instructions::properties, &call_lowering::lower);
             add_domain(block_end_instructions::properties, &block_end_lowering::lower);

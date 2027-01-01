@@ -19,6 +19,7 @@
 #include "instructions/float_instructions.hpp"
 #include "instructions/integer_instructions.hpp"
 #include "instructions/memory_instructions.hpp"
+#include "instructions/simd_instructions.hpp"
 #include "opcode.hpp"
 #include "opcode_properties.hpp"
 #include "opcode_table.hpp"
@@ -52,6 +53,7 @@ namespace shade {
             float_instructions,
             comparison_instructions,
             conversion_instructions,
+            simd_instructions,
             check_instructions,
             call_instructions,
             block_end_instructions
@@ -132,6 +134,7 @@ namespace shade {
             case reference_kind::function: return check_index(program.functions.size(), "The function does not exist.");
             case reference_kind::external_function: return check_index(program.external_functions.size(), "The external function does not exist.");
             case reference_kind::signature: return check_index(program.signatures.size(), "The signature does not exist.");
+            case reference_kind::simd_data: return check_index(program.simd_rows.rows.size(), "The SIMD data does not exist.");
             case reference_kind::runtime_function: return check_index(runtime_function_count, "The function of the runtime does not exist.");
             case reference_kind::error: return check_index(runtime_error_kind_count, "The runtime error does not exist.");
         }

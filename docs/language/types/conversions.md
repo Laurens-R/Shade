@@ -164,6 +164,8 @@ Besides every [automatic conversion](#automatic-conversions), these can be writt
 - from a `string` or an array to a `ptr`, as its [bare address](references.md#the-bare-address-of-a-string-or-array)
 - from a `ptr u8` to a `string`, see [Texts of C](#texts-of-c)
 
+[SIMD values](simd.md#conversions) have explicit conversions of their own.
+
 Every other explicit conversion is a compile error. Text cannot be converted to a number, because it may not contain a valid one. Use a library function, which can report that.
 
 ```shade

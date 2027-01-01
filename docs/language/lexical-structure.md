@@ -36,7 +36,7 @@ An identifier must not be:
 - empty
 - a numeric or boolean literal
 - a keyword
-- the name of a primitive type
+- the name of a primitive type or [SIMD type](types/simd.md)
 
 An identifier consists of the letters `a`-`z` and `A`-`Z`, digits and `_`. It does not start with a digit. Any other character in an identifier is a compile error.
 
@@ -54,6 +54,8 @@ Identifiers are case-sensitive.
 | Type modifiers | `owned` `const` `ref` `ptr` |
 | Current value | `this` |
 | Built-in functions | `length` `byte_length` `substring` |
+| Built-in functions for [SIMD](types/simd.md) | `simd_load` `simd_store` `simd_select` `simd_any` `simd_all` `simd_shuffle` `simd_cast` `simd_min` `simd_max` `simd_abs` `simd_sqrt` `simd_floor` `simd_ceil` `simd_trunc` `simd_round` `simd_sum` |
+| SIMD types | `simd128` `simd256` |
 | Literals | `true` `false` `null` |
 | Primitive types | `bool` `char` `string` `u8` `u16` `u32` `u64` `i8` `i16` `i32` `i64` `f32` `f64` |
 
@@ -174,7 +176,7 @@ The meaning of each operator is covered in [Expressions](expressions.md).
 
 The lexer always produces separate `<` and `>` tokens. Inside an expression, the parser combines `<<` or `>>` into a shift operator if there is nothing between the two characters. In a type expression they stay separate, so nested generic arguments such as `box<box<i32>>` need no space. This also holds for generic arguments inside an expression, as in `empty<box<i32>>()`.
 
-Inside an expression, `<` after a name can start generic arguments or be a comparison. They are generic arguments if the `<` is followed by a valid list of types and a `>`, and the next token is one of `(` `)` `{` `[` `]` `,` `;`. Otherwise it is a comparison. The meaning of the names plays no part in this. Use parentheses for the rare case in which comparisons are meant:
+Inside an expression, `<` after a name, or after `simd128`, `simd256`, `simd_load` or `simd_cast`, can start generic arguments or be a comparison. They are generic arguments if the `<` is followed by a valid list of types and a `>`, and the next token is one of `(` `)` `{` `[` `]` `,` `;`. Otherwise it is a comparison. The meaning of the names plays no part in this. Use parentheses for the rare case in which comparisons are meant:
 
 ```shade
 f(a < b, c > (d));      // one argument: a<b, c>(d)

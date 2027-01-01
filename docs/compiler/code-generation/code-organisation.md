@@ -145,6 +145,7 @@ The folder `shared/bytecode/instructions` has a class for each domain, with its 
 | `float_instructions` | calculations with floating-point numbers |
 | `comparison_instructions` | comparisons, `logical_not` and `select` |
 | `conversion_instructions` | conversions |
+| `simd_instructions` | everything for [SIMD](simd.md#instructions) |
 | `check_instructions` | checks |
 | `call_instructions` | calls |
 | `block_end_instructions` | `jump`, `branch`, `return`, `exit` |
@@ -207,6 +208,8 @@ Those three only choose. The logic is in a folder for each domain, with one clas
 | `calls` | `function_call_emitter`, `function_value_call_emitter`, `method_call_emitter`, `argument_emitter` |
 | `creation` | `first_value_emitter`, which chooses, and `field_value_emitter`, `initializer_list_emitter`, `array_list_emitter`, `element_loop`, `new_object_emitter`, `new_array_emitter`, `zero_value_emitter` |
 | `lifetimes` | `scope_tracker`, for what must be released at the end of a block, and `release_emitter`, for the code that does it |
+
+The folder `simd` is described in [SIMD](simd.md#classes).
 
 A class is only added when the [part of the language](translation.md#order-of-building) that needs it is built.
 

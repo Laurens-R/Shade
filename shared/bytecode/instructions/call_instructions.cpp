@@ -142,6 +142,10 @@ namespace shade {
             return "The number of results must be that of the signature.";
         }
 
+        if (!signature.has_possible_results()) {
+            return "A SIMD value must be the only result of a call.";
+        }
+
         for (size_t index = 0; index < signature.results.size(); ++index) {
             if (instruction.get_result_type(index) != signature.results[index]) {
                 return "The results must have the types of the signature.";

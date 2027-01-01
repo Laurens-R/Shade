@@ -20,7 +20,7 @@ namespace shade {
     namespace {
         c_call_struct create_struct(const c_struct &structure) {
             //a larger struct never fits in registers or on the stack, so its exact size does not matter. This is still a multiple of every alignment.
-            constexpr size_t largest_size = limits::maximum_slots_size + limits::maximum_alignment;
+            constexpr size_t largest_size = limits::maximum_slots_size + limits::maximum_external_alignment;
             c_call_struct result{.size = static_cast<uint32_t>(std::min<size_t>(structure.size, largest_size)), .alignment = static_cast<uint32_t>(structure.alignment)};
 
             if (structure.floating_point_type) {

@@ -7,6 +7,7 @@
 
 #include <vector>
 
+#include <compiler/backend/targets/native/machine/processor_features.hpp>
 #include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_program.hpp>
 
@@ -27,10 +28,11 @@ namespace shade {
             void check_slots(const bytecode_function &function);
             void check_constant_data();
             void check_functions();
+            void check_processor(const processor_features &features);
 
         public:
             /// Returns all errors. Empty if the program can be loaded.
-            static std::vector<load_error> find_errors(const bytecode_program &program);
+            static std::vector<load_error> find_errors(const bytecode_program &program, const processor_features &features = processor_features::detect());
     };
 } // shade
 

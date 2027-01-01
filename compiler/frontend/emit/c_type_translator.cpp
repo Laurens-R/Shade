@@ -66,6 +66,8 @@ namespace shade {
             case bytecode_type::f64: return c_type::f64;
             case bytecode_type::boolean: return c_type::boolean;
             case bytecode_type::address: return c_type::address;
+            //C has no SIMD types
+            default: break;
         }
 
         throw compiler_exception("c_type_translator: unknown type of a register.");

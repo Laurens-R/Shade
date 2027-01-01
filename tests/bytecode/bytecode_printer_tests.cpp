@@ -123,6 +123,7 @@ TEST(bytecode_printer, parts_of_a_program) {
     program.constant_data = {"hello\n", ""};
     program.external_functions = {{.declaration = {.path = "print"}, .signature = {.parameters = {bytecode_type::address, bytecode_type::i64}}}};
     program.signatures = {{.parameters = {bytecode_type::i32}, .results = {bytecode_type::i32}}, {}};
+    program.simd_rows = {{{0, 4, 1, 5}, {255, 16}}};
 
     EXPECT_EQ(bytecode_printer::print(program), R"(debug build
 start function: 0
@@ -145,6 +146,10 @@ external functions:
 signatures:
   0: (i32) -> i32
   1: ()
+
+simd data:
+  0: 00 04 01 05
+  1: ff 10
 
 function 0 "test" ()
 

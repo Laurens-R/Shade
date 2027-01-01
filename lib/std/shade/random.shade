@@ -1,0 +1,39 @@
+module std {
+    module random {
+        /*
+            The secure submodule contains random number generators which are secure in nature. They
+            may be slower on average.
+        */
+        module secure {
+            func rnd(i64 seed = 0) -> i64 {
+                return 0;
+            }
+
+            func rnd(i64 from, i64 to, i64 seed = 0) -> i64 {
+                return 0;
+            }
+
+            func rnd(f32 from, f32 to, i64 seed = 0) -> f32 {
+                return 0.0;
+            }
+        }
+
+        /*
+            The fast submodule contains random number generators which are not meant for secure code, but
+            rather in fast realtime applications such as games. Their use is usually more for creative intent.
+        */
+        module fast {
+            func rnd(i64 seed = 0) -> i64 {
+                return 0;
+            }
+
+            func rnd(i64 from, i64 to, i64 seed = 0) -> i64 {
+                return 0;
+            }
+
+            func rnd(f32 from, f32 to, i64 seed = 0) -> f32 {
+                return 0.0;
+            }
+        }
+    }
+}

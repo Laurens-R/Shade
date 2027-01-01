@@ -8,17 +8,14 @@
 
 #include "../machine_state.hpp"
 #include "../processor_registers.hpp"
+#include "float_instruction_set.hpp"
 
 namespace shade {
     unsigned_to_float::unsigned_to_float(machine_state &state) : p_state(state) {
     }
 
     void unsigned_to_float::convert_signed(const machine_register result, const machine_register value) const {
-        if (result.type == machine_type::f32) {
-            p_state.compiler.cvtsi2ss(processor_registers::get_float(result), processor_registers::get_integer(value));
-        } else {
-            p_state.compiler.cvtsi2sd(processor_registers::get_float(result), processor_registers::get_integer(value));
-        }
+        float_instruction_set(p_state).convert(float_instructions::from_integer, result.type, processor_registers::get_float(result), processor_registers::get_integer(value));
     }
 
     void unsigned_to_float::convert(const machine_register result, const machine_register value) const {
@@ -44,12 +41,7 @@ namespace shade {
         compiler.and_(lowest_bit, 1);
         compiler.or_(half_register, lowest_bit);
         convert_signed(result, half);
-
-        if (result.type == machine_type::f32) {
-            compiler.addss(target, target);
-        } else {
-            compiler.addsd(target, target);
-        }
+        float_instruction_set(p_state).calculate(float_instructions::add, result.type, target, target, target);
 
         compiler.bind(end);
     }

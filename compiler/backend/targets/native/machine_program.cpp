@@ -18,6 +18,10 @@ namespace shade {
     execution_result machine_program::call(const function_number function, const std::span<const uint64_t> arguments, const std::span<uint64_t> results) {
         const auto &addresses = p_parts.functions[get_index(function)];
 
+        if (!addresses.entry) {
+            throw std::invalid_argument("A function with a SIMD type in its signature cannot be called from C++.");
+        }
+
         //who calls a function value does not know whether the function has an object
         const bool has_valid_arguments = arguments.size() == addresses.parameter_count + 1 || (arguments.size() == addresses.parameter_count && !addresses.has_object);
 
@@ -26,7 +30,7 @@ namespace shade {
             throw std::invalid_argument("The number of arguments or results does not fit the function.");
         }
 
-        p_parts.code.run(addresses.entry, reinterpret_cast<uint64_t>(arguments.data()), reinterpret_cast<uint64_t>(results.data()), addresses.function);
+        p_parts.code.run(*addresses.entry, reinterpret_cast<uint64_t>(arguments.data()), reinterpret_cast<uint64_t>(results.data()), addresses.function);
 
         auto &state = *p_parts.state;
         const uint64_t reason = std::exchange(state.reason, 0);

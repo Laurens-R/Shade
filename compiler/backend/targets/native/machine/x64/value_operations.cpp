@@ -10,6 +10,7 @@
 
 #include "../machine_state.hpp"
 #include "../processor_registers.hpp"
+#include "float_instruction_set.hpp"
 
 namespace shade {
     namespace {
@@ -50,10 +51,12 @@ namespace shade {
                     compiler.mov(processor_registers::get_integer(result), memory);
                     break;
                 case machine_type::f32:
-                    compiler.movss(processor_registers::get_float(result), memory);
-                    break;
                 case machine_type::f64:
-                    compiler.movsd(processor_registers::get_float(result), memory);
+                    float_instruction_set(state).emit(float_instructions::move, result.type, processor_registers::get_float(result), memory);
+                    break;
+                case machine_type::simd128:
+                case machine_type::simd256:
+                    compiler.vmovups(processor_registers::get_vector(result), memory);
                     break;
             }
         }
@@ -74,10 +77,12 @@ namespace shade {
                     compiler.mov(memory, processor_registers::get_integer(value));
                     break;
                 case machine_type::f32:
-                    compiler.movss(memory, processor_registers::get_float(value));
-                    break;
                 case machine_type::f64:
-                    compiler.movsd(memory, processor_registers::get_float(value));
+                    float_instruction_set(state).emit(float_instructions::move, value.type, memory, processor_registers::get_float(value));
+                    break;
+                case machine_type::simd128:
+                case machine_type::simd256:
+                    compiler.vmovups(memory, processor_registers::get_vector(value));
                     break;
             }
         }
@@ -93,17 +98,19 @@ namespace shade {
         } else if (result.type == machine_type::f32) {
             const auto integer = compiler.new_gp32();
             compiler.mov(integer, bits & 0xFFFF'FFFF);
-            compiler.movd(processor_registers::get_float(result), integer);
+            float_instruction_set(p_state).emit(float_instructions::move_bits, result.type, processor_registers::get_float(result), integer);
         } else {
             const auto integer = compiler.new_gp64();
             compiler.mov(integer, bits);
-            compiler.movq(processor_registers::get_float(result), integer);
+            float_instruction_set(p_state).emit(float_instructions::move_bits, result.type, processor_registers::get_float(result), integer);
         }
     }
 
     void value_operations::copy(const machine_register result, const machine_register value) const {
-        if (is_floating_point(result.type)) {
-            p_state.compiler.movaps(processor_registers::get_float(result), processor_registers::get_float(value));
+        if (is_simd(result.type)) {
+            p_state.compiler.vmovaps(processor_registers::get_vector(result), processor_registers::get_vector(value));
+        } else if (is_floating_point(result.type)) {
+            float_instruction_set(p_state).emit(float_instructions::copy, result.type, processor_registers::get_float(result), processor_registers::get_float(value));
         } else {
             p_state.compiler.mov(processor_registers::get_integer(result), processor_registers::get_integer(value));
         }

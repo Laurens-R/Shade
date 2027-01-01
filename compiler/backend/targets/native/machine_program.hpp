@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -25,8 +26,8 @@ namespace shade {
     /// Where the code of a function is.
     struct function_addresses {
         uint64_t function = 0;
-        /// The function that loads the arguments from memory, calls it and stores the results.
-        uint64_t entry = 0;
+        /// The function that loads the arguments from memory, calls it and stores the results. Empty if C++ cannot call the function.
+        std::optional<uint64_t> entry{};
         /// Without the object parameter.
         size_t parameter_count = 0;
         bool has_object = false;

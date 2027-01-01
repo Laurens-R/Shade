@@ -25,6 +25,10 @@ namespace shade {
                 return asmjit::TypeId::kFloat32;
             case machine_type::f64:
                 return asmjit::TypeId::kFloat64;
+            case machine_type::simd128:
+                return asmjit::TypeId::kFloat32x4;
+            case machine_type::simd256:
+                return asmjit::TypeId::kFloat32x8;
         }
 
         return asmjit::TypeId::kVoid;

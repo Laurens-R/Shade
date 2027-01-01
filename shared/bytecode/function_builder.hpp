@@ -26,6 +26,7 @@
 #include "instructions/float_instructions.hpp"
 #include "instructions/integer_instructions.hpp"
 #include "instructions/memory_instructions.hpp"
+#include "instructions/simd_instructions.hpp"
 #include "list_storage.hpp"
 
 namespace shade {
@@ -43,6 +44,7 @@ namespace shade {
             float_instructions floats;
             comparison_instructions comparisons;
             conversion_instructions conversions;
+            simd_instructions simd;
             check_instructions checks;
             call_instructions calls;
             block_end_instructions block_ends;

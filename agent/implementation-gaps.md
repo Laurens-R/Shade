@@ -17,6 +17,7 @@ The type rules of Q283 to Q301 are built since 2026-12-23, and `create_function`
 
 | Gap | Location | Source |
 |---|---|---|
+| [SIMD types](../docs/language/types/simd.md) do not exist yet. Only steps 1 to 4 of the order of building are done: the alignment of 16, the machine layer, the bytecode and the lowering. Designed on 2027-01-01, see [SIMD](../docs/compiler/code-generation/simd.md). | all subsystems | read |
 | An array moved into a small list (at most 4 KiB) is copied through a temporary place, and a `? :` that chooses between two `T[n]` for a `T[]` parameter copies the chosen one. Both are only slower than needed. | `compiler/frontend/emit` | read |
 | If C++ itself has no memory left while a runtime error is made, the exception ends the process of the host. | `host_call_guard`, `runtime::execute` | read |
 | Compiling a function with very many parameters is slow: `split_arguments` looks at all earlier ones again for each parameter. A function with 8000 parameters takes about 15 seconds. Found on 2026-12-25. | `compiler/frontend/parser/parsing/function_parser.cpp` | run |

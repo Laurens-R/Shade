@@ -2,7 +2,7 @@
     "name": "shade",
     "displayName": "Shade",
     "description": "Colours, errors, completion and more for the Shade programming language",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "publisher": "shade",
     "private": true,
     "engines": {

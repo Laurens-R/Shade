@@ -11,6 +11,7 @@
 #include "../machine_state.hpp"
 #include "../processor_registers.hpp"
 #include "constant_operand.hpp"
+#include "float_instruction_set.hpp"
 #include "float_selection.hpp"
 
 namespace shade {
@@ -62,11 +63,7 @@ namespace shade {
         }
 
         void compare_numbers(machine_state &state, const machine_register left, const machine_register right) {
-            if (left.type == machine_type::f32) {
-                state.compiler.ucomiss(processor_registers::get_float(left), processor_registers::get_float(right));
-            } else {
-                state.compiler.ucomisd(processor_registers::get_float(left), processor_registers::get_float(right));
-            }
+            float_instruction_set(state).emit(float_instructions::compare_flags, left.type, processor_registers::get_float(left), processor_registers::get_float(right));
         }
 
         /// Whether `less` includes equal numbers. The operands of these comparisons are swapped: the conditions A and AE are false with NaN, but B and BE are not.

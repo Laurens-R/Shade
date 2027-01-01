@@ -105,6 +105,8 @@ owned i32[] e <- c;         // move; c cannot be used afterwards
 owned i32[] f := c;         // error: use <-
 ```
 
+Arrays of [SIMD values](simd.md#calculating-with-arrays) can be calculated with as a whole. No other array can.
+
 `length(items)` gives the number of elements of a fixed or dynamic array, as a `u64`. For a [string](primitive-types.md#strings), it gives the number of characters.
 
 The elements of an array can be arrays themselves, with any number and combination of `[]` and `[n]`. Indexes follow the order in which the brackets are written.
@@ -169,6 +171,6 @@ i32[] row := d[1];                  // refers to the row
 | New array without an owner | A new array or a list goes to a `T[]` that is not `owned`, and is not a parameter | compile |
 | `:=` for an array that has an owner | An existing array is assigned to an `owned T[]` with `:=` | compile |
 | Array with owned elements is lent without `const` | An `owned ref T[]` is used for a `ref T[]`, or an `owned T[][]` for a `T[][]` | compile |
-| Invalid use of `length` | The value is not an array or a string | compile |
+| Invalid use of `length` | The value is not an array, a [SIMD value](simd.md#elements) or a string | compile |
 
 For elements without a zero value, see [Variables](../variables.md#errors). For an array that is null or has been moved, see [Null and references](references.md#errors).

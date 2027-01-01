@@ -18,6 +18,7 @@
 #include "instructions/float_instructions.hpp"
 #include "instructions/integer_instructions.hpp"
 #include "instructions/memory_instructions.hpp"
+#include "instructions/simd_instructions.hpp"
 #include "opcode.hpp"
 #include "opcode_properties.hpp"
 
@@ -41,6 +42,7 @@ namespace shade {
             add_domain(float_instructions::properties);
             add_domain(comparison_instructions::properties);
             add_domain(conversion_instructions::properties);
+            add_domain(simd_instructions::properties);
             add_domain(check_instructions::properties);
             add_domain(call_instructions::properties);
             add_domain(block_end_instructions::properties);

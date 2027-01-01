@@ -22,6 +22,8 @@ namespace shade {
             code.values.constant(result, constant->bits);
         } else if (const auto *const slot = std::get_if<slot_place>(&known_value)) {
             code.values.slot_address(result, slots[get_index(slot->slot)], slot->distance);
+        } else if (const auto *const data = std::get_if<simd_data_number>(&known_value)) {
+            code.simd.constant(result, program.program.simd_rows.get(*data));
         } else {
             const auto &place = std::get<register_place>(known_value);
             code.integers.add(result, get_register(place.address), machine_constant{place.distance});

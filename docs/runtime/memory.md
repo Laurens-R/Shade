@@ -22,8 +22,8 @@ Each object and each dynamic array has a block of its own. A block starts with a
 | previous | 8 | the previous block that is in use | the function that does a step |
 | next | 8 | the next block that is in use | the next block that must be released |
 
-- The header takes 32 bytes, and 40 bytes in a debug build. The fields before the value are at the same distance from it in both builds, because the origin comes first.
-- A value needs an alignment of at most 8, because that is the largest one in the [layout](../language/types/layout.md).
+- The header takes 32 bytes, and 48 bytes in a debug build, of which the first 8 are not used. The fields before the value are at the same distance from it in both builds, because the origin comes first.
+- A value needs an alignment of at most 16, because that is the largest one in the [layout](../language/types/layout.md). `malloc` gives a multiple of 16 on every supported platform, and the size of the header is one too.
 - A value of 0 bytes has a block too, so its address is not null and differs from every other one.
 - The runtime of any owned value can be found through the header. The destructor of a value of the [host](host-interface.md#creating-values) uses this.
 - The generated code does not know the header.

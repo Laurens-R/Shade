@@ -13,6 +13,8 @@ Primitive types are always available, in every module.
 
 There is no `void` keyword. A function without a return value has no return type.
 
+`simd128<T>` and `simd256<T>` hold several numbers, see [SIMD types](simd.md).
+
 ## Characters
 
 A `char` holds one Unicode character: a code point from 0 to 0x10FFFF, except for 0xD800 to 0xDFFF, which are no characters. Its zero value is `'\0'`.

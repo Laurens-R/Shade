@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
 
 #include "opcode_table.hpp"
 
@@ -83,6 +82,10 @@ namespace shade {
         }
 
         return number;
+    }
+
+    simd_data_number instruction_writer::add_simd_data(const std::span<const uint8_t> row) {
+        return p_program.simd_rows.add(row);
     }
 
     bytecode_type instruction_writer::get_type(const register_number value) const {

@@ -5,6 +5,7 @@ This chapter is divided over the files in `types/`. Only open the file that you 
 | File | Sections |
 |---|---|
 | [types/primitive-types.md](types/primitive-types.md) | Primitive types, Strings |
+| [types/simd.md](types/simd.md) | SIMD types: creating a value, elements, loading and storing, operators, masks, functions, conversions, calculating with arrays |
 | [types/enums.md](types/enums.md) | User-defined types, Enums |
 | [types/type-expressions.md](types/type-expressions.md) | Type expressions, Modifiers, Inferred types |
 | [types/arrays.md](types/arrays.md) | Arrays |

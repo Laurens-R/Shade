@@ -22,7 +22,7 @@ namespace shade {
     }
 
     function_builder::function_builder(bytecode_program &program, const function_number function, list_storage *const lists)
-        : p_writer(program, function), p_lists(lists), constants(p_writer), memory(p_writer), integers(p_writer), floats(p_writer), comparisons(p_writer), conversions(p_writer), checks(p_writer), calls(p_writer), block_ends(p_writer) {
+        : p_writer(program, function), p_lists(lists), constants(p_writer), memory(p_writer), integers(p_writer), floats(p_writer), comparisons(p_writer), conversions(p_writer), simd(p_writer), checks(p_writer), calls(p_writer), block_ends(p_writer) {
         if (p_lists != nullptr) {
             for_each_list(p_writer.get_function(), [this](auto &list) {
                 p_lists->take(list);

@@ -15,6 +15,7 @@ This document describes the contents of the bytecode: the parts of a program, th
 | external functions | the declaration, signature and libraries of each function with `@external_c` or `@external_host`, see [External functions](external-functions.md#in-the-bytecode) |
 | functions for the host | the declaration of each function that the host can call |
 | function types | for each function type that the host can use: its text, and the function that calls [a value of the host](functions-as-values.md#values-that-the-host-makes) with it. Also the number of the function that releases such a value. |
+| SIMD data | the constants and positions of the SIMD instructions, see [SIMD data](simd.md#simd-data) |
 | types | what the [host interface](../../runtime/host-interface.md#requirements-for-other-designs) needs to compare, create and release structs and enums: for each struct its fields, step function, number of steps, constructors with their parameter types, and the function that writes its zero value. For each enum its names and zero value. |
 
 The program also contains whether it is a debug build, for the checks that the runtime does itself.
@@ -31,6 +32,7 @@ A register has one of these types:
 | `f32` `f64` | a floating-point number |
 | `bool` | 0 or 1 |
 | `address` | an address of 64 bits, or 0 for null |
+| `i8x16` to `f64x4` | a [SIMD value](simd.md#types-of-a-register) |
 
 - `u32` and `i32` in Shade are both an `i32` here. Where the sign matters, there are two instructions, such as `divide_signed` and `divide_unsigned`.
 - An enum has the type of its integer.
@@ -79,7 +81,7 @@ function 3 "largest" (i32, i32) -> i32
 
 - `%2` is a register.
 - The type after the name of an instruction is that of its operands, or of the value in memory. For a conversion, it is the type of the result: `%1 = extend_signed i64 %0`.
-- What an instruction refers to comes first, followed by its operands: `%2 = call 1, %0, %1` calls function 1. Only the error of a `check` comes last.
+- What an instruction refers to comes first, followed by its operands: `%2 = call 1, %0, %1` calls function 1. Only the error of a `check` and the number of [SIMD data](simd.md#simd-data) come last.
 - A check or call ends with its position: `check_divisor i32 %0 at 0:12` is line 12 of file 0.
 - An integer constant is written as a signed number.
 
@@ -200,7 +202,7 @@ The result is a `bool`.
 |---|---|
 | `select` type, bool, a, b | `a` if the `bool` is true, and otherwise `b` |
 
-- `a` and `b` have the same type, which is also the type of the result. Every type is allowed.
+- `a` and `b` have the same type, which is also the type of the result. Every type is allowed, except for SIMD values.
 - Both values already exist, so there is no `branch`. In the text, the type is that of the values: `%3 = select f64 %2, %0, %1`.
 - It never calculates with the values. Infinity, NaN and -0 are therefore given as they are, with the same bits.
 - The emitter does not use it. Only the [optimizer](../optimizer.md#values-chosen-without-a-branch) makes it.
@@ -221,6 +223,10 @@ The result is a `bool`.
 - Everything that is rounded to the nearest value becomes the even one if it is exactly halfway.
 - `float_to_signed` and `float_to_unsigned` round to an integer. A value outside the range of the integer type becomes the nearest limit, and NaN becomes 0.
 - A number becomes a `bool` through a comparison with 0.
+
+### SIMD
+
+See [SIMD](simd.md#instructions).
 
 ### Checks
 
@@ -269,6 +275,8 @@ Instructions have their effect in the order in which they are written. An optimi
 Each check and each call has a position in the source: the number of the [file](../source-loading.md#bytecode) and the line. No other instruction can cause a runtime error.
 
 ## Verification
+
+The rules for SIMD are in [SIMD](simd.md#verification).
 
 A verifier checks whether the bytecode of a function is correct. It runs in the tests and in a debug build of the compiler, after emitting and after each optimization. It returns the first error. That is a mistake in the compiler, which gives a `compiler_exception` for it.
 

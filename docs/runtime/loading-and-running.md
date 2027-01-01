@@ -32,7 +32,8 @@ A `runtime` object is always in one of these states:
 ## Loading
 
 1. Check every function with the [verifier](../compiler/code-generation/bytecode.md#verification), in debug and release builds. Machine code of incorrect bytecode could do anything, and the bytecode does not have to come from the compiler.
-2. Check whether the [limits](../compiler/code-generation/limits.md) are respected, whether the alignment of each variable of a module and of each stack slot is a power of two and at most 8, whether each text in the constant data is valid UTF-8, and whether the signature of each host function fits its declaration.
+2. Check whether the [limits](../compiler/code-generation/limits.md) are respected, whether the alignment of each variable of a module and of each stack slot is a power of two and at most 16, whether each text in the constant data is valid UTF-8, and whether the signature of each host function fits its declaration.
+   Also check whether the processor supports [SIMD](../compiler/code-generation/simd.md#registers-and-processors), if the program uses it.
 3. Compare the program with what the host registered. In part 1, a program with an external function cannot be loaded.
 4. Let the backend generate the machine code.
 

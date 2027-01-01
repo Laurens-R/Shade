@@ -210,7 +210,7 @@ The code analysis reports a [macro that calls itself](code-analysis.md#macros-th
 
 A slot is removed if nothing else can reach it: every use of its address is, directly or through `offset_address`, the address of a `load` or `store`, or of a `clear_memory` with a constant size. If the address is stored, passed to a call or given to `copy_memory`, the slot stays. So does a slot with an `element_address`, unless its index is a constant.
 
-- The slot is divided into parts, each with one distance and one type. A `ref`, `string` or dynamic array has two parts, and a struct one for each field that is used. If two uses overlap without being the same part, the slot stays.
+- The slot is divided into parts, each with one distance and one type. A `ref`, `string` or dynamic array has two parts, and a struct one for each field that is used. If two uses overlap without being the same part, the slot stays. The only exception is an [element of a SIMD value](code-generation/simd.md#elements-in-registers).
 - Each part becomes a register. Where several paths with different values join, the block gets a parameter, but only if the value is still read after that. This matters: the backend never [shares the register](code-generation/backend.md#using-a-register-again) of a block parameter.
 - A part that is read on a path without a `store` gets 0. Its contents were undefined.
 
@@ -260,6 +260,7 @@ The `branch` is replaced if all of these are true:
 - Both sides come together in the same block. A side is either the block itself, or a block in between that only the `branch` continues with, without parameters, that ends with a `jump` to it.
 - A block in between only has instructions with the [effect](#changes-to-the-bytecode) `none`. A check, call, `load` or `store` would otherwise also run on the path that did not have it.
 - It has no division or remainder, for integers and for floating point. These take longer than a wrong guess.
+- No value that is chosen is a [SIMD value](code-generation/simd.md#optimizer), because `select` does not accept it.
 - No value that is chosen is a `bool`. `&&` and `||` have the same form, and `jump_shortener` makes better code of them if a condition uses the result.
 - The instructions of both sides and the `select`s together are at most `maximum_select_instruction_count` in `shared/limits.hpp`, because all of them always run afterwards. A `constant` does not count, and neither does an instruction that nothing uses anymore. The earlier passes leave such instructions, and pass 6 removes them.
 - There is room for it in the [largest size](code-generation/limits.md) of the function and the program.

@@ -19,6 +19,7 @@ namespace shade {
     enum class function_number : uint32_t {};
     enum class variable_number : uint32_t {};
     enum class data_number : uint32_t {};
+    enum class simd_data_number : uint32_t {};
     enum class external_function_number : uint32_t {};
     enum class signature_number : uint32_t {};
     enum class file_number : uint32_t {};

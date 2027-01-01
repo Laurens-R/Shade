@@ -16,10 +16,12 @@ namespace shade {
         /// The arguments that a C function expects on the stack.
         c_arguments,
         /// The copies of structs and of single values for a call to a C function.
-        c_copies
+        c_copies,
+        /// The SIMD values that a `call` or `call_address` passes by address.
+        simd_arguments
     };
 
-    inline constexpr size_t shared_slot_count = static_cast<size_t>(shared_slot::c_copies) + 1;
+    inline constexpr size_t shared_slot_count = static_cast<size_t>(shared_slot::simd_arguments) + 1;
 } // shade
 
 #endif //SHADE_SHARED_SLOT_HPP

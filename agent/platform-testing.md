@@ -55,7 +55,7 @@ See [Build and test](next-steps.md#build-and-test).
 
 ### Compile the code for x64
 
-The Mac cannot run x64 code, because Rosetta is not installed. It can compile and link it, which finds most mistakes early. Do this after each change to `compiler/backend/targets/native/machine/x64`. It uses a build folder of its own:
+The Mac cannot run x64 code. Never depend on Rosetta for it, and do not ask to install it: Apple is about to end its support (decided by the user on 2027-01-01). It can compile and link it, which finds most mistakes early. Do this after each change to `compiler/backend/targets/native/machine/x64`. It uses a build folder of its own:
 
 ```bash
 /Applications/CLion.app/Contents/plugins/cmake/bin/cmake/mac/aarch64/bin/cmake -S . -B cmake-build-x64 -G Ninja -DCMAKE_MAKE_PROGRAM=/Applications/CLion.app/Contents/bin/ninja/mac/aarch64/ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST

@@ -1,6 +1,6 @@
 # Math
 
-The module `std::math` calculates with numbers. It is in `math.shade`. The structs for vectors in the same module are in `linear.shade`, see [Vectors](linear.md).
+The module `std::math` calculates with numbers. It is in `math.shade`. The structs for vectors in the same module are in `vec2f.shade`, see [Vectors](linear.md).
 
 There are two kinds of functions:
 

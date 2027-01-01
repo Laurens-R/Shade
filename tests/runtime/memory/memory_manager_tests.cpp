@@ -53,7 +53,7 @@ TEST(memory_manager, blocks_do_not_overlap) {
         for (uint64_t size = 0; size < 100; size++) {
             const auto address = memory.allocate(size, get_origin(1));
             ASSERT_NE(address, 0);
-            EXPECT_EQ(address % 8, 0);
+            EXPECT_EQ(address % 16, 0);
             std::memset(reinterpret_cast<void *>(address), static_cast<int>(size), size);
             addresses.push_back(address);
         }

@@ -23,6 +23,7 @@
 #include "../function_signature.hpp"
 #include "../function_type_description.hpp"
 #include "../instruction.hpp"
+#include "../simd_data.hpp"
 #include "../struct_description.hpp"
 
 namespace shade {
@@ -41,8 +42,13 @@ namespace shade {
             }
 
             void exchange_fields(stored_struct<bytecode_program> auto &program) {
-                auto &[functions, start_function, end_function, module_variables, constant_data, external_functions, callable_functions, structs, enums, function_types, release_object_function, release_value_function, release_function_value_function, release_host_value_function, share_text_function, release_text_function, signatures, files, is_debug_build] = program;
-                exchange_all(functions, start_function, end_function, module_variables, constant_data, external_functions, callable_functions, structs, enums, function_types, release_object_function, release_value_function, release_function_value_function, release_host_value_function, share_text_function, release_text_function, signatures, files, is_debug_build);
+                auto &[functions, start_function, end_function, module_variables, constant_data, external_functions, callable_functions, structs, enums, function_types, release_object_function, release_value_function, release_function_value_function, release_host_value_function, share_text_function, release_text_function, signatures, simd_rows, files, is_debug_build] = program;
+                exchange_all(functions, start_function, end_function, module_variables, constant_data, external_functions, callable_functions, structs, enums, function_types, release_object_function, release_value_function, release_function_value_function, release_host_value_function, share_text_function, release_text_function, signatures, simd_rows, files, is_debug_build);
+            }
+
+            void exchange_fields(stored_struct<simd_data> auto &data) {
+                auto &[rows] = data;
+                exchange_all(rows);
             }
 
             void exchange_fields(stored_struct<module_variable> auto &variable) {

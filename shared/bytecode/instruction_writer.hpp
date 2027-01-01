@@ -6,6 +6,7 @@
 #define SHADE_INSTRUCTION_WRITER_HPP
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
@@ -58,6 +59,9 @@ namespace shade {
 
             /// Returns the number of an equal signature if the program has one already.
             signature_number add_signature(const function_signature &signature);
+
+            /// Returns the number of an equal row if the program has one already.
+            simd_data_number add_simd_data(std::span<const uint8_t> row);
 
             [[nodiscard]] bytecode_type get_type(register_number value) const;
             register_number add_register(bytecode_type type);

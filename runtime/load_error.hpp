@@ -22,6 +22,7 @@ namespace shade {
         /// Only for `load_file`.
         file_cannot_be_read,
         invalid_bytecode,
+        processor_is_not_supported,
         no_memory_left
     };
 

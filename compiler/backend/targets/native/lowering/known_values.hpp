@@ -31,8 +31,8 @@ namespace shade {
         uint64_t distance = 0;
     };
 
-    /// Empty if the value is only known while the program runs.
-    using known_value = std::variant<std::monostate, machine_constant, slot_place, register_place>;
+    /// The number is that of a SIMD constant. Empty if the value is only known while the program runs.
+    using known_value = std::variant<std::monostate, machine_constant, slot_place, register_place, simd_data_number>;
 
     /// Finds the registers of the bytecode that only contain an address or a constant, for which no code is needed. See /docs/compiler/code-generation/backend.md#known-values.
     class known_values {

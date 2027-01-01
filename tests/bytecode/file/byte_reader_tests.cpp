@@ -107,7 +107,7 @@ TEST(byte_reader, bool_is_0_or_1) {
 
 TEST(byte_reader, number_of_an_enum_exists) {
     expect_enum<shade::opcode>(static_cast<size_t>(shade::opcode::exit) + 1);
-    expect_enum<shade::bytecode_type>(static_cast<size_t>(shade::bytecode_type::address) + 1);
+    expect_enum<shade::bytecode_type>(static_cast<size_t>(shade::bytecode_type::f64x4) + 1);
     expect_enum<shade::c_type>(static_cast<size_t>(shade::c_type::structure) + 1);
     expect_enum<shade::external_function_kind>(static_cast<size_t>(shade::external_function_kind::host_value_release) + 1);
     expect_enum<shade::platform>(static_cast<size_t>(shade::platform::windows) + 1);

@@ -34,7 +34,7 @@ namespace shade {
     };
 
     static_assert(offsetof(host_function_object, release_address) == 0, "Shade reads the release address at the start of the object.");
-    static_assert(sizeof(host_function_object) % limits::maximum_alignment == 0, "The callable after it must be aligned.");
+    static_assert(sizeof(host_function_object) % limits::maximum_external_alignment == 0, "The callable after it must be aligned.");
 } // shade
 
 #endif //SHADE_HOST_FUNCTION_OBJECT_HPP

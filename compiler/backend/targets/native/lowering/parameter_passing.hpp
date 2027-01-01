@@ -19,8 +19,8 @@ namespace shade {
     /// How functions of Shade pass their parameters. If there are more than can be passed directly, the last ones are in memory. The object comes after them, and is never in memory. A function without an object parameter can therefore be called with one. See /docs/compiler/code-generation/machine-layer.md#functions-and-calls.
     class parameter_passing {
         private:
-            /// The number of parameters that are passed directly.
-            static size_t get_direct_count(size_t parameter_count);
+            /// The number of parameters that are passed directly. A `simd256` counts as two for the largest number.
+            static size_t get_direct_count(const function_signature &signature);
 
         public:
             [[nodiscard]] static machine_signature get_machine_signature(const function_signature &signature);

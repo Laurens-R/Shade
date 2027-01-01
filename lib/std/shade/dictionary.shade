@@ -1,0 +1,31 @@
+import "result.shade";
+
+module std {
+    module collections {
+        module errors {
+            const u32 key_does_not_exists = 50002;
+        }
+
+        struct dictionary<TKey, TValue> {
+            func set(const TKey key, const ref TValue value) {
+
+            }
+
+            func get(const TKey key) -> result<ref TValue> {
+                return result<ref TValue>(errors::key_does_not_exists);
+            }
+
+            func has(const TKey key) -> bool {
+                return false;
+            }
+
+            func clear() {
+
+            }
+
+            func remove(const TKey key) -> result {
+                return result_ok;
+            }
+        }
+    }
+}

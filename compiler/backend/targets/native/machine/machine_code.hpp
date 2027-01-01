@@ -19,6 +19,7 @@
 #include "integer_operations.hpp"
 #include "machine_function.hpp"
 #include "machine_label.hpp"
+#include "simd_operations.hpp"
 #include "value_operations.hpp"
 
 namespace shade {
@@ -35,12 +36,13 @@ namespace shade {
             float_operations floats;
             comparison_operations comparisons;
             conversion_operations conversions;
+            simd_operations simd;
             control_operations control;
             function_operations functions;
             c_call_operations c_calls;
 
-            /// The code contains the address of the execution state, which must exist as long as the code.
-            explicit machine_code(execution_state &execution);
+            /// The code contains the address of the execution state, which must exist as long as the code. Only a program that `uses_simd` can have SIMD registers.
+            explicit machine_code(execution_state &execution, bool uses_simd = false);
             ~machine_code();
 
             //the operations refer to the state of this object

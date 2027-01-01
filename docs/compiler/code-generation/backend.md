@@ -48,6 +48,7 @@ The backend does not know the texts of errors, and never throws one as an except
 | `i8` to `i64`, `f32`, `f64` | the same type |
 | `bool` | `i8`, always 0 or 1 |
 | `address` | `i64` |
+| SIMD types | `simd128` or `simd256`, see [SIMD](simd.md#backend) |
 
 A register of the bytecode gets a `machine_register` when its value is made, except if it is a [known value](#known-values). Another value can [use that register again](#using-a-register-again) later.
 

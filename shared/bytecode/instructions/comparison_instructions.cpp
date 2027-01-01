@@ -71,7 +71,7 @@ namespace shade {
         switch (operation) {
             case opcode::equal:
             case opcode::not_equal:
-                if (is_floating_point(type)) {
+                if (is_floating_point(type) || is_simd(type)) {
                     return "The type must be an integer, a bool or an address.";
                 }
 
@@ -105,6 +105,10 @@ namespace shade {
         }
 
         const auto type = instruction.current.type;
+
+        if (is_simd(type)) {
+            return "The values cannot be SIMD values.";
+        }
 
         if (instruction.get_operand_type(1) != type || instruction.get_operand_type(2) != type || instruction.get_result_type() != type) {
             return "The values and the result must have the type of the instruction.";

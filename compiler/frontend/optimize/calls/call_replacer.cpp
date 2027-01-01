@@ -207,9 +207,11 @@ namespace shade {
             return size;
         }
 
-        /// Whether the slots of the function can be added to a caller that needs this much of the stack already.
+        /// Whether the slots and SIMD registers of the function can be added to a caller that needs this much of the stack already.
         bool fits_on_stack(const bytecode_function &called, const size_t stack_size) {
-            return called.slots.empty() || stack_size + bytecode_size::get_stack_size(called) <= limits::maximum_replacing_stack_size;
+            const size_t size = bytecode_size::get_stack_size(called);
+
+            return size == 0 || stack_size + size <= limits::maximum_replacing_stack_size;
         }
     }
 

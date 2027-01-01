@@ -61,6 +61,17 @@ namespace shade {
             return std::format("({}){}", join_parameters(signature), signature.results.empty() ? "" : " -> " + join_types(signature.results));
         }
 
+        /// Each byte as two hexadecimal digits.
+        std::string print_bytes(const std::vector<uint8_t> &bytes) {
+            std::string text;
+
+            for (const auto byte : bytes) {
+                text += std::format("{}{:02x}", text.empty() ? "" : " ", byte);
+            }
+
+            return text;
+        }
+
         /// A list with the number of each item in front of it, or nothing if it is empty.
         std::string print_list(const std::string_view name, const auto &items, const auto &print_item) {
             if (items.empty()) {
@@ -98,9 +109,9 @@ namespace shade {
             case bytecode_type::f64: return std::format("{}", std::bit_cast<double>(value));
             case bytecode_type::boolean: return value == 0 ? "false" : "true";
             case bytecode_type::address: return std::to_string(value);
+            //a SIMD value is in the SIMD data
+            default: std::unreachable();
         }
-
-        std::unreachable();
     }
 
     std::string bytecode_printer::print_target(const bytecode_function &function, const block_target &target) {
@@ -138,6 +149,8 @@ namespace shade {
 
         if (properties.reference == reference_kind::error) {
             parts.emplace_back(get_name(static_cast<runtime_error_kind>(instruction.reference)));
+        } else if (properties.reference == reference_kind::simd_data) {
+            parts.push_back(std::to_string(instruction.reference));
         } else if (properties.reference == reference_kind::runtime_function) {
             parts.emplace(parts.begin(), get_name(static_cast<runtime_function>(instruction.reference)));
         } else if (properties.reference != reference_kind::none) {
@@ -224,6 +237,7 @@ namespace shade {
         text += print_list("constant data", program.constant_data, get_quoted_text);
         text += print_list("external functions", program.external_functions, [](const external_function &function) { return std::format("{} {}", get_quoted_text(function.declaration.path), print_signature(function.signature)); });
         text += print_list("signatures", program.signatures, print_signature);
+        text += print_list("simd data", program.simd_rows.rows, print_bytes);
 
         return text;
     }

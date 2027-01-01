@@ -124,7 +124,7 @@ std::filesystem::remove_all("output");
 - `pi`, `pi2` (2π), `pi_half` and `pi_quarter` are an `f32`, and with `_64` at the end an `f64`.
 - With an `f32` variable and a literal, write `max(x, f32(1.0))`: `max(x, 1.0)` matches two functions equally well.
 
-`import "$lib/std/linear.shade";` adds the vector `std::math::vec2f`, with the fields `x` and `y` (`f32`):
+`import "$lib/std/vec2f.shade";` adds the vector `std::math::vec2f`, with the fields `x` and `y` (`f32`):
 
 ```shade
 std::math::vec2f position = { x = 1.0, y = 2.0 };

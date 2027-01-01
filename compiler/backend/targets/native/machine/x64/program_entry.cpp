@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "../machine_state.hpp"
+#include "float_instruction_set.hpp"
 
 namespace shade {
     namespace {
@@ -53,6 +54,7 @@ namespace shade {
 
     void program_entry::generate(machine_state &state) {
         auto &compiler = state.compiler;
+        const float_instruction_set instructions(state);
         asmjit::CallConv convention;
         convention.init(asmjit::CallConvId::kCDecl, state.holder.environment());
 
@@ -71,7 +73,7 @@ namespace shade {
         compiler.sub(rsp, frame.size);
 
         for (uint32_t index = 0; index < frame.vector_registers.size(); index++) {
-            compiler.movups(ptr(rsp, static_cast<int32_t>(frame.vector_offset + index * vector_size)), xmm(frame.vector_registers[index]));
+            instructions.emit(float_instructions::move_register, machine_type::f64, ptr(rsp, static_cast<int32_t>(frame.vector_offset + index * vector_size)), xmm(frame.vector_registers[index]));
         }
 
         compiler.mov(rax, state_address);
@@ -85,12 +87,18 @@ namespace shade {
         compiler.call(r11);
 
         compiler.bind(end);
+
+        if (state.uses_simd) {
+            //`leave` can come from a function that still has a value in an upper half
+            compiler.vzeroupper();
+        }
+
         compiler.mov(rax, state_address);
         compiler.mov(r10, ptr(rsp, static_cast<int32_t>(frame.previous_offset)));
         compiler.mov(ptr(rax, offsetof(execution_state, stored_stack_pointer)), r10);
 
         for (uint32_t index = 0; index < frame.vector_registers.size(); index++) {
-            compiler.movups(xmm(frame.vector_registers[index]), ptr(rsp, static_cast<int32_t>(frame.vector_offset + index * vector_size)));
+            instructions.emit(float_instructions::move_register, machine_type::f64, xmm(frame.vector_registers[index]), ptr(rsp, static_cast<int32_t>(frame.vector_offset + index * vector_size)));
         }
 
         compiler.add(rsp, frame.size);

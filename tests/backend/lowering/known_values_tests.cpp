@@ -144,3 +144,18 @@ TEST(known_values, block_without_a_path_is_skipped) {
 
     EXPECT_FALSE(find_known_values(program, memory).contains(address));
 }
+
+TEST(known_values, simd_constants) {
+    executed_program program;
+    const auto function = program.add_function({});
+    function_builder builder(program.program, function);
+    (void) builder.simd.constant(bytecode_type::i8x16, std::vector<uint8_t>(16, 1));
+    const auto value = builder.simd.constant(bytecode_type::i8x32, std::vector<uint8_t>(32, 1));
+    const auto splat = builder.simd.splat(bytecode_type::i32x4, builder.constants.integer(bytecode_type::i32, 1));
+    builder.block_ends.return_values();
+    const shade::program_memory memory(program.program);
+    const auto known = find_known_values(program, memory);
+
+    EXPECT_EQ(std::get<shade::simd_data_number>(known.get(value)), shade::simd_data_number{1});
+    EXPECT_FALSE(known.contains(splat));
+}

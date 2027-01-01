@@ -28,7 +28,7 @@ Platforms do not have the same limits. Shade always uses the lowest one, on ever
 ## Size of a function and a program
 
 - The size is counted after the emitter and before the optimizer. A debug and a release build therefore accept the same programs.
-- The operands of an instruction, the arguments for its blocks, and the instruction itself each count as one.
+- The operands of an instruction, the arguments for its blocks, and the instruction itself each count as one. A `simd_shuffle` of 256 bits counts as [3 more](simd.md#limits).
 - For the size of a program, each function also counts as 8, because its start and end need machine code as well: 56 bytes for an empty function on ARM64, and more if it saves registers. This does not count for the size of the function itself.
 - The error for a function is at the closing `}` of its body. An instance of a generic function has no place of its own, so its error is where it is used first.
 - The module-level statements of all modules are one function, the start function. Its error is at the first module-level statement.
@@ -57,4 +57,4 @@ Platforms do not have the same limits. Shade always uses the lowest one, on ever
 - The limit is always a multiple of 16, just like the stack pointer. Otherwise it would depend on how the C++ compiler has built the runtime whether the last call still fits.
 - If the thread has less room left than that, the limit is 64 KiB above the end of its stack. The operating system needs the last pages to notice that a stack is full.
 - How many calls fit is still not exactly the same everywhere, because each processor needs a different amount of stack for the registers of a function.
-- The stack slots of a function are counted with their alignment, by `get_stack_size` of `bytecode_size`. The backend and the [optimizer](../optimizer.md#stack-of-the-caller) both use it. One slot can therefore be at most 768 KiB minus its alignment.
+- The stack slots of a function are counted with their alignment, by `get_stack_size` of `bytecode_size`, together with the room for its [SIMD registers](simd.md#backend). The backend and the [optimizer](../optimizer.md#stack-of-the-caller) both use it. One slot can therefore be at most 768 KiB minus its alignment.

@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -129,7 +130,7 @@ TEST(value_operations, load_from_a_slot) {
 
 TEST(value_operations, load_and_store_at_every_offset_of_a_slot) {
     //an offset does not have to be a multiple of the size, and the slot does not have to be aligned for the value
-    for (const uint32_t alignment : std::vector<uint32_t>{1, 8}) {
+    for (const uint32_t alignment : std::vector<uint32_t>{1, 8, 16}) {
         for (const uint32_t offset : std::vector<uint32_t>{0, 1, 4, 8, 255, 257, 4095, 4096, 32'767, 32'768, 100'001}) {
             for (const auto type : all_types) {
                 generated_code code([type, alignment, offset](generated_code &code) {
@@ -151,6 +152,35 @@ TEST(value_operations, load_and_store_at_every_offset_of_a_slot) {
                 });
 
                 EXPECT_EQ(code.run({bits, 5}, 2), (std::vector{get_bits_of(type), get_bits_of(type)})) << alignment << ", " << offset;
+            }
+        }
+    }
+}
+
+TEST(value_operations, alignment_of_slots) {
+    for (const uint32_t alignment : std::vector<uint32_t>{1, 2, 4, 8, 16}) {
+        //the largest one makes a large stack frame
+        for (const uint32_t size : std::vector<uint32_t>{1, 16, 24, 100'001}) {
+            generated_code code([alignment, size](generated_code &code) {
+                //without the right alignment, these move the other ones to an odd place
+                const auto other_slot = code.code.functions.create_slot(3, 1);
+                const auto first = code.code.functions.create_slot(size, alignment);
+                const auto last_slot = code.code.functions.create_slot(1, 1);
+                const auto second = code.code.functions.create_slot(size, alignment);
+
+                for (const auto slot : {other_slot, last_slot}) {
+                    code.code.values.store_slot(slot, 0, code.argument(0, machine_type::i8));
+                }
+
+                for (const auto &[index, slot] : {std::pair{0, first}, std::pair{1, second}}) {
+                    const auto address = code.create(machine_type::i64);
+                    code.code.values.slot_address(address, slot);
+                    code.store_result(index, address);
+                }
+            });
+
+            for (const auto address : code.run({5}, 2)) {
+                EXPECT_EQ(address % alignment, 0) << alignment << ", " << size;
             }
         }
     }

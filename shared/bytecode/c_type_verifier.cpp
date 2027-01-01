@@ -21,8 +21,8 @@ namespace shade {
             return "The size of a struct for C must be a multiple of its alignment, which must be a power of two.";
         }
 
-        if (structure.alignment > limits::maximum_alignment) {
-            return std::format("The alignment of a struct for C can be at most {}.", limits::maximum_alignment);
+        if (structure.alignment > limits::maximum_external_alignment) {
+            return std::format("The alignment of a struct for C can be at most {}.", limits::maximum_external_alignment);
         }
 
         if (!structure.floating_point_type) {

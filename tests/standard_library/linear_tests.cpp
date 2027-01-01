@@ -14,7 +14,7 @@ namespace {
     /// The program is inside the module, so that the conditions are short. `is(v, x, y)` is exact, and `near(v, x, y)` allows for rounding.
     void expect_all(const std::vector<std::string_view> &conditions) {
         std::string source = R"(
-import "$lib/std/linear.shade";
+import "$lib/std/vec2f.shade";
 
 module std {
     module math {

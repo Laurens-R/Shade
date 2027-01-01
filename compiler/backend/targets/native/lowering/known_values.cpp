@@ -28,6 +28,8 @@ namespace shade {
                 return machine_constant{memory.get_address(create_number<data_number>(instruction.reference))};
             case opcode::slot_address:
                 return slot_place{.slot = create_number<slot_number>(instruction.reference)};
+            case opcode::simd_constant:
+                return create_number<simd_data_number>(instruction.reference);
             default:
                 return {};
         }

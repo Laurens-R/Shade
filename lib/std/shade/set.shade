@@ -1,0 +1,17 @@
+module std {
+    module collections {
+        struct set<TKey> {
+            func add(const TKey key) {
+
+            }
+
+            func remove(const TKey key) {
+
+            }
+
+            func has(const TKey key) -> bool {
+                return false;
+            }
+        }
+    }
+}

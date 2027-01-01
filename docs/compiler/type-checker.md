@@ -67,6 +67,8 @@ The type checker answers the questions that the parser needs to give every expre
 | `get_conversion` | To which type must this value be converted for its target, if that is possible? | [Automatic conversions](../language/types/conversions.md#automatic-conversions) |
 | `has_same_parameters` | Do two functions with the same name have the same parameter types, so that they cannot exist together? | [Name conflicts](../language/modules.md#name-conflicts) |
 
+For [SIMD types](../language/types/simd.md), `type_checker` asks `simd_rules`, see [SIMD in the parser](parser/simd.md#type-rules).
+
 One question can use another, so each rule has one implementation. Whether two types are the same is decided by [`has_same_name`](parser/type-expressions.md#comparing-types).
 
 The type checker does not check complete code. Whether every path returns, whether a variable is used after it was moved, and whether a value fits in every place where it is used, belong to the [code analysis](code-analysis.md). That subsystem uses the type checker for its type rules.
@@ -241,7 +243,7 @@ An `array_alloc` has a type of its own, so it follows the normal rules for every
 
 ### Length
 
-`check_length` accepts an array and a `string`, also through a `ref`. Every other value gives `no_length`, including `null`. If the type is a generic parameter, it gives `depends_on_generic`.
+`check_length` accepts an array, a SIMD value and a `string`, also through a `ref`. Every other value gives `no_length`, including `null`. If the type is a generic parameter, it gives `depends_on_generic`.
 
 `check_byte_length` and `check_substring` only accept a `string`, and otherwise give `no_byte_length` and `no_substring`. `check_text_position` accepts every integer type and a character literal, and otherwise gives `not_an_integer`.
 

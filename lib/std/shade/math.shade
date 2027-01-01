@@ -1,14 +1,36 @@
 module std {
     module math {
         const f32 pi = 3.1415927;
+        const f32 pi_deg = pi / 180.0;
         const f32 pi2 = pi * 2.0;
         const f32 pi_half = pi / 2.0;
         const f32 pi_quarter = pi / 4.0;
 
         const f64 pi_64 = 3.141592653589793;
+        const f64 pi_deg_64 = pi_64 / 180.0;
         const f64 pi2_64 = pi_64 * 2.0;
         const f64 pi_half_64 = pi_64 / 2.0;
         const f64 pi_quarter_64 = pi_64 / 4.0;
+
+        @macro
+        func deg_to_rad(const f32 degrees) -> f32 {
+            return pi_deg * degrees; 
+        }
+
+        @macro
+        func rad_to_deg(const f32 rad) -> f32 {
+            return rad / pi_deg;
+        }
+
+        @macro
+        func deg_to_rad(const f64 degrees) -> f64 {
+            return pi_deg_64 * degrees; 
+        }
+
+        @macro
+        func rad_to_deg(const f64 rad) -> f64 {
+            return rad / pi_deg_64;
+        }
 
         /*
             Max functions

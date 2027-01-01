@@ -66,6 +66,10 @@ namespace shade {
     }
 
     std::optional<std::string> constant_instructions::check_constant(const typed_instruction &instruction) {
+        if (is_simd(instruction.current.type)) {
+            return "A SIMD value cannot be a constant of this kind.";
+        }
+
         if (instruction.get_result_type() != instruction.current.type) {
             return "The result must have the type of the instruction.";
         }

@@ -14,6 +14,8 @@ For the difference between generic arguments and a comparison with `<`, see [Shi
 
 ## Allowed types
 
+This section does not hold for [SIMD types](../types/simd.md), such as `simd128<f32>`: their argument is always a number type without modifiers.
+
 Every type that a variable can have can be a generic argument, including its modifiers: primitive types, structs, enums, arrays, function types, and types with `ref`, `ptr`, `owned ref` or `const`. `var` is not a type, so it cannot be an argument.
 
 ```shade

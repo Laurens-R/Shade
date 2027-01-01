@@ -15,6 +15,7 @@
 
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/source_origin.hpp>
+#include <shared/limits.hpp>
 
 namespace shade {
     memory_manager::memory_manager(runtime *const owner) : p_owner(owner) {
@@ -25,7 +26,7 @@ namespace shade {
     }
 
     size_t memory_manager::get_front_size() const {
-        return sizeof(block_header) + (p_has_origins ? sizeof(block_origin) : 0);
+        return sizeof(block_header) + (p_has_origins ? origin_room : 0);
     }
 
     bool memory_manager::has_room(const size_t size) const {
@@ -61,6 +62,7 @@ namespace shade {
     }
 
     uint64_t memory_manager::allocate(const uint64_t size, const block_origin origin) {
+        static_assert(limits::maximum_alignment <= __STDCPP_DEFAULT_NEW_ALIGNMENT__, "The memory of `malloc` must be aligned for every value.");
         const size_t front_size = get_front_size();
 
         if (size > std::numeric_limits<size_t>::max() - front_size || !has_room(size)) {
@@ -73,11 +75,13 @@ namespace shade {
             return 0;
         }
 
+        auto *const header = memory + front_size - sizeof(block_header);
+
         if (p_has_origins) {
-            new (memory) block_origin(origin);
+            new (header - sizeof(block_origin)) block_origin(origin);
         }
 
-        auto &block = *new (memory + front_size - sizeof(block_header)) block_header{.owner = p_owner, .size = size};
+        auto &block = *new (header) block_header{.owner = p_owner, .size = size};
         p_blocks.add(block);
         add_bytes(size);
         p_usage.block_count++;

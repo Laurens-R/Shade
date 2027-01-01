@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.3)
-project(shade VERSION 0.1.0)
+project(shade VERSION 0.2.0)
 
 set(CMAKE_CXX_STANDARD 26)
 
@@ -137,6 +137,11 @@ SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/bytecode/runtime_error_kind.hpp
         shared/bytecode/runtime_function.cpp
         shared/bytecode/runtime_function.hpp
+        shared/bytecode/simd_data.cpp
+        shared/bytecode/simd_data.hpp
+        shared/bytecode/simd_shape.hpp
+        shared/bytecode/simd_usage.cpp
+        shared/bytecode/simd_usage.hpp
         shared/bytecode/source_origin.hpp
         shared/bytecode/constructor_description.hpp
         shared/bytecode/struct_description.hpp
@@ -175,7 +180,9 @@ SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/bytecode/instructions/integer_instructions.cpp
         shared/bytecode/instructions/integer_instructions.hpp
         shared/bytecode/instructions/memory_instructions.cpp
-        shared/bytecode/instructions/memory_instructions.hpp)
+        shared/bytecode/instructions/memory_instructions.hpp
+        shared/bytecode/instructions/simd_instructions.cpp
+        shared/bytecode/instructions/simd_instructions.hpp)
 
 SET( LIB_SHADE_COMPILER
 
@@ -806,6 +813,8 @@ SET( LIB_SHADE_BACKEND
         compiler/backend/targets/native/lowering/runtime_call_lowering.hpp
         compiler/backend/targets/native/lowering/select_lowering.cpp
         compiler/backend/targets/native/lowering/select_lowering.hpp
+        compiler/backend/targets/native/lowering/simd_lowering.cpp
+        compiler/backend/targets/native/lowering/simd_lowering.hpp
         compiler/backend/targets/native/machine/c_call_operations.cpp
         compiler/backend/targets/native/machine/c_call_operations.hpp
         compiler/backend/targets/native/machine/c_call_signature.hpp
@@ -837,15 +846,24 @@ SET( LIB_SHADE_BACKEND
         compiler/backend/targets/native/machine/machine_state.cpp
         compiler/backend/targets/native/machine/machine_state.hpp
         compiler/backend/targets/native/machine/machine_type.hpp
+        compiler/backend/targets/native/machine/processor_features.hpp
         compiler/backend/targets/native/machine/processor_registers.hpp
         compiler/backend/targets/native/machine/program_entry.hpp
         compiler/backend/targets/native/machine/shared_slot.hpp
+        compiler/backend/targets/native/machine/shuffle_pattern.cpp
+        compiler/backend/targets/native/machine/shuffle_pattern.hpp
+        compiler/backend/targets/native/machine/simd_element.hpp
+        compiler/backend/targets/native/machine/simd_operations.cpp
+        compiler/backend/targets/native/machine/simd_operations.hpp
+        compiler/backend/targets/native/machine/simd_preparation.hpp
         compiler/backend/targets/native/machine/stack_check.hpp
         compiler/backend/targets/native/machine/stack_check_operations.hpp
         compiler/backend/targets/native/machine/type_ids.hpp
         compiler/backend/targets/native/machine/value_operations.cpp
         compiler/backend/targets/native/machine/value_operations.hpp
         compiler/backend/targets/native/machine/value_selection.hpp
+        compiler/backend/targets/native/machine/vector_constants.cpp
+        compiler/backend/targets/native/machine/vector_constants.hpp
         compiler/backend/targets/native/machine_code_generator.cpp
         compiler/backend/targets/native/machine_code_generator.hpp
         compiler/backend/targets/native/machine_program.cpp
@@ -861,8 +879,13 @@ SET( LIB_SHADE_BACKEND
         ${MACHINE_FOLDER}/function_operations.cpp
         ${MACHINE_FOLDER}/integer_operations.cpp
         ${MACHINE_FOLDER}/large_frame_operations.cpp
+        ${MACHINE_FOLDER}/processor_features.cpp
         ${MACHINE_FOLDER}/processor_registers.cpp
         ${MACHINE_FOLDER}/program_entry.cpp
+        ${MACHINE_FOLDER}/simd_operations.cpp
+        ${MACHINE_FOLDER}/simd_preparation.cpp
+        ${MACHINE_FOLDER}/simd_shuffle.cpp
+        ${MACHINE_FOLDER}/simd_shuffle.hpp
         ${MACHINE_FOLDER}/stack_check_operations.cpp
         ${MACHINE_FOLDER}/value_operations.cpp
 )
@@ -874,14 +897,27 @@ if (MACHINE_FOLDER STREQUAL compiler/backend/targets/native/machine/x64)
             compiler/backend/targets/native/machine/x64/c_struct_passing.hpp
             compiler/backend/targets/native/machine/x64/constant_operand.cpp
             compiler/backend/targets/native/machine/x64/constant_operand.hpp
+            compiler/backend/targets/native/machine/x64/element_instructions.hpp
+            compiler/backend/targets/native/machine/x64/float_instruction_set.cpp
+            compiler/backend/targets/native/machine/x64/float_instruction_set.hpp
             compiler/backend/targets/native/machine/x64/float_selection.cpp
             compiler/backend/targets/native/machine/x64/float_selection.hpp
             compiler/backend/targets/native/machine/x64/float_to_integer.cpp
             compiler/backend/targets/native/machine/x64/float_to_integer.hpp
             compiler/backend/targets/native/machine/x64/signed_division.cpp
             compiler/backend/targets/native/machine/x64/signed_division.hpp
+            compiler/backend/targets/native/machine/x64/simd_sum.cpp
+            compiler/backend/targets/native/machine/x64/simd_sum.hpp
+            compiler/backend/targets/native/machine/x64/simd_to_float.cpp
+            compiler/backend/targets/native/machine/x64/simd_to_float.hpp
+            compiler/backend/targets/native/machine/x64/simd_to_integer.cpp
+            compiler/backend/targets/native/machine/x64/simd_to_integer.hpp
+            compiler/backend/targets/native/machine/x64/unaligned_copy_pass.cpp
+            compiler/backend/targets/native/machine/x64/unaligned_copy_pass.hpp
             compiler/backend/targets/native/machine/x64/unsigned_to_float.cpp
-            compiler/backend/targets/native/machine/x64/unsigned_to_float.hpp)
+            compiler/backend/targets/native/machine/x64/unsigned_to_float.hpp
+            compiler/backend/targets/native/machine/x64/upper_half_pass.cpp
+            compiler/backend/targets/native/machine/x64/upper_half_pass.hpp)
 else ()
     list(APPEND LIB_SHADE_BACKEND
             compiler/backend/targets/native/machine/arm64/c_call_layout.cpp
@@ -892,8 +928,11 @@ else ()
             compiler/backend/targets/native/machine/arm64/constant_operand.hpp
             compiler/backend/targets/native/machine/arm64/far_memory_pass.cpp
             compiler/backend/targets/native/machine/arm64/far_memory_pass.hpp
+            compiler/backend/targets/native/machine/arm64/register_pair.hpp
             compiler/backend/targets/native/machine/arm64/stack_parameter_pass.cpp
-            compiler/backend/targets/native/machine/arm64/stack_parameter_pass.hpp)
+            compiler/backend/targets/native/machine/arm64/stack_parameter_pass.hpp
+            compiler/backend/targets/native/machine/arm64/vector_elements.cpp
+            compiler/backend/targets/native/machine/arm64/vector_elements.hpp)
 endif ()
 
 set(ASMJIT_STATIC ON)
@@ -1220,6 +1259,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/backend/lowering/register_uses_tests.cpp
         tests/backend/lowering/runtime_call_lowering_tests.cpp
         tests/backend/lowering/select_lowering_tests.cpp
+        tests/backend/lowering/simd_lowering_tests.cpp
         tests/backend/machine/c_call_operations_tests.cpp
         tests/backend/machine/c_struct_call_tests.cpp
         tests/backend/machine/comparison_operations_tests.cpp
@@ -1231,6 +1271,10 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/backend/machine/large_frame_operations_tests.cpp
         tests/backend/machine/program_entry_tests.cpp
         tests/backend/machine/shared_slots_tests.cpp
+        tests/backend/machine/simd_calculations_tests.cpp
+        tests/backend/machine/simd_elements_tests.cpp
+        tests/backend/machine/simd_operations_tests.cpp
+        tests/backend/machine/simd_values.hpp
         tests/backend/machine/stack_check_operations_tests.cpp
         tests/backend/machine/value_operations_tests.cpp
         tests/bytecode/built_function.hpp
@@ -1244,6 +1288,8 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/bytecode/instruction_verifier_tests.cpp
         tests/bytecode/reachable_blocks_tests.cpp
         tests/bytecode/register_verifier_tests.cpp
+        tests/bytecode/simd_shape_tests.cpp
+        tests/bytecode/simd_usage_tests.cpp
         tests/bytecode/struct_description_verifier_tests.cpp
         tests/bytecode/file/byte_reader_tests.cpp
         tests/bytecode/file/byte_writer_tests.cpp
@@ -1259,6 +1305,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/bytecode/instructions/float_instructions_tests.cpp
         tests/bytecode/instructions/integer_instructions_tests.cpp
         tests/bytecode/instructions/memory_instructions_tests.cpp
+        tests/bytecode/instructions/simd_instructions_tests.cpp
         tests/emit/emitted_source.hpp
         tests/emit/external_functions_tests.cpp
         tests/emit/assignment_emitter_tests.cpp

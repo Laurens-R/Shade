@@ -15,7 +15,7 @@ Each part goes through all subsystems: the bytecode, the backend and the runtime
 | 5 | strings | the functions for text |
 | 6 | function values and lambdas | function values of the host |
 
-Part 1 is described here, part 2 in [External functions](external-functions.md), part 3 in [Structs, arrays and references](structs-and-references.md), part 4 in [Objects and ownership](objects-and-ownership.md), part 5 in [Strings](strings.md), and part 6 in [Functions as values](functions-as-values.md). Until a part has been built, code that needs them gives a `compiler_exception` in the emitter, which says what is not supported yet.
+Part 1 is described here, part 2 in [External functions](external-functions.md), part 3 in [Structs, arrays and references](structs-and-references.md), part 4 in [Objects and ownership](objects-and-ownership.md), part 5 in [Strings](strings.md), and part 6 in [Functions as values](functions-as-values.md). [SIMD](simd.md) is described separately. Until a part has been built, code that needs them gives a `compiler_exception` in the emitter, which says what is not supported yet.
 
 ## Which functions
 

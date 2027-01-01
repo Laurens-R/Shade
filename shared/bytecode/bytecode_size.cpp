@@ -8,6 +8,9 @@
 
 #include "../limits.hpp"
 #include "block_targets.hpp"
+#include "bytecode_type.hpp"
+#include "opcode.hpp"
+#include "simd_usage.hpp"
 
 namespace shade {
     size_t bytecode_size::get_size(const bytecode_function &function) {
@@ -16,6 +19,10 @@ namespace shade {
         for (const auto &block : function.blocks) {
             for (const auto &instruction : block.instructions) {
                 size += 1 + size_t{instruction.operand_count};
+
+                if (instruction.operation == opcode::simd_shuffle && shade::get_size(instruction.type) == 32) {
+                    size += limits::additional_shuffle_size;
+                }
 
                 for (const auto &target : get_targets(function, instruction)) {
                     size += target.argument_count;
@@ -48,10 +55,10 @@ namespace shade {
             size += std::min<size_t>(slot.size, limits::maximum_slots_size) + slot.alignment;
 
             if (size > limits::maximum_slots_size) {
-                break;
+                return size;
             }
         }
 
-        return size;
+        return size + simd_usage::get_stack_size(function);
     }
 } // shade

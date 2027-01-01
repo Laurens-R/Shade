@@ -24,7 +24,7 @@ namespace shade {
             explicit value_operations(machine_state &state);
 
             [[nodiscard]] machine_register create_register(machine_type type) const;
-            /// Only the lowest bits count, as many as the type has. For floating point, these are the bits of the number.
+            /// Only the lowest bits count, as many as the type has. For floating point, these are the bits of the number. Not for a SIMD value.
             void constant(machine_register result, uint64_t bits) const;
             void copy(machine_register result, machine_register value) const;
             /// The address does not have to be aligned.

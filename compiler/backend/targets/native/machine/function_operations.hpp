@@ -37,6 +37,8 @@ namespace shade {
             /// The slot that all uses of this kind in the function share. It becomes larger if this use needs more. The `stack_check` of the function must count it.
             [[nodiscard]] machine_slot get_shared_slot(shared_slot use, uint32_t size, uint32_t alignment) const;
 
+            /// The size of the slot `simd_arguments` for one call.
+            [[nodiscard]] uint32_t get_simd_arguments_size(const machine_signature &signature) const;
             void call(const machine_function &function, const std::vector<machine_register> &arguments, const std::vector<machine_register> &results) const;
             void call_address(machine_register address, const machine_signature &signature, const std::vector<machine_register> &arguments, const std::vector<machine_register> &results) const;
             /// The address to which the current function returns. The function then keeps the frame pointer.

@@ -17,6 +17,7 @@
 #include "external_function.hpp"
 #include "function_signature.hpp"
 #include "function_type_description.hpp"
+#include "simd_data.hpp"
 #include "struct_description.hpp"
 
 namespace shade {
@@ -58,6 +59,8 @@ namespace shade {
         std::optional<function_number> release_text_function;
         /// The signatures of the calls to an address.
         std::vector<function_signature> signatures;
+        /// The constants and positions of the SIMD instructions.
+        simd_data simd_rows;
         /// The names of the source files, for the positions.
         std::vector<std::string> files;
         /// Whether the runtime must do the checks that only a debug build has.

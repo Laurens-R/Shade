@@ -3,7 +3,9 @@
 //
 
 #include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -46,6 +48,20 @@ TEST(bytecode_size, object_of_a_call) {
     test.program.signatures.push_back(test.function().signature);
     test.builder.calls.call_address(test.parameter(1), shade::signature_number{0}, {test.parameter(0), test.parameter(1)});
     EXPECT_EQ(bytecode_size::get_size(test.function()), 7);
+}
+
+TEST(bytecode_size, large_shuffle_counts_as_more) {
+    built_function small({.parameters = {bytecode_type::i8x16}});
+    small.builder.simd.shuffle(small.parameter(0), small.parameter(0), std::vector<uint8_t>(16));
+    EXPECT_EQ(bytecode_size::get_size(small.function()), 3);
+
+    built_function large({.parameters = {bytecode_type::i64x4}});
+    large.builder.simd.shuffle(large.parameter(0), large.parameter(0), std::vector<uint8_t>(4));
+    EXPECT_EQ(bytecode_size::get_size(large.function()), 6);
+
+    //other instructions with the same type do not
+    large.builder.simd.add(large.parameter(0), large.parameter(0));
+    EXPECT_EQ(bytecode_size::get_size(large.function()), 9);
 }
 
 TEST(bytecode_size, all_functions_of_a_program) {

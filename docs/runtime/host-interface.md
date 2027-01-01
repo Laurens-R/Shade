@@ -167,6 +167,7 @@ runtime.add_enum<color>("color");
 | Enum is different | The integer type is not the same |
 | File cannot be read | `load_file` cannot open or read its file |
 | Invalid bytecode | The program is not correct, or the [bytecode file](../compiler/code-generation/bytecode-file.md#reading) is damaged or made by another build of Shade |
+| Processor is not supported | The program uses [SIMD types](../language/types/simd.md#supported-processors), and the x64 processor does not have AVX2 |
 | No memory left | There is not enough memory for the variables of the modules or for the code |
 
 After an error, the program cannot run.
@@ -186,7 +187,7 @@ if (update) {
 ```
 
 - The types must be exactly those of the function in Shade. They also choose between overloads. If nothing matches, the result is empty. If two functions match, because they [are the same for C++](external-functions.md#functions-that-are-the-same-for-c), `find_function` throws a `std::logic_error`.
-- A `private` function, a function in a private module, a method and a template of a generic function cannot be found.
+- A `private` function, a function in a private module, a method, a template of a generic function and a function with a [SIMD type](../language/types/simd.md) in its signature cannot be found.
 - The compiler therefore keeps every other function in the bytecode, also if Shade never calls it.
 - A Shade function can call a host function that calls Shade again. All these calls count for the [largest depth](../language/functions.md#calling-a-function).
 

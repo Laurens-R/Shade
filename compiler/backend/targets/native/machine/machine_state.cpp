@@ -8,13 +8,15 @@
 
 #include "../../../backend_exception.hpp"
 #include "large_frame_operations.hpp"
+#include "simd_preparation.hpp"
 
 namespace shade {
-    machine_state::machine_state(execution_state &execution) : execution(execution) {
+    machine_state::machine_state(execution_state &execution, const bool uses_simd) : execution(execution), uses_simd(uses_simd) {
         holder.init(memory->runtime.environment(), memory->runtime.cpu_features());
         holder.set_error_handler(this);
         holder.attach(&compiler);
         large_frame_operations::prepare_compiler(*this);
+        simd_preparation::prepare_compiler(*this);
         enter = compiler.new_label();
         leave = compiler.new_label();
     }

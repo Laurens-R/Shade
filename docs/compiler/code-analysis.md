@@ -154,6 +154,7 @@ A `variable_use` contains the action and the node. The node has the [identity](p
 | `released_object_check` | Use of a released object, only for the value after [`return`](../language/structs.md#using-a-released-object) | value |
 | `module_variable_check` | Function uses a variable without a value, if it is certain | flow, node, variable, program |
 | `macro_circle_check` | Macro calls itself | node, value, program |
+| `array_calculation_check`, added for [SIMD](parser/simd.md#calculating-with-arrays) | Calculation with arrays in another place | node |
 | `constant_method_check` | Method changes a `const` | node, value, variable, program |
 
 The checks for a value are in the order in which they run.

@@ -48,7 +48,11 @@ namespace shade {
         return entry;
     }
 
-    const machine_function &entry_lowering::get_entry(const function_signature &signature) {
+    std::optional<machine_function> entry_lowering::find_entry(const function_signature &signature) {
+        if (signature.has_simd()) {
+            return std::nullopt;
+        }
+
         const std::tuple key(signature.parameters, signature.results, signature.has_object);
         const auto existing = p_entries.find(key);
 

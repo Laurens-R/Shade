@@ -30,7 +30,7 @@ An operation that is the same with `asmjit` on both processors, such as a call, 
 
 CMake adds only the folder of the processor that it builds for. There are therefore no virtual functions, no `#if` for a processor, and no second code path outside these two folders. An operation that is missing for a processor is an error of the linker.
 
-The code uses only instructions that every processor of its kind has: SSE2 for x64, and the base instructions with floating point for ARM64.
+The code uses only instructions that every processor of its kind has: SSE2 for x64, and the base instructions with floating point for ARM64. The only exception is a program with [SIMD types](simd.md#registers-and-processors), which needs AVX2 on x64.
 
 ### Which part of asmjit
 
@@ -45,6 +45,7 @@ The layer uses the `Compiler` of `asmjit`, which chooses the real registers. `as
 |---|---|
 | `i8` `i16` `i32` `i64` | integers, without a sign of their own |
 | `f32` `f64` | floating-point numbers |
+| `simd128` `simd256` | [SIMD values](simd.md#machine-layer) |
 
 - A `machine_register` is a number with a type. There is no limit to how many there are, and each can get a value more than once.
 - Only the bits of the type itself are defined. The bits above an `i8`, `i16` or `i32` in the real register can be anything. An operation that depends on them, such as a division or a comparison, extends its operands first.
@@ -135,6 +136,10 @@ The operands of `select_if` for an `i8` and `i16` are extended first, as for `co
 | `float_to_signed` `float_to_unsigned` | NaN first becomes 0. For at most 32 bits, the limits are applied before the conversion to an `i64`. For 64 bits, the limits are applied to the result. | `fcvtns` or `fcvtnu`, which already give the limit, and 0 for NaN. For an `i8` and `i16`, the limits are applied afterwards. |
 | `float_extend` `float_truncate` | one instruction | one instruction |
 
+### SIMD
+
+See [SIMD](simd.md#operations).
+
 ### Control
 
 | Operation | Effect |
@@ -173,7 +178,7 @@ The operands of `select_if` for an `i8` and `i16` are extended first, as for `co
 
 A load or store of ARM64 only reaches 4095 times the size of its value from the stack pointer. `asmjit` places the registers that do not fit in the processor after the stack slots, and uses that distance without a check. The layer solves this without a change to `asmjit`, in `large_frame_operations`:
 
-- If a function can use more than 4095 bytes of the stack, `x16` and `x17` stay free. The slots count for that, and 8 bytes or less for every other register, because each of them can need a place on the stack.
+- If a function can use more than 4095 bytes of the stack, `x16` and `x17` stay free. The slots count for that, and the size of every other register, because each of them can need a place on the stack.
 - `far_memory_pass` runs after the registers have been chosen. A load or store that is too far away first gets its address in `x16`, with an `add` for the part of the distance above 4095. `x17` is only used if `x16` itself is stored.
 - Other functions do not change.
 

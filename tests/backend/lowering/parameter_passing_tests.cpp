@@ -2,9 +2,11 @@
 // Created by Laurens Ruijtenberg on 25/12/2026.
 //
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <format>
 #include <iterator>
 #include <stdexcept>
@@ -262,5 +264,110 @@ TEST(parameter_passing, size_of_the_arguments_in_memory) {
         //the 31st parameter is then the address of the memory
         EXPECT_EQ(get_size(32), 2 * 8);
         EXPECT_EQ(get_size(40), 10 * 8);
+    }
+}
+
+TEST(parameter_passing, size_of_simd_arguments_in_memory) {
+    const auto get_size = [](const std::vector<bytecode_type> &parameters) { return shade::parameter_passing::get_slot_size({.parameters = parameters}); };
+
+    //a value of 128 bits counts as one of the 31, and one of 256 bits as two
+    EXPECT_EQ(get_size(std::vector(31, bytecode_type::f32x4)), 0);
+    EXPECT_EQ(get_size(std::vector(32, bytecode_type::f32x4)), 2 * 16);
+    EXPECT_EQ(get_size(std::vector(15, bytecode_type::f32x8)), 0);
+    EXPECT_EQ(get_size(std::vector(16, bytecode_type::f32x8)), 32);
+
+    auto mixed = std::vector(15, bytecode_type::f32x8);
+    mixed.push_back(bytecode_type::i8);
+    EXPECT_EQ(get_size(mixed), 0);
+    mixed.push_back(bytecode_type::i8);
+    EXPECT_EQ(get_size(mixed), 2 * 8);
+    //a value of 256 bits does not fit in the last place, which is then the address
+    mixed = std::vector(29, bytecode_type::i64);
+    mixed.push_back(bytecode_type::f32x8);
+    EXPECT_EQ(get_size(mixed), 0);
+    mixed.push_back(bytecode_type::i64);
+    EXPECT_EQ(get_size(mixed), 32 + 8);
+}
+
+TEST(parameter_passing, simd_values) {
+    const std::vector<std::vector<bytecode_type>> type_lists = {
+        {bytecode_type::i32x4},
+        {bytecode_type::i32x8},
+        {bytecode_type::i32x4, bytecode_type::i32x8},
+        {bytecode_type::i32x8, bytecode_type::i64, bytecode_type::f64},
+        {bytecode_type::i64, bytecode_type::i32x4, bytecode_type::f32, bytecode_type::i32x8, bytecode_type::i8}
+    };
+
+    for (const auto &types : type_lists) {
+        for (size_t count = 1; count <= largest_parameter_count; count++) {
+            for (const bool has_object : {false, true}) {
+                SCOPED_TRACE(std::format("{} parameters, {} types, the first one is {}, object {}", count, types.size(), shade::get_name(types.front()), has_object));
+                //the caller loads every argument from memory, and the function stores all of them in other memory
+                constexpr size_t value_size = 32;
+                function_signature signature{.parameters = {bytecode_type::address}, .results = {bytecode_type::i32x8}, .has_object = has_object};
+
+                for (size_t index = 0; index < count; index++) {
+                    signature.parameters.push_back(types[index % types.size()]);
+                }
+
+                executed_program program;
+                const auto caller = program.add_function({.parameters = {bytecode_type::address, bytecode_type::address}});
+                const auto callee = program.add_function(signature);
+                auto signature_of_value = signature;
+                signature_of_value.has_object = true;
+                program.program.signatures = {signature_of_value};
+                function_builder builder(program.program, caller);
+                const auto source = builder.get_parameter(block_number{0}, 0);
+                const auto target = builder.get_parameter(block_number{0}, 1);
+                std::vector arguments = {target};
+
+                for (size_t index = 0; index < count; index++) {
+                    arguments.push_back(builder.memory.load(signature.parameters[index + 1], source, index * value_size));
+                }
+
+                arguments.push_back(builder.constants.address(object));
+                //through its address, so a function without the object ignores it
+                const auto result = builder.calls.call_address(builder.constants.function_address(callee), shade::signature_number{0}, arguments).front();
+                builder.memory.store(target, result, (count + 1) * value_size);
+                builder.block_ends.return_values();
+
+                function_builder callee_builder(program.program, callee);
+                const auto received = callee_builder.get_parameter(block_number{0}, 0);
+
+                for (size_t index = 0; index < count; index++) {
+                    callee_builder.memory.store(received, callee_builder.get_parameter(block_number{0}, index + 1), index * value_size);
+                }
+
+                if (has_object) {
+                    callee_builder.memory.store(received, callee_builder.get_parameter(block_number{0}, count + 1), count * value_size);
+                }
+
+                callee_builder.block_ends.return_values({callee_builder.simd.splat(bytecode_type::i32x8, callee_builder.constants.integer(bytecode_type::i32, 9))});
+                program.generate();
+
+                std::vector<uint8_t> values(count * value_size);
+                std::vector<uint8_t> expected((count + 2) * value_size);
+
+                for (size_t index = 0; index < values.size(); index++) {
+                    values[index] = static_cast<uint8_t>(index * 11 + index / 256 + 1);
+                }
+
+                for (size_t index = 0; index < count; index++) {
+                    std::copy_n(values.begin() + static_cast<std::ptrdiff_t>(index * value_size), get_size(signature.parameters[index + 1]), expected.begin() + static_cast<std::ptrdiff_t>(index * value_size));
+                }
+
+                if (has_object) {
+                    std::memcpy(expected.data() + count * value_size, &object, sizeof(object));
+                }
+
+                for (size_t index = 0; index < 8; index++) {
+                    expected[(count + 1) * value_size + index * 4] = 9;
+                }
+
+                std::vector<uint8_t> result_bytes(expected.size());
+                (void) program.run({reinterpret_cast<uint64_t>(values.data()), reinterpret_cast<uint64_t>(result_bytes.data())}, caller);
+                EXPECT_EQ(result_bytes, expected);
+            }
+        }
     }
 }

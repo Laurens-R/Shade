@@ -4,10 +4,13 @@
 
 #include "../value_operations.hpp"
 
+#include <utility>
+
 #include <asmjit/a64.h>
 
 #include "../machine_state.hpp"
 #include "../processor_registers.hpp"
+#include "register_pair.hpp"
 
 namespace shade {
     namespace {
@@ -70,6 +73,11 @@ namespace shade {
                 case machine_type::f64:
                     compiler.ldr(processor_registers::get_float(result), memory);
                     break;
+                case machine_type::simd128:
+                    compiler.ldr(processor_registers::get_vector(result), memory);
+                    break;
+                case machine_type::simd256:
+                    std::unreachable();
             }
         }
 
@@ -91,6 +99,11 @@ namespace shade {
                 case machine_type::f64:
                     compiler.str(processor_registers::get_float(value), memory);
                     break;
+                case machine_type::simd128:
+                    compiler.str(processor_registers::get_vector(value), memory);
+                    break;
+                case machine_type::simd256:
+                    std::unreachable();
             }
         }
     }
@@ -114,7 +127,12 @@ namespace shade {
     }
 
     void value_operations::copy(const machine_register result, const machine_register value) const {
-        if (is_floating_point(result.type)) {
+        if (result.type == machine_type::simd256) {
+            copy(register_pair(result).lower, register_pair(value).lower);
+            copy(register_pair(result).upper, register_pair(value).upper);
+        } else if (result.type == machine_type::simd128) {
+            p_state.compiler.mov(processor_registers::get_vector(result).b16(), processor_registers::get_vector(value).b16());
+        } else if (is_floating_point(result.type)) {
             p_state.compiler.fmov(processor_registers::get_float(result), processor_registers::get_float(value));
         } else {
             p_state.compiler.mov(processor_registers::get_integer(result), processor_registers::get_integer(value));
@@ -122,18 +140,46 @@ namespace shade {
     }
 
     void value_operations::load(const machine_register result, const machine_register address, const int64_t offset) const {
+        if (result.type == machine_type::simd256) {
+            const register_pair pair(result);
+            load(pair.lower, address, offset);
+            load(pair.upper, address, offset + register_pair::register_size);
+            return;
+        }
+
         load_memory(p_state, result, get_memory(p_state, address, offset, result.type));
     }
 
     void value_operations::load_slot(const machine_register result, const machine_slot slot, const uint32_t offset) const {
+        if (result.type == machine_type::simd256) {
+            const register_pair pair(result);
+            load_slot(pair.lower, slot, offset);
+            load_slot(pair.upper, slot, offset + register_pair::register_size);
+            return;
+        }
+
         load_memory(p_state, result, get_slot_memory(p_state, slot, offset, result.type));
     }
 
     void value_operations::store(const machine_register address, const int64_t offset, const machine_register value) const {
+        if (value.type == machine_type::simd256) {
+            const register_pair pair(value);
+            store(address, offset, pair.lower);
+            store(address, offset + register_pair::register_size, pair.upper);
+            return;
+        }
+
         store_memory(p_state, get_memory(p_state, address, offset, value.type), value);
     }
 
     void value_operations::store_slot(const machine_slot slot, const uint32_t offset, const machine_register value) const {
+        if (value.type == machine_type::simd256) {
+            const register_pair pair(value);
+            store_slot(slot, offset, pair.lower);
+            store_slot(slot, offset + register_pair::register_size, pair.upper);
+            return;
+        }
+
         store_memory(p_state, get_slot_memory(p_state, slot, offset, value.type), value);
     }
 

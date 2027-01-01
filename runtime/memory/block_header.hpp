@@ -42,10 +42,14 @@ namespace shade {
         }
     };
 
-    /// The file and line that created a block, in front of its header.
+    /// The file and line that created a block, directly in front of its header.
     using block_origin = uint64_t;
 
-    static_assert(sizeof(block_header) == 32 && sizeof(block_header) % limits::maximum_alignment == 0 && sizeof(block_origin) % limits::maximum_alignment == 0, "The value after the header must be aligned.");
+    /// The room in front of the header in a debug build. It is larger than the origin, so that the value stays aligned.
+    inline constexpr size_t origin_room = limits::maximum_alignment;
+
+    static_assert(sizeof(block_header) == 32 && sizeof(block_header) % limits::maximum_alignment == 0, "The value after the header must be aligned.");
+    static_assert(sizeof(block_origin) <= origin_room, "The origin must fit in front of the header.");
 } // shade
 
 #endif //SHADE_BLOCK_HEADER_HPP

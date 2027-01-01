@@ -1,6 +1,6 @@
 # Vectors
 
-The structs for vectors are in `linear.shade`, in the module `std::math`. Everything is written in Shade. The functions of [`math.shade`](math.md) are used where needed, and that file is imported.
+The structs for vectors are in `vec2f.shade`, in the module `std::math`. Everything is written in Shade. The functions of [`math.shade`](math.md) are used where needed, and that file is imported.
 
 ## `vec2f`
 

@@ -22,6 +22,7 @@ namespace shade {
         function,
         external_function,
         signature,
+        simd_data,
         runtime_function,
         /// A `runtime_error_kind`.
         error

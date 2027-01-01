@@ -8,6 +8,7 @@
 
 #include "../machine_state.hpp"
 #include "../processor_registers.hpp"
+#include "float_instruction_set.hpp"
 #include "float_to_integer.hpp"
 #include "unsigned_to_float.hpp"
 
@@ -62,11 +63,7 @@ namespace shade {
             extend_signed(source, value);
         }
 
-        if (result.type == machine_type::f32) {
-            p_state.compiler.cvtsi2ss(processor_registers::get_float(result), processor_registers::get_integer(source));
-        } else {
-            p_state.compiler.cvtsi2sd(processor_registers::get_float(result), processor_registers::get_integer(source));
-        }
+        float_instruction_set(p_state).convert(float_instructions::from_integer, result.type, processor_registers::get_float(result), processor_registers::get_integer(source));
     }
 
     void conversion_operations::unsigned_to_float(const machine_register result, const machine_register value) const {
@@ -89,10 +86,10 @@ namespace shade {
     }
 
     void conversion_operations::float_extend(const machine_register result, const machine_register value) const {
-        p_state.compiler.cvtss2sd(processor_registers::get_float(result), processor_registers::get_float(value));
+        float_instruction_set(p_state).convert(float_instructions::from_other_float, result.type, processor_registers::get_float(result), processor_registers::get_float(value));
     }
 
     void conversion_operations::float_truncate(const machine_register result, const machine_register value) const {
-        p_state.compiler.cvtsd2ss(processor_registers::get_float(result), processor_registers::get_float(value));
+        float_instruction_set(p_state).convert(float_instructions::from_other_float, result.type, processor_registers::get_float(result), processor_registers::get_float(value));
     }
 } // shade

@@ -11,42 +11,37 @@
 #include "../machine_state.hpp"
 #include "../processor_registers.hpp"
 #include "../value_operations.hpp"
+#include "float_instruction_set.hpp"
 
 namespace shade {
     namespace {
-        /// Does the instruction for the type of the result.
-        void calculate(machine_state &state, const asmjit::InstId instruction_for_f32, const asmjit::InstId instruction_for_f64, const machine_register result, const machine_register left, const machine_register right) {
-            //the instruction overwrites its left operand, and the result can be the same register as the right one
-            const auto number = processor_registers::get_float(processor_registers::create(state, result.type));
-
-            state.compiler.movaps(number, processor_registers::get_float(left));
-            state.compiler.emit(result.type == machine_type::f32 ? instruction_for_f32 : instruction_for_f64, number, processor_registers::get_float(right));
-            state.compiler.movaps(processor_registers::get_float(result), number);
+        void calculate(machine_state &state, const float_instruction &instruction, const machine_register result, const machine_register left, const machine_register right) {
+            float_instruction_set(state).calculate(instruction, result.type, processor_registers::get_float(result), processor_registers::get_float(left), processor_registers::get_float(right));
         }
     }
 
     void float_operations::add(const machine_register result, const machine_register left, const machine_register right) const {
-        calculate(p_state, asmjit::x86::Inst::kIdAddss, asmjit::x86::Inst::kIdAddsd, result, left, right);
+        calculate(p_state, float_instructions::add, result, left, right);
     }
 
     void float_operations::subtract(const machine_register result, const machine_register left, const machine_register right) const {
-        calculate(p_state, asmjit::x86::Inst::kIdSubss, asmjit::x86::Inst::kIdSubsd, result, left, right);
+        calculate(p_state, float_instructions::subtract, result, left, right);
     }
 
     void float_operations::multiply(const machine_register result, const machine_register left, const machine_register right) const {
-        calculate(p_state, asmjit::x86::Inst::kIdMulss, asmjit::x86::Inst::kIdMulsd, result, left, right);
+        calculate(p_state, float_instructions::multiply, result, left, right);
     }
 
     void float_operations::divide(const machine_register result, const machine_register left, const machine_register right) const {
-        calculate(p_state, asmjit::x86::Inst::kIdDivss, asmjit::x86::Inst::kIdDivsd, result, left, right);
+        calculate(p_state, float_instructions::divide, result, left, right);
     }
 
     void float_operations::negate(const machine_register result, const machine_register value) const {
         const value_operations values(p_state);
-        const auto number = values.create_register(result.type);
+        const auto sign = values.create_register(result.type);
 
-        values.constant(number, uint64_t{1} << (get_bit_count(result.type) - 1));
-        p_state.compiler.xorps(processor_registers::get_float(number), processor_registers::get_float(value));
-        values.copy(result, number);
+        values.constant(sign, uint64_t{1} << (get_bit_count(result.type) - 1));
+        calculate(p_state, float_instructions::bitwise_xor, sign, sign, value);
+        values.copy(result, sign);
     }
 } // shade

@@ -436,6 +436,7 @@ One rule decides how every value is passed: C receives exactly what is stored in
 | `T[]`, `T[n]` | `T *` | yes, the address of the first element | no, use `ptr T` |
 | `owned ref`, `owned T[]` | | no: C does not know ownership | no |
 | [function types](#functions-as-values) | | no: a function value consists of two addresses | no |
+| [SIMD types](types/simd.md), and every type with one in it | | no: platforms pass them in different ways. Use an array of numbers. | no |
 
 Passing a function to C may be added later.
 
@@ -539,7 +540,7 @@ printf("%d and %f\n", count, 1.5);
 
 The host knows how Shade stores its values, which a C library does not. A function with `@external_host` therefore follows the rules of a function in Shade. Only its body is written elsewhere.
 
-- Every type can be used, for the parameters and for the return type: also `string`, `T[]`, `string[]`, `owned ref` and [function types](#functions-as-values).
+- Every type can be used, for the parameters and for the return type, except for a type with a [SIMD value](types/simd.md) in it: also `string`, `T[]`, `string[]`, `owned ref` and [function types](#functions-as-values).
 - Every value is passed as to a function in Shade. A `string`, `T[]` or `ref` therefore includes its length. The host never receives only the address, as C does.
 - The rules for ownership are the same. A returned `string` is a new one that belongs to the caller. An `owned ref` parameter belongs to the host after the call, and a returned `owned ref` to the caller.
 

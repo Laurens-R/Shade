@@ -64,7 +64,9 @@ i64 e = -i64(d);    // ok
 
 `+` also joins [strings](types/primitive-types.md#strings).
 
-A struct or an array cannot be an operand of an arithmetic operator, also not through a reference. This is a compile error; use a method or the separate elements instead.
+[SIMD values](types/simd.md#operators) have rules of their own for the operators in this chapter: which ones exist, and that a comparison gives a mask.
+
+A struct or an array cannot be an operand of an arithmetic operator, also not through a reference. This is a compile error; use a method or the separate elements instead. The only exception is a [calculation with arrays](types/simd.md#calculating-with-arrays) of SIMD values.
 
 ```shade
 point p;
@@ -157,7 +159,7 @@ true + true;        // error
 
 `&` `|` `^` `~` are bitwise and, or, exclusive or, and not. `<<` and `>>` shift left and right.
 
-The operands are integers. A `bool` next to an integer is converted to the type of that integer, as it is for `+`. This also holds for a shift. Every other operand is a compile error: a floating-point number, an enum, a struct, an array, and a `bool` without an integer next to it. This also holds through a reference.
+The operands are integers. A `bool` next to an integer is converted to the type of that integer, as it is for `+`. This also holds for a shift. Every other operand is a compile error: a floating-point number, an enum, a struct, an array, and a `bool` without an integer next to it. This also holds through a reference. For SIMD values, see [their operators](types/simd.md#operators).
 
 ```shade
 i32 a = 6;
@@ -201,11 +203,11 @@ For the difference between a shift and the end of nested generic arguments, see 
 
 ## Comparison operators
 
-`==` `!=` `<` `>` `<=` `>=` compare the values of two operands, also if an operand is a reference. The result is a `bool`.
+`==` `!=` `<` `>` `<=` `>=` compare the values of two operands, also if an operand is a reference. The result is a `bool`, or a [mask](types/simd.md#comparisons-and-masks) for SIMD values.
 
 Two values of the same [enum](types/enums.md#enums) are compared by their integer values. An enum cannot be compared with a number or another enum without an explicit conversion.
 
-Arrays and functions cannot be compared with each other, also not through a reference. This is a compile error, as it is for [structs](structs.md#comparing). A comparison with [`null`](types/references.md#null) is allowed if the value can be null. A dynamic array is a reference, so that needs `:==`.
+Arrays and functions cannot be compared with each other, also not through a reference, except for arrays in a [calculation with SIMD values](types/simd.md#calculating-with-arrays). This is a compile error, as it is for [structs](structs.md#comparing). A comparison with [`null`](types/references.md#null) is allowed if the value can be null. A dynamic array is a reference, so that needs `:==`.
 
 ```shade
 owned i32[] a := { 1, 2 };
@@ -373,7 +375,7 @@ See [Calling a function](functions.md#calling-a-function).
 
 ## Indexing
 
-`items[i]` accesses an element of an array or a character of a string. It binds as tightly as member access. See [Arrays](types/arrays.md#arrays) and [Strings](types/primitive-types.md#strings).
+`items[i]` accesses an element of an array or a [SIMD value](types/simd.md#elements), or a character of a string. It binds as tightly as member access. See [Arrays](types/arrays.md#arrays) and [Strings](types/primitive-types.md#strings).
 
 ## Chains
 
@@ -467,7 +469,7 @@ struct b {
 | Chained comparison | The result of a comparison is compared again without parentheses, as in `a < b < c` | compile |
 | Invalid operand of `-` | The operand of a unary `-` does not have a signed integer type or a floating-point type | compile |
 | Unary `+` | A `+` has no left operand | compile |
-| Struct or array in a calculation | An operand of an arithmetic operator is a struct or an array, also through a reference | compile |
+| Struct or array in a calculation | An operand of an arithmetic operator is a struct or an array, also through a reference, except for arrays of SIMD values | compile |
 | Operand of a bitwise operator is not an integer | An operand of `&` `\|` `^` `~` `<<` `>>` is not an integer, and not a `bool` next to an integer | compile |
 | No common type | The operands are two integers of which neither type fits in the other, or have types that cannot be converted to one type | compile |
 | Calculation with two `bool`s | Both operands of an arithmetic operator are a `bool` | compile |
@@ -486,10 +488,10 @@ struct b {
 | Wrong number of values in `sizeof` | There is not exactly one type or expression between the parentheses | compile |
 | Size is not known | The expression in `sizeof` has no type of its own, such as `null` or a list without a name, or is a call that returns nothing | compile |
 | Size depends on itself | The size of a struct is needed to determine that same size, as in `struct a { u8[sizeof(a)] data; }` | compile |
-| Value cannot be indexed | `[ ]` follows a value that is not an array or a string | compile |
+| Value cannot be indexed | `[ ]` follows a value that is not an array, a SIMD value or a string | compile |
 | Value cannot be called | `( )` follows a value that does not have a function type | compile |
 | Chain is too long | A chain has more than 128 parts after its first value | compile |
 
 Not an error: a floating-point division by zero, an overflow at runtime, and a shift by a number of positions that is negative or too large. Each of them has a defined result.
 
-For calls, see [Functions](functions.md#errors). For members and `new`, see [Structs](structs.md#errors). For indexes, see [Arrays](types/arrays.md#errors) and [Strings](types/primitive-types.md#errors). For `null`, `:==` and `!==`, see [Null and references](types/references.md#errors).
+For SIMD values, see [SIMD types](types/simd.md#errors). For calls, see [Functions](functions.md#errors). For members and `new`, see [Structs](structs.md#errors). For indexes, see [Arrays](types/arrays.md#errors) and [Strings](types/primitive-types.md#errors). For `null`, `:==` and `!==`, see [Null and references](types/references.md#errors).

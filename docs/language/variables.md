@@ -30,6 +30,7 @@ A variable without an initial value gets the zero value of its type.
 | enum | the first name in the list, whatever its value |
 | types that can be [null](types/references.md#null), including `string` and `T[]` | `null` |
 | `T[n]` | every element has its zero value |
+| [SIMD types](types/simd.md) | every element is `0` |
 | struct without a constructor | every field has its default value, or otherwise its zero value |
 | struct with a constructor | the result of the constructor that can be called without values; if there is none, an initial value is required |
 

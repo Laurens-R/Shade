@@ -4,12 +4,14 @@
 
 #include "float_selection.hpp"
 
+#include <cstdint>
 #include <utility>
 
 #include <asmjit/x86.h>
 
 #include "../machine_state.hpp"
 #include "../processor_registers.hpp"
+#include "float_instruction_set.hpp"
 
 namespace shade {
     namespace {
@@ -30,16 +32,16 @@ namespace shade {
     }
 
     void float_selection::select_with_mask(const machine_register mask, const value_selection &values) const {
-        auto &compiler = p_state.compiler;
+        const float_instruction_set instructions(p_state);
+        const auto type = values.result.type;
         const auto mask_register = processor_registers::get_float(mask);
-        const auto chosen = processor_registers::get_float(processor_registers::create(p_state, values.result.type));
+        const auto chosen = processor_registers::get_float(processor_registers::create(p_state, type));
 
-        compiler.movaps(chosen, processor_registers::get_float(values.if_true));
-        compiler.andps(chosen, mask_register);
+        instructions.calculate(float_instructions::bitwise_and, type, chosen, processor_registers::get_float(values.if_true), mask_register);
         //this inverts the mask before it is used
-        compiler.andnps(mask_register, processor_registers::get_float(values.if_false));
-        compiler.orps(chosen, mask_register);
-        compiler.movaps(processor_registers::get_float(values.result), chosen);
+        instructions.calculate(float_instructions::bitwise_and_not, type, mask_register, mask_register, processor_registers::get_float(values.if_false));
+        instructions.calculate(float_instructions::bitwise_or, type, chosen, chosen, mask_register);
+        instructions.emit(float_instructions::copy, type, processor_registers::get_float(values.result), chosen);
     }
 
     void float_selection::select(const machine_register condition, const value_selection &values) const {
@@ -52,30 +54,22 @@ namespace shade {
             const auto bits = compiler.new_gp32();
             compiler.movzx(bits, source);
             compiler.neg(bits);
-            compiler.movd(processor_registers::get_float(mask), bits);
+            float_instruction_set(p_state).emit(float_instructions::move_bits, mask.type, processor_registers::get_float(mask), bits);
         } else {
             const auto bits = compiler.new_gp64();
             compiler.movzx(bits, source);
             compiler.neg(bits);
-            compiler.movq(processor_registers::get_float(mask), bits);
+            float_instruction_set(p_state).emit(float_instructions::move_bits, mask.type, processor_registers::get_float(mask), bits);
         }
 
         select_with_mask(mask, values);
     }
 
     void float_selection::select_if(const float_comparison kind, const machine_register left, const machine_register right, const value_selection &values) const {
-        auto &compiler = p_state.compiler;
         const auto mask = processor_registers::create(p_state, values.result.type);
-        const auto mask_register = processor_registers::get_float(mask);
+        const asmjit::Imm predicate(static_cast<uint32_t>(get_predicate(kind)));
 
-        compiler.movaps(mask_register, processor_registers::get_float(left));
-
-        if (values.result.type == machine_type::f32) {
-            compiler.cmpss(mask_register, processor_registers::get_float(right), get_predicate(kind));
-        } else {
-            compiler.cmpsd(mask_register, processor_registers::get_float(right), get_predicate(kind));
-        }
-
+        float_instruction_set(p_state).calculate(float_instructions::compare_mask, mask.type, processor_registers::get_float(mask), processor_registers::get_float(left), processor_registers::get_float(right), predicate);
         select_with_mask(mask, values);
     }
 } // shade

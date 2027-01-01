@@ -17,6 +17,10 @@ namespace shade {
             return "The function has more than two results.";
         }
 
+        if (!function.signature.has_possible_results()) {
+            return "A SIMD value must be the only result of a function.";
+        }
+
         if (function.blocks.empty()) {
             return "The function has no blocks.";
         }

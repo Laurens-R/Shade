@@ -211,7 +211,7 @@ The program gets a list of the structs and enums, which the runtime compares wit
 | enum | path and integer type |
 
 - A type is written as text, as in a [function declaration](external-functions.md#in-the-bytecode).
-- Every struct and enum of the source is in the list, and each instance of a generic struct, with its full name such as `box<i32>`. Templates and the structs of lambdas are not.
+- Every struct and enum of the source is in the list, and each instance of a generic struct, with its full name such as `box<i32>`. Templates, the structs of lambdas and structs with a [SIMD value](simd.md#host) in them are not.
 - The code that releases a struct is added in part 4.
 
 ## Example

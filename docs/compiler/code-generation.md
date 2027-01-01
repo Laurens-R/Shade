@@ -12,6 +12,7 @@ This document describes how a program that has been checked by the [code analysi
 | [Objects and ownership](code-generation/objects-and-ownership.md) | the same for part 4: `new`, destructors, moving and dynamic arrays |
 | [Strings](code-generation/strings.md) | the same for part 5 |
 | [Functions as values](code-generation/functions-as-values.md) | the same for part 6: function values and lambdas |
+| [SIMD](code-generation/simd.md) | SIMD types, from the emitter to the machine layer |
 | [Optimizer](optimizer.md) | step 2: how the bytecode becomes better bytecode |
 | [Backend](code-generation/backend.md) | how bytecode becomes machine code that can be run |
 | [Machine layer](code-generation/machine-layer.md) | the basic operations, and how each processor does them |
@@ -52,7 +53,7 @@ The bytecode is an intermediate language. It exists to be optimized, and to be h
 
 | Value in Shade | In the bytecode |
 |---|---|
-| number, `bool`, enum, `ptr` | one register |
+| number, `bool`, enum, `ptr`, [SIMD value](code-generation/simd.md) | one register |
 | `ref`, `string`, dynamic array | two registers: the address, and the size or length |
 | function value | two registers: the [call address and the object address](function-values.md#the-value) |
 | struct, fixed array | in memory, with the [layout](../language/types/layout.md) of the language |

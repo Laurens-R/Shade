@@ -46,8 +46,10 @@ namespace shade::limits {
 
     /// The variables of all modules together. Every computer that Shade supports has more.
     inline constexpr size_t maximum_module_variables_size = 1024 * mebibyte;
-    /// The largest alignment of a type: that of an address and of the largest numbers.
-    inline constexpr size_t maximum_alignment = 8;
+    /// The largest alignment of a type: that of a SIMD value.
+    inline constexpr size_t maximum_alignment = 16;
+    /// The largest alignment of what comes from outside Shade: a struct for C, and a callable of the host. It is that of an address and of the largest numbers.
+    inline constexpr size_t maximum_external_alignment = 8;
 
     /// The place on the stack for the text of a number or character. `number_text` checks that every number fits.
     inline constexpr size_t loose_text_size = 32;
@@ -100,6 +102,8 @@ namespace shade::limits {
 
     /// The machine code for one instruction or operand, in bytes. The largest one that was measured is 32: a host call with a result, in a function with large stack slots. It is an estimate for the checks below. No limit follows from it for the user.
     inline constexpr size_t maximum_code_size_per_instruction = 32;
+    /// What a `simd_shuffle` of 256 bits counts for in the size of a function, next to the instruction and its operands. It can need 160 bytes of machine code.
+    inline constexpr size_t additional_shuffle_size = 3;
     /// How far a conditional jump of ARM64 reaches, in bytes. x64 reaches further.
     inline constexpr size_t shortest_conditional_jump = 1 * mebibyte;
     /// How far a call of ARM64 reaches, in bytes. x64 reaches further.

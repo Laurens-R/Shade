@@ -13,6 +13,7 @@
 #include <shared/bytecode/bytecode_verifier.hpp>
 #include <shared/bytecode/host_function_verifier.hpp>
 #include <shared/bytecode/module_variable_layout.hpp>
+#include <shared/bytecode/simd_usage.hpp>
 #include <shared/limits.hpp>
 #include <shared/utils/unicode.hpp>
 
@@ -103,9 +104,16 @@ namespace shade {
         }
     }
 
-    std::vector<load_error> program_checker::find_errors(const bytecode_program &program) {
+    void program_checker::check_processor(const processor_features &features) {
+        if (!features.supports_simd && simd_usage::uses_simd(p_program)) {
+            p_errors.push_back({.kind = load_error_kind::processor_is_not_supported, .text = "The program uses SIMD, which needs a processor with AVX2.", .path = ""});
+        }
+    }
+
+    std::vector<load_error> program_checker::find_errors(const bytecode_program &program, const processor_features &features) {
         program_checker checker(program);
         checker.check_functions();
+        checker.check_processor(features);
 
         return std::move(checker.p_errors);
     }

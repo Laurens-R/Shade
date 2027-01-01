@@ -66,7 +66,7 @@ type_expression     = ( element_type | [ "owned" ] "(" element_type ")" )
 element_type        = [ "owned" ] [ "const" ] [ "ref" ] { "ptr" }
                       type_name [ generic_arguments ] ;
 
-type_name           = primitive_type | path | function_type ;
+type_name           = primitive_type | simd_type | path | function_type ;
 
 function_type       = "func" "(" [ type_expression { "," type_expression } ] ")"
                       [ "->" type_expression ] ;                   (* only with "ref" *)
@@ -77,6 +77,8 @@ primitive_type      = "bool" | "char" | "string"
                     | "u8" | "u16" | "u32" | "u64"
                     | "i8" | "i16" | "i32" | "i64"
                     | "f32" | "f64" ;
+
+simd_type           = ( "simd128" | "simd256" ) "<" type_expression ">" ;     (* a number type *)
 
 path                = [ "::" ] identifier { "::" identifier } ;
 ```
@@ -154,6 +156,7 @@ primary             = literal
                     | "byte_length" "(" expression ")"
                     | "substring" "(" expression "," expression "," expression ")"
                     | "sizeof" "(" ( type_expression | expression ) ")"
+                    | simd_call
                     | struct_value
                     | "new" ( function_call | struct_value )
                     | array_value
@@ -167,7 +170,16 @@ lambda_parameter    = type_expression identifier ;
 capture             = "ref" "this" | [ "ref" ] identifier ;
 
 conversion          = ( primitive_type | "ptr" ) "(" expression ")"
-                    | primitive_type "(" ")" ;                     (* the zero value *)
+                    | primitive_type "(" ")"                       (* the zero value *)
+                    | simd_type "(" [ expression ] ")" ;
+
+simd_call           = ( "simd_load" | "simd_cast" ) "<" type_expression ">" "(" expression { "," expression } ")"
+                    | "simd_shuffle" "(" expression "," [ expression "," ] positions ")"
+                    | simd_function "(" expression { "," expression } ")" ;
+simd_function       = "simd_store" | "simd_select" | "simd_any" | "simd_all" | "simd_min" | "simd_max"
+                    | "simd_abs" | "simd_sqrt" | "simd_floor" | "simd_ceil" | "simd_trunc" | "simd_round"
+                    | "simd_sum" ;
+positions           = "{" expression { "," expression } "}" ;      (* constant expressions *)
 
 struct_value        = [ path [ generic_arguments ] ]
                       "{" [ field_value { "," field_value } ] "}" ;

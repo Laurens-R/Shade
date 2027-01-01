@@ -54,7 +54,7 @@ namespace {
                     },
                     {}
                 },
-                .register_types = {bytecode_type::i16, bytecode_type::f32},
+                .register_types = {bytecode_type::i16, bytecode_type::f32, bytecode_type::i8x16, bytecode_type::f64x4},
                 .operands = {shade::register_number{7}, shade::register_number{largest_number}},
                 .targets = {{.block = shade::block_number{1}, .first_argument = 2, .argument_count = 3}},
                 .positions = {{.file = shade::file_number{1}, .line = largest_number}},
@@ -99,6 +99,7 @@ namespace {
         program.share_text_function = function_number{12};
         program.release_text_function = function_number{largest_number};
         program.signatures = {{.parameters = {bytecode_type::f32}, .results = {bytecode_type::i16}, .has_object = true}};
+        program.simd_rows = {{{}, {0, 127, 128, 255}}};
         program.files = {"main.shade", "other.shade"};
         program.is_debug_build = true;
 
@@ -176,8 +177,8 @@ TEST(bytecode_file, header) {
     expected.write_fixed(shade::current_toolset_version.third);
     expected.write_fixed(shade::bytecode_fingerprint::calculate());
     //every list, absent value and bool of an empty program takes one byte
-    expected.write_fixed(uint64_t{19});
-    ASSERT_EQ(bytes.size(), header_size + 19);
+    expected.write_fixed(uint64_t{20});
+    ASSERT_EQ(bytes.size(), header_size + 20);
     EXPECT_TRUE(std::ranges::equal(expected.get_bytes(), std::span(bytes).first(32)));
     EXPECT_TRUE(std::ranges::all_of(std::span(bytes).subspan(header_size), [](const std::byte value) { return value == std::byte{0}; }));
 }

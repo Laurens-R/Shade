@@ -6,6 +6,7 @@
 #define SHADE_ENTRY_LOWERING_HPP
 
 #include <map>
+#include <optional>
 #include <tuple>
 #include <vector>
 
@@ -27,8 +28,8 @@ namespace shade {
         public:
             explicit entry_lowering(const program_lowering_context &context);
 
-            /// The function for the signature. It is made at the first use. No other function can be in progress.
-            const machine_function &get_entry(const function_signature &signature);
+            /// The function for the signature. It is made at the first use. No other function can be in progress. Empty for a signature with a SIMD type, because the host cannot call such a function.
+            std::optional<machine_function> find_entry(const function_signature &signature);
     };
 } // shade
 
