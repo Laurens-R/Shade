@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include <runtime/owned_reference.hpp>
 #include <runtime/runtime.hpp>
 #include <runtime/runtime_string.hpp>
 
@@ -44,8 +45,27 @@ namespace {
         add_value(value ? value.get_text() : "null");
     }
 
+    /// The struct `object` of each program, which has a destructor in Shade.
+    struct host_object {
+        int32_t id;
+        shade::runtime_string label;
+        shade::owned_reference<host_object> next;
+    };
+
+    /// Releases what the object owns, and gives it back.
+    shade::owned_reference<host_object> pass_object(shade::owned_reference<host_object> value) {
+        if (value) {
+            value->next.reset();
+            add_value(std::format("object {}", value->id));
+        }
+
+        return value;
+    }
+
     void add_record_functions(shade::runtime &runtime) {
         current_runtime = &runtime;
+        runtime.add_struct<host_object>("object").field<&host_object::id>("id").field<&host_object::label>("label").field<&host_object::next>("next");
+        runtime.add_function<&pass_object>("pass_object");
         runtime.add_function<&record>("record");
         runtime.add_function<&record_number>("record_number");
         runtime.add_function<&record_text>("record_text");

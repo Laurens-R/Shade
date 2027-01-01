@@ -14,6 +14,7 @@
 #include "../lang/path_utils.hpp"
 #include "../lang/spelling.hpp"
 
+#include "attribute_kind.hpp"
 #include "function_kind.hpp"
 #include "module_definition.hpp"
 #include "simd_type.hpp"
@@ -26,6 +27,10 @@ namespace shade {
 
     bool type_definition::is_lambda() const {
         return generated_from && generated_from->kind == generated_kind::lambda;
+    }
+
+    bool type_definition::has_preserve_attribute() const {
+        return std::ranges::contains(attributes, attribute_kind::preserve, &attribute_instance::kind);
     }
 
     size_t type_definition::get_size() const {

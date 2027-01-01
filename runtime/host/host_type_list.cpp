@@ -105,7 +105,7 @@ namespace shade {
 
         const auto *const description = type.type ? find_struct(*type.type) : nullptr;
 
-        return description != nullptr && description->step_function;
+        return description != nullptr && description->step_count > 0;
     }
 
     bool host_type_list::has_correct_owner(const host_type_description &type) const {

@@ -126,13 +126,14 @@ A program can write text with [`std::console`](standard-library/console.md).
 | `--debug` | makes a debug build |
 | `--dump-ast <path>` | writes the [AST as text](../compiler/parser/ast.md#ast-as-text) to the file |
 | `--dump-bytecode <path>` | writes the [bytecode as text](../compiler/code-generation/bytecode.md#a-complete-program) to the file |
+| `--test`, `--filter <text>` | run the tests of a file or folder instead of the program, see [Testing](testing.md#the-command) |
 | `--out <path>`, `--compile <path>` | store the program, so that it can run without the compiler, see [Standalone programs](standalone-programs.md#options-of-the-command) |
 
-- Options and the file can be in any order, and all options can be used together: `shade --dump-ast ast.txt main.shade --debug --dump-bytecode code.txt`.
+- Options and the file can be in any order, and all options except `--test` and `--filter` can be used together: `shade --dump-ast ast.txt main.shade --debug --dump-bytecode code.txt`.
 - The argument directly after an option with a path is that path. Every other argument that starts with `--` is an option, and what is left is the file.
 - With at least one option that has a path, the program is compiled but not loaded and not run. The exit code is 0, or 1 if there are compile errors or a file cannot be written. Errors and warnings are written as usual.
 
-Wrong use gives the exit code 2. The first mistake is written, followed by a line with the [usage](standalone-programs.md#options-of-the-command). Nothing is compiled then. `--out` and `--compile` have a few mistakes of their own, which are described there too.
+Wrong use gives the exit code 2. The first mistake is written, followed by the [usage](standalone-programs.md#options-of-the-command). Nothing is compiled then. `--out` and `--compile` have a few mistakes of their own, which are described there too. Those of `--test` and `--filter` are in [Testing](testing.md#wrong-use).
 
 | Mistake | Text |
 |---|---|

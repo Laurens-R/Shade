@@ -27,12 +27,17 @@ namespace shade {
     bool value_release::needs_release(const runtime &owner, const std::type_index type) {
         const auto *const description = owner.p_host_types.find_struct(type);
 
-        return description != nullptr && description->step_function;
+        return description != nullptr && description->step_count > 0;
     }
 
-    void value_release::run_steps(runtime &owner, const function_number release_function, const void *const address, const std::type_index type) noexcept {
+    bool value_release::can_release_struct(const runtime &owner, const struct_description &description) {
+        return description.step_count == 0 || (description.step_function && owner.p_release_object_function && owner.p_release_value_function);
+    }
+
+    void value_release::run_steps(runtime &owner, const std::optional<function_number> &release_function, const void *const address, const std::type_index type) noexcept {
         const auto &description = *owner.p_host_types.find_struct(type);
-        owner.release(release_function, reinterpret_cast<uint64_t>(address), owner.p_program->get_address(*description.step_function), description.step_count);
+        //the host can only have a value of a type that it can release, so a missing function is a mistake of the compiler: `value` then ends the process
+        owner.release(release_function.value(), reinterpret_cast<uint64_t>(address), owner.p_program->get_address(description.step_function.value()), description.step_count);
     }
 
     void value_release::release_struct(const void *const address, const std::type_index type) noexcept {
@@ -41,13 +46,13 @@ namespace shade {
         if (!needs_release(owner, type)) {
             free_block(address);
         } else if (can_release(owner)) {
-            run_steps(owner, *owner.p_release_object_function, address, type);
+            run_steps(owner, owner.p_release_object_function, address, type);
         }
     }
 
     void value_release::release_struct_value(runtime &owner, const void *const address, const std::type_index type) noexcept {
         if (can_release(owner) && needs_release(owner, type)) {
-            run_steps(owner, *owner.p_release_value_function, address, type);
+            run_steps(owner, owner.p_release_value_function, address, type);
         }
     }
 
@@ -63,7 +68,7 @@ namespace shade {
         if (const uint64_t release_address = *object; release_address == 0) {
             free_block(object);
         } else {
-            owner.release(*owner.p_release_object_function, address, release_address, 1);
+            owner.release(owner.p_release_object_function.value(), address, release_address, 1);
         }
     }
 

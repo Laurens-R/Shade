@@ -72,6 +72,9 @@ namespace shade {
             /// The global module first.
             static std::vector<module_definition *> get_modules(program_structure &structure);
 
+            /// Whether the function has a body that is not generic.
+            static bool has_code(const function_definition &function);
+
             /// The functions with a body that is not generic. The number of each one in the bytecode is its index in this list.
             static std::vector<const function_definition *> get_functions(program_structure &structure);
     };

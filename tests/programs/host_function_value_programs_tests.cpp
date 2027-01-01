@@ -207,7 +207,7 @@ namespace {
     }
 
     constexpr std::string_view declarations = R"(struct point { i32 x; i32 y; } struct large { i64[5] values; }
-struct handlers { ref func(i32) -> i32 first; owned ref func(string) -> string second; (ref func(i32) -> i32)[2] others; }
+@preserve struct handlers { ref func(i32) -> i32 first; owned ref func(string) -> string second; (ref func(i32) -> i32)[2] others; }
 struct pair_of_functions { ref func(i32) -> i32 first; ref func(i32) -> i32 second; }
 @external_host func apply(ref func(i32) -> i32 call, i32 number) -> i32;
 @external_host func apply_owned(owned ref func(i32) -> i32 call, i32 number) -> i32;

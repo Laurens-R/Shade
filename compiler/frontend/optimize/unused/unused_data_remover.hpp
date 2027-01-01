@@ -8,7 +8,7 @@
 #include <shared/bytecode/bytecode_program.hpp>
 
 namespace shade {
-    /// Removes the texts and signatures that no instruction uses. See /docs/compiler/optimizer.md#7-functions-without-a-use.
+    /// Removes the texts, variables of modules, signatures, rows of SIMD data and functions outside Shade that no instruction uses. A function with `@external_host` always stays. See /docs/compiler/optimizer.md#7-functions-without-a-use.
     class unused_data_remover {
         public:
             static void run(bytecode_program &program);

@@ -2,11 +2,16 @@
 // Created by Laurens Ruijtenberg on 23/12/2026.
 //
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
 #include <gtest/gtest.h>
 
+#include <runtime/reference.hpp>
+#include <runtime/runtime.hpp>
+
+#include "compiled_source.hpp"
 #include "run_source.hpp"
 
 TEST(constructor_programs, methods) {
@@ -172,4 +177,90 @@ TEST(constructor_programs, generic_struct_with_an_unused_constructor) {
     expect_exit_code(std::string(option) + "func main() { option<string> o = option<string>(\"x\"); exit o.n; }", 1);
     expect_exit_code(std::string(option) + "func main() { option<string> o; exit o.n; }", 7);
     expect_exit_code(std::string(option) + "struct holder { option<i32> o; } func main() { owned ref option<i32> o := new option(i32(5)); exit o.value + o.n; }", 6);
+}
+
+namespace {
+    /// The functions make values of `item` with constructors that assign some of its fields, also more than once.
+    constexpr std::string_view item_struct = R"(
+struct item {
+    i32 a = 4; u8 b; i64 c = 9; i32 d;
+    constructor() { a = 1; b = 2; c = 3; d = 4; }
+    constructor(i32 n) { c = i64(n); d = 5; }
+    constructor(i32 n, i32 k) { b = u8(a); a = n; d = a + i32(b); a = k; c += i64(a); }
+    constructor(const ref item other) { a = 7; d = other.a; a = 8; b = other.b; c = other.c + i64(a); }
+    func get() -> i32 { return a * 1000 + i32(b) * 100 + i32(c) * 10 + d; }
+}
+)";
+
+    /// The expression makes an `item` of which `get` gives the number. It is used in every place that can have one.
+    void expect_item(const std::string &arguments, const int32_t number) {
+        const auto source = std::string(item_struct) + "func check(ref item made) { if (made.get() != " + std::to_string(number) + ") { exit 1; } }\n";
+
+        //a local variable, also if the constructor is called with its final place
+        expect_exit_code(source + "func main() { item made = item(" + arguments + "); check(made); made = item(" + arguments + "); check(made); exit 2; }", 2);
+        //an element with a known and an unknown index
+        expect_exit_code(source + "func main() { item[4] items; for (i32 i = 0; i < 4; ++i) { items[i] = item(" + arguments + "); } items[2] = item(" + arguments + "); foreach (ref item made in items) { check(made); } exit 2; }", 2);
+        expect_exit_code(source + "func main() { owned item[] items := item[3]; items[1] = item(" + arguments + "); check(items[1]); exit 2; }", 2);
+        //an object
+        expect_exit_code(source + "func main() { owned ref item made := new item(" + arguments + "); check(made); exit 2; }", 2);
+        //a variable of the module
+        expect_exit_code(source + "item made = item(" + arguments + ");\ncheck(made);\nexit 2;", 2);
+    }
+}
+
+TEST(constructor_programs, constructor_that_assigns_all_fields) {
+    expect_item("", 1234);
+}
+
+TEST(constructor_programs, constructor_that_assigns_some_fields) {
+    expect_item("6", 4065);
+}
+
+TEST(constructor_programs, constructor_that_uses_other_fields) {
+    //b = 4, d = 3 + 4, a = 2 and c = 9 + 2
+    expect_item("3, 2", 2000 + 400 + 110 + 7);
+}
+
+TEST(constructor_programs, constructor_that_reads_another_value) {
+    //d = 1, a = 8, b = 2 and c = 3 + 8
+    expect_item("item()", 8000 + 200 + 110 + 1);
+}
+
+//the value that is written first is read through another reference to the same object
+TEST(constructor_programs, fields_that_are_written_again_through_another_reference) {
+    expect_exit_code(std::string(item_struct) + R"(
+func change(ref item first, ref item second) -> i32 { first.a = 10; second.a = 20; i32 result = first.a; first.a = 30; return result + second.a; }
+func main() { item one; item two; exit change(one, one) * 2 + change(one, two); })", 130);
+}
+
+namespace {
+    int32_t *watched_field = nullptr;
+
+    void watch(const shade::reference<int32_t> field) {
+        watched_field = field.get();
+    }
+}
+
+//a write that is not overwritten because of an error must stay
+TEST(constructor_programs, host_sees_the_first_value_after_an_error) {
+    for (const std::string_view place : {"this.a", "object.a", "list[index].a"}) {
+        for (const bool is_debug_build : {true, false}) {
+            for (const int32_t divisor : {0, 5}) {
+                SCOPED_TRACE(testing::Message() << place << " with " << divisor << (is_debug_build ? " in a debug build" : " in a release build"));
+                shade::runtime runtime;
+                runtime.add_function<&watch>("watch");
+                const auto field = std::string(place);
+                const auto statements = "watch(" + field + "); " + field + " = 3; i32 b = 10 / divisor; " + field + " = 4 + b;";
+                const auto source = "@external_host func watch(ref i32 field);\n"
+                    "struct item { i32 a = 1; constructor() { } constructor(i32 divisor) { " + (place == "this.a" ? statements : "") + " } }\n"
+                    "func change(ref item object, item[] list, i32 index, i32 divisor) { " + (place == "this.a" ? "" : statements) + " }\n"
+                    "owned item[] items := item[3];\nowned ref item kept := null;\n"
+                    "change(items[1], items, 1, " + std::to_string(divisor) + ");\nkept := new item(" + std::to_string(divisor) + ");";
+                ASSERT_TRUE(runtime.load(compile_source(source, is_debug_build)).has_value());
+
+                EXPECT_EQ(runtime.run().has_value(), divisor != 0);
+                EXPECT_EQ(*watched_field, divisor != 0 ? 6 : 3);
+            }
+        }
+    }
 }

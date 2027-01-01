@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <type_traits>
 #include <typeindex>
 #include <typeinfo>
@@ -24,6 +25,7 @@ namespace shade {
     class owned_reference;
     class runtime;
     class runtime_string;
+    struct struct_description;
 
     /// What the destructors of the owned types do. Nothing gives an error: if a destructor in Shade ends the program, the next call of the host throws that. See /docs/runtime/external-functions.md#creating-and-releasing.
     class value_release {
@@ -53,7 +55,7 @@ namespace shade {
 
             static bool needs_release(const runtime &owner, std::type_index type);
             /// Runs one of the functions that release something, for a struct that needs a release.
-            static void run_steps(runtime &owner, function_number release_function, const void *address, std::type_index type) noexcept;
+            static void run_steps(runtime &owner, const std::optional<function_number> &release_function, const void *address, std::type_index type) noexcept;
             static void release_struct(const void *address, std::type_index type) noexcept;
             static void release_struct_value(runtime &owner, const void *address, std::type_index type) noexcept;
             static void free_block(const void *address) noexcept;
@@ -91,6 +93,9 @@ namespace shade {
             }
 
         public:
+            /// Whether the program still has what the host needs to release the struct. A release build removes it if the program never exchanges the struct with the host. See /docs/runtime/host-interface.md#what-a-release-build-removes.
+            [[nodiscard]] static bool can_release_struct(const runtime &owner, const struct_description &description);
+
             /// Subtracts one string from the count of the text, which must not be null. The last one gives back its memory. This never happens for a literal, which has no block.
             static void release_text(uint64_t address) noexcept;
 

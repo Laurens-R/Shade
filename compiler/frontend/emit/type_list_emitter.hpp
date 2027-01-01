@@ -10,12 +10,13 @@
 namespace shade {
     struct bytecode_program;
     struct type_definition;
+    class preserved_definitions;
     class program_structure;
 
     /// Describes the structs and enums of the source for the host. See /docs/compiler/code-generation/structs-and-references.md#types-in-the-bytecode.
     class type_list_emitter {
         private:
-            static void add_struct(const type_definition &type, bytecode_program &program);
+            static void add_struct(const type_definition &type, const preserved_definitions &preserved, bytecode_program &program);
             static void add_enum(const type_definition &type, bytecode_program &program);
 
             /// Whether the type is a template, or the struct of a lambda, which has no name in the source.
@@ -25,7 +26,7 @@ namespace shade {
             /// In the order in which the program has them.
             static std::vector<type_definition *> get_structs(program_structure &structure);
 
-            static void emit(program_structure &structure, bytecode_program &program);
+            static void emit(program_structure &structure, const preserved_definitions &preserved, bytecode_program &program);
     };
 } // shade
 

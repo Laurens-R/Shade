@@ -29,9 +29,9 @@ namespace {
     }
 }
 
-//the example in /docs/compiler/optimizer.md. Nothing calls the function, but it stays because the host can.
+//the example in /docs/compiler/optimizer.md. Nothing calls the function, but it is preserved.
 TEST(bytecode_optimizer, example_of_the_design) {
-    EXPECT_EQ(optimize("func sum(i32 n) -> i32 {\n    i32 total = 0;\n\n    while (n > 0) {\n        total += n;\n        n--;\n    }\n\n    return total;\n}", "sum"), R"(
+    EXPECT_EQ(optimize("@preserve func sum(i32 n) -> i32 {\n    i32 total = 0;\n\n    while (n > 0) {\n        total += n;\n        n--;\n    }\n\n    return total;\n}", "sum"), R"(
 
   block 0 (%0: i32):
     %1 = constant i32 0
@@ -62,12 +62,12 @@ TEST(bytecode_optimizer, choice_without_a_branch) {
     return %3
 )";
 
-    EXPECT_EQ(optimize("func largest(f64 a, f64 b) -> f64 { return a > b ? a : b; }", "largest"), expected);
-    EXPECT_EQ(optimize("func largest(f64 a, f64 b) -> f64 { f64 result = b; if (a > b) { result = a; } return result; }", "largest"), expected);
+    EXPECT_EQ(optimize("@preserve func largest(f64 a, f64 b) -> f64 { return a > b ? a : b; }", "largest"), expected);
+    EXPECT_EQ(optimize("@preserve func largest(f64 a, f64 b) -> f64 { f64 result = b; if (a > b) { result = a; } return result; }", "largest"), expected);
 }
 
 TEST(bytecode_optimizer, choices_after_each_other) {
-    EXPECT_EQ(optimize("func limit(i32 a, i32 low, i32 high) -> i32 { i32 result = a < low ? low : a; return high < result ? high : result; }", "limit"), R"(
+    EXPECT_EQ(optimize("@preserve func limit(i32 a, i32 low, i32 high) -> i32 { i32 result = a < low ? low : a; return high < result ? high : result; }", "limit"), R"(
 
   block 0 (%0: i32, %1: i32, %2: i32):
     %3 = less_signed i32 %0, %1
@@ -98,7 +98,7 @@ TEST(bytecode_optimizer, only_in_a_release_build) {
 }
 
 TEST(bytecode_optimizer, simd_value_of_which_elements_are_assigned) {
-    EXPECT_EQ(optimize("func test(i32 x) -> i32 { simd128<i32> v = simd128<i32>(x); v[1] = 5; v[3] += x; return simd_sum(v); }", "test"), R"(
+    EXPECT_EQ(optimize("@preserve func test(i32 x) -> i32 { simd128<i32> v = simd128<i32>(x); v[1] = 5; v[3] += x; return simd_sum(v); }", "test"), R"(
 
   block 0 (%0: i32):
     %1 = simd_splat i32x4 %0
@@ -114,7 +114,7 @@ TEST(bytecode_optimizer, simd_value_of_which_elements_are_assigned) {
 
 //an element with another index is read from a slot that only exists for that
 TEST(bytecode_optimizer, simd_value_of_which_any_element_is_read) {
-    EXPECT_EQ(optimize("func test(i32 x, i64 i) -> i32 { simd128<i32> v = simd128<i32>(x);\nv[1] = 5; return v[i]; }", "test"), R"(
+    EXPECT_EQ(optimize("@preserve func test(i32 x, i64 i) -> i32 { simd128<i32> v = simd128<i32>(x);\nv[1] = 5; return v[i]; }", "test"), R"(
   slot 0: size 16, alignment 16
 
   block 0 (%0: i32, %1: i64):
@@ -133,14 +133,14 @@ TEST(bytecode_optimizer, simd_value_of_which_any_element_is_read) {
 
 TEST(bytecode_optimizer, simd_value_with_a_reference_stays_on_the_stack) {
     //a function that calls itself is not put at the place of its call
-    const auto text = optimize("func other(ref simd128<i32> v) { if (v[0] > 0) { v[0] -= 1; other(v); } } func test(i32 x) -> i32 { simd128<i32> v = simd128<i32>(x); v[1] = 5; other(v); return simd_sum(v); }", "test");
+    const auto text = optimize("func other(ref simd128<i32> v) { if (v[0] > 0) { v[0] -= 1; other(v); } } @preserve func test(i32 x) -> i32 { simd128<i32> v = simd128<i32>(x); v[1] = 5; other(v); return simd_sum(v); }", "test");
     EXPECT_NE(text.find("slot 0: size 16"), std::string::npos) << text;
     EXPECT_EQ(text.find("simd_insert"), std::string::npos) << text;
 }
 
 //see /docs/compiler/code-generation/simd.md#calculating-with-arrays
 TEST(bytecode_optimizer, calculation_with_arrays) {
-    EXPECT_EQ(optimize("simd128<f32>[] items; func test(f32 factor) {\nitems *= factor; }", "test"), R"(
+    EXPECT_EQ(optimize("simd128<f32>[] items; @preserve func test(f32 factor) {\nitems *= factor; }", "test"), R"(
 
   block 0 (%0: f32):
     %1 = variable_address 0
@@ -167,7 +167,7 @@ TEST(bytecode_optimizer, calculation_with_arrays) {
   block 3:
     return
 )");
-    EXPECT_EQ(optimize("simd128<f32>[4] a; simd128<f32>[4] b; func test() {\na = a * b + a; }", "test"), R"(
+    EXPECT_EQ(optimize("simd128<f32>[4] a; simd128<f32>[4] b; @preserve func test() {\na = a * b + a; }", "test"), R"(
 
   block 0:
     %0 = variable_address 0
@@ -195,4 +195,134 @@ TEST(bytecode_optimizer, calculation_with_arrays) {
   block 3:
     return
 )");
+}
+
+//the constructor in /docs/compiler/optimizer.md#stores-that-are-overwritten, as a function and at the place of its call
+TEST(bytecode_optimizer, constructor_writes_each_field_once) {
+    const std::string_view source = R"(struct color_rgba {
+    u8 r; u8 g; u8 b; u8 a;
+
+    @macro
+    constructor() {
+        r = 0;
+        g = 0;
+        b = 0;
+        a = 0;
+    }
+}
+@preserve func make(ref color_rgba[4] items, i64 index) {
+items[index] = color_rgba(); }
+@preserve func make_object() -> owned ref color_rgba {
+return new color_rgba(); })";
+
+    EXPECT_EQ(optimize(source, "color_rgba::constructor"), R"(
+
+  block 0 (%0: address):
+    %1 = constant i8 0
+    %2 = offset_address %0, 1
+    %3 = offset_address %0, 2
+    %4 = offset_address %0, 3
+    store i8 %0, 0, %1
+    store i8 %2, 0, %1
+    store i8 %3, 0, %1
+    store i8 %4, 0, %1
+    return
+)");
+    EXPECT_EQ(optimize(source, "make_object"), R"(
+
+  block 0:
+    %0 = constant i64 4
+    %1 = call_runtime allocate, %0 at 0:15
+    %2 = constant address 0
+    %3 = not_equal address %1, %2
+    branch %3, block 1, block 2
+
+  block 1:
+    %4 = constant i8 0
+    %5 = offset_address %1, 1
+    %6 = offset_address %1, 2
+    %7 = offset_address %1, 3
+    store i8 %1, 0, %4
+    store i8 %5, 0, %4
+    store i8 %6, 0, %4
+    store i8 %7, 0, %4
+    jump block 2
+
+  block 2:
+    return %1, %0
+)");
+}
+
+//the second check, the `load` and the call disappear before the writes are compared
+TEST(bytecode_optimizer, overwritten_store_after_the_other_passes) {
+    EXPECT_EQ(optimize("@preserve func test(ref i32 value) {\nvalue = 1;\nvalue = 2; }", "test"), R"(
+
+  block 0 (%0: address, %1: i64):
+    check_null %0 at 0:2
+    %2 = constant i32 2
+    store i32 %0, 0, %2
+    return
+)");
+    EXPECT_EQ(optimize("@preserve func test(ref i32 value, i32 number) -> i32 {\nvalue = number; i32 old = value; value = 2; return old; }", "test"), R"(
+
+  block 0 (%0: address, %1: i64, %2: i32):
+    check_null %0 at 0:2
+    %3 = constant i32 2
+    store i32 %0, 0, %3
+    return %2
+)");
+    EXPECT_EQ(optimize("func get() -> i32 { return 2; } @preserve func test(ref i32 value) {\nvalue = 1; value = get(); }", "test"), R"(
+
+  block 0 (%0: address, %1: i64):
+    check_null %0 at 0:2
+    %2 = constant i32 2
+    store i32 %0, 0, %2
+    return
+)");
+}
+
+//the slot of `first` disappears with its writes, because only the copy that is removed reads it
+TEST(bytecode_optimizer, slot_that_is_only_read_by_an_overwritten_copy) {
+    EXPECT_EQ(optimize("struct pair { i64 a; i64 b; } @preserve func test(i64 n) -> pair { pair first = { a = n, b = 1 }; pair second = { a = 2, b = n }; pair result = first; result = second; return result; }", "test"), R"(
+  slot 0: size 16, alignment 8
+  slot 1: size 16, alignment 8
+
+  block 0 (%0: address, %1: i64):
+    %2 = slot_address 0
+    %3 = constant i64 2
+    store i64 %2, 0, %3
+    %4 = offset_address %2, 8
+    store i64 %4, 0, %1
+    %5 = slot_address 1
+    %6 = constant i64 16
+    copy_memory %5, %2, %6
+    copy_memory %0, %5, %6
+    return
+)");
+}
+
+//the function is too large for two calls and small enough for one, so the call is only replaced because the other one is gone before the first pass
+TEST(bytecode_optimizer, call_in_a_function_without_a_use) {
+    std::string source = "func large(i32 n) -> i32 { ";
+
+    for (int count = 0; count < 20; ++count) {
+        source += "n = n * 3 + n / (n + 1); ";
+    }
+
+    source += "return n; } i32 a = large(1); ";
+
+    EXPECT_EQ(optimize(source + "func unused() -> i32 { return large(2); }", "large"), "");
+    EXPECT_NE(optimize(source + "i32 b = large(2);", "large"), "");
+}
+
+TEST(bytecode_optimizer, preserved_functions_without_a_call_that_is_left) {
+    //both calls are replaced
+    const std::string statements = " i32 a = small(1); i32 b = add(1);";
+    const std::string small = "func small(i32 a) -> i32 { return a + 1; } ";
+    const std::string macro = "@macro func add(i32 a) -> i32 { return a + 2; } ";
+
+    EXPECT_EQ(optimize(small + macro + statements, "small"), "");
+    EXPECT_EQ(optimize(small + macro + statements, "add"), "");
+    EXPECT_NE(optimize("@preserve " + small + macro + statements, "small"), "");
+    EXPECT_NE(optimize(small + "@preserve " + macro + statements, "add"), "");
 }

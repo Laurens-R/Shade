@@ -39,6 +39,8 @@ There is one `.cpp` and `.hpp` for each domain. `main.cpp` contains the list of 
 
 The source is generated, so that it can have any size. It consists of modules with the same content but other names. Each of them has structs, methods, an enum, generic code, loops, lambdas, owned objects, arrays, and calls to the module before it. The complete source has about 50,000 lines.
 
+At the end, the source calls one function of each module. Otherwise, a release build would [remove](optimizer.md#7-functions-without-a-use) nearly everything, and the measurement would be of an empty program.
+
 ### Kinds of programs
 
 One average hides which kind of code is slow. The steps after the code analysis are therefore also measured with programs of about 10,000 lines that each consist of one kind of code:
@@ -83,6 +85,10 @@ Most code of the large program runs once, so a large part of its time is not the
 Four of them do the same [calculation](../language/types/simd.md) with an array of 1024 numbers: one number at a time, with `simd128`, with `simd256`, and as a calculation with arrays. They show how much faster SIMD makes a loop.
 
 Three others do that calculation with an array of 256 points of four numbers: with four separate fields, with an [alias](../language/types/aliases.md) of `simd128<f32>`, and with a method of that alias. The method must take about as long as the operators, because its `this` is only a reference until its code replaces the call.
+
+Two programs write fields that a constructor then assigns again: an array of colors that gets new values, and objects with many fields that are made with `new`. They show what [overwritten stores](optimizer.md#stores-that-are-overwritten) cost.
+
+Each program gets a preserved function that returns its result. Without it, nothing would read the result, and the optimizer would remove the calculation.
 
 ### Requirements
 

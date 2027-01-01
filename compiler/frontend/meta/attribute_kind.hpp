@@ -16,6 +16,7 @@ namespace shade {
         external_host,
         external_c,
         macro,
+        preserve,
         alias
     };
 

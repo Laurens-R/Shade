@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.3)
-project(shade VERSION 0.2.0)
+project(shade VERSION 0.3.0)
 
 set(CMAKE_CXX_STANDARD 26)
 
@@ -112,6 +112,8 @@ SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/bytecode/external_function_verifier.hpp
         shared/bytecode/external_library.hpp
         shared/bytecode/code_place.hpp
+        shared/bytecode/declared_type.cpp
+        shared/bytecode/declared_type.hpp
         shared/bytecode/field_description.hpp
         shared/bytecode/function_declaration.hpp
         shared/bytecode/function_builder.cpp
@@ -252,6 +254,7 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/parser/parsing/attributes/external_host_attribute.hpp
         compiler/frontend/parser/parsing/attributes/macro_attribute.cpp
         compiler/frontend/parser/parsing/attributes/macro_attribute.hpp
+        compiler/frontend/parser/parsing/attributes/preserve_attribute.hpp
         compiler/frontend/parser/parsing/struct_parser.cpp
         compiler/frontend/parser/parsing/struct_parser.hpp
         compiler/frontend/parser/parsing/typed_declaration_parser.cpp
@@ -363,6 +366,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/emit/type_translator.hpp
         compiler/frontend/emit/temporary_places.cpp
         compiler/frontend/emit/temporary_places.hpp
+        compiler/frontend/emit/preserved_definitions.cpp
+        compiler/frontend/emit/preserved_definitions.hpp
         compiler/frontend/emit/type_list_emitter.cpp
         compiler/frontend/emit/type_list_emitter.hpp
         compiler/frontend/emit/assignments/array_copy_emitter.cpp
@@ -611,6 +616,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/optimize/instruction_removals.cpp
         compiler/frontend/optimize/instruction_removals.hpp
         compiler/frontend/optimize/joined_comparison.hpp
+        compiler/frontend/optimize/memory_places.cpp
+        compiler/frontend/optimize/memory_places.hpp
         compiler/frontend/optimize/register_definitions.cpp
         compiler/frontend/optimize/register_definitions.hpp
         compiler/frontend/optimize/register_replacements.cpp
@@ -629,6 +636,14 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/optimize/repeated/repetition_remover.hpp
         compiler/frontend/optimize/texts/text_count_remover.cpp
         compiler/frontend/optimize/texts/text_count_remover.hpp
+        compiler/frontend/optimize/unused/exchanged_types.cpp
+        compiler/frontend/optimize/unused/exchanged_types.hpp
+        compiler/frontend/optimize/unused/needed_parts.cpp
+        compiler/frontend/optimize/unused/needed_parts.hpp
+        compiler/frontend/optimize/unused/overwritten_store_remover.cpp
+        compiler/frontend/optimize/unused/overwritten_store_remover.hpp
+        compiler/frontend/optimize/unused/read_places.cpp
+        compiler/frontend/optimize/unused/read_places.hpp
         compiler/frontend/optimize/unused/unused_code_remover.cpp
         compiler/frontend/optimize/unused/unused_code_remover.hpp
         compiler/frontend/optimize/unused/unused_data_remover.cpp
@@ -637,6 +652,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/optimize/unused/unused_function_remover.hpp
         compiler/frontend/optimize/unused/unused_slot_remover.cpp
         compiler/frontend/optimize/unused/unused_slot_remover.hpp
+        compiler/frontend/optimize/unused/unused_variable_remover.cpp
+        compiler/frontend/optimize/unused/unused_variable_remover.hpp
         compiler/frontend/optimize/values/address_simplifier.cpp
         compiler/frontend/optimize/values/address_simplifier.hpp
         compiler/frontend/optimize/values/constant_calculator.cpp
@@ -1133,6 +1150,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/optimize/calls/call_replacer_tests.cpp
         tests/optimize/function_rewriter_tests.cpp
         tests/optimize/instruction_removals_tests.cpp
+        tests/optimize/memory_places_tests.cpp
         tests/optimize/optimized_function.hpp
         tests/optimize/register_definitions_tests.cpp
         tests/optimize/register_replacements_tests.cpp
@@ -1143,10 +1161,13 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/optimize/repeated/repeated_check_remover_tests.cpp
         tests/optimize/repeated/repeated_code.hpp
         tests/optimize/texts/text_count_remover_tests.cpp
+        tests/optimize/unused/exchanged_types_tests.cpp
+        tests/optimize/unused/overwritten_store_remover_tests.cpp
         tests/optimize/unused/unused_code_remover_tests.cpp
         tests/optimize/unused/unused_data_remover_tests.cpp
         tests/optimize/unused/unused_function_remover_tests.cpp
         tests/optimize/unused/unused_slot_remover_tests.cpp
+        tests/optimize/unused/unused_variable_remover_tests.cpp
         tests/optimize/values/address_simplifier_tests.cpp
         tests/optimize/values/constant_calculator_tests.cpp
         tests/optimize/values/known_call_simplifier_tests.cpp
@@ -1176,6 +1197,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/runtime/memory/memory_manager_tests.cpp
         tests/runtime/loaded_program.hpp
         tests/runtime/object_creator_tests.cpp
+        tests/runtime/removed_functions_tests.cpp
         tests/runtime/counted_token.hpp
         tests/runtime/function_creator_tests.cpp
         tests/runtime/function_type_differences_tests.cpp
@@ -1314,6 +1336,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/bytecode/bytecode_verifier_tests.cpp
         tests/bytecode/external_function_verifier_tests.cpp
         tests/bytecode/function_builder_tests.cpp
+        tests/bytecode/declared_type_tests.cpp
         tests/bytecode/host_function_verifier_tests.cpp
         tests/bytecode/instruction_verifier_tests.cpp
         tests/bytecode/reachable_blocks_tests.cpp
@@ -1381,6 +1404,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/emit/text_count_emitter_tests.cpp
         tests/emit/text_emitter_tests.cpp
         tests/emit/text_join_emitter_tests.cpp
+        tests/emit/preserved_definitions_tests.cpp
         tests/emit/type_list_emitter_tests.cpp
         tests/emit/variable_emitter_tests.cpp
         tests/lexer/lexer_tests.cpp
@@ -1457,6 +1481,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/attributes/attribute_parser_tests.cpp
         tests/parser/attributes/attribute_target_tests.cpp
         tests/parser/attributes/macro_attribute_tests.cpp
+        tests/parser/attributes/preserve_attribute_tests.cpp
         tests/parser/inferred_type_tests.cpp
         tests/parser/definition_error_tests.cpp
         tests/analysis/analyzed_source.hpp

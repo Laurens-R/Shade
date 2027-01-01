@@ -5,6 +5,7 @@
 #ifndef SHADE_RANDOM_PROGRAM_HPP
 #define SHADE_RANDOM_PROGRAM_HPP
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -39,6 +40,18 @@ class random_program {
             value_kind kind = value_kind::i32;
             /// A variable that a loop needs to end is never changed.
             bool can_change = true;
+        };
+
+        struct field {
+            std::string_view name;
+            value_kind kind = value_kind::i32;
+        };
+
+        static constexpr std::array p_pixel_fields = {
+            field{.name = "red", .kind = value_kind::i32},
+            field{.name = "green", .kind = value_kind::u8},
+            field{.name = "blue", .kind = value_kind::i64},
+            field{.name = "alpha", .kind = value_kind::f64}
         };
 
         /// Each array has the same number of elements, so that an index can be kept within its bounds.
@@ -181,6 +194,18 @@ class random_program {
         void add_small_function(size_t number);
 
         void add_dense_function(size_t number);
+
+        /// The fields of a `pixel` with this in front of their names, such as `a.`
+        static std::vector<variable> create_pixel_fields(const std::string &start);
+
+        /// Assigns a few of the places again and again, sometimes with a check, a call or an `if` in between. The places can have different kinds.
+        void add_field_statements(const std::vector<variable> &places);
+
+        /// The struct `pixel`, with a constructor that assigns some of its fields, and a function that changes two of them, which can be the same one.
+        void add_pixel_definitions();
+
+        /// Makes a `pixel` as a variable, as an element of an array or with `new`, or changes two elements.
+        void add_pixel();
 
         void add_function(const function &made);
 

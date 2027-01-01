@@ -54,6 +54,8 @@ namespace shade {
         bool reports_at_caller = false;
         /// Whether the function has the attribute `@macro`. Only the optimizer uses it, see /docs/compiler/optimizer.md#macros.
         bool is_macro = false;
+        /// Whether a release build must keep the function, because it or something that uses it has the attribute `@preserve`. Only the optimizer uses it, see /docs/compiler/optimizer.md#7-functions-without-a-use.
+        bool is_preserved = false;
 
         bool operator==(const bytecode_function &) const = default;
 

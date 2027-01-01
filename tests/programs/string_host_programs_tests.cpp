@@ -202,7 +202,7 @@ TEST(string_host_programs, structs) {
 }
 
 TEST(string_host_programs, call_of_the_program_inside_a_call_of_the_host) {
-    expect_checks("string s = create(1); check(call_program(\"join\", s) == \"text 1own\"); check(call_program(\"again\", s) == \"text 1ownown\"); check(s == \"text 1\");", 3, "func join(string a, string b) -> string { return a + b; } func again(string a, string b) -> string { return call_program(\"join\", a + b); }");
+    expect_checks("string s = create(1); check(call_program(\"join\", s) == \"text 1own\"); check(call_program(\"again\", s) == \"text 1ownown\"); check(s == \"text 1\");", 3, "@preserve func join(string a, string b) -> string { return a + b; } @preserve func again(string a, string b) -> string { return call_program(\"join\", a + b); }");
 }
 
 TEST(string_host_programs, exception_of_the_host) {
@@ -213,6 +213,6 @@ TEST(string_host_programs, exception_of_the_host) {
 
 TEST(string_host_programs, end_of_the_program_inside_a_call_of_the_host) {
     //from then on nothing is released: the text that the host made, the argument, and the text of `stop`
-    expect_result("func stop(string a, string b) -> string { string c = a + b; exit 7; }\nkeep(create(1)); call_program(\"stop\", create(2));", "exit code 7", 4);
-    expect_result("func stop(string a, string b) -> string { i32 zero = 0; return a + (1 / zero); } call_program(\"stop\", create(2));", "main.shade:29: An integer is divided by zero.", 2);
+    expect_result("@preserve func stop(string a, string b) -> string { string c = a + b; exit 7; }\nkeep(create(1)); call_program(\"stop\", create(2));", "exit code 7", 4);
+    expect_result("@preserve func stop(string a, string b) -> string { i32 zero = 0; return a + (1 / zero); } call_program(\"stop\", create(2));", "main.shade:29: An integer is divided by zero.", 2);
 }

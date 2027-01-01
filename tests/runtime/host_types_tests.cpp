@@ -214,11 +214,11 @@ TEST(host_types, functions_of_the_program) {
     add_types(runtime);
     ASSERT_EQ(load(runtime, std::string(types) + R"(
 point stored;
-func turn(point p, i8 factor) -> point { p.x *= i32(factor); return { x = p.y, y = p.x }; }
-func next(color c) -> color { return c == color::red ? color::green : color::red; }
-func find(ref point p, bool other) -> ref point { if (other) { return stored; } return p; }
-func get_all(large a) -> i64[5] { a.values[0] = 9; return a.values; }
-func get_first(const ptr i32 a) -> i32 { return a[0]; }
+@preserve func turn(point p, i8 factor) -> point { p.x *= i32(factor); return { x = p.y, y = p.x }; }
+@preserve func next(color c) -> color { return c == color::red ? color::green : color::red; }
+@preserve func find(ref point p, bool other) -> ref point { if (other) { return stored; } return p; }
+@preserve func get_all(large a) -> i64[5] { a.values[0] = 9; return a.values; }
+@preserve func get_first(const ptr i32 a) -> i32 { return a[0]; }
 )"), "");
     ASSERT_EQ(runtime.run().value(), 0);
 
@@ -363,7 +363,7 @@ TEST(host_types, alignment) {
 }
 
 TEST(host_types, struct_that_must_be_released) {
-    const std::string source = "struct point { i32 x; i32 y; destructor() { } } @external_host\nfunc use(point a, ref point b) -> point[2]; func get(point a) { }";
+    const std::string source = "struct point { i32 x; i32 y; destructor() { } } @external_host\nfunc use(point a, ref point b) -> point[2]; @preserve func get(point a) { }";
     const auto get_error = [](const std::string &type) { return describe(load_error_kind::struct_is_different, "use", "The function `use` of the host passes the type `" + type + "`. It must be released, so the host must use a `shade::value` for it."); };
 
     runtime runtime;
@@ -378,7 +378,7 @@ TEST(host_types, struct_that_must_be_released) {
 
     shade::runtime correct;
     correct.add_struct<point>("point").field<&point::x>("x").field<&point::y>("y");
-    ASSERT_EQ(load(correct, "struct point { i32 x; i32 y; destructor() { } } func get(point a) { }"), "");
+    ASSERT_EQ(load(correct, "struct point { i32 x; i32 y; destructor() { } } @preserve func get(point a) { }"), "");
     EXPECT_FALSE(correct.find_function<void(point)>("get"));
     EXPECT_TRUE(correct.find_function<void(shade::value<point>)>("get"));
 }
@@ -419,7 +419,7 @@ TEST(host_types, fixed_array_that_must_be_released) {
 
     runtime runtime;
     runtime.add_struct<point>("point").field<&point::x>("x").field<&point::y>("y");
-    ASSERT_EQ(load(runtime, std::string(released) + "func get(point[2] a) { } func get_numbers(i32[2] a) { }"), "");
+    ASSERT_EQ(load(runtime, std::string(released) + "@preserve func get(point[2] a) { } @preserve func get_numbers(i32[2] a) { }"), "");
     EXPECT_TRUE(runtime.find_function<void(value<std::array<point, 2>>)>("get"));
     EXPECT_FALSE((runtime.find_function<void(std::array<point, 2>)>("get")));
     EXPECT_FALSE((runtime.find_function<void(value<std::array<point, 3>>)>("get")));
@@ -435,12 +435,12 @@ TEST(host_types, names_of_arrays) {
     runtime.add_struct<point>("point").field<&point::x>("x").field<&point::y>("y");
     ASSERT_EQ(load(runtime, R"(
 struct point { i32 x; i32 y; }
-func a(i32[] a, const i32[] b, owned i32[] c, owned const i32[] d) { }
-func b(ref point[] a, const ref point[] b, owned ref point[] c) { }
-func c(owned (ref point)[] a, owned (const ref point)[] b, owned (ptr i32)[] c) { }
-func d(i32[][] a, owned i32[][] b, owned const i32[][] c, i32[][2] d, const i32[2][] e) { }
-func e(const ref point[2] a, ptr point[] b, owned ref point[2][] c) { }
-func f(owned ref point a) -> owned ref point[] { return null; }
+@preserve func a(i32[] a, const i32[] b, owned i32[] c, owned const i32[] d) { }
+@preserve func b(ref point[] a, const ref point[] b, owned ref point[] c) { }
+@preserve func c(owned (ref point)[] a, owned (const ref point)[] b, owned (ptr i32)[] c) { }
+@preserve func d(i32[][] a, owned i32[][] b, owned const i32[][] c, i32[][2] d, const i32[2][] e) { }
+@preserve func e(const ref point[2] a, ptr point[] b, owned ref point[2][] c) { }
+@preserve func f(owned ref point a) -> owned ref point[] { return null; }
 )"), "");
     EXPECT_TRUE((runtime.find_function<void(array<int32_t>, array<const int32_t>, owned_array<int32_t>, owned_array<const int32_t>)>("a")));
     EXPECT_TRUE((runtime.find_function<void(array<reference<point>>, array<reference<const point>>, owned_array<owned_reference<point>>)>("b")));

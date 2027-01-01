@@ -125,8 +125,10 @@ TEST(compiler, errors_of_the_previous_program_are_gone) {
 }
 
 TEST(compiler, macro_that_is_still_called) {
-    expect_warnings(std::format("{}\nfunc f() -> i32 {{\n    return large(1);\n}}", large_macro), std::format("main.shade:3:0 {}\n", stack_warning));
+    expect_warnings(std::format("{}\n@preserve func f() -> i32 {{\n    return large(1);\n}}", large_macro), std::format("main.shade:3:0 {}\n", stack_warning));
     expect_warnings("@macro func small(i32 i) -> i32 { return i + 1; }\nexit small(1) + small(2);", "");
+    //nothing uses the function around the call, so it is not in the program
+    expect_warnings(std::format("{}\nfunc f() -> i32 {{\n    return large(1);\n}}", large_macro), "");
 }
 
 //through a lambda that is called at once, which the code analysis allows
@@ -143,6 +145,8 @@ TEST(compiler, macros_that_become_too_large) {
         source += std::format("@macro func f{0}(i32 i) -> i32 {{ return f{1}(i) + f{1}(i + {0}); }}\n", level, level - 1);
     }
 
+    source += "exit f16(1);";
+
     compiler compiler;
     EXPECT_TRUE(compiler.compile_from_source(shade::cstring(source), {.source_name = "main.shade"}));
     ASSERT_FALSE(compiler.get_warnings().empty());
@@ -156,7 +160,7 @@ TEST(compiler, one_warning_for_each_place) {
 
 //its line in the bytecode is the closing `}` of the constructor around it, as for an error at runtime
 TEST(compiler, warning_for_a_constructor_of_a_field) {
-    expect_warnings("struct part { i32 a; @macro constructor() { i32[2000] x; x[a + 1] = 1; a = x[a + 2]; } }\nstruct whole {\n    part p;\n\n    constructor(i32 i) {\n    }\n}",
+    expect_warnings("struct part { i32 a; @macro constructor() { i32[2000] x; x[a + 1] = 1; a = x[a + 2]; } }\n@preserve struct whole {\n    part p;\n\n    constructor(i32 i) {\n    }\n}",
                     "main.shade:6:0 This call of the macro `part::constructor` was not replaced by its code, because the macros in this function would need more than 4096 bytes of the stack.\n");
 }
 
@@ -167,14 +171,14 @@ TEST(compiler, no_warning_for_a_call_of_the_compiler) {
 
 TEST(compiler, macro_with_the_slots_of_the_function) {
     constexpr size_t maximum = shade::limits::maximum_replacing_stack_size;
-    expect_warnings(std::format("@macro func small(i32 i) -> i32 {{ i32[500] x; x[i] = 1; return x[i + 1]; }}\nfunc f(i32 i) -> i32 {{\n    u8[{}] a;\n    a[i] = 1;\n    return small(i) + a[i];\n}}", maximum - 1000),
+    expect_warnings(std::format("@macro func small(i32 i) -> i32 {{ i32[500] x; x[i] = 1; return x[i + 1]; }}\n@preserve func f(i32 i) -> i32 {{\n    u8[{}] a;\n    a[i] = 1;\n    return small(i) + a[i];\n}}", maximum - 1000),
                     std::format("main.shade:5:0 This call of the macro `small` was not replaced by its code, because the function around it would need more than {} bytes of the stack.\n", maximum));
 }
 
 TEST(compiler, warnings_in_several_files) {
     const source_folder folder;
-    folder.add("main.shade", std::format("{}\nfunc a() -> i32 {{ return large(1); }}\nimport \"other.shade\";\nfunc b() -> i32 {{ return large(2); }}", large_macro));
-    folder.add("other.shade", "\n\nfunc c() -> i32 {\n    return large(3);\n}");
+    folder.add("main.shade", std::format("{}\n@preserve func a() -> i32 {{ return large(1); }}\nimport \"other.shade\";\n@preserve func b() -> i32 {{ return large(2); }}", large_macro));
+    folder.add("other.shade", "\n\n@preserve func c() -> i32 {\n    return large(3);\n}");
 
     compiler compiler;
     EXPECT_TRUE(compiler.compile_from_path(folder.get_text("main.shade")));

@@ -1,6 +1,6 @@
 # Vectors
 
-The structs for vectors are in `vec2f.shade`, in the module `std::math`. Everything is written in Shade. The functions of [`math.shade`](math.md) are used where needed, and that file is imported.
+The structs for vectors are in the module `std::math`: [`vec2f`](#vec2f) in `vec2f.shade`, and [`vec4f`](#vec4f) in `vec4f.shade`. Everything is written in Shade. The functions of [`math.shade`](math.md) are used where needed, and that file is imported. A program can import both files.
 
 ## `vec2f`
 
@@ -80,6 +80,72 @@ The functions `min(a, b)`, `max(a, b)`, `clamp(v, lower, upper)`, `abs(v)`, `flo
 |---|---|
 | `v.equals(other)` | whether x and y are exactly equal |
 | `v.is_near(other, f32 distance)` | whether the distance is at most this much. Better after a calculation, because that can round. |
+
+## `vec4f`
+
+```shade
+@alias(simd128<f32>)
+struct vec4f {
+    f32 x;
+    f32 y;
+    f32 z;
+    f32 w;
+}
+```
+
+A `vec4f` is an [alias](../../language/types/aliases.md) of a `simd128<f32>`, so one instruction calculates with all four numbers. It has the same functions and methods as a `vec2f` where these have a meaning for four numbers, with the same rules for what is a method and what is a function. None of them changes a vector.
+
+- The [operators and functions](../../language/types/simd.md#operators) of a `simd128<f32>` work as well: `a * 2.0 + b` is a `vec4f`. `a == b` is a mask, and not a `bool`: use `a.equals(b)`.
+- Nothing is calculated for each number separately, and only `angle_between` calls a function of the host.
+- There are no functions that turn a vector or give its angle, because a single angle does not describe a direction in more than two dimensions.
+
+In the tables, `v` is the vector that a method is called on.
+
+### Making
+
+| Function | |
+|---|---|
+| `vec4f_zero()` | (0, 0, 0, 0) |
+| `vec4f_identity()` | (1, 1, 1, 1), which changes nothing in a `mul` |
+
+### Calculating
+
+| Function or method | |
+|---|---|
+| `add(a, b)`, `sub(a, b)`, `mul(a, b)`, `div(a, b)` | the same as the operators `+`, `-`, `*` and `/`, so that code for a `vec2f` and a `vec4f` looks the same |
+| `mul(v, f32 factor)`, `div(v, f32 divisor)` | all four with the same number |
+| `dot(a, b)` | the sum of the four products: 0 if they are at a right angle |
+| `cross(a, b)` | the cross product of x, y and z: a vector at a right angle to both. Its w is always 0, and that of `a` and `b` is not used. |
+| `v.negate()` | the opposite direction |
+
+### Length and distance
+
+| Function or method | |
+|---|---|
+| `v.length()`, `v.length_squared()` | the length of `v`, and the same without the square root |
+| `distance(a, b)`, `distance_squared(a, b)` | the same for the line from `a` to `b` |
+| `v.normalize()` | the same direction with length 1 |
+| `v.with_length(f32 new_length)` | the same direction with another length |
+| `v.limit_length(f32 largest)` | `v`, or the same direction with the length `largest` if it is longer |
+
+- A vector of (0, 0, 0, 0) has no direction. `normalize`, `with_length` and `limit_length` give (0, 0, 0, 0) for it, and not NaN.
+- Unlike that of a `vec2f`, the length is calculated as an `f32`, because a SIMD value cannot be converted to `f64`. The squares must therefore fit in an `f32`. A length above about 1.8e19 becomes infinity. Below about 1e-19 it loses precision, and far below that it becomes 0. This holds for everything that uses a length, also of the line between two vectors. `normalize` and `with_length` give (0, 0, 0, 0) for a length that becomes infinity or 0, and `limit_length` for one that becomes infinity.
+
+### Angles
+
+`angle_between(a, b)` is the angle between `a` and `b` in radians, from 0 to π. It has no direction, so the order of `a` and `b` does not matter. It is 0 if one of them is (0, 0, 0, 0).
+
+### Moving and mirroring
+
+`lerp(a, b, f32 t)`, `v.move_towards(target, f32 distance)`, `v.project(onto)`, `v.reject(onto)` and `v.reflect(normal)` do the same as for a [`vec2f`](#moving-and-mirroring).
+
+### For each number separately
+
+The functions `min(a, b)`, `max(a, b)`, `clamp(v, lower, upper)`, `abs(v)`, `floor(v)`, `ceil(v)`, `trunc(v)` and `round(v)` give the same results as the [function for numbers](math.md) with the same name. `round` is therefore not `simd_round`: halfway, it rounds away from zero.
+
+### Comparing
+
+`v.equals(other)` and `v.is_near(other, f32 distance)` do the same as for a [`vec2f`](#comparing).
 
 ## Tests
 

@@ -89,7 +89,7 @@ namespace shade {
 
         for (const auto *const constructor : type.find_constructors()) {
             //only the used constructors of an instance are checked for its type, so another one has no code
-            if (!p_context.numbers.has_function(*constructor)) {
+            if (!p_context.numbers.has_function(*constructor) || !function_declarations::has_types_of_host(*constructor)) {
                 continue;
             }
 
@@ -97,6 +97,7 @@ namespace shade {
         }
 
         if (can_emit_zero_value(expression)) {
+            description.has_zero_value = true;
             description.zero_value_function = get_zero_value_function(expression);
         }
     }

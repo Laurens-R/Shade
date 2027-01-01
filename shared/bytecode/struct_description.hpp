@@ -22,12 +22,16 @@ namespace shade {
         size_t size = 0;
         size_t alignment = 1;
         std::vector<field_description> fields{};
-        /// The function that does one step of the release. Only if there is something to release.
+        /// The function that does one step of the release. Only if there is something to release, and empty if a release build has removed it. `step_count` tells whether a value must be released.
         std::optional<function_number> step_function{};
         size_t step_count = 0;
         std::vector<constructor_description> constructors{};
-        /// The function that writes the zero value to an address, if the struct has one.
+        /// Also true if a release build has removed the function that writes it.
+        bool has_zero_value = false;
+        /// The function that writes the zero value to an address, if the struct has one. Empty if a release build has removed it.
         std::optional<function_number> zero_value_function{};
+        /// Whether a release build must keep all functions of the struct. Only the optimizer uses it, see /docs/compiler/code-generation/objects-and-ownership.md#in-the-bytecode.
+        bool is_preserved = false;
 
         bool operator==(const struct_description &) const = default;
     };

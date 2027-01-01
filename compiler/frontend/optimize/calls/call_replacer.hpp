@@ -26,7 +26,7 @@ namespace shade {
         private:
             bytecode_program &p_program;
             const call_order &p_order;
-            /// For each function how often something refers to it: an instruction, the host or the runtime.
+            /// For each function how often an instruction refers to it, and 1 more if it stays without that.
             std::vector<size_t> p_use_counts;
             /// Without a macro in the program, no function has to be searched for them.
             bool p_has_macros;

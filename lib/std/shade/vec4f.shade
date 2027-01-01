@@ -1,0 +1,255 @@
+import "$lib/std/math.shade";
+
+module std {
+    module math {
+        // No method changes the vector itself. Everything stays in one SIMD register, without a branch.
+        @alias(simd128<f32>)
+        struct vec4f {
+            f32 x;
+            f32 y;
+            f32 z;
+            f32 w;
+
+            @macro
+            func negate() -> vec4f {
+                return -this;
+            }
+
+            /*
+                Length. As an `f32`, so the squares must fit in one.
+            */
+
+            // The length in each element, so that calculating with it needs no single number.
+            @macro
+            private func length_in_each() -> simd128<f32> {
+                return simd_sqrt(simd128<f32>(length_squared()));
+            }
+
+            // `lengths` is `length_in_each` of this vector.
+            @macro
+            private func with_length_from(const simd128<f32> lengths, const f32 new_length) -> vec4f {
+                return simd_select(lengths == 0.0, 0.0, this / lengths * new_length);
+            }
+
+            @macro
+            func length() -> f32 {
+                return length_in_each()[0];
+            }
+
+            // Without the square root, so faster. Enough for comparing two lengths.
+            @macro
+            func length_squared() -> f32 {
+                return simd_sum(this * this);
+            }
+
+            // The same direction with another length. (0, 0, 0, 0) has no direction, and stays (0, 0, 0, 0).
+            @macro
+            func with_length(const f32 new_length) -> vec4f {
+                return with_length_from(length_in_each(), new_length);
+            }
+
+            // The same direction with length 1. (0, 0, 0, 0) stays (0, 0, 0, 0).
+            @macro
+            func normalize() -> vec4f {
+                const simd128<f32> lengths = length_in_each();
+
+                return simd_select(lengths == 0.0, 0.0, this / lengths);
+            }
+
+            // The same direction, but not longer than `largest`.
+            @macro
+            func limit_length(const f32 largest) -> vec4f {
+                const simd128<f32> lengths = length_in_each();
+
+                return simd_select(lengths > largest, with_length_from(lengths, largest), this);
+            }
+
+            /*
+                Moving and mirroring
+            */
+
+            // Moves at most this distance, and never past `target`.
+            @macro
+            func move_towards(const vec4f target, const f32 distance) -> vec4f {
+                const vec4f path = target - this;
+                const simd128<f32> lengths = path.length_in_each();
+
+                return simd_select(lengths <= distance, target, this + path.with_length_from(lengths, distance));
+            }
+
+            // The part in the direction of `onto`. (0, 0, 0, 0) if `onto` is (0, 0, 0, 0).
+            @macro
+            func project(const vec4f onto) -> vec4f {
+                const vec4f direction = onto.normalize();
+
+                return direction * dot(this, direction);
+            }
+
+            // The rest after `project`, at a right angle to `onto`.
+            @macro
+            func reject(const vec4f onto) -> vec4f {
+                return this - project(onto);
+            }
+
+            // The vector after it bounces off a wall. `normal` is at a right angle to the wall, and must have length 1.
+            @macro
+            func reflect(const vec4f normal) -> vec4f {
+                return this - normal * (2.0 * dot(this, normal));
+            }
+
+            /*
+                Comparing
+            */
+
+            @macro
+            func equals(const vec4f other) -> bool {
+                return simd_all(this == other);
+            }
+
+            // Whether the distance is at most this much. Better after a calculation, because that can round.
+            @macro
+            func is_near(const vec4f other, const f32 distance) -> bool {
+                return (other - this).length() <= distance;
+            }
+        }
+
+        @macro
+        func vec4f_zero() -> vec4f {
+            return vec4f();
+        }
+
+        @macro
+        func vec4f_identity() -> vec4f {
+            return vec4f(1.0);
+        }
+
+        /*
+            The same as the operators, for code that looks like that for a `vec2f`
+        */
+
+        @macro
+        func add(const vec4f a, const vec4f b) -> vec4f {
+            return a + b;
+        }
+
+        @macro
+        func sub(const vec4f a, const vec4f b) -> vec4f {
+            return a - b;
+        }
+
+        @macro
+        func mul(const vec4f a, const vec4f b) -> vec4f {
+            return a * b;
+        }
+
+        @macro
+        func div(const vec4f a, const vec4f b) -> vec4f {
+            return a / b;
+        }
+
+        @macro
+        func mul(const vec4f v, const f32 factor) -> vec4f {
+            return v * factor;
+        }
+
+        @macro
+        func div(const vec4f v, const f32 divisor) -> vec4f {
+            return v / divisor;
+        }
+
+        // 0 if the vectors are at a right angle.
+        @macro
+        func dot(const vec4f a, const vec4f b) -> f32 {
+            return simd_sum(a * b);
+        }
+
+        // The cross product of x, y and z, at a right angle to both. w is always 0.
+        @macro
+        func cross(const vec4f a, const vec4f b) -> vec4f {
+            // In the order z, x, y, which saves a shuffle.
+            const vec4f turned = a * simd_shuffle(b, { 1, 2, 0, 3 }) - simd_shuffle(a, { 1, 2, 0, 3 }) * b;
+
+            // w comes from the zeros, because that of `turned` is NaN if the product of both w does not fit.
+            return simd_shuffle(turned, vec4f(), { 1, 2, 0, 4 });
+        }
+
+        @macro
+        func distance(const vec4f a, const vec4f b) -> f32 {
+            return (b - a).length();
+        }
+
+        @macro
+        func distance_squared(const vec4f a, const vec4f b) -> f32 {
+            return (b - a).length_squared();
+        }
+
+        // The angle in radians between `a` and `b`, from 0 to pi. 0 if one of them is (0, 0, 0, 0).
+        @macro
+        func angle_between(const vec4f a, const vec4f b) -> f32 {
+            const vec4f from = a.normalize();
+            const vec4f to = b.normalize();
+
+            if (simd_all(from == 0.0) || simd_all(to == 0.0)) {
+                return 0.0;
+            }
+
+            // The arc cosine of `dot` is not precise for a small angle, and NaN if `dot` is rounded above 1.
+            return 2.0 * atan2((from - to).length(), (from + to).length());
+        }
+
+        // The point between `a` and `b`: exactly `a` for 0 and `b` for 1. Other values go further on the same line.
+        @macro
+        func lerp(const vec4f a, const vec4f b, const f32 t) -> vec4f {
+            return a * (1.0 - t) + b * t;
+        }
+
+        /*
+            For each number separately
+        */
+
+        @macro
+        func min(const vec4f a, const vec4f b) -> vec4f {
+            return simd_min(a, b);
+        }
+
+        @macro
+        func max(const vec4f a, const vec4f b) -> vec4f {
+            return simd_max(a, b);
+        }
+
+        @macro
+        func clamp(const vec4f v, const vec4f lower, const vec4f upper) -> vec4f {
+            return simd_max(lower, simd_min(upper, v));
+        }
+
+        @macro
+        func abs(const vec4f v) -> vec4f {
+            return simd_abs(v);
+        }
+
+        @macro
+        func floor(const vec4f v) -> vec4f {
+            return simd_floor(v);
+        }
+
+        @macro
+        func ceil(const vec4f v) -> vec4f {
+            return simd_ceil(v);
+        }
+
+        @macro
+        func trunc(const vec4f v) -> vec4f {
+            return simd_trunc(v);
+        }
+
+        // Halfway, away from zero as `round` for a number, and not to the even number as `simd_round`.
+        @macro
+        func round(const vec4f v) -> vec4f {
+            const vec4f whole = simd_trunc(v);
+            // 1 with the sign of each number: only the highest bit comes from `v`.
+            const vec4f one = simd_select(simd128<u32>(0x80000000), v, vec4f(1.0));
+
+            return simd_select(simd_abs(v - whole) >= 0.5, whole + one, whole);
+        }
+    }
+}

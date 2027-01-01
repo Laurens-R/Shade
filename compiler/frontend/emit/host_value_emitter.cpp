@@ -153,7 +153,9 @@ namespace shade {
             }
 
             for (const auto *const constructor : type->find_constructors()) {
-                emitter.add_types(*constructor);
+                if (function_declarations::has_types_of_host(*constructor)) {
+                    emitter.add_types(*constructor);
+                }
             }
         }
 

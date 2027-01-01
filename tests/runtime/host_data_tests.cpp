@@ -81,7 +81,7 @@ file variable = file(1);
 }
 
 TEST(host_data, same_object_for_each_call) {
-    use_program("@external_host\nfunc count() -> i32;\nfunc twice() -> i32 { count(); return count(); }", [](runtime &runtime) {
+    use_program("@external_host\nfunc count() -> i32;\n@preserve func twice() -> i32 { count(); return count(); }", [](runtime &runtime) {
         runtime.add_function<&count>("count");
         //also before the program is loaded
         runtime.get_host_data<counter>().value = 10;

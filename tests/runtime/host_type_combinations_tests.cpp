@@ -93,7 +93,7 @@ namespace {
                 std::string source = "struct point { i32 x; }\nenum u8 color { red }\n";
 
                 for (size_t index = 0; index < p_entries.size(); ++index) {
-                    source += "func f" + std::to_string(index) + "(" + p_entries[index].name + " a) { }\n";
+                    source += "@preserve func f" + std::to_string(index) + "(" + p_entries[index].name + " a) { }\n";
                 }
 
                 runtime runtime;
@@ -325,7 +325,7 @@ TEST(host_type_combinations, fields) {
 TEST(host_type_combinations, results) {
     runtime runtime;
     runtime.add_struct<point>("point").field<&point::x>("x");
-    ASSERT_EQ(load_program(runtime, "struct point { i32 x; } func a() -> ref point[] { return null; } func b() -> owned (ref point)[] { return null; } func c() -> ptr ptr point { return null; }"), "");
+    ASSERT_EQ(load_program(runtime, "struct point { i32 x; } @preserve func a() -> ref point[] { return null; } @preserve func b() -> owned (ref point)[] { return null; } @preserve func c() -> ptr ptr point { return null; }"), "");
     EXPECT_TRUE(runtime.find_function<array<reference<point>>()>("a"));
     EXPECT_FALSE(runtime.find_function<owned_array<reference<point>>()>("a"));
     EXPECT_TRUE(runtime.find_function<owned_array<reference<point>>()>("b"));

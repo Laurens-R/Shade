@@ -91,6 +91,28 @@ TEST(bytecode_printer, macro) {
     EXPECT_TRUE(bytecode_printer::print(test.program, function_number{0}).starts_with("function 0 \"test\" (object) -> address, macro\n"));
 }
 
+TEST(bytecode_printer, preserved_function) {
+    for (const auto &[is_macro, text] : {std::pair{false, "function 0 \"test\" (), preserved\n"}, std::pair{true, "function 0 \"test\" (), macro, preserved\n"}}) {
+        built_function test;
+        test.function().is_macro = is_macro;
+        test.function().is_preserved = true;
+        test.builder.block_ends.return_values();
+
+        EXPECT_EQ(test.find_error(), "");
+        EXPECT_TRUE(bytecode_printer::print(test.program, function_number{0}).starts_with(text)) << text;
+    }
+}
+
+//the number is that in the list of all structs
+TEST(bytecode_printer, preserved_structs) {
+    shade::bytecode_program program;
+    program.structs = {{.path = "a"}, {.path = "m::b", .is_preserved = true}, {.path = "box<i32>", .is_preserved = true}};
+    EXPECT_EQ(bytecode_printer::print(program), "preserved structs:\n  1: \"m::b\"\n  2: \"box<i32>\"\n\n");
+
+    program.structs = {{.path = "a"}};
+    EXPECT_EQ(bytecode_printer::print(program), "");
+}
+
 TEST(bytecode_printer, all_functions_of_a_program) {
     built_function test;
     test.builder.block_ends.return_values();

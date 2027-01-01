@@ -4,6 +4,7 @@
 
 #include "struct_description_verifier.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <utility>
@@ -29,11 +30,15 @@ namespace shade {
     }
 
     std::optional<std::string> struct_description_verifier::check_constructor(const bytecode_program &program, const constructor_description &constructor) {
-        if (get_index(constructor.function) >= program.functions.size()) {
+        if (!constructor.function) {
+            return program.is_debug_build ? std::optional<std::string>("A constructor has no function.") : std::nullopt;
+        }
+
+        if (get_index(*constructor.function) >= program.functions.size()) {
             return "A constructor does not exist.";
         }
 
-        const auto &signature = program.functions[get_index(constructor.function)].signature;
+        const auto &signature = program.functions[get_index(*constructor.function)].signature;
         const size_t parameter_count = constructor.parameter_types.size();
 
         if (signature.parameters.empty() || signature.parameters.front() != bytecode_type::address || !signature.results.empty()) {
@@ -49,8 +54,13 @@ namespace shade {
     }
 
     std::optional<std::string> struct_description_verifier::check_struct(const bytecode_program &program, const struct_description &type) {
-        if (type.step_function.has_value() != (type.step_count > 0)) {
+        //a release build can have removed each of these functions
+        if (type.step_function ? type.step_count == 0 : type.step_count > 0 && program.is_debug_build) {
             return "There must be a step function if there are steps, and only then.";
+        }
+
+        if (type.zero_value_function ? !type.has_zero_value : type.has_zero_value && program.is_debug_build) {
+            return "There must be a function for the zero value if the struct has one, and only then.";
         }
 
         if (type.step_function) {
@@ -69,11 +79,8 @@ namespace shade {
     }
 
     std::optional<std::string> struct_description_verifier::check_release_functions(const bytecode_program &program) {
-        bool needs_release = false;
-
-        for (const auto &type : program.structs) {
-            needs_release = needs_release || type.step_count > 0;
-        }
+        //a release build only has the step function of a struct that the program exchanges with the host, which must then be able to release it
+        const bool needs_release = std::ranges::any_of(program.structs, [](const struct_description &type) { return type.step_function.has_value(); });
 
         for (const auto &[function, name] : {std::pair{program.release_object_function, "function that releases an object"}, std::pair{program.release_value_function, "function that releases a value"}}) {
             if (!function) {
@@ -89,7 +96,7 @@ namespace shade {
             }
         }
 
-        if (!program.release_object_function && (!program.function_types.empty() || host_function_verifier::uses_function_value(program))) {
+        if (!program.release_object_function && (!program.function_types.empty() || (program.is_debug_build && host_function_verifier::uses_function_value(program)))) {
             return "The function that releases an object is missing.";
         }
 

@@ -29,10 +29,11 @@ These attributes exist:
 | `@external_host` | the function is implemented by the host, see [External functions](functions.md#external-functions) |
 | `@external_c` | the function is implemented in a C library, see [External functions](functions.md#external-functions) |
 | `@macro` | in a release build, the code of the function is put at the place of its calls, see [Macros](#macros) |
-| `@preserve` | a release build keeps the function, also if nothing uses it, see [Functions that stay](#functions-that-stay) |
+| `@preserve` | a release build keeps the function, or everything of the struct, also if nothing uses it, see [Functions that stay](#functions-that-stay) |
+| `@test` | the function is a test, which the command can run, see [Tests](#tests) |
 | `@alias(type)` | the struct gives names to the elements of a built-in type, see [Aliases](types/aliases.md) |
 
-`@external_host`, `@macro` and `@preserve` have no arguments. `@external_c` has these:
+`@external_host`, `@macro`, `@preserve` and `@test` have no arguments. `@external_c` has these:
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
@@ -85,7 +86,7 @@ The compiler also does this with other small functions, if that seems faster. Wi
 
 ## Functions that stay
 
-A release build removes every function, method and constructor that the program does not use. With `@preserve`, a function or method stays:
+A release build removes every function, method and constructor that the program does not use. With `@preserve`, a function or a complete struct stays:
 
 ```shade
 @preserve
@@ -98,13 +99,101 @@ func helper() {
 }
 ```
 
-- Everything that the function uses stays as well, such as the functions that it calls and the variables of modules that it reads.
-- Use it for a function that the [host](../runtime/host-interface.md#calling-shade) finds by its path. The host cannot find a method or a `private` function, also not with `@preserve`.
-- It can be used for functions in a module and for methods. It cannot be used for a constructor or destructor. To let the host make an object with a constructor, preserve a function that returns it.
+- Everything that the function uses is preserved with it, without an attribute of its own, see [What is preserved with it](#what-is-preserved-with-it).
+- Use it for a function that the [host](../runtime/host-interface.md#calling-shade) finds by its path. The host cannot find a `private` function, also not with `@preserve`.
+- It can be used for functions in a module and for [structs](#structs-that-stay). It cannot be used for a single method, constructor or destructor: either everything of a struct is preserved, or nothing.
 - It can be combined with [`@macro`](#macros). The code of the function is then still put at the place of its calls, and the function itself stays too. The same holds for a small function without `@macro`.
-- A [generic](generics/declarations.md) function only exists for the types with which the source uses it. `@preserve` keeps each of these, but makes no new ones. The same holds for a method of a generic struct.
+- A [generic](generics/declarations.md) function only exists for the types with which the source uses it. `@preserve` keeps each of these, but makes no new ones.
 - It cannot be used for an [external function](functions.md#external-functions), because its code is not in Shade.
 - It changes nothing in a debug build, which keeps every function.
+
+### Structs that stay
+
+With `@preserve` before a struct, all its constructors and methods stay, also those that are `private`. Its destructor and the code for its [zero value](variables.md#zero-value) stay as well:
+
+```shade
+@preserve
+struct enemy {
+    string name;
+    i32 health;
+
+    constructor(string name) {
+        this.name = name;
+        health = 100;
+    }
+
+    func hit(i32 damage) {
+        health -= damage;
+    }
+}
+```
+
+- Use it for a struct that the [host](../runtime/host-interface.md#creating-values) creates itself. Every way to create a value then works as in a debug build.
+- Everything that the struct uses is preserved with it, see [What is preserved with it](#what-is-preserved-with-it).
+- The host cannot find a method by its path, also not in a preserved struct.
+- For a generic struct, it holds for each type with which the source uses the struct. A method or constructor that is [never used for a type](generics/using-parameters.md) is not made for it, in any build.
+- It can be combined with [`@alias`](types/aliases.md).
+
+### What is preserved with it
+
+`@preserve` also holds for everything that the function or struct uses. Only the first one needs the attribute:
+
+```shade
+struct weapon {
+    i32 damage;
+
+    func repair() { }               // preserved, because `soldier` has a `weapon`
+}
+
+@preserve
+struct soldier {
+    owned ref weapon first;
+}
+
+func apply_damage(i32 damage) { }   // preserved, because `attack` calls it
+
+@preserve
+func attack(const ref soldier target) {
+    apply_damage(5);
+}
+```
+
+| Preserved | What is preserved with it |
+|---|---|
+| a struct | every struct in the type of one of its fields, also a `private` one, and what its constructors, methods and destructor use |
+| a function | every struct in the type of a parameter or of its result |
+| a function | every struct of which it has an instance, such as a variable or a temporary value |
+| a function | every function that it calls, and every function of which it uses the name as a value, also in a lambda in it |
+| a function | the struct of every method and constructor that it calls |
+
+- These are preserved as if they had `@preserve` themselves. All constructors and methods of such a struct therefore stay, and not only those that are used.
+- This holds at any depth: what is preserved in this way passes it on as well. It also holds for functions and structs of a library.
+- A type contains a struct as a value, as the elements of an array, and behind a `ref`, `ptr` or `owned`. The parameters and result of a function type do not count, because such a value contains no value of them.
+- For a generic struct such as `list<weapon>`, both `list<weapon>` and `weapon` are preserved, because `list<weapon>` has a field that contains a `weapon`. Other types of `list` are not.
+- It does not work the other way around: what uses a preserved function or struct is not preserved by that.
+- The more a preserved function or struct uses, the more stays in the program. With `@preserve` before `main`, that is almost everything that the program uses.
+
+## Tests
+
+A function with `@test` is a *test*. [`shade --test`](../runtime/testing.md) runs the tests of a file or a folder, and shows which ones fail.
+
+```shade
+module geometry {
+    @test
+    func area_of_a_rectangle() {
+        std::testing::expect_equal(area(3, 4), 12);
+    }
+}
+```
+
+- The function is in a module or in the global module. It has no parameters, no generic parameters and no return type. `main` in the global module cannot be a test.
+- It can be `private`, and it can be in a `private` module.
+- It cannot be combined with `@external_host`, `@external_c`, `@macro` or `@preserve`.
+- The source cannot call it, or use it as a value. Put code that several tests need in an ordinary function.
+- A test can be next to the code that it tests, or in another file that imports that code. A module can be [opened again](modules.md#defining-a-module) there, so that the test can use the `private` declarations of the module. The `private` members of a struct can only be used in that struct, also by a test.
+- Every build checks the code of a test, and reports the errors in it. Only the program that the command makes for running tests contains it.
+
+The module [`std::testing`](../runtime/standard-library/testing.md) has the functions that check a value.
 
 ## Errors
 
@@ -114,8 +203,8 @@ func helper() {
 | Attribute is given twice | A declaration has the same attribute more than once. For `@external_c`: more than once for the same platform, or more than once without a platform. | compile |
 | Unknown platform | The `platform` of `@external_c` is not one of the platforms that exist | compile |
 | Attribute in the wrong place | An attribute is not directly before a declaration | compile |
-| Attributes do not fit together | A function has more than one of `@external_host`, `@external_c` and `@macro`, or `@preserve` together with `@external_host` or `@external_c` | compile |
-| Attribute does not fit the declaration | The attribute cannot be used for this kind of declaration, such as `@external_c` before a struct, `@macro` before a destructor, or `@preserve` before a constructor | compile |
+| Attributes do not fit together | A function has more than one of `@external_host`, `@external_c` and `@macro`, or `@preserve` together with `@external_host` or `@external_c`, or `@test` together with any of these four | compile |
+| Attribute does not fit the declaration | The attribute cannot be used for this kind of declaration, such as `@external_c` before a struct, `@macro` before a destructor, or `@preserve` before a method or a constructor | compile |
 | Argument without a name | An argument is written as a value only, as in `@external_c("libc")` | compile |
 | Argument is given twice | An attribute has the same argument more than once | compile |
 | Argument is not constant | The value of an argument is not a constant expression | compile |
@@ -124,5 +213,7 @@ func helper() {
 | Missing type | An attribute that needs a type has none, as in `@alias` and `@alias()` | compile |
 | Macro `main` | `main` in the global module has `@macro` | compile |
 | Macro calls itself | A function with `@macro` calls itself, directly or through other functions | compile |
+| Invalid test | A function with `@test` has parameters, generic parameters or a return type, or is `main` in the global module | compile |
+| Test is used | The source calls a function with `@test`, or uses it as a value | compile |
 
 For the declaration that belongs to `@external_host` and `@external_c`, see [Functions](functions.md#errors). For the struct that belongs to `@alias`, see [Aliases](types/aliases.md#errors).

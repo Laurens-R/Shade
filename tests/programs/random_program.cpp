@@ -24,6 +24,7 @@ namespace {
     constexpr std::string_view common = R"(@external_host func record(const i64 value);
 @external_host func record_number(const f64 value);
 @external_host func record_text(const string value);
+@external_host func pass_object(owned ref object value) -> owned ref object;
 i32 calls_left = 200;
 enum color { red, green, blue, white }
 struct point {
@@ -460,7 +461,7 @@ void random_program::add_object() {
     if (!p_objects.empty() && has_chance(50)) {
         const auto &object = p_objects[get_below(p_objects.size())];
 
-        switch (get_below(5)) {
+        switch (get_below(6)) {
             case 0:
                 p_source += std::format("{} := new object({});\n", object, create_value_or_literal(value_kind::i32, 2));
                 return;
@@ -471,6 +472,10 @@ void random_program::add_object() {
                 p_source += std::format("{}.label = shorten({});\n", object, create_text(2));
                 return;
             case 3:
+                //the host releases a part of it
+                p_source += std::format("{0} <- pass_object(<- {0});\n", object);
+                return;
+            case 4:
                 p_source += std::format("{0}.id += {0}.get_id() + {1};\n", object, create_value_or_literal(value_kind::i32, 1));
                 return;
             default:
@@ -608,6 +613,11 @@ void random_program::add_statement(const size_t depth) {
 
     if (has_chance(8)) {
         add_call_of_dense_function();
+        return;
+    }
+
+    if (has_chance(8)) {
+        add_pixel();
         return;
     }
 
@@ -807,6 +817,115 @@ void random_program::add_dense_function(const size_t number) {
     p_dense_functions.push_back({.name = name, .kind = kind});
 }
 
+std::vector<random_program::variable> random_program::create_pixel_fields(const std::string &start) {
+    std::vector<variable> fields;
+
+    for (const auto &[name, kind] : p_pixel_fields) {
+        fields.push_back({.place = std::format("{}{}", start, name), .kind = kind});
+    }
+
+    return fields;
+}
+
+void random_program::add_field_statements(const std::vector<variable> &places) {
+    const auto choose_operand = [&] {
+        return places[get_below(places.size())].place;
+    };
+
+    const size_t count = 3 + get_below(8);
+
+    for (size_t index = 0; index < count; ++index) {
+        const auto &[place, kind, can_change] = places[get_below(places.size())];
+
+        if (!can_change) {
+            continue;
+        }
+
+        const std::string_view type = type_names[static_cast<size_t>(kind)];
+
+        switch (get_below(12)) {
+            case 0:
+                p_source += std::format("record(i64({}));\n", choose_operand());
+                break;
+            case 1:
+                //the check stays, but never fails
+                p_source += std::format("{} = {}(1000 / (i32({}) | 1));\n", place, type, choose_operand());
+                break;
+            case 2:
+                p_source += std::format("if (i32({}) > 5) {{ {} = {}; }}\n", choose_operand(), place, create_literal(kind));
+                break;
+            case 3:
+            case 4:
+                p_source += std::format("{} += {}({});\n", place, type, choose_operand());
+                break;
+            case 5:
+            case 6:
+            case 7:
+                p_source += std::format("{} = {}({});\n", place, type, choose_operand());
+                break;
+            default:
+                p_source += std::format("{} = {};\n", place, create_literal(kind));
+                break;
+        }
+    }
+}
+
+void random_program::add_pixel_definitions() {
+    const variable number = {.place = "n", .kind = value_kind::i32, .can_change = false};
+    auto places = create_pixel_fields("");
+    places.push_back(number);
+    p_source += "struct pixel {\ni32 red; u8 green = 3; i64 blue; f64 alpha = 0.5;\n";
+    add_macro_attribute();
+    p_source += "constructor(i32 n = 2) {\n";
+    add_field_statements(places);
+    p_source += "}\n}\n";
+
+    places = create_pixel_fields("a.");
+    places.append_range(create_pixel_fields("b."));
+    places.push_back(number);
+    add_macro_attribute();
+    p_source += "func mix_pixels(ref pixel a, ref pixel b, i32 n) {\n";
+    add_field_statements(places);
+    p_source += "}\n";
+}
+
+void random_program::add_pixel() {
+    const auto value = create_value_or_literal(value_kind::i32, 2);
+
+    switch (get_below(5)) {
+        case 0: {
+            const auto name = create_name("x");
+            p_source += std::format("pixel {} = pixel({});\n", name, value);
+            p_variables.append_range(create_pixel_fields(name + "."));
+
+            return;
+        }
+        case 1:
+            p_source += std::format("list_pixel[{}] = pixel({});\n", create_index(), value);
+            return;
+        case 2: {
+            const auto name = create_name("x");
+            p_source += std::format("owned ref pixel {} := new pixel({});\n", name, value);
+            p_source += has_chance(50) ? std::format("mix_pixels({0}, {0}, {1});\n", name, create_value_or_literal(value_kind::i32, 1)) : "";
+
+            for (const auto &field : create_pixel_fields(name + ".")) {
+                add_record(field.kind, field.place);
+            }
+
+            p_source += std::format("list_pixel[{}] = {};\n", create_index(), name);
+            return;
+        }
+        case 3: {
+            const auto name = create_name("x");
+            p_source += std::format("pixel[{}] {};\n{}[{}] = pixel({});\nlist_pixel[{}] = {}[{}];\n", array_length, name, name, create_index(), value, create_index(), name, create_index());
+            return;
+        }
+        default:
+            p_source += std::format("mix_pixels(list_pixel[{}], list_pixel[{}], {});\n", create_index(), create_index(), value);
+            return;
+    }
+}
+
 void random_program::add_macro_attribute() {
     if (has_chance(30)) {
         p_source += "@macro ";
@@ -872,6 +991,11 @@ void random_program::add_module_variables() {
     p_source += "i64[4] module_list = { 1, -2, 3, 400 };\npoint module_point;\n";
     p_arrays.push_back({.place = "module_list", .element = value_kind::i64});
     add_point("module_point");
+    p_source += std::format("pixel[{}] list_pixel;\n", array_length);
+
+    for (size_t index = 0; index < array_length; ++index) {
+        p_variables.append_range(create_pixel_fields(std::format("list_pixel[{}].", index)));
+    }
 }
 
 void random_program::add_main() {
@@ -888,15 +1012,21 @@ void random_program::add_main() {
 
     //everything that is left behind must be the same as well
     for (const auto &variable : p_variables) {
-        add_record(variable.kind, variable.place);
+        //the optimizer can remove a variable that nothing reads
+        if (has_chance(70)) {
+            add_record(variable.kind, variable.place);
+        }
     }
 
-    p_source += "record(sum_list(module_list));\nrecord(module_point.get_sum());\n}\n";
+    p_source += has_chance(70) ? "record(sum_list(module_list));\n" : "";
+    p_source += has_chance(70) ? "record(module_point.get_sum());\n" : "";
+    p_source += "}\n";
 }
 
 std::string random_program::create(const uint64_t seed) {
     random_program program(seed);
     program.p_source = common;
+    program.add_pixel_definitions();
     program.add_module_variables();
     program.p_has_circles = program.has_chance(40);
 

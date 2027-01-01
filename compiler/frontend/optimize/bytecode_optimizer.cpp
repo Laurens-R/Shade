@@ -20,10 +20,12 @@
 #include "function_rewriter.hpp"
 #include "repeated/repetition_remover.hpp"
 #include "texts/text_count_remover.hpp"
+#include "unused/overwritten_store_remover.hpp"
 #include "unused/unused_code_remover.hpp"
 #include "unused/unused_data_remover.hpp"
 #include "unused/unused_function_remover.hpp"
 #include "unused/unused_slot_remover.hpp"
+#include "unused/unused_variable_remover.hpp"
 #include "values/value_simplifier.hpp"
 #include "variables/slot_remover.hpp"
 
@@ -83,16 +85,42 @@ namespace shade {
         check_pass(p_program, function, "repetition_remover");
         text_count_remover::run(p_program, function);
         check_pass(p_program, function, "text_count_remover");
+        remove_unused_code(function);
+        update_size(function);
+    }
+
+    void bytecode_optimizer::remove_unused_code(bytecode_function &function) const {
+        overwritten_store_remover::run(function);
+        check_pass(p_program, function, "overwritten_store_remover");
         unused_slot_remover::run(function);
         check_pass(p_program, function, "unused_slot_remover");
         unused_code_remover::run(function);
         check_pass(p_program, function, "unused_code_remover");
 
         function_rewriter::renumber(function);
-        update_size(function);
+    }
+
+    void bytecode_optimizer::remove_unused_variables() const {
+        for (size_t round = 0; round < limits::maximum_unused_removal_rounds; ++round) {
+            const auto changed_functions = unused_variable_remover::run(p_program);
+
+            if (changed_functions.empty()) {
+                return;
+            }
+
+            for (const auto number : changed_functions) {
+                auto &function = p_program.functions[get_index(number)];
+                check_pass(p_program, function, "unused_variable_remover");
+                remove_unused_code(function);
+            }
+
+            unused_function_remover::run(p_program);
+        }
     }
 
     std::vector<remaining_macro_call> bytecode_optimizer::optimize(bytecode_program &program) {
+        //the order and the number of the calls must be those of the functions that are left
+        unused_function_remover::run(program);
         bytecode_optimizer optimizer(program);
 
         for (const auto function : optimizer.p_call_order.get_functions()) {
@@ -100,6 +128,7 @@ namespace shade {
         }
 
         unused_function_remover::run(program);
+        optimizer.remove_unused_variables();
         unused_data_remover::run(program);
 
         return optimizer.p_call_replacer.get_remaining_macro_calls();

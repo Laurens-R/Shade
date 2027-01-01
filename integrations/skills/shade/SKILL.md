@@ -138,6 +138,12 @@ position = std::math::add(position, { x = 0.0, y = 1.0 });
 - Functions: `add`, `sub`, `mul` and `div` (`mul` and `div` also with a number), `dot`, `cross`, `distance`, `distance_squared`, `angle_between`, `lerp`, `vec2f_zero`, `vec2f_identity`, `vec2f_from_angle`.
 - Functions for x and y separately: `min`, `max`, `clamp`, `abs`, `floor`, `ceil`, `trunc` and `round`.
 
+`import "$lib/std/vec4f.shade";` adds `std::math::vec4f`, with the fields `x`, `y`, `z` and `w` (`f32`). It is an `@alias` of a `simd128<f32>`, so operators work too: `a * 2.0 + b`. `a == b` is not a `bool`: use `a.equals(b)`.
+
+- The same methods and functions as `vec2f`, except those that turn a vector or give its angle: no `perpendicular`, `angle`, `rotate`, `rotate_around` and `vec2f_from_angle`.
+- `vec4f_zero` and `vec4f_identity` make one. `cross(a, b)` is a `vec4f`: the cross product of x, y and z, with w = 0. `angle_between(a, b)` is from 0 to π.
+- Lengths are calculated as an `f32`: above about 1.8e19 they become infinity.
+
 A program can only use the functions of its host. Another host program than `shade` can supply other functions, which are declared with `@external_host`.
 
 A program runs its top-level statements from top to bottom, and then `main` if there is one. `func main() { }` is the only form: no parameters and no return type. There are no command line arguments. `exit 3;` ends the program with that exit code, without running destructors.
@@ -530,7 +536,9 @@ print(square_root(2.0));
 - Variable arguments: `ref func printf(string format, ...) -> i32;`. A literal such as `5` is an `i64` there, so write `i32(5)` for `%d`.
 - `ptr i32 p := x;` is the address of `x`, and `p[i]` indexes without a check. `ptr(n)` is the raw address `n`.
 
-`@macro` before a function, method or constructor places its code at each call in a release build. It cannot be recursive. `@alias(simd128<f32>)` or `@alias(u32[4])` before a struct makes its fields names for the elements of that type, in the same order: `v.x` is `v[0]`. The struct can then do everything that the type can. These four attributes are the only ones.
+`@macro` before a function, method or constructor places its code at each call in a release build. It cannot be recursive. `@alias(simd128<f32>)` or `@alias(u32[4])` before a struct makes its fields names for the elements of that type, in the same order: `v.x` is `v[0]`. The struct can then do everything that the type can.
+
+A release build removes every function, method and constructor that the program itself does not use, also if it is public. `@preserve` before a function in a module or before a struct keeps it for the host, with everything that it uses. It cannot be before a single method or constructor: a struct is preserved with all of them. A program that only runs with `shade` does not need it. These five attributes are the only ones.
 
 ## Patterns
 

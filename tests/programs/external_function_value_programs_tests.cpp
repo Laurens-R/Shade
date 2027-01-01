@@ -169,7 +169,7 @@ func apply(ref func(i32) -> i32 f, i32 x) -> i32 { return f(x); }
         "@external_host func find(ref i32 a, bool b) -> ref i32; @external_host func call_program(i32 x); @external_host func give_back_all(i64[1000] a) -> i64[1000]; "
         "@external_host func add_33(i8 a, f64 b, i32 c, i32 d, i32 e, i32 f, i32 g, i32 h, i32 i, i32 j, i32 k, i32 l, i32 m, i32 n, i32 o, i32 p, i32 q, i32 r, i32 s, i32 t, i32 u, i32 v, i32 w, i32 x, i32 y, i32 z, i32 a2, i32 b2, i32 c2, i32 d2, i16 e2, f32 f2, i8 g2) -> f64; "
         "enum u8 color { red, green = 5 } struct person { string name; i32 id; } i64 order = 0; i32 count; i32 zero; func check(bool b) { count = b ? count + 1 : -1000; } func text(i32 x) -> string { return \"text \" + string(x); } "
-        "struct file { i32 id; constructor(i32 x) { id = x; } destructor() { order = order * 10 + i64(id); } } func called_by_host(i32 x) { if (x == 0) { exit 7; }\nx = 1 / zero; }\n";
+        "struct file { i32 id; constructor(i32 x) { id = x; } destructor() { order = order * 10 + i64(id); } } @preserve func called_by_host(i32 x) { if (x == 0) { exit 7; }\nx = 1 / zero; }\n";
 
     /// How a program ends that can use the functions of the host. The first line of the source is line 3.
     std::string describe_host_run(const std::string_view source, const bool is_debug_build) {
@@ -525,7 +525,7 @@ TEST(external_function_value_programs, release_that_is_too_deep) {
 }
 
 TEST(external_function_value_programs, host_cannot_find_the_function_around_it) {
-    const auto program = compile_source("@external_c(library = \"shade_test_library\") ref func return_i64(i64 value) -> i64; func own() { } var f := return_i64;");
+    const auto program = compile_source("@external_c(library = \"shade_test_library\") ref func return_i64(i64 value) -> i64; @preserve func own() { } var f := return_i64;");
     ASSERT_EQ(program.callable_functions.size(), 1);
     EXPECT_EQ(program.callable_functions.front().declaration.path, "own");
 }

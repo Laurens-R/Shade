@@ -19,6 +19,7 @@
 
 #include "../function_references.hpp"
 #include "../register_replacements.hpp"
+#include "../unused/unused_function_remover.hpp"
 
 namespace shade {
     namespace {
@@ -224,7 +225,12 @@ namespace shade {
             for_each_called_function(function, count_use);
         }
 
-        for_each_needed_function(program, count_use);
+        //a function that stays without a call would exist twice if its only call were replaced
+        const auto parts = unused_function_remover::find_needed_parts(program);
+
+        for (size_t index = 0; index < p_use_counts.size(); ++index) {
+            p_use_counts[index] += parts.has_kept_function(create_number<function_number>(index)) ? 1 : 0;
+        }
     }
 
     bool call_replacer::is_macro_call(const instruction &call) const {
@@ -244,7 +250,7 @@ namespace shade {
             return false;
         }
 
-        return p_use_counts[call.reference] == 1 || bytecode_size::get_size(called) <= limits::maximum_replacing_function_size;
+        return bytecode_size::get_size(called) <= (p_use_counts[call.reference] == 1 ? limits::maximum_only_call_function_size : limits::maximum_replacing_function_size);
     }
 
     std::vector<const instruction *> call_replacer::choose_macro_calls(const bytecode_function &function, code_room &room, size_t &stack_size) {

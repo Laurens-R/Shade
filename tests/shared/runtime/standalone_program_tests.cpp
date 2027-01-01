@@ -188,7 +188,7 @@ TEST(standalone_program, executable_that_is_replaced) {
 }
 
 TEST(standalone_program, host_that_only_links_the_runtime) {
-    const stored_forms program("module game {\n@external_host\nfunc multiply(i32 a, i32 b) -> i32;\n@external_host\nfunc write(i32 value);\nfunc update(i32 value) -> i32 { return value + 3; }\nwrite(multiply(6, 7));\n}");
+    const stored_forms program("module game {\n@external_host\nfunc multiply(i32 a, i32 b) -> i32;\n@external_host\nfunc write(i32 value);\n@preserve func update(i32 value) -> i32 { return value + 3; }\nwrite(multiply(6, 7));\n}");
     EXPECT_EQ(program.run(SHADE_TEST_HOST_PROGRAM, {program.bytecode_path}), (process_result{.exit_code = 23, .errors = "host: 42\n"}));
     EXPECT_EQ(program.run(SHADE_TEST_HOST_PROGRAM, {"missing.sbc"}), (process_result{.exit_code = 101, .errors = ": The file cannot be read.\n"}));
 }

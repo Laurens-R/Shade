@@ -9,6 +9,7 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 #include <shared/bytecode/function_type_description.hpp>
 
@@ -42,7 +43,8 @@ namespace shade {
         const auto result = std::ranges::find(p_owner.p_function_types, name, &function_type_description::name);
 
         if (result == p_owner.p_function_types.end()) {
-            throw std::logic_error(std::format("runtime: the program has no type `{}` that the host can use.", name));
+            const std::string_view reason = p_owner.p_is_debug_build ? "" : " A release build only keeps a type that the program exchanges with the host. `@preserve` before a function with this type as a parameter or result keeps it, if the host can find the function.";
+            throw std::logic_error(std::format("runtime: the program has no type `{}` that the host can use.{}", name, reason));
         }
 
         return p_owner.p_host_value_functions.emplace(type, p_owner.p_program->get_address(result->function)).first->second;

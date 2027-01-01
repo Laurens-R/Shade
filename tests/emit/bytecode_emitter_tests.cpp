@@ -170,6 +170,28 @@ TEST(bytecode_emitter, macros) {
     EXPECT_EQ(macros, (std::vector<std::string>{"s::constructor", "s::get", "f", "box<i32>::get", "largest<i32>"}));
 }
 
+TEST(bytecode_emitter, preserved_functions) {
+    const emitted_source source("@preserve struct s { i32 x; constructor() { } constructor(i32 a) { x = a; } func get() -> i32 { return x; } private func hidden() { } destructor() { } }\n"
+                                "struct other { i32 x; func get() -> i32 { return x; } }\n"
+                                "@preserve func f() { }\n"
+                                "@preserve @macro func largest<T>(T a, T b) -> T { return a > b ? a : b; }\n"
+                                "func test() { largest<i32>(1, 2); }");
+    std::vector<std::string> preserved;
+
+    for (const auto &function : source.program.functions) {
+        if (function.is_preserved) {
+            preserved.push_back(function.name);
+        }
+    }
+
+    //the functions that release `s` and write its zero value are not in the source: its description tells that they stay
+    EXPECT_EQ(preserved, (std::vector<std::string>{"s::constructor", "s::constructor", "s::get", "s::hidden", "s::destructor", "f", "largest<i32>"}));
+    ASSERT_EQ(source.program.structs.size(), 2);
+    EXPECT_TRUE(source.program.structs[0].is_preserved);
+    EXPECT_FALSE(source.program.structs[1].is_preserved);
+    EXPECT_TRUE(source.describe("largest<i32>").contains("\"largest<i32>\" (i32, i32) -> i32, macro, preserved\n"));
+}
+
 //the parser never makes this AST, so this would be a mistake in the compiler itself
 TEST(bytecode_emitter, unsupported_value_is_reported) {
     analyzed_source source("func test() -> f64 { return 1.5; }");
@@ -180,7 +202,7 @@ TEST(bytecode_emitter, unsupported_value_is_reported) {
 }
 
 TEST(bytecode_emitter, compiler_gives_the_bytecode) {
-    const auto program = compiler().compile_from_source("func main() { }");
+    const auto program = compiler().compile_from_source("@preserve func main() { }");
 
     ASSERT_TRUE(program.has_value());
     EXPECT_EQ(program->functions.size(), 2);

@@ -86,6 +86,8 @@ The backend does not know what the context is. The runtime also uses a `host_tar
 
 This is the same way of passing values as for a [call from C++](backend.md#calls-from-c).
 
+In a [test build](../../runtime/testing.md#position-of-a-check), a function that [reports at the caller](functions-as-values.md#position-of-an-error) also stores its return address in `execution_state`, before step 2. A host function can then ask for the position of a check that failed, while the program continues.
+
 The runtime knows why the function failed: an exception, `exit`, or an error in Shade code that the host called. The backend only passes on that it must stop.
 
 ### Calling a C function

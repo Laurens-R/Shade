@@ -36,6 +36,9 @@ module std {
             }
         }
 
+        private const color_rgba_f32 rgbaf32_conversion_factors = color_rgba_f32(255.0, 255.0, 255.0, 255.0);
+
+        @alias(simd128<f32>)
         struct color_rgba_f32 {
             f32 r;
             f32 g;
@@ -60,7 +63,8 @@ module std {
 
             @macro
             func to_color_rgba() -> color_rgba {
-                return color_rgba(r * 255, g * 255, b * 255, a * 255);
+                var converted = this * rgbaf32_conversion_factors;
+                return color_rgba(converted.r, converted.g, converted.b, converted.a);
             }
         }
 

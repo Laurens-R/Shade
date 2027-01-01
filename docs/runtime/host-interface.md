@@ -193,15 +193,16 @@ if (update) {
 
 ### What a release build removes
 
-A release build only contains [what the program itself can reach](../compiler/optimizer.md#7-functions-without-a-use). The compiler does not know what the host will use, and keeps nothing for it, except for functions with [`@preserve`](../language/attributes.md#functions-that-stay).
+A release build only contains [what the program itself can reach](../compiler/optimizer.md#7-functions-without-a-use). The compiler does not know what the host will use, and keeps nothing for it, except for functions and structs with [`@preserve`](../language/attributes.md#functions-that-stay).
 
 | The host uses | In a release build |
 |---|---|
 | `find_function` | With `@preserve`, the function is always found. Without it, the result is empty if the function is gone. That is certain if Shade never uses it. It can also happen if Shade does, because the calls of a function can be replaced by its code. |
-| `create_object` or `create_value` with a constructor | throws a `std::logic_error` if the constructor is gone: ``the program does not contain this constructor, because a release build removes what Shade does not use`` |
-| `create_object`, `create_value` or `create_array` with a zero value | the same for the zero value. For a struct without a constructor, the function that writes it is only made for the host, so it is always gone. The host can give complete values instead, as in `create_object<point>(point{})`. |
-| one of these for a struct that must be released, but that the program does not exchange with the host | throws a `std::logic_error` before anything is made, because the host could not release it |
-| `create_function` | throws a `std::logic_error` if the program does not exchange the function type with the host |
+| `create_object` or `create_value` with a constructor | throws a `std::logic_error` if the constructor is gone, or if the program does not exchange the struct with the host: ``cannot be created: a release build does not keep this constructor for the host. `@preserve` before the struct keeps it`` |
+| `create_object`, `create_value` or `create_array` with a zero value | the same for the zero value. For a struct without a constructor, the function that writes it is only made for the host, so it is always gone. The host can also give a complete value, as in `create_object<point>(point{})`. |
+| one of these for a struct with `@preserve` | works as in a debug build |
+| one of these for another struct that must be released, but that the program does not exchange with the host | throws a `std::logic_error` before anything is made, because the host could not release it |
+| `create_function` | throws a `std::logic_error` if the program does not exchange the function type with the host. `@preserve` before a function with this type as a parameter or result keeps it, if the host can find the function. |
 
 Everything else works as in a debug build. This includes every value that a function of the host receives or returns, and its release with the destructors in Shade. `load` compares the same functions and types.
 
@@ -225,7 +226,17 @@ set_listener(on_key);
 
 The second one needs no `@preserve`, because the program uses the function itself. The host can keep this `shade::function` and call it as long as the program exists, also after `run`.
 
-A preserved function that makes an object and returns it replaces `create_object` for a struct with a constructor. Numbers, texts and enums need no function for their zero value, so `create_array` works for them as before.
+Put [`@preserve`](../language/attributes.md#structs-that-stay) before every struct that the host creates itself. [Everything that the struct uses](../language/attributes.md#what-is-preserved-with-it), such as the structs in its fields, is then preserved as well. A struct that the host only receives and returns does not need it. Neither do numbers, texts and enums, because their zero value needs no function.
+
+## Running tests
+
+In a [test build](testing.md#a-test-build), `run` does not call `main`. The host then runs the [tests](../language/attributes.md#tests) itself:
+
+| Method | What it does |
+|---|---|
+| `get_tests()` | Gives the path and the position of each test, in the order of the source. In any other build, the list is empty. |
+| `run_test(number)` | Calls the test with this index in the list. It is only allowed after `run` has finished, and passes on a runtime error or `exit` as every other [call by the host](#errors-and-exit). |
+| `get_call_position()` | Gives a host function the [position of the check](testing.md#position-of-a-check) that calls it. In any other build, it throws a `std::logic_error`. |
 
 ## Errors and `exit`
 

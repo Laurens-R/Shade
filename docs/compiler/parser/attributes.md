@@ -41,12 +41,13 @@ That a declaration has an attribute says nothing by itself. In particular, it do
 | `@external_host` | `external_host_attribute` | `function` | `external_function_emitter` |
 | `@external_c` | `external_c_attribute` | `function` | `function_parser` and `type_checker` for the types of C, and `external_function_emitter` |
 | `@macro` | `macro_attribute` | `function`, `method`, `constructor` | `macro_circle_check` for a [macro that calls itself](../code-analysis.md#macros-that-call-themselves), and `bytecode_emitter`, which copies it to a [property of the function](../code-generation/bytecode.md#functions) |
-| `@preserve` | `preserve_attribute` | `function`, `method` | `bytecode_emitter`, which copies it to a [property of the function](../code-generation/bytecode.md#functions) |
+| `@preserve` | `preserve_attribute` | `function`, `struct_type` | `preserved_definitions`, which [passes it on](../code-generation/code-organisation.md#preserved-definitions) to everything that is used. `bytecode_emitter` copies the result to a [property of the function](../code-generation/bytecode.md#functions), and `type_list_emitter` to the [description of the struct](../code-generation/objects-and-ownership.md#in-the-bytecode). |
+| `@test` | `test_attribute` | `function` | `test_use_check` for a [test that is used](../code-analysis.md#checks-in-the-first-version), and `bytecode_emitter` for the [list of tests](../code-generation/bytecode.md#parts-of-a-program) |
 | `@alias` | `alias_attribute` | `struct_type` | see [Aliases](aliases.md) |
 
 | Other files in that folder | Contents |
 |---|---|
-| `all_attributes.hpp` | `using all_attributes = std::tuple<external_host_attribute, external_c_attribute, macro_attribute, preserve_attribute, alias_attribute>;` |
+| `all_attributes.hpp` | `using all_attributes = std::tuple<external_host_attribute, external_c_attribute, macro_attribute, preserve_attribute, test_attribute, alias_attribute>;` |
 | `attribute_properties.hpp` | The [properties](#properties) that each class has |
 | `attribute_target.hpp` | The [targets](#targets) |
 | `attribute_context.hpp` | What a [function of a class](#functions) gets: the tokens, the ranges, the attributes of the declaration, the function that is declared, and the `compile_context` for errors |
@@ -54,7 +55,9 @@ That a declaration has an attribute says nothing by itself. In particular, it do
 
 The `excluded_kinds` of `macro_attribute` are `external_host` and `external_c`. Its `check_declaration` reports `main` in the global module, because no call in the source could be replaced by its code. The parser never puts the body of a macro anywhere else: that is done by the [optimizer](../optimizer.md#macros).
 
-`preserve_attribute` has the same `excluded_kinds`, and no functions of its own. It is therefore only a `.hpp` file. `main` can have it, although it changes nothing there.
+`preserve_attribute` has the same `excluded_kinds`, and no functions of its own. It is therefore only a `.hpp` file. `main` can have it. It always stays, but [what it uses](../../language/attributes.md#what-is-preserved-with-it) is then preserved too.
+
+The `excluded_kinds` of `test_attribute` are `external_host`, `external_c`, `macro` and `preserve`. Its `check_declaration` reports a function that [cannot be a test](../../language/attributes.md#tests): one with parameters, generic parameters or a return type, and `main` in the global module.
 
 `attribute_kind` is in `compiler/frontend/meta/attribute_kind.hpp`, because it is stored and later steps need it. The classes are only used by the parser.
 
@@ -81,7 +84,7 @@ A rule that only one attribute has is a function of its class. A class only has 
 
 | Function | When it is called | Used by |
 |---|---|---|
-| `check_declaration` | In step 1, after all attributes of the declaration are known. Only once for an attribute that is repeated. | `external_host_attribute` and `external_c_attribute`: [the declaration of an external function](#external-functions). `macro_attribute`: the function is not `main`. |
+| `check_declaration` | In step 1, after all attributes of the declaration are known. Only once for an attribute that is repeated. | `external_host_attribute` and `external_c_attribute`: [the declaration of an external function](#external-functions). `macro_attribute`: the function is not `main`. `test_attribute`: the function can be a test. |
 | `check_argument` | In step 3, for each argument that exists, and has a value of the right type that is not empty | `external_c_attribute`: the `platform` is one of the names in [`shared/platform.hpp`](../code-generation/external-functions.md#platforms) |
 | `complete` | In step 3, after all arguments of the attribute, if each of them has a name | `external_c_attribute`: adds the `name`, and compares the platform with the attributes before it |
 | `complete_struct` | In step 2, after the fields of the struct and the type between the parentheses | `alias_attribute`: the [original type](aliases.md#the-original-type) |
@@ -198,7 +201,8 @@ A function with a body and `external_host` or `external_c` is an ordinary functi
 
 `preserve_attribute_tests.cpp` tests:
 
-- `@preserve` before a function, method, `private` function and generic function, in an instance of a generic struct and function, and together with `@macro` in both orders
-- the error before a constructor, destructor, struct, enum, field and variable of a module
+- `@preserve` before a function, `private` function and generic function with its instances, and together with `@macro` in both orders
+- `@preserve` before a struct, a generic struct with its instances, and a struct with `@alias` in both orders.
+- the error before a method, constructor, destructor, enum, field and variable of a module. For a method, also in a struct that has `@preserve` itself.
 - the error together with `@external_host` and `@external_c`, in both orders
 - the error for an argument, and for `@preserve` twice

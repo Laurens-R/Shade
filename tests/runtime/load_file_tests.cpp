@@ -97,7 +97,7 @@ TEST(load_file, program_that_calls_the_host) {
 }
 
 TEST(load_file, host_calls_the_program) {
-    load_both(create_file("func add(i32 a, i32 b) -> i32 { return a + b; }"), [](runtime &) { }, [](runtime &runtime, const load_result &loaded) {
+    load_both(create_file("@preserve func add(i32 a, i32 b) -> i32 { return a + b; }"), [](runtime &) { }, [](runtime &runtime, const load_result &loaded) {
         ASSERT_TRUE(loaded.has_value()) << loaded.error().front().text;
         ASSERT_EQ(runtime.run(), 0);
         const auto add = runtime.find_function<int32_t(int32_t, int32_t)>("add");

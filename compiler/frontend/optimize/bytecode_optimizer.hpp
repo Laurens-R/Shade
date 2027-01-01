@@ -39,6 +39,12 @@ namespace shade {
 
             void optimize_function(function_number number);
 
+            /// Pass 6, which also gives what is left of the function new numbers.
+            void remove_unused_code(bytecode_function &function) const;
+
+            /// The part of pass 7 after the functions without a use are gone.
+            void remove_unused_variables() const;
+
         public:
             /// The program must be correct. It is still correct afterwards, and does the same. Returns the calls of macros that stayed.
             static std::vector<remaining_macro_call> optimize(bytecode_program &program);

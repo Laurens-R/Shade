@@ -134,7 +134,7 @@ namespace {
     //the destructor appends the number to `order`, and the number 99 ends the program
     constexpr std::string_view declarations = R"(
 i64 order = 0;
-struct file {
+@preserve struct file {
     i32 id;
     constructor(i32 number) { id = number; }
     destructor() {

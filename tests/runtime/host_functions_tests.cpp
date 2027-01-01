@@ -174,13 +174,13 @@ TEST(host_functions, functions_that_are_the_same_for_the_host) {
 TEST(host_functions, functions_that_are_the_same_for_find_function) {
     runtime runtime;
     ASSERT_TRUE(get_errors(runtime, R"(
-func get(i32 a) -> i32 { return 1; }
-func get(const i32 a) -> i32 { return 2; }
-func get(i64 a) -> i32 { return 3; }
-func run_it(ref func(i32) f) { }
-func run_it(ref func(const i32) f) { }
-func size(i32 a) -> i32 { return 4; }
-func size(const i32 a) -> i64 { return 5; }
+@preserve func get(i32 a) -> i32 { return 1; }
+@preserve func get(const i32 a) -> i32 { return 2; }
+@preserve func get(i64 a) -> i32 { return 3; }
+@preserve func run_it(ref func(i32) f) { }
+@preserve func run_it(ref func(const i32) f) { }
+@preserve func size(i32 a) -> i32 { return 4; }
+@preserve func size(const i32 a) -> i64 { return 5; }
 )").empty());
     ASSERT_EQ(runtime.run().value(), 0);
 
@@ -213,7 +213,7 @@ TEST(host_functions, wrong_use) {
     EXPECT_THROW(runtime.add_function<&store>("store"), std::logic_error);
     EXPECT_THROW((void) runtime.find_function<void()>("update"), std::logic_error);
 
-    ASSERT_TRUE(get_errors(runtime, "@external_host\nfunc store(i32 value);\nfunc update() { }").empty());
+    ASSERT_TRUE(get_errors(runtime, "@external_host\nfunc store(i32 value);\n@preserve func update() { }").empty());
     EXPECT_THROW(runtime.add_function<&store>("other"), std::logic_error);
     EXPECT_THROW(runtime.add_library_folder("."), std::logic_error);
     EXPECT_THROW(runtime.find_function<void()>("update").value()(), std::logic_error);
@@ -236,9 +236,9 @@ TEST(host_functions, host_calls_shade) {
     ASSERT_TRUE(get_errors(runtime, R"(
 i32 total = 0;
 module game {
-    func update(f64 time, i8 step) -> f64 { total += i32(step); return time * 2.0; }
+    @preserve func update(f64 time, i8 step) -> f64 { total += i32(step); return time * 2.0; }
 }
-func get_total() -> i32 { return total; }
+@preserve func get_total() -> i32 { return total; }
 private func hidden() { }
 )").empty());
     ASSERT_EQ(runtime.run().value(), 0);
@@ -263,7 +263,7 @@ TEST(host_functions, function_that_is_null) {
 
 TEST(host_functions, program_that_ends_in_a_call_of_the_host) {
     runtime with_error;
-    ASSERT_TRUE(get_errors(with_error, "func divide(i32 a) -> i32 {\nreturn 10 / a; }").empty());
+    ASSERT_TRUE(get_errors(with_error, "@preserve func divide(i32 a) -> i32 {\nreturn 10 / a; }").empty());
     ASSERT_EQ(with_error.run().value(), 0);
     const auto divide = with_error.find_function<int32_t(int32_t)>("divide").value();
     EXPECT_EQ(divide(5), 2);
@@ -279,7 +279,7 @@ TEST(host_functions, program_that_ends_in_a_call_of_the_host) {
     }
 
     runtime with_exit;
-    ASSERT_TRUE(get_errors(with_exit, "func stop() { exit 9; }").empty());
+    ASSERT_TRUE(get_errors(with_exit, "@preserve func stop() { exit 9; }").empty());
     ASSERT_EQ(with_exit.run().value(), 0);
 
     try {
@@ -295,7 +295,7 @@ TEST(host_functions, end_goes_through_several_levels) {
     constexpr std::string_view source = R"(
 @external_host
 func call_update(i32 value);
-func update(i32 value) {
+@preserve func update(i32 value) {
     if (value == 0) { exit 6; }
     if (value == 100) { i32 zero = 0; value = 1 / zero; }
     call_update(value - 1);
@@ -317,7 +317,7 @@ func update(i32 value) {
 TEST(host_functions, host_cannot_keep_a_program_running_that_has_ended) {
     runtime runtime;
     runtime.add_function<&call_update_and_catch>("call_update");
-    ASSERT_TRUE(get_errors(runtime, "@external_host\nfunc call_update(i32 value);\nfunc update(i32 value) { exit value; }\ncall_update(8);\nexit 2;").empty());
+    ASSERT_TRUE(get_errors(runtime, "@external_host\nfunc call_update(i32 value);\n@preserve func update(i32 value) { exit value; }\ncall_update(8);\nexit 2;").empty());
 
     EXPECT_EQ(runtime.run().value(), 8);
     EXPECT_EQ(last_value, -1);
@@ -326,7 +326,7 @@ TEST(host_functions, host_cannot_keep_a_program_running_that_has_ended) {
 TEST(host_functions, recursion_through_the_host_is_too_deep) {
     runtime runtime;
     runtime.add_function<&call_update>("call_update");
-    ASSERT_TRUE(get_errors(runtime, "@external_host\nfunc call_update(i32 value);\nfunc update(i32 value) { call_update(value); }\nupdate(1);").empty());
+    ASSERT_TRUE(get_errors(runtime, "@external_host\nfunc call_update(i32 value);\n@preserve func update(i32 value) { call_update(value); }\nupdate(1);").empty());
 
     //the check is in the function that the host calls, and a call of the host has no line
     EXPECT_STREQ(runtime.run().error().what(), "There is no room left for another call.");

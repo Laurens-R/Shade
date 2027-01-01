@@ -46,7 +46,7 @@ struct entry { i64 depth; direction next = direction::up; f64[2] numbers; }
 @external_host
 func go_deeper(entry value, ref entry deepest) -> entry;
 
-func visit(entry value, ref entry deepest) -> entry {
+@preserve func visit(entry value, ref entry deepest) -> entry {
     if (value.depth == 10) {
         deepest = value;
         value.next = direction::down;

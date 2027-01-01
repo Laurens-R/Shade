@@ -52,18 +52,18 @@ func end_program(i32 id) {
     if (id == 99) { exit 7; }
     if (id == 98) { i32 zero = 0; id = 1 / zero; }
 }
-struct file { i32 id; constructor(i32 n) { id = n; } destructor() { note(id); end_program(id); } }
+@preserve struct file { i32 id; constructor(i32 n) { id = n; } destructor() { note(id); end_program(id); } }
 struct node { i32 id; owned ref node next; destructor() { note(id); end_program(id); } }
-func make_array(i32 first) -> owned file[] { return { file(first), file(first + 1) }; }
-func make_value(i32 id) -> file { return file(id); }
-func make_chain(i32 a, i32 b, i32 c) -> owned ref node { return new { id = a, next := new { id = b, next := new { id = c, next := null } } }; }
+@preserve func make_array(i32 first) -> owned file[] { return { file(first), file(first + 1) }; }
+@preserve func make_value(i32 id) -> file { return file(id); }
+@preserve func make_chain(i32 a, i32 b, i32 c) -> owned ref node { return new { id = a, next := new { id = b, next := new { id = c, next := null } } }; }
 func make_circle() {
     owned ref node a := new node { id = 1, next := null };
     a.next := new node { id = 2, next := null };
     ref node last := a.next;
     last.next <- a;
 }
-func call(i32 id) { end_program(id); }
+@preserve func call(i32 id) { end_program(id); }
 )";
 
     constexpr std::string_view division_by_zero = "main.shade:5: An integer is divided by zero.";
@@ -303,12 +303,12 @@ TEST(runtime_end, blocks_in_use_while_an_array_is_released) {
     constexpr std::string_view statements = R"(@external_host
 func note_usage(i32 id);
 struct noted { i32 id; constructor(i32 n) { id = n; } destructor() { note_usage(id); } }
-func make_values() -> owned noted[] { return { noted(1), noted(2) }; }
-func make_objects() -> owned ref noted[] { return { new noted(1), null, new noted(2) }; }
-func make_rows() -> owned noted[][] { return { make_values(), make_values() }; }
-func release_values() { owned noted[] a <- make_values(); a := null; }
-func release_objects() { owned ref noted[] a <- make_objects(); a := null; }
-func release_rows() { owned noted[][] a <- make_rows(); a := null; }
+@preserve func make_values() -> owned noted[] { return { noted(1), noted(2) }; }
+@preserve func make_objects() -> owned ref noted[] { return { new noted(1), null, new noted(2) }; }
+@preserve func make_rows() -> owned noted[][] { return { make_values(), make_values() }; }
+@preserve func release_values() { owned noted[] a <- make_values(); a := null; }
+@preserve func release_objects() { owned ref noted[] a <- make_objects(); a := null; }
+@preserve func release_rows() { owned noted[][] a <- make_rows(); a := null; }
 )";
 
     struct noted {
@@ -351,7 +351,7 @@ func release_rows() { owned noted[][] a <- make_rows(); a := null; }
 }
 
 TEST(runtime_end, exit_in_the_middle_of_an_array_of_objects) {
-    use("func make_objects() -> owned ref file[] { return { new file(1), new file(99), new file(3) }; }", [](runtime &runtime, const auto &) {
+    use("@preserve func make_objects() -> owned ref file[] { return { new file(1), new file(99), new file(3) }; }", [](runtime &runtime, const auto &) {
         runtime.find_function<owned_array<owned_reference<file>>()>("make_objects").value()().reset();
         EXPECT_EQ(released, "3 99 ");
         //the array and the object with the number 99 are on the list of blocks that must be released

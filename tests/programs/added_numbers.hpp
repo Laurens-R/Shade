@@ -74,9 +74,9 @@ inline constexpr std::string_view common = "@external_host func add(i32 n); stru
 
 inline void expect_end(const std::string_view source, const std::string_view numbers, const std::optional<size_t> free_memory = std::nullopt) {
     SCOPED_TRACE(source);
-    const auto program = compile_source(std::string(common) + std::string(source));
-    EXPECT_EQ(describe_end(program, true, free_memory), numbers) << "in a debug build";
-    EXPECT_EQ(describe_end(program, false, free_memory), numbers) << "in a release build";
+    const auto complete_source = std::string(common) + std::string(source);
+    EXPECT_EQ(describe_end(compile_source(complete_source, true), true, free_memory), numbers) << "in a debug build";
+    EXPECT_EQ(describe_end(compile_source(complete_source, false), false, free_memory), numbers) << "in a release build";
 }
 
 /// The number of elements of a variable that does not fit on the stack.

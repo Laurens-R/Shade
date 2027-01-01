@@ -61,13 +61,12 @@ namespace shade {
         return declaration;
     }
 
-    bool function_declarations::is_callable_by_host(const function_definition &function) {
-        if (function.is_private || function.is_method || function.is_generic() || function.get_generated_origin()) {
-            return false;
-        }
+    bool function_declarations::has_types_of_host(const function_definition &function) {
+        return !type_checker::contains_simd(function.return_type) && std::ranges::none_of(function.arguments, type_checker::contains_simd, &function_argument::type);
+    }
 
-        //the host cannot give or receive a SIMD value
-        if (type_checker::contains_simd(function.return_type) || std::ranges::any_of(function.arguments, type_checker::contains_simd, &function_argument::type)) {
+    bool function_declarations::is_callable_by_host(const function_definition &function) {
+        if (function.is_private || function.is_method || function.is_generic() || function.get_generated_origin() || !has_types_of_host(function)) {
             return false;
         }
 

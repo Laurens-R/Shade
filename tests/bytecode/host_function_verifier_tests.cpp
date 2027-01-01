@@ -2,6 +2,7 @@
 // Created by Laurens Ruijtenberg on 24/12/2026.
 //
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -125,6 +126,11 @@ TEST(host_function_verifier, constructors) {
     EXPECT_EQ(find_constructor_error("color", {.parameters = {bytecode_type::address, bytecode_type::i8}}), "");
     EXPECT_EQ(find_constructor_error("i32", {.parameters = {bytecode_type::address, bytecode_type::i64}}), "Constructor of \"m::point\": The signature does not fit the types of the declaration.");
     EXPECT_EQ(find_constructor_error("missing", {.parameters = {bytecode_type::address, bytecode_type::i64}}), "Constructor of \"m::point\": The type `missing` does not exist.");
+
+    //a release build has removed its function
+    auto program = create_program({}, "", {});
+    program.structs.front().constructors = {{.parameter_types = {"i32"}}};
+    EXPECT_EQ(shade::host_function_verifier::find_error(program), std::nullopt);
 }
 
 TEST(host_function_verifier, values_of_the_host) {

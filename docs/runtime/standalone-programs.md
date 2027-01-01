@@ -27,7 +27,7 @@ This document describes how a program is compiled once and run later without the
 | two options have the same path | ``The options `--out` and `--compile` cannot write to the same file.`` |
 | a path is that of the source file | ``The option `--out` would replace the file `main.shade`.`` |
 
-The texts for the dump options stay as they are. The usage becomes `Usage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] [--out <path>] [--compile <path>] <file>`.
+The texts for the dump options stay as they are. The usage becomes `Usage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] [--out <path>] [--compile <path>] <file>`. A second line has the usage for [tests](testing.md#the-command): `       shade --test [--filter <text>] [--debug] <file or folder>`.
 
 ## The runtime library
 

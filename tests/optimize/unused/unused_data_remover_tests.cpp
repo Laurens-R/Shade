@@ -8,7 +8,9 @@
 #include <gtest/gtest.h>
 
 #include <compiler/frontend/optimize/unused/unused_data_remover.hpp>
+#include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
+#include <shared/bytecode/external_function.hpp>
 #include <tests/bytecode/built_function.hpp>
 
 using shade::bytecode_type;
@@ -54,4 +56,33 @@ TEST(unused_data_remover, simd_rows) {
     EXPECT_EQ(test.function().blocks[0].instructions[1].reference, 2);
     EXPECT_EQ(test.function().blocks[0].instructions[2].reference, 0);
     EXPECT_EQ(test.find_error(), "");
+}
+
+TEST(unused_data_remover, external_functions) {
+    using shade::external_function_kind;
+
+    built_function test;
+    test.set_position();
+    test.program.external_functions = {
+        {.kind = external_function_kind::c_library, .declaration = {.path = "unused_of_c"}},
+        {.kind = external_function_kind::host, .declaration = {.path = "unused_of_host"}},
+        {.kind = external_function_kind::c_library, .declaration = {.path = "used_of_c"}},
+        {.kind = external_function_kind::host, .declaration = {.path = "used_of_host"}}
+    };
+    test.builder.calls.call_external(shade::external_function_number{3}, {});
+    test.builder.calls.call_external(shade::external_function_number{2}, {});
+    test.builder.block_ends.return_values();
+
+    shade::unused_data_remover::run(test.program);
+
+    //a function of the host stays, because `load` reports one that is missing
+    std::vector<std::string> paths;
+
+    for (const auto &function : test.program.external_functions) {
+        paths.push_back(function.declaration.path);
+    }
+
+    EXPECT_EQ(paths, (std::vector<std::string>{"unused_of_host", "used_of_c", "used_of_host"}));
+    EXPECT_EQ(test.function().blocks[0].instructions[0].reference, 2);
+    EXPECT_EQ(test.function().blocks[0].instructions[1].reference, 1);
 }

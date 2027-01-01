@@ -63,37 +63,37 @@ namespace {
     constexpr std::string_view memory_error = "There is no memory left.";
 
     constexpr std::string_view source = R"(
-struct person { string name; i32 id; }
-struct label { const string text; }
+@preserve struct person { string name; i32 id; }
+@preserve struct label { const string text; }
 struct team { person[2] members; string[2] names; owned string[] others; owned ref person leader; }
-struct named { string name; constructor(string n) { name = n; } constructor(person p, string[2] more) { name = p.name + more[0] + more[1]; } }
+@preserve struct named { string name; constructor(string n) { name = n; } constructor(person p, string[2] more) { name = p.name + more[0] + more[1]; } }
 string kept = "kept";
 func read(const ptr u8 p) -> string { return string(p); }
-func make(string s) -> string { return read(ptr(s)); }
-func literal() -> string { return "literal"; }
-func nothing() -> string { return null; }
-func get_kept() -> string { return kept; }
-func keep(string s) { kept = s; }
-func size(string s) -> i64 { return s == null ? -1 : i64(lengthof(s)); }
-func join(i8 a, string b, f64 c, string d) -> string { return a + b + c + d; }
-func read_reference(const ref string s) -> string { return s; }
-func change(ref string s) { s += "!"; }
-func join_all(const string[] texts) -> string { string all = ""; foreach (string text in texts) { all += text == null ? "?" : text; } return all; }
-func change_first(string[] texts) { texts[0] = make("new"); }
-func make_all(i32 count) -> owned string[] { owned string[] all := string[count]; for (i32 i = 0; i < count; i++) { all[i] = "text " + i; } return all; }
-func take_all(owned string[] texts) -> i32 { return i32(lengthof(texts)); }
-func make_pair() -> string[2] { return { make("a"), "b" }; }
-func join_pair(string[2] pair) -> string { string all = pair[0] + pair[1]; pair[0] = make("other"); return all; }
-func make_person(string name) -> person { return { name = make(name), id = 5 }; }
-func join_person(person p, string s) -> string { string all = p.name + p.id + s; p.name = make("other"); return all; }
-func make_label() -> label { return { text = make("label") }; }
-func read_label(label l) -> string { return l.text; }
-func read_people(const person[] people) -> string { return people[0].name + people[1].name; }
-func make_people() -> owned person[] { return { make_person("p"), make_person("q") }; }
-func make_team() -> team { return { members = { make_person("m"), make_person("n") }, names = { make("o"), null }, others := { make("r"), "s" }, leader := new person { name = make("l"), id = 1 } }; }
-func join_team(team t) -> string { return t.members[1].name + t.names[0] + t.others[1] + t.leader.name; }
-func fail(string s) { i32 zero = 0; keep(s + (1 / zero)); }
-func stop(string s) { exit 7; }
+@preserve func make(string s) -> string { return read(ptr(s)); }
+@preserve func literal() -> string { return "literal"; }
+@preserve func nothing() -> string { return null; }
+@preserve func get_kept() -> string { return kept; }
+@preserve func keep(string s) { kept = s; }
+@preserve func size(string s) -> i64 { return s == null ? -1 : i64(lengthof(s)); }
+@preserve func join(i8 a, string b, f64 c, string d) -> string { return a + b + c + d; }
+@preserve func read_reference(const ref string s) -> string { return s; }
+@preserve func change(ref string s) { s += "!"; }
+@preserve func join_all(const string[] texts) -> string { string all = ""; foreach (string text in texts) { all += text == null ? "?" : text; } return all; }
+@preserve func change_first(string[] texts) { texts[0] = make("new"); }
+@preserve func make_all(i32 count) -> owned string[] { owned string[] all := string[count]; for (i32 i = 0; i < count; i++) { all[i] = "text " + i; } return all; }
+@preserve func take_all(owned string[] texts) -> i32 { return i32(lengthof(texts)); }
+@preserve func make_pair() -> string[2] { return { make("a"), "b" }; }
+@preserve func join_pair(string[2] pair) -> string { string all = pair[0] + pair[1]; pair[0] = make("other"); return all; }
+@preserve func make_person(string name) -> person { return { name = make(name), id = 5 }; }
+@preserve func join_person(person p, string s) -> string { string all = p.name + p.id + s; p.name = make("other"); return all; }
+@preserve func make_label() -> label { return { text = make("label") }; }
+@preserve func read_label(label l) -> string { return l.text; }
+@preserve func read_people(const person[] people) -> string { return people[0].name + people[1].name; }
+@preserve func make_people() -> owned person[] { return { make_person("p"), make_person("q") }; }
+@preserve func make_team() -> team { return { members = { make_person("m"), make_person("n") }, names = { make("o"), null }, others := { make("r"), "s" }, leader := new person { name = make("l"), id = 1 } }; }
+@preserve func join_team(team t) -> string { return t.members[1].name + t.names[0] + t.others[1] + t.leader.name; }
+@preserve func fail(string s) { i32 zero = 0; keep(s + (1 / zero)); }
+@preserve func stop(string s) { exit 7; }
 )";
 
     void add_types(runtime &runtime) {

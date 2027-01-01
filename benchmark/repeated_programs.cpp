@@ -5,7 +5,7 @@
 #include "repeated_programs.hpp"
 
 namespace shade::benchmarks {
-    const std::array<repeated_program, 17> repeated_programs = {{
+    const std::array<repeated_program, 19> repeated_programs = {{
         {"calculations", R"(
             func calculate(i32 count) -> i32 {
                 i32 total = 0;
@@ -277,6 +277,37 @@ namespace shade::benchmarks {
                 return items[10].x + items[255].x + items[1].w;
             }
             i32 result = i32(run(2000));
+        )"},
+        {"new values for an array of colors", R"(
+            struct color {
+                u8 r; u8 g; u8 b; u8 a;
+                constructor(i32 value = 0) { r = u8(value); g = u8(value >> 1); b = u8(value >> 2); a = 255; }
+            }
+            func run(color[] items, i32 count) -> i32 {
+                for (i32 round = 0; round < count; ++round) {
+                    for (i32 i = 0; i < 256; ++i) { items[i] = color(i + round); }
+                }
+                return i32(items[7].r) + i32(items[100].g) + i32(items[255].b) + i32(items[1].a);
+            }
+            owned color[] colors := color[256];
+            i32 result = run(colors, 4000);
+        )"},
+        {"new objects with many fields", R"(
+            struct particle {
+                f32 x; f32 y; f32 z; f32 speed_x; f32 speed_y; f32 speed_z; f32 size; i32 color; i64 id; i64 group;
+                constructor(i32 number) {
+                    x = f32(number); y = 1; z = 2; speed_x = 3; speed_y = 4; speed_z = 5; size = 6; color = number * 7; id = i64(number); group = id & 15;
+                }
+            }
+            func run(i32 count) -> i64 {
+                i64 total = 0;
+                for (i32 i = 0; i < count; ++i) {
+                    owned ref particle added := new particle(i);
+                    total += added.id + added.group + i64(added.color) + i64(added.speed_z);
+                }
+                return total;
+            }
+            i64 result = run(200000);
         )"}
     }};
 } // shade::benchmarks

@@ -2,7 +2,13 @@
 // Created by Laurens Ruijtenberg on 23/12/2026.
 //
 
+#include <cstdint>
+#include <string>
+#include <string_view>
+
 #include <gtest/gtest.h>
+
+#include <runtime/runtime.hpp>
 
 #include "run_source.hpp"
 
@@ -179,4 +185,55 @@ func get() -> i32 { return show(limit) * 100 + limit; }
 i32 early = get();
 const i32 limit = 10;
 exit early;)", 1010);
+}
+
+namespace {
+    /// What the host was told, in order.
+    std::string told_numbers;
+
+    /// Runs a program that can call `tell`, which gives its number back. Both builds must end in the same way and tell the same.
+    void expect_told(const std::string_view source, const std::string_view description, const std::string_view numbers) {
+        SCOPED_TRACE(source);
+
+        for (const bool is_debug_build : {true, false}) {
+            SCOPED_TRACE(is_debug_build ? "in a debug build" : "in a release build");
+            told_numbers.clear();
+            EXPECT_EQ(describe_run("@external_host func tell(i32 a) -> i32; " + std::string(source), is_debug_build, {.add_host_functions = [](shade::runtime &runtime) {
+                runtime.add_function<+[](const int32_t number) {
+                    told_numbers += std::to_string(number) + " ";
+
+                    return number;
+                }>("tell");
+            }}), description);
+            EXPECT_EQ(told_numbers, numbers);
+        }
+    }
+}
+
+//a release build removes these variables, see /docs/compiler/optimizer.md#variables-of-modules-without-a-use
+TEST(module_programs, variables_that_nothing_reads) {
+    expect_told("i32 a = tell(1); func set(i32 n) { a = tell(n); } set(2); a = tell(3); exit 5;", "exit code 5", "1 2 3 ");
+    expect_told("struct point { i32 x; i32 y = 4; } point p; p.x = tell(5); point[3] q; q[tell(1)].y = tell(6);", "exit code 0", "5 1 6 ");
+    //only used to calculate another one
+    expect_told("i32 a = tell(1); tell(9); i32 b = a + tell(2); tell(8); i32 c = b * tell(3); tell(7);", "exit code 0", "1 9 2 8 3 7 ");
+    //the variables around it are still at the right place
+    expect_told("u8 a = 1; i64 b = 2; u8 c = 3; f64 d = 4.0; i32 e = 5; func set() { b = 20; d = 40.0; a = 10; tell(0); } func get() -> i32 { return i32(a) + i32(c) * 2 + e; } set(); exit get();", "exit code 21", "0 ");
+}
+
+TEST(module_programs, errors_in_the_value_of_a_variable_that_nothing_reads) {
+    expect_told("i32 a;\ntell(1);\na = 10 / (tell(1) - 1);\ntell(2);", "runtime error: main.shade:3: An integer is divided by zero.", "1 1 ");
+    expect_told("i32[3] a;\na[tell(2)] = 1;\na[tell(3)] = 1;\ntell(4);", "runtime error: main.shade:3: The index is out of bounds.", "2 3 ");
+    expect_told("struct node { i32 x; } ref node n; i32 a;\na = tell(1);\na = n.x;\ntell(2);", "runtime error: main.shade:3: A value that is null is used.", "1 ");
+}
+
+TEST(module_programs, variables_that_are_only_released) {
+    expect_told("struct file { i32 id; destructor() { tell(id); } } owned ref file f := new file{ id = 1 }; f := new file{ id = 2 }; string s = string(tell(3)); file g = { id = 4 };", "exit code 0", "1 3 4 2 ");
+}
+
+//the variable itself is not read, but each use checks whether it has a value
+TEST(module_programs, variable_without_a_value_that_nothing_reads) {
+    constexpr std::string_view source = "struct box { i32 x; constructor(i32 n) { x = n; } }\nfunc set() { b.x = tell(2); }\ntell(1);\n";
+
+    expect_told(std::string(source) + "box b = box(3); set(); exit 4;", "exit code 4", "1 2 ");
+    EXPECT_EQ(describe_run("struct box { i32 x; constructor(i32 n) { x = n; } }\nfunc set() { b.x = 2; }\nset(); box b = box(3);", false), describe_run("struct box { i32 x; constructor(i32 n) { x = n; } }\nfunc set() { b.x = 2; }\nset(); box b = box(3);", true));
 }

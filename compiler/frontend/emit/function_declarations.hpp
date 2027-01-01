@@ -29,6 +29,9 @@ namespace shade {
 
             [[nodiscard]] static function_declaration create(const function_definition &function);
 
+            /// Whether the host can give each parameter and receive the result, which it cannot for a SIMD value.
+            [[nodiscard]] static bool has_types_of_host(const function_definition &function);
+
             /// Whether the host can find the function: not if it is private, in a private module, a method, a lambda or a template.
             [[nodiscard]] static bool is_callable_by_host(const function_definition &function);
     };

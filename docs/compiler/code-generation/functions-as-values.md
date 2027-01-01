@@ -161,7 +161,7 @@ func <value of abs>(i32 value) -> i32 { return abs(value); }
 
 An error in this function, such as an exception of the host or a C function that does not exist, must have the position of the call `f(5)`. That is a [rule of the host interface](../../runtime/host-interface.md#errors-and-exit). The function around it does not know that position, but the backend already has a table that gives the [position for each return address](backend.md#position-of-a-call).
 
-A function in the bytecode therefore has a property `reports_at_caller`. Its checks and external calls then give the return address of the function to `leave`, and not a position of their own. This costs nothing while there is no error. The functions for [values of the host](#values-that-the-host-makes) have it too.
+A function in the bytecode therefore has a property `reports_at_caller`. Its checks and external calls then give the return address of the function to `leave`, and not a position of their own. This costs nothing while there is no error. The functions for [values of the host](#values-that-the-host-makes) have it too, and so do the [checks for tests](../../runtime/testing.md#position-of-a-check).
 
 A release in the function around a C function is a call of another function in Shade. If there is no room on the stack for that one, the error has the line of the declaration of the C function. A parameter that has been moved to the host is released as well, as an empty value, so the same can happen there.
 

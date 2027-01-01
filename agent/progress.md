@@ -330,3 +330,10 @@ A review of the code by a subagent then found mistakes that no test had noticed.
 - `repeated_programs` has three programs with the same calculation for 256 points. With the optimizer on ARM64, one measurement gave 690 µs with four separate fields, 485 µs with an alias of `simd128<f32>` (1.4 times as fast), and 501 µs with a method of the alias (3% more than without).
 - `large_program` has the part `written/aliases.shade`. The family `lanes` now gives half of its modules an alias, and uses it or the original type at random. Three programs with 60 of these modules each, with other seeds, also passed.
 - `SKILL.md` now names `@alias`. It still does not describe SIMD.
+
+**`vec4f`, 2027-01-01:** `lib/std/shade/vec4f.shade` has the functions and methods of the [design](../docs/runtime/standard-library/linear.md#vec4f), with the answers to Q539 to Q541. It compiles in debug and release, and its debug bytecode was read. It has no unit tests and no function has been run: the user adds the tests later, when the integrated test runner exists. Not committed yet.
+
+**Less code in a release build, 2027-01-02:** built in the steps of [less-code-build.md](less-code-build.md): overwritten stores, `@preserve`, functions, C functions and variables of modules without a use, and a limit for functions with one call (Q537, Q538, Q542, Q548). All 4,400 tests pass in debug. No release suite was run. The measurements are in [performance.md](performance.md#functions-with-one-call).
+- A release build of a program that imports the whole standard library and uses one function has 1 function instead of 160.
+- `small functions` runs 8% slower and `points with four fields` 5%. The first one makes a large constant again in each round of its loop, which is now in [Later](../docs/compiler/optimizer.md#later). The second one is not explained.
+- The results of the benchmarks cannot be compared with those before this date: the generated programs are now used, and the results of the repeated programs are read.

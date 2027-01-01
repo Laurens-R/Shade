@@ -201,6 +201,9 @@ namespace shade {
             /// Whether this is the struct with the captured variables of a lambda.
             [[nodiscard]] bool is_lambda() const;
 
+            /// Whether it has the attribute `@preserve` itself. A struct without it can be preserved as well, see `preserved_definitions`.
+            [[nodiscard]] bool has_preserve_attribute() const;
+
             [[nodiscard]] bool is_signed_integer() const {
                 return is_primitive && primitive_type >= primitive_types::i8 && primitive_type <= primitive_types::i64;
             }

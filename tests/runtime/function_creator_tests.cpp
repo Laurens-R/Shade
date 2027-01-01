@@ -77,30 +77,30 @@ namespace {
     constexpr std::string_view source = R"(
 struct point { i32 x; i32 y; }
 struct large { i64[5] values; }
-struct file { i32 id; destructor() { released = released * 10 + id; } }
-struct holder { owned ref func() run; i32 id; }
+@preserve struct file { i32 id; destructor() { released = released * 10 + id; } }
+@preserve struct holder { owned ref func() run; i32 id; }
 enum u8 color { red, green = 5 }
 i32 released = 0;
 owned ref func() kept;
-func get_released() -> i32 { return released; }
-func call(ref func(i32) -> i32 f, i32 x) -> i32 {
+@preserve func get_released() -> i32 { return released; }
+@preserve func call(ref func(i32) -> i32 f, i32 x) -> i32 {
     return f(x);
 }
-func call_text(ref func(string) -> string f, string s) -> string { return f(s + "!"); }
-func run(ref func() f) { f(); }
-func take(owned ref func() f) { }
-func keep(owned ref func() f) { kept <- f; }
-func pass(owned ref func() f) -> owned ref func() { return f; }
-func turn(ref func(point, i8) -> point f) -> i32 { point p = f({ x = 1, y = 2 }, -3); return p.x * 100 + p.y; }
-func sum(ref func(large) -> large f) -> i64 { large l = f({ values = { 1, 2, 3, 4, 5 } }); i64 s = 0; foreach (i64 v in l.values) { s += v; } return s; }
-func pass_file(ref func(file) -> file f, i32 id) -> i32 { file g = f({ id = id }); return g.id; }
-func pass_owned(ref func(owned ref file, owned i32[]) -> owned ref file f) -> i32 { owned ref file g <- f(new file{ id = 7 }, { 1, 2, 3 }); return g.id; }
-func pass_color(ref func(color) -> color f) -> color { return f(color::green); }
-func pass_others(ref func(bool, char, f32, f64, u16, const ref point, ptr i32) -> f64 f) -> f64 { point p = { x = 4, y = 5 }; i32 n = 6; return f(true, 'é', 1.5, 2.25, 65535, p, n); }
-func texts(ref func() -> string[2] f) -> string { string[2] s = f(); return s[0] + s[1]; }
-func get_handler(ref func(ref func(i32) -> i32) -> owned ref func(i32) -> i32 f) -> i32 { i32 n = 3; owned ref func(i32) -> i32 g <- f((i32 x) -> i32 { return x * n; }); return g(5); }
-func fail(i32 kind) { if (kind == 0) { exit 7; } i32 a = 1 / (kind - 1); }
-func refer(ref func(const ref point) -> const ref point f) -> i32 { point p = { x = 4, y = 5 }; const ref point r := f(p); return r :== null ? -1 : r.x; }
+@preserve func call_text(ref func(string) -> string f, string s) -> string { return f(s + "!"); }
+@preserve func run(ref func() f) { f(); }
+@preserve func take(owned ref func() f) { }
+@preserve func keep(owned ref func() f) { kept <- f; }
+@preserve func pass(owned ref func() f) -> owned ref func() { return f; }
+@preserve func turn(ref func(point, i8) -> point f) -> i32 { point p = f({ x = 1, y = 2 }, -3); return p.x * 100 + p.y; }
+@preserve func sum(ref func(large) -> large f) -> i64 { large l = f({ values = { 1, 2, 3, 4, 5 } }); i64 s = 0; foreach (i64 v in l.values) { s += v; } return s; }
+@preserve func pass_file(ref func(file) -> file f, i32 id) -> i32 { file g = f({ id = id }); return g.id; }
+@preserve func pass_owned(ref func(owned ref file, owned i32[]) -> owned ref file f) -> i32 { owned ref file g <- f(new file{ id = 7 }, { 1, 2, 3 }); return g.id; }
+@preserve func pass_color(ref func(color) -> color f) -> color { return f(color::green); }
+@preserve func pass_others(ref func(bool, char, f32, f64, u16, const ref point, ptr i32) -> f64 f) -> f64 { point p = { x = 4, y = 5 }; i32 n = 6; return f(true, 'é', 1.5, 2.25, 65535, p, n); }
+@preserve func texts(ref func() -> string[2] f) -> string { string[2] s = f(); return s[0] + s[1]; }
+@preserve func get_handler(ref func(ref func(i32) -> i32) -> owned ref func(i32) -> i32 f) -> i32 { i32 n = 3; owned ref func(i32) -> i32 g <- f((i32 x) -> i32 { return x * n; }); return g(5); }
+@preserve func fail(i32 kind) { if (kind == 0) { exit 7; } i32 a = 1 / (kind - 1); }
+@preserve func refer(ref func(const ref point) -> const ref point f) -> i32 { point p = { x = 4, y = 5 }; const ref point r := f(p); return r :== null ? -1 : r.x; }
 )";
 
     /// The line of `return f(x);`.
@@ -647,7 +647,7 @@ TEST(function_creator, wrong_use) {
     EXPECT_EQ(get_logic_error([&] { create(loaded); }), "runtime: a function of the program can only be called after `run` has started.");
     ASSERT_EQ(loaded.run(), 0);
 
-    EXPECT_EQ(get_logic_error([&] { (void) loaded.create_function<int64_t(int32_t)>([](int32_t) { return 0; }); }), "runtime: the program has no type `func(i32) -> i64` that the host can use.");
+    EXPECT_EQ(get_logic_error([&] { (void) loaded.create_function<int64_t(int32_t)>([](int32_t) { return 0; }); }), "runtime: the program has no type `func(i32) -> i64` that the host can use. A release build only keeps a type that the program exchanges with the host. `@preserve` before a function with this type as a parameter or result keeps it, if the host can find the function.");
     EXPECT_EQ(get_logic_error([&] { (void) loaded.create_function<void(file)>([](file) { }); }), "runtime: a type in `func(file)` must be a `shade::value` if it must be released, and only then.");
     EXPECT_EQ(get_logic_error([&] { (void) loaded.create_function<point(value<point>, int8_t)>([](value<point> p, int8_t) { return *p; }); }), "runtime: a type in `func(point, i8) -> point` must be a `shade::value` if it must be released, and only then.");
     const auto unregistered_error = get_logic_error([&] { (void) loaded.create_function<void(unregistered)>([](unregistered) { }); });
@@ -662,7 +662,7 @@ TEST(function_creator, wrong_use) {
     runtime other;
     ASSERT_EQ(load_program(other, "private func f(ref func() g) { }"), "");
     ASSERT_EQ(other.run(), 0);
-    EXPECT_EQ(get_logic_error([&] { create(other); }), "runtime: the program has no type `func()` that the host can use.");
+    EXPECT_EQ(get_logic_error([&] { create(other); }), "runtime: the program has no type `func()` that the host can use. A release build only keeps a type that the program exchanges with the host. `@preserve` before a function with this type as a parameter or result keeps it, if the host can find the function.");
 }
 
 TEST(function_creator, functions_that_are_left_at_the_end) {

@@ -374,8 +374,8 @@ struct particle { simd128<f32> place; }
 func with_simd(simd128<f32> v) { }
 func with_struct(ref particle p) { }
 func with_function(ref func() -> simd128<f32> f) { }
-func with_result() -> simd128<i32> { return simd128<i32>(); }
-func plain(i32 x) -> i32 { return simd_sum(simd128<i32>(x)); }
+@preserve func with_result() -> simd128<i32> { return simd128<i32>(); }
+@preserve func plain(i32 x) -> i32 { return simd_sum(simd128<i32>(x)); }
 )")));
     ASSERT_TRUE(runtime.run());
     EXPECT_FALSE(runtime.find_function<int32_t()>("with_result"));

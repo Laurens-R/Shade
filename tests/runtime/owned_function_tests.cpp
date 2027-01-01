@@ -66,52 +66,52 @@ namespace {
     };
 
     constexpr std::string_view source = R"(
-struct point { i32 x; i32 y; }
+@preserve struct point { i32 x; i32 y; }
 struct large { i64[5] values; }
-struct handlers { ref func(i32) -> i32 first; owned ref func() -> string second; (ref func(i32) -> i32)[2] others; }
+@preserve struct handlers { ref func(i32) -> i32 first; owned ref func() -> string second; (ref func(i32) -> i32)[2] others; }
 struct widget { i32 id; owned ref func(ref widget) -> i32 click; ref func(owned ref widget) -> owned ref widget pass; }
 func text(i32 n) -> string { return "text " + string(n); }
-func twice(i32 x) -> i32 { return x * 2; }
-func get_twice() -> ref func(i32) -> i32 { return twice; }
-func get_null() -> ref func(i32) -> i32 { return null; }
-func make(i32 n) -> owned ref func(i32) -> i32 { return [n](i32 x) -> i32 { return x + n; }; }
-func make_text(i32 n) -> owned ref func() -> string { string s = text(n); return [s]() -> string { return s; }; }
-func make_null() -> owned ref func(i32) -> i32 { return null; }
-func make_counter() -> owned ref func() -> i32 { i32 n = 0; return [n]() -> i32 { n += 1; return n; }; }
-func call(ref func(i32) -> i32 f, i32 x) -> i32 { return f :== null ? -1 : f(x); }
-func take(owned ref func(i32) -> i32 f) -> i32 { return f :== null ? -1 : f(1); }
-func take_text(owned ref func() -> string f) -> string { return f :== null ? "null" : f(); }
-func is_same(ref func(i32) -> i32 a, ref func(i32) -> i32 b) -> bool { return a :== b; }
-func give_back(owned ref func(i32) -> i32 f) -> owned ref func(i32) -> i32 { return f; }
-func call_all((ref func(i32) -> i32)[] f) -> i32 { i32 sum = 0; foreach (ref func(i32) -> i32 g in f) { sum = sum * 10 + g(1); } return sum; }
+@preserve func twice(i32 x) -> i32 { return x * 2; }
+@preserve func get_twice() -> ref func(i32) -> i32 { return twice; }
+@preserve func get_null() -> ref func(i32) -> i32 { return null; }
+@preserve func make(i32 n) -> owned ref func(i32) -> i32 { return [n](i32 x) -> i32 { return x + n; }; }
+@preserve func make_text(i32 n) -> owned ref func() -> string { string s = text(n); return [s]() -> string { return s; }; }
+@preserve func make_null() -> owned ref func(i32) -> i32 { return null; }
+@preserve func make_counter() -> owned ref func() -> i32 { i32 n = 0; return [n]() -> i32 { n += 1; return n; }; }
+@preserve func call(ref func(i32) -> i32 f, i32 x) -> i32 { return f :== null ? -1 : f(x); }
+@preserve func take(owned ref func(i32) -> i32 f) -> i32 { return f :== null ? -1 : f(1); }
+@preserve func take_text(owned ref func() -> string f) -> string { return f :== null ? "null" : f(); }
+@preserve func is_same(ref func(i32) -> i32 a, ref func(i32) -> i32 b) -> bool { return a :== b; }
+@preserve func give_back(owned ref func(i32) -> i32 f) -> owned ref func(i32) -> i32 { return f; }
+@preserve func call_all((ref func(i32) -> i32)[] f) -> i32 { i32 sum = 0; foreach (ref func(i32) -> i32 g in f) { sum = sum * 10 + g(1); } return sum; }
 func create<T>(i32 count) -> owned T[] { return T[count]; }
-func make_array(i32 count) -> (owned ref func() -> string)[] {
+@preserve func make_array(i32 count) -> (owned ref func() -> string)[] {
     (owned ref func() -> string)[] f <- create<owned ref func() -> string>(count);
     for (i32 i = 0; i < count; i++) { f[i] <- make_text(i); }
     return f;
 }
-func take_array((owned ref func() -> string)[] f) -> string { return f[1](); }
-func make_pair() -> (owned ref func() -> string)[2] { return { make_text(1), make_text(2) }; }
-func take_pair((owned ref func() -> string)[2] f) -> string { return f[1](); }
-func make_functions() -> (ref func(i32) -> i32)[2] { return { twice, null }; }
-func take_functions((ref func(i32) -> i32)[2] f) -> i32 { return f[0](4) + (f[1] :== null ? 1 : 100); }
-func make_handlers(i32 n) -> handlers { return { first := twice, second <- make_text(n), others = { twice, null } }; }
-func take_handlers(handlers h) -> string { return h.second() + string(h.first(3)); }
-func take_both(owned ref func() -> string f, handlers h) { }
-func run_handlers(ref handlers h) -> string { return h.second() + string(h.first(3)); }
+@preserve func take_array((owned ref func() -> string)[] f) -> string { return f[1](); }
+@preserve func make_pair() -> (owned ref func() -> string)[2] { return { make_text(1), make_text(2) }; }
+@preserve func take_pair((owned ref func() -> string)[2] f) -> string { return f[1](); }
+@preserve func make_functions() -> (ref func(i32) -> i32)[2] { return { twice, null }; }
+@preserve func take_functions((ref func(i32) -> i32)[2] f) -> i32 { return f[0](4) + (f[1] :== null ? 1 : 100); }
+@preserve func make_handlers(i32 n) -> handlers { return { first := twice, second <- make_text(n), others = { twice, null } }; }
+@preserve func take_handlers(handlers h) -> string { return h.second() + string(h.first(3)); }
+@preserve func take_both(owned ref func() -> string f, handlers h) { }
+@preserve func run_handlers(ref handlers h) -> string { return h.second() + string(h.first(3)); }
 func get_id(ref widget w) -> i32 { return w.id; }
 func pass(owned ref widget w) -> owned ref widget { w.id++; return w; }
-func make_widget(i32 id) -> owned ref widget { return new widget{ id = id, click := [id](ref widget w) -> i32 { return w.id * 100 + id; }, pass := pass }; }
-func make_owner() -> owned ref func(string, owned i32[], owned ref point, point, i8) -> string {
+@preserve func make_widget(i32 id) -> owned ref widget { return new widget{ id = id, click := [id](ref widget w) -> i32 { return w.id * 100 + id; }, pass := pass }; }
+@preserve func make_owner() -> owned ref func(string, owned i32[], owned ref point, point, i8) -> string {
     string s = text(0);
     return [s](string a, owned i32[] b, owned ref point c, point d, i8 e) -> string { return s + a + string(lengthof(b)) + string(c.x) + string(d.y) + string(e); };
 }
 func turn(point p) -> point { return { x = p.y, y = p.x }; }
-func get_turn() -> ref func(point) -> point { return turn; }
-func make_large(i64 n) -> owned ref func(i64) -> large { return [n](i64 x) -> large { return { values = { n, x, n + x, 4, 5 } }; }; }
-func make_strings() -> owned ref func(string) -> string[2] { string s = text(7); return [s](string a) -> string[2] { return { s, a }; }; }
-func compose() -> ref func(owned ref func(i32) -> i32) -> owned ref func(i32) -> i32 { return give_back; }
-func fail_in(i32 kind) -> owned ref func() { return [kind]() { if (kind == 0) { exit 7; } i32 a = 1 / (kind - 1); }; }
+@preserve func get_turn() -> ref func(point) -> point { return turn; }
+@preserve func make_large(i64 n) -> owned ref func(i64) -> large { return [n](i64 x) -> large { return { values = { n, x, n + x, 4, 5 } }; }; }
+@preserve func make_strings() -> owned ref func(string) -> string[2] { string s = text(7); return [s](string a) -> string[2] { return { s, a }; }; }
+@preserve func compose() -> ref func(owned ref func(i32) -> i32) -> owned ref func(i32) -> i32 { return give_back; }
+@preserve func fail_in(i32 kind) -> owned ref func() { return [kind]() { if (kind == 0) { exit 7; } i32 a = 1 / (kind - 1); }; }
 )";
 
     void add_types(runtime &runtime) {
@@ -467,10 +467,10 @@ namespace {
         const std::string code = "struct large { i64[5] values; }\n"
             "func ordinary(" + parameters + ") -> i64 { return " + sum + "; }\n"
             "func ordinary_large(" + parameters + ") -> large { return { values = { " + sum + ", 2, 3, 4, 5 } }; }\n"
-            "func get() -> ref func(" + types + ") -> i64 { return ordinary; }\n"
-            "func get_large() -> ref func(" + types + ") -> large { return ordinary_large; }\n"
-            "func make(i64 n) -> owned ref func(" + types + ") -> i64 { return [n](" + parameters + ") -> i64 { return n + " + sum + "; }; }\n"
-            "func make_large(i64 n) -> owned ref func(" + types + ") -> large { return [n](" + parameters + ") -> large { return { values = { n + " + sum + ", 2, 3, 4, n } }; }; }\n";
+            "@preserve func get() -> ref func(" + types + ") -> i64 { return ordinary; }\n"
+            "@preserve func get_large() -> ref func(" + types + ") -> large { return ordinary_large; }\n"
+            "@preserve func make(i64 n) -> owned ref func(" + types + ") -> i64 { return [n](" + parameters + ") -> i64 { return n + " + sum + "; }; }\n"
+            "@preserve func make_large(i64 n) -> owned ref func(" + types + ") -> large { return [n](" + parameters + ") -> large { return { values = { n + " + sum + ", 2, 3, 4, n } }; }; }\n";
 
         use_program(code, [](runtime &runtime) { runtime.add_struct<large>("large").field<&large::values>("values"); }, [](const runtime &runtime) {
             const int64_t expected = (0 + ... + (static_cast<int64_t>(indexes + 7) * static_cast<int64_t>(indexes + 1)));

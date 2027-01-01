@@ -156,6 +156,7 @@ A `variable_use` contains the action and the node. The node has the [identity](p
 | `macro_circle_check` | Macro calls itself | node, value, program |
 | `array_calculation_check`, added for [SIMD](parser/simd.md#calculating-with-arrays) | Calculation with arrays in another place. It runs before `null_value_check`. A branch of a `? :` is no use of a value, so that needs the node. | value, node |
 | `constant_method_check` | Method changes a `const` | node, value, variable, program |
+| `test_use_check`, added for [tests](../runtime/testing.md) | Test is used, at each call and each use as a value | node |
 
 The checks for a value are in the order in which they run.
 

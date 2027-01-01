@@ -1,0 +1,249 @@
+import "$lib/std/math.shade";
+import "$lib/std/vec4f.shade";
+
+module std {
+    module math {
+        /*
+            A 4x4 matrix for 3D. It is stored as four columns, and a vector is a column on its right: `mul(a, b)` first does `b`, and then `a`.
+            The x-, y- and z-axis are right-handed, and angles are in radians. No method changes the matrix itself.
+        */
+        struct matrix4f {
+            vec4f column_0;
+            vec4f column_1;
+            vec4f column_2;
+            vec4f column_3;
+
+            // Rows become columns.
+            @macro
+            func transpose() -> matrix4f {
+                const vec4f low_even = simd_shuffle(column_0, column_2, { 0, 4, 1, 5 });
+                const vec4f high_even = simd_shuffle(column_0, column_2, { 2, 6, 3, 7 });
+                const vec4f low_odd = simd_shuffle(column_1, column_3, { 0, 4, 1, 5 });
+                const vec4f high_odd = simd_shuffle(column_1, column_3, { 2, 6, 3, 7 });
+
+                return {
+                    column_0 = simd_shuffle(low_even, low_odd, { 0, 4, 1, 5 }),
+                    column_1 = simd_shuffle(low_even, low_odd, { 2, 6, 3, 7 }),
+                    column_2 = simd_shuffle(high_even, high_odd, { 0, 4, 1, 5 }),
+                    column_3 = simd_shuffle(high_even, high_odd, { 2, 6, 3, 7 })
+                };
+            }
+
+            // How many times larger a volume becomes. 0 if there is no inverse.
+            func determinant() -> f32 {
+                const matrix4f rows = transpose();
+
+                return dot(rows.column_0, matrix4f_cofactors(rows.column_1, rows.column_2, rows.column_3));
+            }
+
+            // The matrix that undoes this one. All zeros if there is none.
+            func inverse() -> matrix4f {
+                const matrix4f rows = transpose();
+                const vec4f first = matrix4f_cofactors(rows.column_1, rows.column_2, rows.column_3);
+                const f32 size = dot(rows.column_0, first);
+
+                if (size == 0.0) {
+                    return matrix4f_zero();
+                }
+
+                // The sign changes for each next column, which is the same as two rows in another order.
+                return {
+                    column_0 = first / size,
+                    column_1 = matrix4f_cofactors(rows.column_0, rows.column_3, rows.column_2) / size,
+                    column_2 = matrix4f_cofactors(rows.column_0, rows.column_1, rows.column_3) / size,
+                    column_3 = matrix4f_cofactors(rows.column_0, rows.column_2, rows.column_1) / size
+                };
+            }
+
+            // A place: it is also moved. w of `point` counts as 1. Use `mul` for a projection.
+            @macro
+            func transform_point(const vec4f point) -> vec4f {
+                return transform_direction(point) + column_3;
+            }
+
+            // A direction: it is turned and scaled, but not moved. w of `direction` counts as 0.
+            @macro
+            func transform_direction(const vec4f direction) -> vec4f {
+                return column_0 * simd_shuffle(direction, { 0, 0, 0, 0 })
+                    + column_1 * simd_shuffle(direction, { 1, 1, 1, 1 })
+                    + column_2 * simd_shuffle(direction, { 2, 2, 2, 2 });
+            }
+
+            @macro
+            func equals(const ref matrix4f other) -> bool {
+                return simd_all((column_0 == other.column_0) & (column_1 == other.column_1) & (column_2 == other.column_2) & (column_3 == other.column_3));
+            }
+        }
+
+        // The cofactors for the row that is left out, from the three others.
+        @macro
+        private func matrix4f_cofactors(const vec4f a, const vec4f b, const vec4f c) -> vec4f {
+            const vec4f b_low = simd_shuffle(b, { 2, 2, 1, 1 });
+            const vec4f b_high = simd_shuffle(b, { 3, 3, 3, 2 });
+            const vec4f c_low = simd_shuffle(c, { 2, 2, 1, 1 });
+            const vec4f c_high = simd_shuffle(c, { 3, 3, 3, 2 });
+            const vec4f a_low = simd_shuffle(a, { 2, 2, 1, 1 });
+            const vec4f a_high = simd_shuffle(a, { 3, 3, 3, 2 });
+
+            const vec4f sum = simd_shuffle(a, { 1, 0, 0, 0 }) * (b_low * c_high - b_high * c_low)
+                - simd_shuffle(b, { 1, 0, 0, 0 }) * (a_low * c_high - a_high * c_low)
+                + simd_shuffle(c, { 1, 0, 0, 0 }) * (a_low * b_high - a_high * b_low);
+
+            return mul(sum, { 1.0, -1.0, 1.0, -1.0 });
+        }
+
+        /*
+            Making
+        */
+
+        @macro
+        func matrix4f_zero() -> matrix4f {
+            return matrix4f();
+        }
+
+        // Changes nothing in a `mul`.
+        @macro
+        func matrix4f_identity() -> matrix4f {
+            return matrix4f_scaling(1.0, 1.0, 1.0);
+        }
+
+        @macro
+        func matrix4f_translation(const f32 x, const f32 y, const f32 z) -> matrix4f {
+            return {
+                column_0 = { 1.0, 0.0, 0.0, 0.0 },
+                column_1 = { 0.0, 1.0, 0.0, 0.0 },
+                column_2 = { 0.0, 0.0, 1.0, 0.0 },
+                column_3 = { x, y, z, 1.0 }
+            };
+        }
+
+        @macro
+        func matrix4f_scaling(const f32 x, const f32 y, const f32 z) -> matrix4f {
+            return {
+                column_0 = { x, 0.0, 0.0, 0.0 },
+                column_1 = { 0.0, y, 0.0, 0.0 },
+                column_2 = { 0.0, 0.0, z, 0.0 },
+                column_3 = { 0.0, 0.0, 0.0, 1.0 }
+            };
+        }
+
+        // Turns around the x-axis, from y to z.
+        func matrix4f_rotation_x(const f32 angle) -> matrix4f {
+            const f32 sine = sin(angle);
+            const f32 cosine = cos(angle);
+
+            return {
+                column_0 = { 1.0, 0.0, 0.0, 0.0 },
+                column_1 = { 0.0, cosine, sine, 0.0 },
+                column_2 = { 0.0, -sine, cosine, 0.0 },
+                column_3 = { 0.0, 0.0, 0.0, 1.0 }
+            };
+        }
+
+        // Turns around the y-axis, from z to x.
+        func matrix4f_rotation_y(const f32 angle) -> matrix4f {
+            const f32 sine = sin(angle);
+            const f32 cosine = cos(angle);
+
+            return {
+                column_0 = { cosine, 0.0, -sine, 0.0 },
+                column_1 = { 0.0, 1.0, 0.0, 0.0 },
+                column_2 = { sine, 0.0, cosine, 0.0 },
+                column_3 = { 0.0, 0.0, 0.0, 1.0 }
+            };
+        }
+
+        // Turns around the z-axis, from x to y.
+        func matrix4f_rotation_z(const f32 angle) -> matrix4f {
+            const f32 sine = sin(angle);
+            const f32 cosine = cos(angle);
+
+            return {
+                column_0 = { cosine, sine, 0.0, 0.0 },
+                column_1 = { -sine, cosine, 0.0, 0.0 },
+                column_2 = { 0.0, 0.0, 1.0, 0.0 },
+                column_3 = { 0.0, 0.0, 0.0, 1.0 }
+            };
+        }
+
+        // Turns around any axis through (0, 0, 0). Its length does not matter, but it cannot be 0. w is not used.
+        func matrix4f_rotation(const vec4f axis, const f32 angle) -> matrix4f {
+            vec4f direction = axis;
+            direction.w = 0.0;
+            direction = direction.normalize();
+
+            const f32 cosine = cos(angle);
+            const vec4f turned = direction * sin(angle);
+            const vec4f rest = direction * (1.0 - cosine);
+
+            return {
+                column_0 = add(rest * direction.x, { cosine, turned.z, -turned.y, 0.0 }),
+                column_1 = add(rest * direction.y, { -turned.z, cosine, turned.x, 0.0 }),
+                column_2 = add(rest * direction.z, { turned.y, -turned.x, cosine, 0.0 }),
+                column_3 = { 0.0, 0.0, 0.0, 1.0 }
+            };
+        }
+
+        /*
+            Camera
+        */
+
+        // From the world to a camera at `eye` that looks at `target`, along its negative z-axis. `up` cannot be in the direction that it looks in.
+        func matrix4f_look_at(const vec4f eye, const vec4f target, const vec4f up) -> matrix4f {
+            vec4f path = target - eye;
+            path.w = 0.0;
+
+            const vec4f forward = path.normalize();
+            const vec4f right = cross(forward, up).normalize();
+            const vec4f above = cross(right, forward);
+            const matrix4f axes = { column_0 = right, column_1 = above, column_2 = forward.negate(), column_3 = vec4f_zero() };
+            matrix4f result = axes.transpose();
+            result.column_3 = { -dot(right, eye), -dot(above, eye), dot(forward, eye), 1.0 };
+
+            return result;
+        }
+
+        // `view_angle` is from the bottom to the top, and `aspect` is the width divided by the height. The depth goes from 0 at `near` to 1 at `far`.
+        // Divide the result of `mul` by its w.
+        func matrix4f_perspective(const f32 view_angle, const f32 aspect, const f32 near, const f32 far) -> matrix4f {
+            const f32 scale = 1.0 / tan(view_angle / 2.0);
+            const f32 depth = far / (near - far);
+
+            return {
+                column_0 = { scale / aspect, 0.0, 0.0, 0.0 },
+                column_1 = { 0.0, scale, 0.0, 0.0 },
+                column_2 = { 0.0, 0.0, depth, -1.0 },
+                column_3 = { 0.0, 0.0, depth * near, 0.0 }
+            };
+        }
+
+        // Without perspective. The depth goes from 0 at `near` to 1 at `far`.
+        func matrix4f_orthographic(const f32 left, const f32 right, const f32 bottom, const f32 top, const f32 near, const f32 far) -> matrix4f {
+            return {
+                column_0 = { 2.0 / (right - left), 0.0, 0.0, 0.0 },
+                column_1 = { 0.0, 2.0 / (top - bottom), 0.0, 0.0 },
+                column_2 = { 0.0, 0.0, 1.0 / (near - far), 0.0 },
+                column_3 = { (left + right) / (left - right), (bottom + top) / (bottom - top), near / (near - far), 1.0 }
+            };
+        }
+
+        /*
+            Calculating
+        */
+
+        @macro
+        func mul(const ref matrix4f m, const vec4f v) -> vec4f {
+            return m.transform_direction(v) + m.column_3 * simd_shuffle(v, { 3, 3, 3, 3 });
+        }
+
+        // First `b`, and then `a`.
+        func mul(const ref matrix4f a, const ref matrix4f b) -> matrix4f {
+            return {
+                column_0 = mul(a, b.column_0),
+                column_1 = mul(a, b.column_1),
+                column_2 = mul(a, b.column_2),
+                column_3 = mul(a, b.column_3)
+            };
+        }
+    }
+}

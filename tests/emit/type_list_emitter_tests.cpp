@@ -37,9 +37,9 @@ enum size { small }
             {.name = "to", .type = "const ref point", .offset = 16},
             {.name = "kind", .type = "i8", .offset = 32},
             {.name = "colors", .type = "ptr ptr m::color[2]", .offset = 40}
-        }},
-        {.path = "point", .size = 16, .alignment = 8, .fields = {{.name = "a", .type = "u8", .offset = 0}, {.name = "b", .type = "f64", .offset = 8}}},
-        {.path = "empty", .size = 0, .alignment = 1}
+        }, .has_zero_value = true},
+        {.path = "point", .size = 16, .alignment = 8, .fields = {{.name = "a", .type = "u8", .offset = 0}, {.name = "b", .type = "f64", .offset = 8}}, .has_zero_value = true},
+        {.path = "empty", .size = 0, .alignment = 1, .has_zero_value = true}
     }));
     EXPECT_EQ(source.program.enums, (std::vector<shade::enum_description>{{.path = "m::color", .integer_type = "u16"}, {.path = "size", .integer_type = "i32"}}));
 }

@@ -123,7 +123,7 @@ exit apply(add, 10) + g(20);)", 43);
 TEST(macro_programs, called_by_the_host) {
     for (const bool is_debug_build : {true, false}) {
         shade::runtime runtime;
-        const auto program = compile_source("@macro func add(i32 a) -> i32 { return a + 1; } i32 b = add(1);", is_debug_build);
+        const auto program = compile_source("@macro @preserve func add(i32 a) -> i32 { return a + 1; } i32 b = add(1);", is_debug_build);
         ASSERT_TRUE(runtime.load(program).has_value());
         ASSERT_TRUE(runtime.run().has_value());
         EXPECT_EQ(runtime.find_function<int32_t(int32_t)>("add").value()(41), 42);

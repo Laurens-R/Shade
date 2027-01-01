@@ -56,6 +56,8 @@ Each subsystem is divided over small files, so that the code of one instruction 
 struct compile_options {
     /// Skips the optimizer, and adds the checks that the runtime only does in a debug build.
     bool is_debug_build = false;
+    /// Keeps the tests of the main file, and does not call `main`. See /docs/runtime/testing.md#a-test-build.
+    bool is_test_build = false;
     /// The name of the source for errors, see /docs/compiler/source-loading.md#names-of-files.
     cstring source_name = cstring::empty();
     /// Where an import is looked for after the folder of its own file. Empty if there is no such folder.
@@ -190,6 +192,7 @@ Everything is in `compiler/frontend/emit`:
 |---|---|
 | `bytecode_emitter` | The entry point. Decides which functions are emitted, makes the start function, and fills the other parts of the program. |
 | `definition_numbers` | The number in the bytecode of each function, module variable, text and external function |
+| `preserved_definitions` | Which functions and structs are [preserved](#preserved-definitions) |
 | `type_translator` | Tells how a type of Shade is stored: in one register, in two, or in memory. Asks `type_expression` and `type_definition` for sizes and offsets. |
 | `function_context` | What all parts share for one function: the `function_builder`, the current block, the place of each variable, and the classes below |
 | `statement_emitter` | Chooses the class for a statement |
@@ -222,7 +225,28 @@ A small struct goes between them: `emitted_value`, the result of an expression. 
 - It never logs an error about the source. All of these have been reported before. Something that it does not expect is a mistake in the compiler, and gives a `compiler_exception`.
 - The order of the module-level statements comes from `get_module_statements`, which the code analysis uses too. It is in `compiler/frontend/meta`, so that the emitter does not depend on the analysis.
 - It does not optimize. The code can contain more loads, stores and checks than needed.
-- It walks through the AST itself, and does not use the `code_walker` of the [code analysis](../code-analysis.md#overview). That one tells many checks what happens, but an expression here must give a value back to the code around it.
+- It walks through the AST itself. `preserved_definitions` does this too, before anything is emitted. They do not use the `code_walker` of the [code analysis](../code-analysis.md#overview). That one tells many checks what happens, but an expression here must give a value back to the code around it.
+
+### Preserved definitions
+
+`preserved_definitions` passes [`@preserve`](../../language/attributes.md#what-is-preserved-with-it) on to everything that is used. `bytecode_emitter` makes it once, before the first function is emitted. It gives the values of `is_preserved` for the [functions](bytecode.md#functions) and the [descriptions of structs](objects-and-ownership.md#in-the-bytecode), so the optimizer only has to read them.
+
+It keeps one list of definitions to visit, which starts with each function and struct with `@preserve`. Each definition is added at most once, so functions that call each other and structs that refer to each other need no special care.
+
+| Visited | Adds |
+|---|---|
+| a struct | the structs in the types of its fields, its constructors, methods and destructor, and each node in the default value of a field, because a constructor runs that code |
+| a function | the structs in the types of its parameters and result, each node in the default value of a parameter, and for a method or constructor its own struct |
+| each node in the body of a function | the structs in the type of the node, and the function that it calls or uses as a value. For the call of an external function, which is not visited itself, also each node in the default value of an argument that is left out. |
+
+- The type of each node is enough to find every instance: variables, new objects, temporary values, zero values, the variable of a `foreach`, and variables of modules. Constructors that run for a zero value belong to such a struct, so they need no rule of their own.
+- A type gives the struct itself, and otherwise that of its elements or of what it refers to. The parameters and result of a function type are not followed.
+- The body of a lambda is that of the function that was generated for it, and the `lambda` node leads to it.
+- `@preserve` of a template holds for its instances, as for `@macro`. Only instances are visited, because a template has no code. A method of an instance that is never used has no body, and is not emitted.
+- An external function is not added, because it has no code in Shade. The value that it gives is a node, so its struct is.
+- Nothing is marked in the AST or the definitions.
+- It works in the same way in a debug build, so that the bytecode says the same. The optimizer then does not run, so nothing else changes.
+- Without `@preserve` in the program, the list is empty and no body is read. Otherwise only the bodies of preserved functions are read.
 
 ## The backend
 

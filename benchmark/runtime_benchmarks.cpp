@@ -89,7 +89,8 @@ namespace shade::benchmarks {
         measure_running("large_program.shade", std::string(std::istreambuf_iterator(file), {}), add_print_functions);
 
         for (const auto &program : repeated_programs) {
-            measure_running(std::string(program.name), program.source, nullptr);
+            //a result that nothing reads would be removed, with the calculation
+            measure_running(std::string(program.name), std::string(program.source) + "\n@preserve\nfunc get_result() -> i64 { return i64(result); }", nullptr);
         }
     }
 } // shade::benchmarks

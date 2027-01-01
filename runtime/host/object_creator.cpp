@@ -6,10 +6,10 @@
 
 #include <algorithm>
 #include <format>
-#include <optional>
 #include <stdexcept>
 
 #include <compiler/backend/execution_error.hpp>
+#include <shared/bytecode/constructor_description.hpp>
 #include <shared/bytecode/struct_description.hpp>
 
 #include "../error_texts.hpp"
@@ -17,6 +17,7 @@
 #include "../runtime_error.hpp"
 #include "../text/text_creator.hpp"
 #include "type_name.hpp"
+#include "value_release.hpp"
 
 namespace shade {
     namespace {
@@ -80,10 +81,30 @@ namespace shade {
         return !description.constructors.empty();
     }
 
+    void object_creator::check_release(const struct_description &description) const {
+        if (!value_release::can_release_struct(p_owner, description)) {
+            fail("cannot be created: the program does not contain the function that releases it, because a release build removes what Shade does not use. `@preserve` before the struct keeps it", description);
+        }
+    }
+
+    void object_creator::check_element_release(const std::type_index type) const {
+        if (const auto *const description = p_owner.p_host_types.find_struct(type)) {
+            check_release(*description);
+        }
+    }
+
     void object_creator::check_zero_value(const std::type_index type) const {
-        if (const auto &description = get_struct(type); !description.zero_value_function) {
+        const auto &description = get_struct(type);
+
+        if (!description.has_zero_value) {
             fail("has no zero value", description);
         }
+
+        if (!description.zero_value_function) {
+            fail("cannot be created: a release build does not keep this zero value for the host. `@preserve` before the struct keeps it", description);
+        }
+
+        check_release(description);
     }
 
     void object_creator::write_zero_value(const std::type_index type, void *const address) const {
@@ -97,25 +118,29 @@ namespace shade {
             return types.find_missing_types(parameter).empty() && types.is_released_correctly(parameter) && types.get_name(parameter) == name;
         };
 
-        std::optional<function_number> result;
+        const constructor_description *result = nullptr;
 
         for (const auto &constructor : description.constructors) {
             if (!std::ranges::equal(constructor.parameter_types, parameters, is_same)) {
                 continue;
             }
 
-            if (result) {
+            if (result != nullptr) {
                 fail("has more than one constructor with these parameters. They only differ in a `const` that C++ does not have", description);
             }
 
-            result = constructor.function;
+            result = &constructor;
         }
 
-        if (!result) {
+        if (result == nullptr) {
             fail("has no constructor with these parameters", description);
         }
 
-        return *result;
+        if (!result->function) {
+            fail("cannot be created: a release build does not keep this constructor for the host. `@preserve` before the struct keeps it", description);
+        }
+
+        return *result->function;
     }
 
     void object_creator::call(const function_number function, const std::span<const uint64_t> arguments) const {

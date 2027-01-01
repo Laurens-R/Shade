@@ -17,10 +17,11 @@
 #include "../meta/type_expression.hpp"
 #include "../meta/variable_definition.hpp"
 #include "function_declarations.hpp"
+#include "preserved_definitions.hpp"
 
 namespace shade {
-    void type_list_emitter::add_struct(const type_definition &type, bytecode_program &program) {
-        struct_description description{.path = type.full_path.to_std_string(), .size = type.get_size(), .alignment = type.get_alignment()};
+    void type_list_emitter::add_struct(const type_definition &type, const preserved_definitions &preserved, bytecode_program &program) {
+        struct_description description{.path = type.full_path.to_std_string(), .size = type.get_size(), .alignment = type.get_alignment(), .is_preserved = preserved.contains(type)};
 
         for (const auto &field : type.fields) {
             description.fields.push_back({.name = field.name.to_std_string(), .type = function_declarations::get_type_name(field.type_declaration, false), .offset = field.offset});
@@ -50,9 +51,9 @@ namespace shade {
         return structs;
     }
 
-    void type_list_emitter::emit(program_structure &structure, bytecode_program &program) {
+    void type_list_emitter::emit(program_structure &structure, const preserved_definitions &preserved, bytecode_program &program) {
         for (const auto *const type : get_structs(structure)) {
-            add_struct(*type, program);
+            add_struct(*type, preserved, program);
         }
 
         for (const auto *const type : structure.get_types()) {

@@ -12,6 +12,7 @@
 
 #include "callable_function.hpp"
 #include "constructor_description.hpp"
+#include "declared_type.hpp"
 #include "enum_description.hpp"
 #include "external_function.hpp"
 #include "field_description.hpp"
@@ -34,117 +35,10 @@ namespace shade {
             {"bool", bytecode_type::boolean},
             {"char", bytecode_type::i32}
         }};
-
-        /// What the name of a type says about the value itself, without what an address refers to.
-        struct value_type {
-            std::string_view name;
-            bool is_reference = false;
-            bool is_pointer = false;
-            bool is_fixed_array = false;
-            bool is_function = false;
-        };
-
-        bool remove_modifier(std::string_view &type, const std::string_view modifier) {
-            if (!type.starts_with(modifier)) {
-                return false;
-            }
-
-            type.remove_prefix(modifier.size());
-
-            return true;
-        }
-
-        /// The types in the name of a function type, such as `func(i32) -> i32`. Empty if it is another type.
-        std::optional<function_declaration> split_function_type(std::string_view type) {
-            if (!remove_modifier(type, "func(")) {
-                return std::nullopt;
-            }
-
-            constexpr std::string_view separator = ", ";
-            function_declaration types;
-            size_t start = 0;
-            size_t depth = 0;
-
-            for (size_t index = 0; index < type.size(); ++index) {
-                const char character = type[index];
-
-                if (character == '-') {
-                    //the `>` of an arrow does not end generic arguments
-                    ++index;
-                } else if (character == '(' || character == '<') {
-                    ++depth;
-                } else if (depth > 0) {
-                    depth -= character == ')' || character == '>' ? 1 : 0;
-                } else if (character == ',' || character == ')') {
-                    if (index > start) {
-                        types.parameter_types.emplace_back(type.substr(start, index - start));
-                    }
-
-                    if (character == ',') {
-                        start = index + separator.size();
-                        continue;
-                    }
-
-                    type.remove_prefix(index + 1);
-
-                    //brackets after a return type belong to that type
-                    if (remove_modifier(type, " -> ")) {
-                        types.return_type = type;
-                    }
-
-                    return type.empty() == types.return_type.empty() ? std::optional(types) : std::nullopt;
-                }
-            }
-
-            return std::nullopt;
-        }
-
-        /// Whether the name is that of a function value, and not of an array of them.
-        bool is_function(std::string_view type) {
-            remove_modifier(type, "owned ");
-            remove_modifier(type, "const ");
-
-            return remove_modifier(type, "ref ") && split_function_type(type);
-        }
-
-        value_type get_value_type(std::string_view type) {
-            if (is_function(type)) {
-                return {.name = type, .is_function = true};
-            }
-
-            std::optional<std::string_view> length;
-
-            //the first brackets belong to the outer array, and the last ones of generic arguments are in front of a `>`
-            while (type.ends_with(']')) {
-                const auto start = type.rfind('[');
-
-                if (start == std::string_view::npos) {
-                    break;
-                }
-
-                length = type.substr(start + 1, type.size() - start - 2);
-                type = type.substr(0, start);
-            }
-
-            if (length) {
-                return {.name = type, .is_reference = length->empty(), .is_fixed_array = !length->empty()};
-            }
-
-            remove_modifier(type, "owned ");
-            remove_modifier(type, "const ");
-
-            if (remove_modifier(type, "ref ")) {
-                return {.name = type, .is_reference = true};
-            }
-
-            const bool is_pointer = remove_modifier(type, "ptr ");
-
-            return {.name = type, .is_pointer = is_pointer};
-        }
     }
 
     std::optional<std::vector<bytecode_type>> host_function_verifier::find_registers(const bytecode_program &program, const std::string_view type) {
-        const auto value = get_value_type(type);
+        const auto value = declared_type::describe(type);
 
         if (value.is_function) {
             return std::vector{bytecode_type::address, bytecode_type::address};
@@ -166,7 +60,7 @@ namespace shade {
     }
 
     bool host_function_verifier::is_in_memory(const bytecode_program &program, const std::string_view type) {
-        const auto value = get_value_type(type);
+        const auto value = declared_type::describe(type);
 
         return !value.is_reference && !value.is_pointer && !value.is_function && (value.is_fixed_array || std::ranges::contains(program.structs, value.name, &struct_description::path));
     }
@@ -238,7 +132,11 @@ namespace shade {
 
         for (const auto &type : program.structs) {
             for (const auto &constructor : type.constructors) {
-                const auto &signature = program.functions[get_index(constructor.function)].signature;
+                if (!constructor.function) {
+                    continue;
+                }
+
+                const auto &signature = program.functions[get_index(*constructor.function)].signature;
 
                 if (const auto error = check_signature(program, {.parameter_types = constructor.parameter_types}, signature, {bytecode_type::address})) {
                     return std::format("Constructor of \"{}\": {}", type.path, *error);
@@ -247,7 +145,7 @@ namespace shade {
         }
 
         for (const auto &[name, number] : program.function_types) {
-            const auto types = split_function_type(name);
+            const auto types = declared_type::split_function(name);
 
             if (!types) {
                 return std::format("The type `{}` for the host is not a function type.", name);

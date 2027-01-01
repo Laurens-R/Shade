@@ -77,7 +77,7 @@ namespace {
 TEST(host_characters, result_of_a_host_function) {
     const auto add = [](runtime &runtime) { runtime.add_function<&get_character>("get_character"); };
 
-    use_program("@external_host\nfunc get_character(u32 number) -> char;\nfunc get(u32 number) -> u32 { return u32(get_character(number)); }", add, [](runtime &runtime) {
+    use_program("@external_host\nfunc get_character(u32 number) -> char;\n@preserve func get(u32 number) -> u32 { return u32(get_character(number)); }", add, [](runtime &runtime) {
         const auto get = runtime.find_function<uint32_t(uint32_t)>("get").value();
 
         for (const auto &[number, character] : characters) {
@@ -87,7 +87,7 @@ TEST(host_characters, result_of_a_host_function) {
 }
 
 TEST(host_characters, argument_of_a_function_of_the_program) {
-    use_program("func get_number(i8 a, char c, i64 b) -> u32 { return u32(c); } func get_same(char c) -> char { return c; }", [](runtime &) { }, [](runtime &runtime) {
+    use_program("@preserve func get_number(i8 a, char c, i64 b) -> u32 { return u32(c); } @preserve func get_same(char c) -> char { return c; }", [](runtime &) { }, [](runtime &runtime) {
         const auto get_number = runtime.find_function<uint32_t(int8_t, char32_t, int64_t)>("get_number").value();
         const auto get_same = runtime.find_function<char32_t(char32_t)>("get_same").value();
 
@@ -101,7 +101,7 @@ TEST(host_characters, argument_of_a_function_of_the_program) {
 TEST(host_characters, argument_of_a_host_function) {
     const auto add = [](runtime &runtime) { runtime.add_function<&get_number>("get_number"); };
 
-    use_program("@external_host\nfunc get_number(i8 a, char c, i64 b) -> u32;\nfunc test() -> bool { return get_number(-1, 'b', -1) == 98 && get_number(-1, '\\u{10FFFF}', -1) == 0x10FFFF; }", add, [](runtime &runtime) {
+    use_program("@external_host\nfunc get_number(i8 a, char c, i64 b) -> u32;\n@preserve func test() -> bool { return get_number(-1, 'b', -1) == 98 && get_number(-1, '\\u{10FFFF}', -1) == 0x10FFFF; }", add, [](runtime &runtime) {
         EXPECT_TRUE(runtime.find_function<bool()>("test").value()());
     });
 }
@@ -117,14 +117,14 @@ TEST(host_characters, arrays_and_references) {
 func swap(char[2] values) -> char[2];
 @external_host
 func replace_all(char[] values, ref char last);
-func test() -> i32 {
+@preserve func test() -> i32 {
     char[2] a = swap({ 'a', 'b' });
     char[2] b; char last;
     replace_all(b, last);
     return i32(a[0] == 'b' && a[1] == 'a') + i32(b[0] == 'é' && b[1] == 'é') * 2 + i32(last == '😀') * 4;
 }
-func count(const char[] values) -> i32 { i32 result = 0; foreach (char c in values) { result += i32(c == 'é'); } return result; }
-func first(ptr char values) -> char { return values[0]; }
+@preserve func count(const char[] values) -> i32 { i32 result = 0; foreach (char c in values) { result += i32(c == 'é'); } return result; }
+@preserve func first(ptr char values) -> char { return values[0]; }
 )", add, [](runtime &runtime) {
         EXPECT_EQ(runtime.find_function<int32_t()>("test").value()(), 7);
 
@@ -143,7 +143,7 @@ TEST(host_characters, field_of_a_struct) {
         runtime.add_function<&change>("change");
     };
 
-    use_program(std::string(part_source) + "@external_host\nfunc change(part value) -> part;\nfunc test() -> bool { part p = change({ id = 5, character = 'a', more = { 'b', 'é' } }); return p.id == 5 && p.character == 'é' && p.more[0] == 'x'; }", add, [](runtime &runtime) {
+    use_program(std::string(part_source) + "@external_host\nfunc change(part value) -> part;\n@preserve func test() -> bool { part p = change({ id = 5, character = 'a', more = { 'b', 'é' } }); return p.id == 5 && p.character == 'é' && p.more[0] == 'x'; }", add, [](runtime &runtime) {
         EXPECT_TRUE(runtime.find_function<bool()>("test").value()());
     });
 }
@@ -155,7 +155,7 @@ TEST(host_characters, character_inside_something_else_is_not_checked) {
         runtime.add_function<&get_invalid_part>("get_invalid_part");
     };
 
-    use_program(std::string(part_source) + "@external_host\nfunc get_invalid_part() -> part;\nfunc get() -> u32 { return u32(get_invalid_part().character); } func first(char[2] values) -> u32 { return u32(values[0]); } func read(ref char c) -> u32 { return u32(c); }", add, [](runtime &runtime) {
+    use_program(std::string(part_source) + "@external_host\nfunc get_invalid_part() -> part;\n@preserve func get() -> u32 { return u32(get_invalid_part().character); } @preserve func first(char[2] values) -> u32 { return u32(values[0]); } @preserve func read(ref char c) -> u32 { return u32(c); }", add, [](runtime &runtime) {
         EXPECT_EQ(runtime.find_function<uint32_t()>("get").value()(), 0x110000);
         EXPECT_EQ((runtime.find_function<uint32_t(std::array<char32_t, 2>)>("first").value()({0xD800, 0})), 0xD800);
 
@@ -171,7 +171,7 @@ TEST(host_characters, argument_of_a_constructor) {
 
     const auto add = [](runtime &runtime) { runtime.add_struct<letter>("letter").field<&letter::character>("character"); };
 
-    use_program("struct letter { char character; constructor(char c) { character = c; } }", add, [](runtime &runtime) {
+    use_program("@preserve struct letter { char character; constructor(char c) { character = c; } }", add, [](runtime &runtime) {
         for (const auto &[number, character] : characters) {
             EXPECT_EQ(static_cast<uint32_t>(runtime.create_object<letter>(number)->character), static_cast<uint32_t>(character));
         }
@@ -180,7 +180,7 @@ TEST(host_characters, argument_of_a_constructor) {
 
 TEST(host_characters, other_type_for_a_character) {
     runtime runtime;
-    ASSERT_EQ(load_program(runtime, "func get(char c) -> char { return c; }"), "");
+    ASSERT_EQ(load_program(runtime, "@preserve func get(char c) -> char { return c; }"), "");
     ASSERT_TRUE(runtime.run());
 
     EXPECT_FALSE(runtime.find_function<uint32_t(uint32_t)>("get"));

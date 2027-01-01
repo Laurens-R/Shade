@@ -327,7 +327,7 @@ TEST(alias_programs, functions_of_the_host) {
     shade::runtime runtime;
     runtime.add_function<&turn>("turn");
     runtime.add_function<&add_first>("add_first");
-    const auto source = std::string(declarations) + "@external_host func turn(version v) -> version; @external_host func add_first(const version[] rows) -> u32; func get_sum() -> u32 { version[2] rows = { { 1, 2, 3, 4 }, { 5, 6, 7, 8 } }; return add_first(rows); } func next(const version v) -> version { version result = v; result.raise(); return result; } func get() -> i32 { return digits(turn({ 1, 2, 3, 4 })); }";
+    const auto source = std::string(declarations) + "@external_host func turn(version v) -> version; @external_host func add_first(const version[] rows) -> u32; @preserve func get_sum() -> u32 { version[2] rows = { { 1, 2, 3, 4 }, { 5, 6, 7, 8 } }; return add_first(rows); } @preserve func next(const version v) -> version { version result = v; result.raise(); return result; } @preserve func get() -> i32 { return digits(turn({ 1, 2, 3, 4 })); }";
     const auto loaded = runtime.load(compile_source(source));
     ASSERT_TRUE(loaded.has_value());
     ASSERT_TRUE(runtime.run().has_value());

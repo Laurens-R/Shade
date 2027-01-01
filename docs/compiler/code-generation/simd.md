@@ -322,7 +322,7 @@ The largest alignment of a type becomes 16. This changes:
 
 ## Host
 
-A function with a SIMD type in its signature is not in the list of functions for the host. Neither is a struct that contains one, or a function type with one. `find_function` therefore finds nothing, and registering such a struct gives *Type is unknown*.
+A function with a SIMD type in its signature is not in the list of functions for the host. Neither is a struct that contains one, or a function type with one. `find_function` therefore finds nothing, and registering such a struct gives *Type is unknown*. A constructor with a SIMD type in a parameter is left out of the description of its struct, so the host can only use the other ones.
 
 ## Classes
 

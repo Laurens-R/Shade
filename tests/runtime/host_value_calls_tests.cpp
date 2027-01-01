@@ -24,7 +24,7 @@ using shade::runtime;
 namespace {
     using number_function = int32_t(int32_t);
 
-    constexpr std::string_view source = "func f(ref func(i32) -> i32 f) { }";
+    constexpr std::string_view source = "@preserve func f(ref func(i32) -> i32 f) { }";
 
     /// The address of the object of a value, which generated code passes as the first argument.
     uint64_t get_object(const shade::function<number_function> function) {

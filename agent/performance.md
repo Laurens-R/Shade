@@ -309,6 +309,30 @@ Passes 2, 6 and 7 were not measured this way.
 - `maximum_replacing_function_size` is 16. Up to there, replacing calls costs no compile time, because the backend has less to do. With 48, a build takes 12% longer, and only owned objects become faster, by 5%.
 - `maximum_replacing_slots_size` is 64 bytes, for all replaced calls in one function together. With 0 and 256, there is no measurable difference.
 
+- `maximum_only_call_function_size` is 1,024, chosen by the user on 2027-01-02, see [below](#functions-with-one-call).
+
+### Functions with one call
+
+Measured on 2027-01-02 on the Mac (ARM64, release). "Before" is the compiler without the removal of functions without a use, with the same benchmark. The limit is `maximum_only_call_function_size`. Two runs for the compile time, the lowest counts, and the same version differs by up to about 5%.
+
+| Release build, ns for each line | Before | 16 | 64 | 256 | 1,024 | 2,048 | 4,096 | none |
+|---|---|---|---|---|---|---|---|---|
+| large functions | 3,641 | 3,645 | 3,882 | 3,791 | 3,806 | 4,476 | 4,341 | 4,487 |
+| small functions | 3,657 | 3,171 | 3,339 | 3,230 | 3,252 | 3,258 | 3,084 | 3,252 |
+| 50,000 lines | 4,928 | 4,997 | 5,078 | 5,215 | 5,208 | 5,052 | 4,925 | 5,028 |
+
+| Running, ms | Before | 1,024 | 2,048 |
+|---|---|---|---|
+| large program | 12.15 | 11.27 | 11.66 |
+| small functions | 1.19 | 1.29 | 1.29 |
+| points with four fields | 0.69 | 0.73 | 0.73 |
+| strings | 4.66 | 4.50 | 4.58 |
+| owned objects | 14.33 | 14.03 | 14.26 |
+
+- Running was measured once for "before" and 1,024, and twice for 2,048. `numbers one at a time` went from 1.84 to 1.46 ms and the same with `simd128` from 0.54 to 0.52. The others differ by less than 3%.
+- `points with four fields` takes 0.69 ms up to a limit of 64, and 0.73 from 256.
+- Without `overwritten_store_remover`, new values for an array of colors take 4.82 ms instead of 4.55, and new objects with many fields 5.06 instead of 5.00.
+
 ### Values chosen without a branch
 
 Measured on 2026-12-27 on the Mac (ARM64, release), in ms, all with the optimizer. The limit is `maximum_select_instruction_count`, and 0 means without `select_maker`:

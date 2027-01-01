@@ -268,14 +268,61 @@ TEST(call_replacer, function_that_never_returns) {
 )");
 }
 
+//see /docs/compiler/optimizer.md#functions-with-one-call
+TEST(call_replacer, size_of_a_function_with_one_call) {
+    const auto add_code = [](const size_t size) {
+        return [size](function_builder &builder) {
+            for (size_t count = negate_size; count < size; ++count) {
+                builder.constants.boolean(true);
+            }
+
+            add_negate(builder);
+        };
+    };
+
+    EXPECT_TRUE(function_with_call(add_code(shade::limits::maximum_only_call_function_size), 1).is_replaced());
+    EXPECT_FALSE(function_with_call(add_code(shade::limits::maximum_only_call_function_size + 1), 1).is_replaced());
+    EXPECT_TRUE(function_with_call(add_code(shade::limits::maximum_replacing_function_size), 2).is_replaced());
+    EXPECT_FALSE(function_with_call(add_code(shade::limits::maximum_replacing_function_size + 1), 2).is_replaced());
+
+    //a macro has no limit
+    function_with_call macro(add_code(shade::limits::maximum_only_call_function_size + 1), 1);
+    macro.test.program.functions[1].is_macro = true;
+    EXPECT_TRUE(macro.is_replaced());
+}
+
 TEST(call_replacer, large_function_with_one_call) {
     EXPECT_TRUE(function_with_call(add_much_code, 1).is_replaced());
     EXPECT_FALSE(function_with_call(add_much_code, 2).is_replaced());
 
-    //the host can still call it, so it is not removed afterwards
+    //that the host could find it is no use, so it is still removed afterwards
     function_with_call callable(add_much_code, 1);
     callable.test.program.callable_functions.push_back({.function = called_function});
-    EXPECT_FALSE(callable.is_replaced());
+    EXPECT_TRUE(callable.is_replaced());
+}
+
+//the code would exist twice
+TEST(call_replacer, large_function_that_stays) {
+    function_with_call preserved(add_much_code, 1);
+    preserved.test.program.functions[1].is_preserved = true;
+    EXPECT_FALSE(preserved.is_replaced());
+
+    function_with_call of_struct(add_much_code, 1);
+    of_struct.test.program.structs = {{.path = "box", .constructors = {{.function = called_function}}, .is_preserved = true}};
+    EXPECT_FALSE(of_struct.is_replaced());
+    of_struct.test.program.structs.front().is_preserved = false;
+    EXPECT_TRUE(of_struct.is_replaced());
+
+    //a small one is replaced, although it stays
+    function_with_call small(add_negate);
+    small.test.program.functions[1].is_preserved = true;
+    EXPECT_TRUE(small.is_replaced());
+
+    //a macro as well, whatever its size is
+    function_with_call macro(add_much_code, 2);
+    macro.test.program.functions[1].is_preserved = true;
+    macro.test.program.functions[1].is_macro = true;
+    EXPECT_TRUE(macro.is_replaced());
 }
 
 TEST(call_replacer, functions_that_stay) {

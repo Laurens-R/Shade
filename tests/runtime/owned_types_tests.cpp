@@ -55,7 +55,7 @@ namespace {
     constexpr std::string_view source = R"(
 i64 order = 0;
 struct point { i32 x; }
-struct file {
+@preserve struct file {
     i32 id;
     destructor() {
         if (id == 99) { exit 7; }
@@ -64,31 +64,31 @@ struct file {
     }
 }
 struct folder { i32 id; owned ref file first; owned file[] others; }
-func get_order() -> i64 { i64 result = order; order = 0; return result; }
-func make_object(i32 id) -> owned ref file { return new file{ id = id }; }
-func make_array(i32 count) -> owned file[] {
+@preserve func get_order() -> i64 { i64 result = order; order = 0; return result; }
+@preserve func make_object(i32 id) -> owned ref file { return new file{ id = id }; }
+@preserve func make_array(i32 count) -> owned file[] {
     owned file[] files := file[count];
     for (i32 i = 0; i < count; i++) { files[i].id = i + 1; }
     return files;
 }
-func make_value(i32 id) -> file { return { id = id }; }
-func take_object(owned ref file f) -> i32 { return f :== null ? -1 : f.id; }
-func take_array(owned file[] f) -> i32 { return f :== null ? -1 : i32(lengthof(f)); }
-func take_value(file f) -> i32 { return f.id; }
-func borrow(file[] f) -> i32 { return f :== null ? -1 : f[0].id; }
-func make_folder() -> folder { return { id = 1, first := new file{ id = 2 }, others <- make_array(2) }; }
-func take_folder(folder f) -> i32 { return f.id; }
-func make_pair(i32 id) -> file[2] { return { { id = id }, { id = id + 1 } }; }
-func take_pair(file[2] f) -> i32 { return f[0].id * 100 + f[1].id; }
-func make_grid() -> file[2][2] { return { make_pair(1), make_pair(3) }; }
-func take_grid(file[2][2] f) -> i32 { return f[1][0].id; }
-func make_objects() -> owned ref file[2] { return { new file{ id = 1 }, new file{ id = 2 } }; }
-func take_objects(owned ref file[2] f) -> i32 { return f[1].id; }
-func make_rows() -> owned file[2][] { return { make_array(2), null }; }
-func take_rows(owned file[2][] f) -> i32 { return i32(lengthof(f[0])); }
-func make_folders() -> folder[2] { return { make_folder(), { id = 3, first := null, others := null } }; }
-func take_folders(i8 a, folder[2] f, i8 b) -> i32 { return f[0].first.id * 100 + f[1].id * 10 + i32(a + b); }
-func sum(const i32[] numbers) -> i32 {
+@preserve func make_value(i32 id) -> file { return { id = id }; }
+@preserve func take_object(owned ref file f) -> i32 { return f :== null ? -1 : f.id; }
+@preserve func take_array(owned file[] f) -> i32 { return f :== null ? -1 : i32(lengthof(f)); }
+@preserve func take_value(file f) -> i32 { return f.id; }
+@preserve func borrow(file[] f) -> i32 { return f :== null ? -1 : f[0].id; }
+@preserve func make_folder() -> folder { return { id = 1, first := new file{ id = 2 }, others <- make_array(2) }; }
+@preserve func take_folder(folder f) -> i32 { return f.id; }
+@preserve func make_pair(i32 id) -> file[2] { return { { id = id }, { id = id + 1 } }; }
+@preserve func take_pair(file[2] f) -> i32 { return f[0].id * 100 + f[1].id; }
+@preserve func make_grid() -> file[2][2] { return { make_pair(1), make_pair(3) }; }
+@preserve func take_grid(file[2][2] f) -> i32 { return f[1][0].id; }
+@preserve func make_objects() -> owned ref file[2] { return { new file{ id = 1 }, new file{ id = 2 } }; }
+@preserve func take_objects(owned ref file[2] f) -> i32 { return f[1].id; }
+@preserve func make_rows() -> owned file[2][] { return { make_array(2), null }; }
+@preserve func take_rows(owned file[2][] f) -> i32 { return i32(lengthof(f[0])); }
+@preserve func make_folders() -> folder[2] { return { make_folder(), { id = 3, first := null, others := null } }; }
+@preserve func take_folders(i8 a, folder[2] f, i8 b) -> i32 { return f[0].first.id * 100 + f[1].id * 10 + i32(a + b); }
+@preserve func sum(const i32[] numbers) -> i32 {
     i32 result = 0;
     foreach (i32 number in numbers) { result += number; }
     return result;
@@ -422,7 +422,7 @@ TEST(owned_types, result_of_a_host_function_that_has_been_moved) {
         const auto other = std::move(first);
         return first;
     }>("give");
-    ASSERT_EQ(load_program(runtime, std::string(source) + "@external_host\nfunc give(file a, owned ref file b, file c) -> file;\nfunc call() { file f = give(make_value(1), make_object(2), make_value(3)); }\nfunc count() -> i64 { return order; }"), "");
+    ASSERT_EQ(load_program(runtime, std::string(source) + "@external_host\nfunc give(file a, owned ref file b, file c) -> file;\n@preserve func call() { file f = give(make_value(1), make_object(2), make_value(3)); }\nfunc count() -> i64 { return order; }"), "");
     ASSERT_EQ(runtime.run(), 0);
     const auto usage = runtime.get_memory_usage();
     EXPECT_EQ(get_error([&] { find<void()>(runtime, "call")(); }), "A value that is null is used.");

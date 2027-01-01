@@ -35,6 +35,7 @@
 #include "host_value_emitter.hpp"
 #include "lifetimes/end_function_emitter.hpp"
 #include "places/this_emitter.hpp"
+#include "preserved_definitions.hpp"
 #include "struct_function_emitter.hpp"
 #include "type_list_emitter.hpp"
 #include "type_translator.hpp"
@@ -50,11 +51,15 @@ namespace shade {
         return modules;
     }
 
+    bool bytecode_emitter::has_code(const function_definition &function) {
+        return function.ast != nullptr && !function.is_generic();
+    }
+
     std::vector<const function_definition *> bytecode_emitter::get_functions(program_structure &structure) {
         std::vector<const function_definition *> functions;
 
         for (const auto *const function : structure.get_functions()) {
-            if (function->ast != nullptr && !function->is_generic()) {
+            if (has_code(*function)) {
                 functions.push_back(function);
             }
         }
@@ -244,13 +249,15 @@ namespace shade {
         emitter.p_program.is_debug_build = options.is_debug_build;
         emitter.add_module_variables();
         emitter.add_external_functions();
-        type_list_emitter::emit(structure, emitter.p_program);
+        const preserved_definitions preserved(structure);
+        type_list_emitter::emit(structure, preserved, emitter.p_program);
 
         for (const auto *const function : functions) {
             const auto number = function_builder::add_function(emitter.p_program, function->full_path.to_std_string(), type_translator::get_signature(*function));
             auto &emitted_function = emitter.p_program.functions[get_index(number)];
             emitted_function.reports_at_caller = function->is_external_function_value();
             emitted_function.is_macro = function->is_macro();
+            emitted_function.is_preserved = preserved.contains(*function);
             emitter.p_numbers.add_function(*function, number);
 
             if (function_declarations::is_callable_by_host(*function)) {

@@ -1,0 +1,253 @@
+import "$lib/std/math.shade";
+import "$lib/std/matrix4f.shade";
+import "$lib/std/vec4f.shade";
+
+module std {
+    module math {
+        /*
+            A rotation in 3D. x, y and z are the axis times the sine of half the angle, and w is the cosine of half the angle.
+            A rotation has length 1. `normalize` it after many calculations, because they round. The directions are those of `matrix4f`, and angles are in radians.
+            Combine rotations with `mul(a, b)`: the operator `*` multiplies the four numbers separately. No method changes the quaternion itself.
+        */
+        @alias(simd128<f32>)
+        struct quaternion4f {
+            f32 x;
+            f32 y;
+            f32 z;
+            f32 w;
+
+            @macro
+            func length() -> f32 {
+                return vec4f(this).length();
+            }
+
+            @macro
+            func length_squared() -> f32 {
+                return vec4f(this).length_squared();
+            }
+
+            // The same rotation with length 1. (0, 0, 0, 0) is no rotation, and becomes the one that changes nothing.
+            @macro
+            func normalize() -> quaternion4f {
+                const simd128<f32> lengths = simd_sqrt(simd128<f32>(length_squared()));
+
+                return simd_select(lengths == 0.0, quaternion4f_identity(), this / lengths);
+            }
+
+            // The opposite rotation, if the length is 1. Faster than `inverse`.
+            @macro
+            func conjugate() -> quaternion4f {
+                const quaternion4f signs = { -1.0, -1.0, -1.0, 1.0 };
+
+                return this * signs;
+            }
+
+            // The opposite, for every length. (0, 0, 0, 0) has none, and stays (0, 0, 0, 0).
+            @macro
+            func inverse() -> quaternion4f {
+                const simd128<f32> squares = simd128<f32>(length_squared());
+
+                return simd_select(squares == 0.0, 0.0, conjugate() / squares);
+            }
+
+            // x, y and z, with w = 0.
+            @macro
+            private func axis_part() -> vec4f {
+                return simd_shuffle(vec4f(this), vec4f_zero(), { 0, 1, 2, 4 });
+            }
+
+            // Turns a place or direction around (0, 0, 0). w of `v` stays the same.
+            @macro
+            func rotate(const vec4f v) -> vec4f {
+                const vec4f axis = axis_part();
+                const vec4f turned = cross(axis, v) * 2.0;
+
+                return v + turned * w + cross(axis, turned);
+            }
+
+            // The axis of the rotation, with length 1. (0, 0, 0, 0) if it does not turn.
+            @macro
+            func axis() -> vec4f {
+                return axis_part().normalize();
+            }
+
+            // The angle around `axis`, from 0 to 2 pi.
+            @macro
+            func angle() -> f32 {
+                return 2.0 * atan2(axis_part().length(), w);
+            }
+
+            // The same rotation as a matrix.
+            func to_matrix() -> matrix4f {
+                const vec4f q = vec4f(this);
+                const vec4f twice = q * 2.0;
+                const vec4f twice_w = simd_shuffle(twice, { 3, 3, 3, 3 });
+                const vec4f signs_0 = { 1.0, 1.0, -1.0, -1.0 };
+                const vec4f signs_1 = { -1.0, 1.0, 1.0, -1.0 };
+                const vec4f signs_2 = { 1.0, -1.0, 1.0, -1.0 };
+                const matrix4f identity = matrix4f_identity();
+
+                return {
+                    column_0 = simd_shuffle(twice, { 0, 0, 0, 0 }) * q + twice_w * simd_shuffle(q, { 3, 2, 1, 0 }) * signs_0 - identity.column_0,
+                    column_1 = simd_shuffle(twice, { 1, 1, 1, 1 }) * q + twice_w * simd_shuffle(q, { 2, 3, 0, 1 }) * signs_1 - identity.column_1,
+                    column_2 = simd_shuffle(twice, { 2, 2, 2, 2 }) * q + twice_w * simd_shuffle(q, { 1, 0, 3, 2 }) * signs_2 - identity.column_2,
+                    column_3 = identity.column_3
+                };
+            }
+
+            // Whether the four numbers are equal. Use `angle_between` to compare rotations: all four with the other sign are the same rotation.
+            @macro
+            func equals(const quaternion4f other) -> bool {
+                return simd_all(this == other);
+            }
+        }
+
+        /*
+            Making
+        */
+
+        // Changes nothing.
+        @macro
+        func quaternion4f_identity() -> quaternion4f {
+            return { 0.0, 0.0, 0.0, 1.0 };
+        }
+
+        // Turns around any axis. Its length does not matter, but it cannot be 0. w is not used.
+        func quaternion4f_rotation(const vec4f axis, const f32 angle) -> quaternion4f {
+            vec4f direction = axis;
+            direction.w = 0.0;
+
+            quaternion4f result = quaternion4f(direction.normalize() * sin(angle / 2.0));
+            result.w = cos(angle / 2.0);
+
+            return result;
+        }
+
+        // Turns around the x-axis, from y to z.
+        @macro
+        func quaternion4f_rotation_x(const f32 angle) -> quaternion4f {
+            return { sin(angle / 2.0), 0.0, 0.0, cos(angle / 2.0) };
+        }
+
+        // Turns around the y-axis, from z to x.
+        @macro
+        func quaternion4f_rotation_y(const f32 angle) -> quaternion4f {
+            return { 0.0, sin(angle / 2.0), 0.0, cos(angle / 2.0) };
+        }
+
+        // Turns around the z-axis, from x to y.
+        @macro
+        func quaternion4f_rotation_z(const f32 angle) -> quaternion4f {
+            return { 0.0, 0.0, sin(angle / 2.0), cos(angle / 2.0) };
+        }
+
+        // The shortest way to turn the direction `from` to the direction `to`. Their lengths do not matter, and w is not used.
+        func quaternion4f_between(const vec4f from, const vec4f to) -> quaternion4f {
+            vec4f start = from;
+            vec4f end = to;
+            start.w = 0.0;
+            end.w = 0.0;
+            start = start.normalize();
+            end = end.normalize();
+
+            quaternion4f result = quaternion4f(cross(start, end));
+            result.w = 1.0 + dot(start, end);
+
+            // The directions are opposite, so each axis at a right angle is as short. `cross` is too small to give one.
+            if (result.length_squared() < 0.0000001) {
+                if (abs(start.x) > abs(start.z)) {
+                    result = { -start.y, start.x, 0.0, 0.0 };
+                } else {
+                    result = { 0.0, -start.z, start.y, 0.0 };
+                }
+            }
+
+            return result.normalize();
+        }
+
+        // The rotation of a matrix that only turns and moves. A matrix that also scales or mirrors gives a wrong result.
+        func quaternion4f_from_matrix(const ref matrix4f m) -> quaternion4f {
+            const vec4f a = m.column_0;
+            const vec4f b = m.column_1;
+            const vec4f c = m.column_2;
+            quaternion4f result;
+
+            // Each list is the quaternion times 4 and one of its numbers. This chooses a large one, because a small one is not precise.
+            if (c.z < 0.0) {
+                if (a.x > b.y) {
+                    result = { 1.0 + a.x - b.y - c.z, a.y + b.x, c.x + a.z, b.z - c.y };
+                } else {
+                    result = { a.y + b.x, 1.0 - a.x + b.y - c.z, b.z + c.y, c.x - a.z };
+                }
+            } else {
+                if (a.x < -b.y) {
+                    result = { c.x + a.z, b.z + c.y, 1.0 - a.x - b.y + c.z, a.y - b.x };
+                } else {
+                    result = { b.z - c.y, c.x - a.z, a.y - b.x, 1.0 + a.x + b.y + c.z };
+                }
+            }
+
+            return result.normalize();
+        }
+
+        /*
+            Calculating
+        */
+
+        // First `b`, and then `a`, as for a `matrix4f`.
+        @macro
+        func mul(const quaternion4f a, const quaternion4f b) -> quaternion4f {
+            const quaternion4f signs = { 1.0, 1.0, 1.0, -1.0 };
+            const quaternion4f sum = simd_shuffle(a, { 0, 1, 2, 0 }) * simd_shuffle(b, { 3, 3, 3, 0 })
+                + simd_shuffle(a, { 1, 2, 0, 1 }) * simd_shuffle(b, { 2, 0, 1, 1 });
+
+            return simd_shuffle(a, { 3, 3, 3, 3 }) * b + sum * signs - simd_shuffle(a, { 2, 0, 1, 2 }) * simd_shuffle(b, { 1, 2, 0, 2 });
+        }
+
+        @macro
+        func dot(const quaternion4f a, const quaternion4f b) -> f32 {
+            return simd_sum(a * b);
+        }
+
+        // The angle in radians to turn from `a` to `b`, from 0 to pi.
+        @macro
+        func angle_between(const quaternion4f a, const quaternion4f b) -> f32 {
+            const f32 difference = (a - b).length();
+            const f32 sum = (a + b).length();
+
+            // The smallest first, because `b` with the other sign is the same rotation.
+            return 4.0 * atan2(min(difference, sum), max(difference, sum));
+        }
+
+        /*
+            Between two rotations, along the shortest way: `a` for 0 and `b` for 1. The result can have the other sign than `b`, which is the same rotation.
+        */
+
+        // `b`, or the same rotation with the other sign if that is closer to `a`.
+        @macro
+        private func quaternion4f_nearest(const quaternion4f a, const quaternion4f b) -> quaternion4f {
+            return simd_select(simd128<f32>(dot(a, b)) < 0.0, -b, b);
+        }
+
+        // Faster than `slerp`, but the speed of turning is not exactly the same everywhere.
+        @macro
+        func lerp(const quaternion4f a, const quaternion4f b, const f32 t) -> quaternion4f {
+            return (a * (1.0 - t) + quaternion4f_nearest(a, b) * t).normalize();
+        }
+
+        // With the same speed everywhere.
+        func slerp(const quaternion4f a, const quaternion4f b, const f32 t) -> quaternion4f {
+            const quaternion4f nearest = quaternion4f_nearest(a, b);
+            const f32 cosine = dot(a, nearest);
+
+            // For a small angle the two are equal, and the sine below is too close to 0.
+            if (cosine > 0.9995) {
+                return lerp(a, nearest, t);
+            }
+
+            const f32 angle = acos(cosine);
+
+            return (a * sin((1.0 - t) * angle) + nearest * sin(t * angle)) / sin(angle);
+        }
+    }
+}

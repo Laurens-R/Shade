@@ -60,11 +60,16 @@ namespace shade {
             [[nodiscard]] const struct_description &get_struct(std::type_index type) const;
             [[nodiscard]] int64_t get_enum_zero_value(std::type_index type) const;
 
-            /// Throws a `std::logic_error` if the struct has no zero value.
+            /// Throws a `std::logic_error` if the host could not release the struct afterwards, because a release build has removed what that needs.
+            void check_release(const struct_description &description) const;
+            /// The same for the elements of an array. A type that is not registered needs no release.
+            void check_element_release(std::type_index type) const;
+
+            /// Throws a `std::logic_error` if the struct has no zero value, or if a release build has removed what the host needs for it.
             void check_zero_value(std::type_index type) const;
             void write_zero_value(std::type_index type, void *address) const;
 
-            /// The function of the constructor with these parameters. Throws a `std::logic_error` if there is none, or more than one.
+            /// The function of the constructor with these parameters. Throws a `std::logic_error` if there is none, or more than one, or if a release build has removed it.
             [[nodiscard]] function_number find_constructor(const struct_description &description, const std::vector<host_type_description> &parameters) const;
             void call(function_number function, std::span<const uint64_t> arguments) const;
 
@@ -78,6 +83,15 @@ namespace shade {
                     check_zero_value<std::remove_const_t<typename type::value_type>>();
                 } else if constexpr (is_struct<type>) {
                     check_zero_value(typeid(type));
+                }
+            }
+
+            template <typename type>
+            void check_element_release() const {
+                if constexpr (is_array<type>) {
+                    check_element_release<std::remove_const_t<typename type::value_type>>();
+                } else if constexpr (is_struct<type>) {
+                    check_element_release(typeid(type));
                 }
             }
 
@@ -115,6 +129,7 @@ namespace shade {
 
                 if (!has_constructors(description)) {
                     if constexpr (is_one_value) {
+                        check_release(description);
                         type *const address = get_memory();
 
                         if (address != nullptr) {
@@ -136,6 +151,7 @@ namespace shade {
 
                 if constexpr ((host_type<argument_types>::can_be_passed && ...)) {
                     const auto constructor = find_constructor(description, {host_type<argument_types>::describe().get_as_passed()...});
+                    check_release(description);
                     //nobody would release the arguments that Shade already owns if a later one fails
                     (argument_check<argument_types>::check(arguments), ...);
                     type *const address = get_memory();
@@ -216,6 +232,7 @@ namespace shade {
             template <typename type>
             owned_array<type> create_array(std::vector<type> elements) const {
                 static_assert(!std::is_const_v<type> && host_type<owned_array<type>>::exists, "The type of the elements does not exist in Shade.");
+                check_element_release<type>();
                 auto *const first = static_cast<type *>(allocate_array(elements.size(), sizeof(type)));
 
                 for (size_t index = 0; index < elements.size(); ++index) {

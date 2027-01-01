@@ -70,20 +70,20 @@ namespace {
     constexpr std::string_view source = R"(
 i32 count = 0;
 enum u8 color { red = 7, green }
-struct point { i32 x; i32 y = 5; color kind; }
-struct empty { }
-struct node {
+@preserve struct point { i32 x; i32 y = 5; color kind; }
+@preserve struct empty { }
+@preserve struct node {
     i64 value;
     owned ref node next;
     constructor(i64 v) { value = v; count++; }
     constructor(i32 v, owned ref node n) { value = i64(v) * 10; next <- n; count++; }
     destructor() { count--; }
 }
-struct part { i32 id = 4; color kind; destructor() { count += id; } }
-struct failing { owned ref node n; constructor(i32 id) { n := new node(1); if (id == 99) { exit 7; } } destructor() { count = 1000; } }
-func take(node n) -> i64 { return n.value; }
-func take_parts(part[2] parts) -> i32 { return parts[0].id * 10 + parts[1].id; }
-func get_count() -> i32 { return count; }
+@preserve struct part { i32 id = 4; color kind; destructor() { count += id; } }
+@preserve struct failing { owned ref node n; constructor(i32 id) { n := new node(1); if (id == 99) { exit 7; } } destructor() { count = 1000; } }
+@preserve func take(node n) -> i64 { return n.value; }
+@preserve func take_parts(part[2] parts) -> i32 { return parts[0].id * 10 + parts[1].id; }
+@preserve func get_count() -> i32 { return count; }
 )";
 
     void add_types(runtime &runtime) {
@@ -146,7 +146,7 @@ TEST(object_creator, constructors) {
 
 TEST(object_creator, constructors_that_are_the_same_for_the_host) {
     constexpr std::string_view numbers = R"(
-struct number {
+@preserve struct number {
     i32 value;
     constructor(i32 v) { value = v; }
     constructor(const i32 v) { value = v + 1; }
@@ -460,7 +460,7 @@ namespace {
     };
 
     //the parameters are released when the constructor ends
-    constexpr std::string_view couple_source = "struct couple { i64 sum; constructor(node a, owned ref node b, node c) { sum = a.value + b.value + c.value; } }\nfunc add(node a, owned ref node b, node c) -> i64 { return a.value + b.value + c.value; }\n";
+    constexpr std::string_view couple_source = "@preserve struct couple { i64 sum; constructor(node a, owned ref node b, node c) { sum = a.value + b.value + c.value; } }\n@preserve func add(node a, owned ref node b, node c) -> i64 { return a.value + b.value + c.value; }\n";
 }
 
 TEST(object_creator, argument_that_has_been_moved) {

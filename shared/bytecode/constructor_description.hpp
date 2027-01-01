@@ -5,6 +5,7 @@
 #ifndef SHADE_CONSTRUCTOR_DESCRIPTION_HPP
 #define SHADE_CONSTRUCTOR_DESCRIPTION_HPP
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,7 +16,8 @@ namespace shade {
     struct constructor_description {
         /// As in a `function_declaration`.
         std::vector<std::string> parameter_types{};
-        function_number function{};
+        /// Empty if a release build has removed it.
+        std::optional<function_number> function{};
 
         bool operator==(const constructor_description &) const = default;
     };

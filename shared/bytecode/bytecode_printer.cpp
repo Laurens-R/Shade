@@ -20,6 +20,7 @@
 #include "opcode_table.hpp"
 #include "runtime_error_kind.hpp"
 #include "runtime_function.hpp"
+#include "struct_description.hpp"
 
 namespace shade {
     namespace {
@@ -85,6 +86,19 @@ namespace shade {
             }
 
             return text + "\n";
+        }
+
+        /// The paths of these structs, with their numbers in the list of all structs. Nothing if there are none.
+        std::string print_preserved_structs(const std::vector<struct_description> &structs) {
+            std::string text;
+
+            for (size_t index = 0; index < structs.size(); ++index) {
+                if (structs[index].is_preserved) {
+                    text += std::format("  {}: {}\n", index, get_quoted_text(structs[index].path));
+                }
+            }
+
+            return text.empty() ? "" : std::format("preserved structs:\n{}\n", text);
         }
     }
 
@@ -192,6 +206,10 @@ namespace shade {
             text += ", macro";
         }
 
+        if (printed_function.is_preserved) {
+            text += ", preserved";
+        }
+
         text += "\n";
 
         for (size_t index = 0; index < printed_function.slots.size(); ++index) {
@@ -238,6 +256,7 @@ namespace shade {
         text += print_list("external functions", program.external_functions, [](const external_function &function) { return std::format("{} {}", get_quoted_text(function.declaration.path), print_signature(function.signature)); });
         text += print_list("signatures", program.signatures, print_signature);
         text += print_list("simd data", program.simd_rows.rows, print_bytes);
+        text += print_preserved_structs(program.structs);
 
         return text;
     }

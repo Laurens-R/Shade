@@ -60,7 +60,8 @@ namespace {
                 .positions = {{.file = shade::file_number{1}, .line = largest_number}},
                 .variable_argument_types = {c_type::f64, shade::c_struct{.size = 16, .alignment = 8, .floating_point_type = c_type::f32}},
                 .reports_at_caller = true,
-                .is_macro = true
+                .is_macro = true,
+                .is_preserved = true
             },
             {.name = "second"}
         };
@@ -86,9 +87,13 @@ namespace {
                 .fields = {{.name = "x", .type = "i32", .offset = 0}, {.name = "y", .type = "const ref point", .offset = 16}},
                 .step_function = function_number{3},
                 .step_count = 4,
-                .constructors = {{.parameter_types = {"i32", "string"}, .function = function_number{5}}},
-                .zero_value_function = function_number{6}
-            }
+                .constructors = {{.parameter_types = {"i32", "string"}, .function = function_number{5}}, {.parameter_types = {"f64"}}},
+                .has_zero_value = true,
+                .zero_value_function = function_number{6},
+                .is_preserved = true
+            },
+            //a release build has removed its functions
+            {.path = "main::removed", .step_count = 2, .constructors = {{}}, .has_zero_value = true}
         };
         program.enums = {{.path = "main::color", .integer_type = "i64", .zero_value = std::numeric_limits<int64_t>::min()}};
         program.function_types = {{.name = "func(i32) -> i32", .function = function_number{7}}};

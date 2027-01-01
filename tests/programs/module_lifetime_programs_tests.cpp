@@ -155,10 +155,10 @@ TEST(module_lifetime_programs, runtime_error_or_exit_at_the_end) {
 
 TEST(module_lifetime_programs, objects_that_own_each_other) {
     constexpr std::string_view source = "owned ref node a := new { id = 1, next := null };\na.next := new { id = 2, next := null };\nref node last := a.next; last.next <- a; file b = file(3);";
-    const auto program = compile_source(std::string(common) + std::string(source));
+    const auto complete_source = std::string(common) + std::string(source);
 
-    EXPECT_EQ(describe_end(program, true), "| 3 1 left from line 2 1 left from line 3 ");
-    EXPECT_EQ(describe_end(program, false), "| 3 ");
+    EXPECT_EQ(describe_end(compile_source(complete_source, true), true), "| 3 1 left from line 2 1 left from line 3 ");
+    EXPECT_EQ(describe_end(compile_source(complete_source, false), false), "| 3 ");
 }
 
 TEST(module_lifetime_programs, long_chain) {
@@ -236,10 +236,10 @@ TEST(module_lifetime_programs, destructor_at_the_end_changes_a_struct_with_a_des
 
 TEST(module_lifetime_programs, object_that_is_stored_after_the_release_is_left_over) {
     constexpr std::string_view source = "struct part { i32 id; destructor() { add(id); if (id == 1) {\na.p := new { id = 2 }; } } } struct holder { owned ref part p; }\nholder a = { p := new { id = 1 } };";
-    const auto program = compile_source(std::string(common) + std::string(source));
+    const auto complete_source = std::string(common) + std::string(source);
 
-    EXPECT_EQ(describe_end(program, true), "| 1 1 left from line 3 ");
-    EXPECT_EQ(describe_end(program, false), "| 1 ");
+    EXPECT_EQ(describe_end(compile_source(complete_source, true), true), "| 1 1 left from line 3 ");
+    EXPECT_EQ(describe_end(compile_source(complete_source, false), false), "| 1 ");
 }
 
 namespace {

@@ -85,8 +85,12 @@ namespace shade::limits {
 
     //the optimizer, see /docs/compiler/optimizer.md#limits
 
-    /// The number of instructions and operands of a function that is put at the place of all of its calls. A larger one is only moved to its call if there is no other.
+    /// How often variables of modules without a use are searched after all other passes. Each time can remove the last use of another variable or function.
+    inline constexpr size_t maximum_unused_removal_rounds = 4;
+    /// The number of instructions and operands of a function that is put at the place of all of its calls. If it has only one call, the next limit counts.
     inline constexpr size_t maximum_replacing_function_size = 16;
+    /// The same for a function with only one call, which disappears afterwards. The program does not become larger, but a large caller takes more time to compile.
+    inline constexpr size_t maximum_only_call_function_size = 1024;
     /// The stack slots that a function can get from all calls together that are replaced in it, in bytes. It always needs that room, also if it does not reach the calls.
     inline constexpr size_t maximum_replacing_slots_size = 64;
     /// The stack slots that a function can get from all macros together that are put in it, in bytes. A function that calls itself needs them at each level, so this decides how deep it can go.
@@ -97,6 +101,8 @@ namespace shade::limits {
     inline constexpr size_t maximum_select_instruction_count = 4;
     /// The number of values in memory that the optimizer remembers at the same time, to leave out a `load`.
     inline constexpr size_t maximum_remembered_values = 32;
+    /// The number of ranges of bytes that are written again later in the block, which the optimizer remembers at the same time to leave out an earlier write.
+    inline constexpr size_t maximum_overwritten_ranges = 32;
 
     //what the platforms can do, which the limits above must respect
 

@@ -247,7 +247,7 @@ TEST(function_type_differences, struct_with_a_constant_function_as_a_value) {
 TEST(function_type_differences, finding_a_function) {
     runtime runtime;
     runtime.add_struct<file>("file").field<&file::id>("id");
-    ASSERT_EQ(load_program(runtime, std::string(types) + "func a(ref func(i32) f) { } func a(owned ref func(string) f) { } func b(ref func(file) f) { } func c(ref func(point) f) { } func d() -> ref func() { return null; }"), "");
+    ASSERT_EQ(load_program(runtime, std::string(types) + "@preserve func a(ref func(i32) f) { } @preserve func a(owned ref func(string) f) { } @preserve func b(ref func(file) f) { } @preserve func c(ref func(point) f) { } @preserve func d() -> ref func() { return null; }"), "");
     //the function type also chooses between overloads
     EXPECT_TRUE(runtime.find_function<void(function<void(int32_t)>)>("a"));
     EXPECT_TRUE(runtime.find_function<void(owned_function<void(runtime_string)>)>("a"));

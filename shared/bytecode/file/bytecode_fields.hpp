@@ -57,8 +57,8 @@ namespace shade {
             }
 
             void exchange_fields(stored_struct<bytecode_function> auto &function) {
-                auto &[name, signature, slots, blocks, register_types, operands, targets, positions, variable_argument_types, reports_at_caller, is_macro] = function;
-                exchange_all(name, signature, slots, blocks, register_types, operands, targets, positions, variable_argument_types, reports_at_caller, is_macro);
+                auto &[name, signature, slots, blocks, register_types, operands, targets, positions, variable_argument_types, reports_at_caller, is_macro, is_preserved] = function;
+                exchange_all(name, signature, slots, blocks, register_types, operands, targets, positions, variable_argument_types, reports_at_caller, is_macro, is_preserved);
             }
 
             void exchange_fields(stored_struct<function_signature> auto &signature) {
@@ -131,8 +131,8 @@ namespace shade {
             }
 
             void exchange_fields(stored_struct<struct_description> auto &description) {
-                auto &[path, size, alignment, fields, step_function, step_count, constructors, zero_value_function] = description;
-                exchange_all(path, size, alignment, fields, step_function, step_count, constructors, zero_value_function);
+                auto &[path, size, alignment, fields, step_function, step_count, constructors, has_zero_value, zero_value_function, is_preserved] = description;
+                exchange_all(path, size, alignment, fields, step_function, step_count, constructors, has_zero_value, zero_value_function, is_preserved);
             }
 
             void exchange_fields(stored_struct<field_description> auto &field) {

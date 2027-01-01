@@ -260,6 +260,7 @@ If `new` finds no memory, its arguments or the values of its list are temporary 
 
 - The emitter makes the functions in `struct_description` for each struct in the list, because the [host](../../runtime/host-interface.md#creating-values) can create and release every one of them in a debug build.
 - In a release build, the optimizer removes those [without a use](../optimizer.md#7-functions-without-a-use). The description still says what the struct has: the number of steps, the constructors with their parameter types, and `has_zero_value` stay. Only the number of the function is then empty, for a step function, a constructor or a zero value. A struct must be released if its number of steps is not 0, also without a step function.
+- `is_preserved` of a `struct_description` says whether the struct is [preserved](code-organisation.md#preserved-definitions), by `@preserve` or by something that uses it. All functions in the description then stay. It is needed next to the property of each function, because the step function and the one for the zero value are not in the source.
 - The instruction `call_runtime` of the [bytecode](bytecode.md#calls) is built now. `call_address` and `function_address` exist, but were not used until now.
 
 ## C

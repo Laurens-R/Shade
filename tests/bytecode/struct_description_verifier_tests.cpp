@@ -26,8 +26,8 @@ namespace {
     constexpr function_number returning{4};
     constexpr function_number missing{9};
 
-    /// The error in a program with this struct, and functions with each kind of signature.
-    std::string find_error(shade::struct_description type, const std::optional<function_number> release_object = release, const std::optional<function_number> release_value = release, const std::optional<function_number> release_function_value = std::nullopt) {
+    /// The error in a debug build of a program with this struct, and functions with each kind of signature.
+    std::string find_error(shade::struct_description type, const std::optional<function_number> release_object = release, const std::optional<function_number> release_value = release, const std::optional<function_number> release_function_value = std::nullopt, const bool is_debug_build = true) {
         shade::bytecode_program program;
         program.functions = {
             {.name = "step", .signature = {.parameters = {bytecode_type::address, bytecode_type::i64}}},
@@ -41,14 +41,20 @@ namespace {
         program.release_object_function = release_object;
         program.release_value_function = release_value;
         program.release_function_value_function = release_function_value;
+        program.is_debug_build = is_debug_build;
 
         return shade::struct_description_verifier::find_error(program).value_or("");
+    }
+
+    /// The same for a release build, which has no functions that release something.
+    std::string find_release_error(shade::struct_description type) {
+        return find_error(std::move(type), std::nullopt, std::nullopt, std::nullopt, false);
     }
 }
 
 TEST(struct_description_verifier, correct_struct) {
     EXPECT_EQ(find_error({}, std::nullopt, std::nullopt), "");
-    EXPECT_EQ(find_error({.step_function = step, .step_count = 2, .constructors = {{.parameter_types = {"i32", "owned ref s"}, .function = constructor}, {.function = zero}}, .zero_value_function = zero}), "");
+    EXPECT_EQ(find_error({.step_function = step, .step_count = 2, .constructors = {{.parameter_types = {"i32", "owned ref s"}, .function = constructor}, {.function = zero}}, .has_zero_value = true, .zero_value_function = zero}), "");
 }
 
 TEST(struct_description_verifier, step_function) {
@@ -67,8 +73,30 @@ TEST(struct_description_verifier, constructor) {
 }
 
 TEST(struct_description_verifier, zero_value) {
-    EXPECT_EQ(find_error({.zero_value_function = missing}), "Struct \"s\": The function for the zero value does not exist.");
-    EXPECT_EQ(find_error({.zero_value_function = returning}), "Struct \"s\": The function for the zero value has the wrong parameters or results.");
+    EXPECT_EQ(find_error({.has_zero_value = true, .zero_value_function = missing}), "Struct \"s\": The function for the zero value does not exist.");
+    EXPECT_EQ(find_error({.has_zero_value = true, .zero_value_function = returning}), "Struct \"s\": The function for the zero value has the wrong parameters or results.");
+}
+
+//see /docs/compiler/code-generation/objects-and-ownership.md#in-the-bytecode
+TEST(struct_description_verifier, functions_that_are_removed) {
+    EXPECT_EQ(find_error({.constructors = {{.parameter_types = {"i32"}}}}), "Struct \"s\": A constructor has no function.");
+    EXPECT_EQ(find_error({.has_zero_value = true}), "Struct \"s\": There must be a function for the zero value if the struct has one, and only then.");
+    EXPECT_EQ(find_release_error({.step_count = 1, .constructors = {{.parameter_types = {"i32"}}}, .has_zero_value = true}), "");
+    EXPECT_EQ(find_release_error({.fields = {{.name = "f", .type = "ref func()"}}}), "");
+}
+
+TEST(struct_description_verifier, mistakes_in_a_release_build) {
+    //the host gets such a struct from the program, so it must be able to release it
+    EXPECT_EQ(find_release_error({.step_function = step, .step_count = 1}), "The function that releases an object is missing.");
+    EXPECT_EQ(find_error({.step_function = step, .step_count = 1}, release, std::nullopt, std::nullopt, false), "The function that releases a value is missing.");
+    EXPECT_EQ(find_error({.step_function = step, .step_count = 1}, release, release, std::nullopt, false), "");
+    EXPECT_EQ(find_release_error({.step_function = step}), "Struct \"s\": There must be a step function if there are steps, and only then.");
+    EXPECT_EQ(find_release_error({.step_function = missing, .step_count = 1}), "Struct \"s\": The step function does not exist.");
+    EXPECT_EQ(find_release_error({.step_function = zero, .step_count = 1}), "Struct \"s\": The step function has the wrong parameters or results.");
+    EXPECT_EQ(find_release_error({.constructors = {{}, {.function = missing}}}), "Struct \"s\": A constructor does not exist.");
+    EXPECT_EQ(find_release_error({.constructors = {{}, {.function = returning}}}), "Struct \"s\": A constructor must have the address of the new value as its first parameter, and no results.");
+    EXPECT_EQ(find_release_error({.zero_value_function = zero}), "Struct \"s\": There must be a function for the zero value if the struct has one, and only then.");
+    EXPECT_EQ(find_release_error({.has_zero_value = true, .zero_value_function = missing}), "Struct \"s\": The function for the zero value does not exist.");
 }
 
 TEST(struct_description_verifier, function_value_for_the_host) {
@@ -78,11 +106,11 @@ TEST(struct_description_verifier, function_value_for_the_host) {
     EXPECT_EQ(find_error({.fields = {{.name = "f", .type = "ref func()"}}}), "");
 
     for (const std::string type : {"owned ref func()", "ref func(i32) -> i32[]"}) {
-        shade::bytecode_program program{.external_functions = {{.declaration = {.path = "a", .parameter_types = {"i32", type}}}}};
+        shade::bytecode_program program{.external_functions = {{.declaration = {.path = "a", .parameter_types = {"i32", type}}}}, .is_debug_build = true};
         EXPECT_EQ(shade::struct_description_verifier::find_error(program), text);
-        program = {.external_functions = {{.declaration = {.path = "a", .return_type = type}}}};
+        program = {.external_functions = {{.declaration = {.path = "a", .return_type = type}}}, .is_debug_build = true};
         EXPECT_EQ(shade::struct_description_verifier::find_error(program), text);
-        program = {.callable_functions = {{.declaration = {.path = "a", .parameter_types = {type}}}}};
+        program = {.callable_functions = {{.declaration = {.path = "a", .parameter_types = {type}}}}, .is_debug_build = true};
         EXPECT_EQ(shade::struct_description_verifier::find_error(program), text);
     }
 }

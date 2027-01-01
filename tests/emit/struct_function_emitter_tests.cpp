@@ -64,6 +64,7 @@ TEST(struct_function_emitter, constructors) {
 
     //a constructor with parameters takes away the zero value
     EXPECT_EQ(describe_functions(source, "point"), "constructor(i32;owned ref point;)\nconstructor(const ref i32[2];)\n");
+    EXPECT_FALSE(source.program.structs.front().has_zero_value);
 }
 
 TEST(struct_function_emitter, constructor_without_parameters_is_the_zero_value) {
@@ -72,6 +73,7 @@ TEST(struct_function_emitter, constructor_without_parameters_is_the_zero_value) 
 
     ASSERT_EQ(type.constructors.size(), 1);
     EXPECT_EQ(type.zero_value_function, type.constructors.front().function);
+    EXPECT_TRUE(type.has_zero_value);
     EXPECT_EQ(source.describe_code("zero value of point"), "<no function>");
 }
 

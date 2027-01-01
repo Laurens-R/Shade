@@ -153,7 +153,7 @@ An error inside a called function has to report the line of the call. For each c
 
 - `asmjit` can place instructions between a call and the label that follows it. The position is therefore that of the first entry at or after the address, and not only one with exactly that address.
 - The small function for a [call from C++](#calls-from-c) also has an entry, with line 0.
-- The check of the stack uses this table, and so does a function that [reports at the caller](functions-as-values.md#position-of-an-error).
+- The check of the stack uses this table, and so does a function that [reports at the caller](functions-as-values.md#position-of-an-error). The runtime uses it for the [position of a check](../../runtime/testing.md#position-of-a-check) in a test.
 
 ## Stack
 

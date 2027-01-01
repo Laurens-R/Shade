@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <format>
 #include <string>
 #include <string_view>
 
@@ -48,6 +49,7 @@ namespace shade::benchmarks {
     std::string source_generator::generate_program(const program_kind &kind, const size_t line_count) {
         const std::string statements = create_statements(kind);
         std::string source;
+        std::string calls;
         size_t current_line_count = 0;
 
         for (size_t number = 0; current_line_count < line_count; ++number) {
@@ -57,9 +59,11 @@ namespace shade::benchmarks {
             replace_all(module, "$", std::to_string(number));
             current_line_count += count_lines(module);
             source += module;
+            //without a use, the optimizer would remove everything in the module
+            calls += std::format("part_{}::run(1);\n", number);
         }
 
-        return source;
+        return source + calls;
     }
 
     std::string source_generator::generate_program(const size_t line_count) {
