@@ -648,6 +648,8 @@ SET( LIB_SHADE_RUNTIME
         runtime/host/host_array_type.hpp
         runtime/host/host_call_guard.cpp
         runtime/host/host_call_guard.hpp
+        runtime/host/host_data_list.cpp
+        runtime/host/host_data_list.hpp
         runtime/host/host_declaration.hpp
         runtime/host/host_enum.hpp
         runtime/host/host_function.hpp
@@ -1040,7 +1042,16 @@ add_executable(shade_test_host tests/runtime/host_program/main.cpp)
 target_link_libraries(shade_test_host PRIVATE shade_runtime)
 
 add_executable(tests tests/lang/namespace_tests.cpp
+        tests/standard_library/calendar_tests.cpp
+        tests/standard_library/console_tests.cpp
+        tests/standard_library/date_time_text_tests.cpp
+        tests/standard_library/file_tests.cpp
+        tests/standard_library/filesystem_tests.cpp
+        tests/standard_library/result_tests.cpp
         tests/standard_library/standard_library_tests.cpp
+        tests/standard_library/standard_program.hpp
+        tests/standard_library/system_errors_tests.cpp
+        tests/standard_library/time_tests.cpp
         tests/source/source_finder_tests.cpp
         tests/source/source_loader_tests.cpp
         tests/source/source_table_tests.cpp
@@ -1085,6 +1096,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/emit/bytecode_limit_check_tests.cpp
         tests/emit/new_array_emitter_tests.cpp
         tests/runtime/error_texts_tests.cpp
+        tests/runtime/host_data_tests.cpp
         tests/runtime/host_function_object_list_tests.cpp
         tests/runtime/host_functions_tests.cpp
         tests/runtime/host_value_calls_tests.cpp

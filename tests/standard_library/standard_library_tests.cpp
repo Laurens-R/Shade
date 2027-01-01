@@ -8,14 +8,10 @@
 
 #include <lib/std/native/standard_library.hpp>
 
-#include "../programs/run_source.hpp"
+#include "standard_program.hpp"
 
-TEST(standard_library, program_that_uses_print) {
-    testing::internal::CaptureStdout();
-    const auto result = describe_run("@external_host\nfunc print(i32 value);\n\nprint(42);", false, {.add_host_functions = shade::standard_library::add});
-
-    EXPECT_EQ(testing::internal::GetCapturedStdout(), "42\n");
-    EXPECT_EQ(result, "exit code 0");
+TEST(standard_library, no_print_outside_a_module) {
+    expect_standard_run("@external_host\nfunc print(i32 value);\nprint(42);", "load errors:\nprint: The host has not registered `print(i32)`.");
 }
 
 TEST(standard_library, program_that_uses_nothing) {

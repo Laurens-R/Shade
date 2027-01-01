@@ -1,0 +1,199 @@
+import "$lib/std/result.shade";
+
+module std {
+    module console {
+        module errors {
+            // The reasons of the operating system. They have the same code in every module.
+            const u32 other = 1;
+            const u32 no_space = 9;
+
+            const u32 end_of_input = 1000;
+        }
+
+        // Writes a value to the standard output.
+        @external_host
+        func print(i8 value);
+
+        @external_host
+        func print(i16 value);
+
+        @external_host
+        func print(i32 value);
+
+        @external_host
+        func print(i64 value);
+
+        @external_host
+        func print(u8 value);
+
+        @external_host
+        func print(u16 value);
+
+        @external_host
+        func print(u32 value);
+
+        @external_host
+        func print(u64 value);
+
+        @external_host
+        func print(f32 value);
+
+        @external_host
+        func print(f64 value);
+
+        @external_host
+        func print(bool value);
+
+        @external_host
+        func print(char value);
+
+        @external_host
+        func print(string value);
+
+        // Writes a value and a new line to the standard output.
+        @external_host
+        func print_line(i8 value);
+
+        @external_host
+        func print_line(i16 value);
+
+        @external_host
+        func print_line(i32 value);
+
+        @external_host
+        func print_line(i64 value);
+
+        @external_host
+        func print_line(u8 value);
+
+        @external_host
+        func print_line(u16 value);
+
+        @external_host
+        func print_line(u32 value);
+
+        @external_host
+        func print_line(u64 value);
+
+        @external_host
+        func print_line(f32 value);
+
+        @external_host
+        func print_line(f64 value);
+
+        @external_host
+        func print_line(bool value);
+
+        @external_host
+        func print_line(char value);
+
+        @external_host
+        func print_line(string value);
+
+        // Writes a value to the error output.
+        @external_host
+        func print_error(i8 value);
+
+        @external_host
+        func print_error(i16 value);
+
+        @external_host
+        func print_error(i32 value);
+
+        @external_host
+        func print_error(i64 value);
+
+        @external_host
+        func print_error(u8 value);
+
+        @external_host
+        func print_error(u16 value);
+
+        @external_host
+        func print_error(u32 value);
+
+        @external_host
+        func print_error(u64 value);
+
+        @external_host
+        func print_error(f32 value);
+
+        @external_host
+        func print_error(f64 value);
+
+        @external_host
+        func print_error(bool value);
+
+        @external_host
+        func print_error(char value);
+
+        @external_host
+        func print_error(string value);
+
+        // Writes a value and a new line to the error output.
+        @external_host
+        func print_error_line(i8 value);
+
+        @external_host
+        func print_error_line(i16 value);
+
+        @external_host
+        func print_error_line(i32 value);
+
+        @external_host
+        func print_error_line(i64 value);
+
+        @external_host
+        func print_error_line(u8 value);
+
+        @external_host
+        func print_error_line(u16 value);
+
+        @external_host
+        func print_error_line(u32 value);
+
+        @external_host
+        func print_error_line(u64 value);
+
+        @external_host
+        func print_error_line(f32 value);
+
+        @external_host
+        func print_error_line(f64 value);
+
+        @external_host
+        func print_error_line(bool value);
+
+        @external_host
+        func print_error_line(char value);
+
+        @external_host
+        func print_error_line(string value);
+
+        @external_host
+        private func flush_output(ref u32 error_code, ref string error_text);
+
+        // Writes everything that is waiting. Tells whether the standard output has failed since the start of the program.
+        func flush() -> result {
+            result flushed;
+            flush_output(flushed.error_code, flushed.error_text);
+
+            return flushed;
+        }
+
+        // The next line, without its new line. Null at the end of the input.
+        @external_host
+        func read_line() -> string;
+
+        @external_host
+        private func read_one_character(ref u32 error_code, ref string error_text) -> char;
+
+        // The next character, also if it is a new line. The error `end_of_input` at the end.
+        func read_character() -> result<char> {
+            result<char> character;
+            character.value = read_one_character(character.error_code, character.error_text);
+
+            return character;
+        }
+    }
+}

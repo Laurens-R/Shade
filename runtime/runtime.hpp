@@ -34,6 +34,7 @@
 
 #include "function.hpp"
 #include "host/function_creator.hpp"
+#include "host/host_data_list.hpp"
 #include "host/host_declaration.hpp"
 #include "host/host_function.hpp"
 #include "host/host_function_list.hpp"
@@ -67,6 +68,7 @@ namespace shade {
             std::thread::id p_thread;
             host_type_list p_host_types;
             host_function_list p_host_functions;
+            host_data_list p_host_data;
             /// Before the program, because the code contains its address.
             memory_manager p_memory{this};
             /// Before the program, so that the libraries are released after it.
@@ -126,6 +128,23 @@ namespace shade {
                 return host_declaration::create<result, parameters...>(path);
             }
 
+            template <typename type>
+            struct_registration<type> register_struct(const std::string_view path, const std::string_view method, const bool is_optional) {
+                static_assert(std::is_class_v<type> && memory_host_type<type>::exists, "A registered struct must have a standard layout, and it must be possible to move it.");
+                check_is_created(method);
+
+                return struct_registration<type>(p_host_types, p_host_types.add_struct({.path = std::string(path), .type = typeid(type), .size = std::is_empty_v<type> ? 0 : sizeof(type), .alignment = alignof(type), .is_optional = is_optional}));
+            }
+
+            template <typename type>
+            void register_enum(const std::string_view path, const std::string_view method, const bool is_optional) {
+                static_assert(std::is_scoped_enum_v<type>, "Only an `enum class` can be registered.");
+                using integer_type = std::underlying_type_t<type>;
+                static_assert(host_type<integer_type>::exists && !std::is_same_v<integer_type, bool>, "The integer type of the enum does not exist in Shade. Use a type such as int32_t.");
+                check_is_created(method);
+                p_host_types.add_enum({.path = std::string(path), .type = typeid(type), .integer_type = host_type<integer_type>::describe(), .is_optional = is_optional});
+            }
+
             friend class function_call;
             friend class function_creator;
             friend class host_call_guard;
@@ -137,7 +156,7 @@ namespace shade {
             explicit runtime() = default;
             runtime(const runtime &) = delete;
             runtime &operator=(const runtime &) = delete;
-            /// Does the same as `end`, destroys the functions of `create_function` that are left, and gives back all memory. A value that the host still owns must not exist anymore.
+            /// Does the same as `end`, destroys the functions of `create_function` that are left and the data of the host, and gives back all memory. A value that the host still owns must not exist anymore.
             ~runtime();
 
             /// Connects a function of C++ to the function with `@external_host` that has this path. The types are derived from the function. Throws a `std::logic_error` after `load`, or if the function is registered twice.
@@ -155,20 +174,33 @@ namespace shade {
             /// Connects a struct of C++ to the struct with this path. Every field must be registered with the result. Throws a `std::logic_error` after `load`, or if the type or path is registered twice.
             template <typename type>
             struct_registration<type> add_struct(const std::string_view path) {
-                static_assert(std::is_class_v<type> && memory_host_type<type>::exists, "A registered struct must have a standard layout, and it must be possible to move it.");
-                check_is_created("add_struct");
+                return register_struct<type>(path, "add_struct", false);
+            }
 
-                return struct_registration<type>(p_host_types, p_host_types.add_struct({.path = std::string(path), .type = typeid(type), .size = std::is_empty_v<type> ? 0 : sizeof(type), .alignment = alignof(type)}));
+            /// The same, for a struct that the program does not have to contain.
+            template <typename type>
+            struct_registration<type> add_optional_struct(const std::string_view path) {
+                return register_struct<type>(path, "add_optional_struct", true);
             }
 
             /// Connects an `enum class` to the enum with this path. Throws a `std::logic_error` after `load`, or if the type or path is registered twice.
             template <typename type>
             void add_enum(const std::string_view path) {
-                static_assert(std::is_scoped_enum_v<type>, "Only an `enum class` can be registered.");
-                using integer_type = std::underlying_type_t<type>;
-                static_assert(host_type<integer_type>::exists && !std::is_same_v<integer_type, bool>, "The integer type of the enum does not exist in Shade. Use a type such as int32_t.");
-                check_is_created("add_enum");
-                p_host_types.add_enum({.path = std::string(path), .type = typeid(type), .integer_type = host_type<integer_type>::describe()});
+                register_enum<type>(path, "add_enum", false);
+            }
+
+            /// The same, for an enum that the program does not have to contain.
+            template <typename type>
+            void add_optional_enum(const std::string_view path) {
+                register_enum<type>(path, "add_optional_enum", true);
+            }
+
+            /// The object of this type that belongs to this runtime. The first call makes it. It is destroyed by the destructor of the runtime, after the program has ended, and must not contain values of Shade. Can be used in every state.
+            template <typename type>
+            [[nodiscard]] type &get_host_data() {
+                check_thread();
+
+                return p_host_data.get<type>();
             }
 
             /// Adds a folder in which C libraries are searched, before the operating system does. Throws a `std::logic_error` after `load`.

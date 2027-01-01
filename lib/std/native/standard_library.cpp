@@ -4,10 +4,18 @@
 
 #include "standard_library.hpp"
 
-#include "print_functions.hpp"
+#include "console_input.hpp"
+#include "console_output.hpp"
+#include "file_functions.hpp"
+#include "filesystem_functions.hpp"
+#include "time_functions.hpp"
 
 namespace shade {
     void standard_library::add(runtime &runtime) {
-        print_functions::add(runtime);
+        console_input::add(runtime);
+        console_output::add(runtime);
+        file_functions::add(runtime);
+        filesystem_functions::add(runtime);
+        time_functions::add(runtime);
     }
 } // shade

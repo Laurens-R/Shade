@@ -30,6 +30,8 @@ namespace shade {
         size_t size = 0;
         size_t alignment = 1;
         std::vector<host_field> fields{};
+        /// Whether the program does not have to contain it.
+        bool is_optional = false;
         /// The struct of the program. Empty until `load`, or if the program does not have it.
         std::optional<struct_description> program{};
     };

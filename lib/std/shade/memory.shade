@@ -1,21 +1,5 @@
-import "vendor/c/cstd.shade";
-
 module std {
     module memory {
-        func malloc(const u64 size) -> ptr u8 {
-            return ptr(vendor::c::malloc(size));
-        }
-
-        func free(ptr u8 mem) {
-            vendor::c::free(mem);
-        }
-
-        func memset(ptr u8 destination, i32 value, u64 size) {
-            vendor::c::memset(destination, value, size);
-        }
-
-        func memcopy(ptr u8 destination, ptr u8 source, u64 size) {
-            vendor::c::memcpy(destination, source, size);
-        }
+        
     }
 }

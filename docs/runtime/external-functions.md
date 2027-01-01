@@ -270,23 +270,7 @@ After `exit` or a runtime error, or if a value is left over, Shade no longer rel
 
 `shade` and [`shade-run`](standalone-programs.md#the-runtime-executable) both register the functions of the [standard library](standard-library.md#the-library-shade_std).
 
-### The function `print`
-
-The standard library has `print` for each number type, `bool`, `char` and `string`, as optional functions:
-
-```shade
-@external_host
-func print(i64 value);
-
-print(5);       // 5
-```
-
-- Each call writes the value and a new line to the standard output.
-- A number is written as in a [conversion to text](../language/types/primitive-types.md#strings). `bool` gives `true` or `false`. Infinity is `inf` or `-inf`, and not a number is `nan`.
-- A `char` is written as UTF-8. One that is not valid, because it comes from [inside something else](strings.md#host), is written as �.
-- A `string` is written [as it is](strings.md#the-command).
-- `number_text` in `shared` makes this text, also for the [conversion to a `string`](strings.md#functions-for-the-generated-code).
-- Everything that is still waiting is written before an error, so that the order is correct.
+A program uses these by importing its files, such as `console.shade` for [writing text](standard-library/console.md). There is no `print` that a program declares itself.
 
 ### The folder for C libraries
 
@@ -302,7 +286,7 @@ print(5);       // 5
 
 | Folder | Class | Responsibility |
 |---|---|---|
-| `runtime` | `runtime` | Gets `add_function`, `add_optional_function`, `add_library_folder` and `find_function` |
+| `runtime` | `runtime` | Gets `add_function`, `add_optional_function`, `add_library_folder`, `find_function` and `get_host_data` |
 | | `program_exit` | The exception for `exit` |
 | | `function` | `shade::function` |
 | | `function_call` | The part of a call to `shade::function` that does not depend on its types |
@@ -311,11 +295,11 @@ print(5);       // 5
 | | `host_function` | Only data |
 | | `host_function_maker` | Makes a `host_function` out of a C++ function |
 | | `host_function_list` | All registered functions, and the comparison with the program |
+| | `host_data_list` | The [data of the host](host-interface.md#data-of-the-host), in the order in which it was made |
 | | `host_call_guard` | Catches the exceptions, and determines whether the program must end |
 | `runtime/libraries` | `library_finder` | Steps 1 to 4 of finding a C function. Keeps the libraries. |
 | | `c_function_finder` | Makes the target for each C function |
 | | `shared_library` | One library, with a `.cpp` file for each operating system in `runtime/platform` |
-| `lib/std/native` | `print_functions` | The functions for `print` |
 
 `program_checker` keeps the steps that only need the bytecode.
 
@@ -324,7 +308,7 @@ print(5);       // 5
 1. `shared_library`, `library_finder` and `c_function_finder`. Complete programs can then call C.
 2. `host_type`, the registration, the comparison, and exceptions.
 3. `find_function`, `shade::function`, and errors through several levels.
-4. `print` and the folder of the source file in the command.
+4. The folder of the source file in the command.
 
 ## Tests
 
@@ -332,4 +316,4 @@ print(5);       // 5
 |---|---|
 | `tests/runtime` | Each class. Every difference in `load`. Exceptions of each kind, also through several levels of host and Shade, and one that the host catches. A library that does not exist, one without the function, and one in a folder. |
 | `tests/programs` | Complete programs that call the [C library of the tests](../compiler/code-generation/external-functions.md#tests) and functions of the host |
-| `tests/command` | The output of `print` for every type, a program that does not declare `print`, and a library next to the source file |
+| `tests/command` | A library next to the source file |

@@ -2,8 +2,53 @@
 project(shade_std LANGUAGES CXX)
 
 add_library(shade_std STATIC
-        print_functions.cpp
-        print_functions.hpp
+        calendar.cpp
+        calendar.hpp
+        console_input.cpp
+        console_input.hpp
+        console_output.cpp
+        console_output.hpp
+        console_reader.hpp
+        date_time.hpp
+        date_time_text.cpp
+        date_time_text.hpp
+        error_codes.hpp
+        error_report.cpp
+        error_report.hpp
+        file_error.cpp
+        file_error.hpp
+        file_functions.cpp
+        file_functions.hpp
+        file_time.hpp
+        filesystem_functions.cpp
+        filesystem_functions.hpp
+        filesystem_operations.cpp
+        filesystem_operations.hpp
+        line_reader.cpp
+        line_reader.hpp
+        local_time.hpp
+        open_file.cpp
+        open_file.hpp
+        open_file_list.cpp
+        open_file_list.hpp
+        path_text.cpp
+        path_text.hpp
         standard_library.cpp
-        standard_library.hpp)
+        standard_library.hpp
+        system_errors.cpp
+        system_errors.hpp
+        time_functions.cpp
+        time_functions.hpp)
 target_link_libraries(shade_std PUBLIC shade_runtime)
+
+if (APPLE)
+    target_sources(shade_std PRIVATE
+            platform/macos/console_reader.cpp
+            platform/macos/file_time.cpp
+            platform/macos/local_time.cpp)
+elseif (WIN32)
+    target_sources(shade_std PRIVATE
+            platform/windows/console_reader.cpp
+            platform/windows/file_time.cpp
+            platform/windows/local_time.cpp)
+endif ()

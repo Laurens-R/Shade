@@ -10,8 +10,9 @@ Shade is a small, statically typed, compiled language with value semantics, uniq
 Snippets below assume these declarations. A line marked `// error` does not compile; everything else does.
 
 ```shade
-@external_host
-func print(string text);        // not built in, see "Running"
+import "$lib/std/console.shade";
+
+func print(string text) { std::console::print_line(text); }     // only for the snippets, see "Running"
 
 struct point { i32 x; i32 y = 0; }
 
@@ -26,7 +27,7 @@ struct node {
 ## The rules that go wrong most often
 
 1. **Three assignment operators.** `=` works on the value, `:=` on the address, `<-` moves. References, pointers and dynamic arrays are *never* declared with `=`. See [References](#references-and-ownership).
-2. **There is no standard library.** No lists, maps, files, input, math, or parsing of numbers. Built in are only `length`, `byte_length`, `substring` and `sizeof`. Even `print` must be declared. Write the rest yourself or call C.
+2. **The standard library is small.** No lists, maps, or parsing of numbers yet. Built in are only `length`, `byte_length`, `substring` and `sizeof`. There is no built-in `print`: import `std::console`, see [Running](#running). Write the rest yourself or call C.
 3. **`length(x)` is a function and gives a `u64`.** An `i32` and a `u64` do not mix: `i < length(a)` with an `i32 i` is an error. Use `u64` for indexes.
 4. **Integers only widen automatically.** `i64` to `i32`, or signed to unsigned, needs `i32(x)` or `u64(x)`. A float converts to an integer automatically, and is **rounded** (half to even), not truncated.
 5. **Braces are always required**, also for one statement. All three parts of a `for` are required.
@@ -47,7 +48,75 @@ shade --compile my_program main.shade make a standalone executable
 shade --out program.sbc main.shade    make bytecode, run it with: shade-run program.sbc
 ```
 
-The command supplies one function, `print`, for each number type, `bool`, `char` and `string`. It writes the value and a newline. Declare the versions that you need. `print(string)` alone is usually enough, because numbers, `bool` and `char` convert to `string` automatically. Another host program can supply other functions.
+`import "$lib/std/console.shade";` gives `std::console`, for text:
+
+| Function | |
+|---|---|
+| `print(value)`, `print_line(value)` | to the standard output, without and with a newline. For each number type, `bool`, `char` and `string`. |
+| `print_error(value)`, `print_error_line(value)` | the same, to the error output |
+| `read_line() -> string` | the next line, or null at the end of the input |
+| `read_character() -> std::result<char>` | the next character |
+| `flush() -> std::result` | writes what is waiting |
+
+A function that can fail returns a `std::result<T>`, or a `std::result` if it has no value. Both have `is_ok()`, `error_code` (a `u32`, 0 is no error) and `error_text` (null without an error), and the first one also has `value`. Compare the code with a constant of the module, such as `std::console::errors::end_of_input`. Your own functions can return them too, with codes from 100000.
+
+`import "$lib/std/time.shade";` gives `std::time`:
+
+```shade
+std::time::instant start = std::time::get_instant();
+f64 passed = std::time::elapsed(start).in_milliseconds();
+std::time::date_time now = std::time::to_local(std::time::get_timestamp());
+std::result<std::time::date_time> date = std::time::parse("2027-01-01T09:30:00Z");
+
+if (date.is_ok()) { std::console::print_line(std::time::to_text(date.value)); }
+```
+
+- `duration`, `instant` (for measuring) and `timestamp` (since 1970 in UTC) each have one field, `i64 nanoseconds`. Structs have no operators: use `add`, `subtract` and `compare`. `milliseconds(5)`, `seconds(5)` and so on make a `duration`.
+- `date_time` has the `i32` fields `year`, `month`, `day`, `hour`, `minute`, `second`, `nanosecond` and `offset` (seconds ahead of UTC). Use `to_utc` and `to_local` to make one, and `to_timestamp`, `with_local_offset`, `get_weekday` and `to_text` with one.
+
+`import "$lib/std/file.shade";` gives `std::files`:
+
+```shade
+std::result<string> text = std::files::read_text("notes.txt");
+
+if (text.is_ok()) {
+    std::console::print_line(text.value);
+} else if (text.error_code == std::files::errors::not_found) {
+    std::files::write_text("notes.txt", "first line\n");
+}
+
+std::files::file file;
+std::result opened = file.open("notes.txt", std::files::open_mode::append);
+
+if (opened.is_ok()) {
+    file.write("one more line\n");
+    file.close();
+}
+```
+
+- Complete files: `read_text`, `read_bytes` (gives an `owned u8[]`, so take it with `<-`), `write_text`, `write_bytes` and `append_text`.
+- A `file` has `open`, `is_open`, `read(u8[])`, `read_line` (null at the end), `write`, `seek`, `position`, `size`, `flush` and `close`. It can only be moved, and its destructor closes it.
+- The modes are `read`, `write`, `append`, `update` (reading and writing) and `create` (the file must not exist). Using a closed file, or reading in a mode for writing, is a runtime error.
+
+`import "$lib/std/filesystem.shade";` gives `std::filesystem`:
+
+```shade
+string folder = std::filesystem::join("output", "logs");
+std::result made = std::filesystem::create_folder(folder);
+std::files::write_text(std::filesystem::join(folder, "a.txt"), "hello");
+std::filesystem::copy("output/logs/a.txt", "output/b.txt", true);      // true: replace a file that exists
+std::result<owned string[]> found = std::filesystem::list("output", true);
+
+foreach (string path in found.value) { std::console::print_line(path); }
+
+std::filesystem::remove_all("output");
+```
+
+- Only text: `join`, `parent`, `file_name` and `extension`. With a result: `absolute`, `get_current_folder` and `get_temporary_folder`.
+- `exists` gives a `bool`. `get_info` gives `kind` (`file_kind::file`, `folder` or `other`), `size` and `changed` (a `std::time::timestamp`).
+- `create_folder`, `copy`, `move`, `remove` (a file or empty folder) and `remove_all` (everything in it, cannot be undone) give a `std::result`. The target of `copy` and `move` is the new path itself, not the folder to put it in.
+
+A program can only use the functions of its host. Another host program than `shade` can supply other functions, which are declared with `@external_host`.
 
 A program runs its top-level statements from top to bottom, and then `main` if there is one. `func main() { }` is the only form: no parameters and no return type. There are no command line arguments. `exit 3;` ends the program with that exit code, without running destructors.
 

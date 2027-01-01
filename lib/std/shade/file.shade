@@ -1,0 +1,235 @@
+import "$lib/std/result.shade";
+
+module std {
+    module files {
+        module errors {
+            // The reasons of the operating system. They have the same code in every module.
+            const u32 other = 1;
+            const u32 not_found = 2;
+            const u32 access_denied = 3;
+            const u32 already_exists = 4;
+            const u32 not_a_folder = 5;
+            const u32 is_a_folder = 6;
+            const u32 no_space = 9;
+            const u32 too_many_open_files = 10;
+            const u32 in_use = 11;
+            const u32 invalid_path = 12;
+
+            const u32 invalid_position = 2000;
+        }
+
+        enum open_mode {
+            // Only reading, from the start. The file must exist.
+            read,
+            // Only writing. Makes the file, or removes its contents.
+            write,
+            // Only writing, always at the end. Makes the file if it does not exist.
+            append,
+            // Reading and writing, from the start. The file must exist.
+            update,
+            // Only writing. The file must not exist.
+            create
+        }
+
+        enum seek_origin { start, current, end }
+
+        @external_host
+        private func read_text_file(string path, ref u32 error_code, ref string error_text) -> string;
+
+        @external_host
+        private func read_byte_file(string path, ref u32 error_code, ref string error_text) -> owned u8[];
+
+        @external_host
+        private func write_text_file(string path, string text, ref u32 error_code, ref string error_text);
+
+        @external_host
+        private func write_byte_file(string path, const u8[] bytes, ref u32 error_code, ref string error_text);
+
+        @external_host
+        private func append_text_file(string path, string text, ref u32 error_code, ref string error_text);
+
+        @external_host
+        private func open_file(string path, open_mode mode, ref u32 error_code, ref string error_text) -> u64;
+
+        @external_host
+        private func close_file(u64 number, ref u32 error_code, ref string error_text);
+
+        @external_host
+        private func release_file(u64 number);
+
+        @external_host
+        private func read_from_file(u64 number, u8[] buffer, ref u32 error_code, ref string error_text) -> u64;
+
+        @external_host
+        private func read_line_from_file(u64 number, ref u32 error_code, ref string error_text) -> string;
+
+        @external_host
+        private func write_to_file(u64 number, const u8[] bytes, ref u32 error_code, ref string error_text);
+
+        @external_host
+        private func write_to_file(u64 number, string text, ref u32 error_code, ref string error_text);
+
+        @external_host
+        private func seek_in_file(u64 number, i64 offset, seek_origin origin, ref u32 error_code, ref string error_text);
+
+        @external_host
+        private func get_file_position(u64 number, ref u32 error_code, ref string error_text) -> u64;
+
+        @external_host
+        private func get_file_size(u64 number, ref u32 error_code, ref string error_text) -> u64;
+
+        @external_host
+        private func flush_file(u64 number, ref u32 error_code, ref string error_text);
+
+        /*
+            An open file. It can be moved, but not copied. The destructor closes it, and cannot report a failure: use `close` if that matters.
+
+            For a closed file, every method except `open`, `is_open` and `close` is a runtime error.
+        */
+        struct file {
+            // The number of the file in the host. A closed file is 0.
+            private u64 number;
+
+            destructor() {
+                if (number != 0) {
+                    release_file(number);
+                }
+            }
+
+            // Closes the previous file first. If its last bytes cannot be written, that is the error, and the new file is not opened.
+            func open(string path, open_mode mode = open_mode::read) -> result {
+                result opened = close();
+
+                if (opened.is_ok()) {
+                    number = open_file(path, mode, opened.error_code, opened.error_text);
+                }
+
+                return opened;
+            }
+
+            @macro
+            func is_open() -> bool {
+                return number != 0;
+            }
+
+            // Fills the buffer, and gives the number of bytes. That is less than its length only at the end of the file or after a failure.
+            func read(u8[] buffer) -> result<u64> {
+                result<u64> count;
+                count.value = read_from_file(number, buffer, count.error_code, count.error_text);
+
+                return count;
+            }
+
+            // The next line, without its new line. Null at the end of the file, which is not an error.
+            func read_line() -> result<string> {
+                result<string> line;
+                line.value = read_line_from_file(number, line.error_code, line.error_text);
+
+                return line;
+            }
+
+            func write(const u8[] bytes) -> result {
+                result written;
+                write_to_file(number, bytes, written.error_code, written.error_text);
+
+                return written;
+            }
+
+            func write(string text) -> result {
+                result written;
+                write_to_file(number, text, written.error_code, written.error_text);
+
+                return written;
+            }
+
+            // The error `invalid_position` for a place before the start.
+            func seek(i64 offset, seek_origin origin = seek_origin::start) -> result {
+                result moved;
+                seek_in_file(number, offset, origin, moved.error_code, moved.error_text);
+
+                return moved;
+            }
+
+            // In bytes.
+            func position() -> result<u64> {
+                result<u64> found;
+                found.value = get_file_position(number, found.error_code, found.error_text);
+
+                return found;
+            }
+
+            // In bytes. It includes what has been written but not flushed.
+            func size() -> result<u64> {
+                result<u64> found;
+                found.value = get_file_size(number, found.error_code, found.error_text);
+
+                return found;
+            }
+
+            // Passes everything that is waiting to the operating system.
+            func flush() -> result {
+                result flushed;
+                flush_file(number, flushed.error_code, flushed.error_text);
+
+                return flushed;
+            }
+
+            // Also reports whether the last bytes could be written. Closing a closed file does nothing.
+            func close() -> result {
+                result closed;
+                close_file(number, closed.error_code, closed.error_text);
+                number = 0;
+
+                return closed;
+            }
+        }
+
+        func open(string path, open_mode mode = open_mode::read) -> result<file> {
+            result<file> opened;
+            result attempt = opened.value.open(path, mode);
+            opened.error_code = attempt.error_code;
+            opened.error_text = attempt.error_text;
+
+            return opened;
+        }
+
+        // Each sequence of bytes that is not valid UTF-8 becomes \u{FFFD}.
+        func read_text(string path) -> result<string> {
+            result<string> text;
+            text.value = read_text_file(path, text.error_code, text.error_text);
+
+            return text;
+        }
+
+        func read_bytes(string path) -> result<owned u8[]> {
+            result<owned u8[]> bytes;
+            bytes.value <- read_byte_file(path, bytes.error_code, bytes.error_text);
+
+            return bytes;
+        }
+
+        // Makes the file, or replaces its contents. If it fails halfway, the file contains a part of the text.
+        func write_text(string path, string text) -> result {
+            result written;
+            write_text_file(path, text, written.error_code, written.error_text);
+
+            return written;
+        }
+
+        // The same for bytes.
+        func write_bytes(string path, const u8[] bytes) -> result {
+            result written;
+            write_byte_file(path, bytes, written.error_code, written.error_text);
+
+            return written;
+        }
+
+        // Makes the file, or adds the text at its end.
+        func append_text(string path, string text) -> result {
+            result written;
+            append_text_file(path, text, written.error_code, written.error_text);
+
+            return written;
+        }
+    }
+}

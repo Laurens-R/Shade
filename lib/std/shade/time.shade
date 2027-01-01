@@ -1,0 +1,234 @@
+import "$lib/std/result.shade";
+
+module std {
+    module time {
+        module errors {
+            const u32 invalid_date = 4000;
+            const u32 invalid_text = 4001;
+            const u32 out_of_range = 4002;
+            const u32 skipped_time = 4003;
+        }
+
+        private const i64 nanoseconds_per_microsecond = 1000;
+        private const i64 nanoseconds_per_millisecond = 1000 * nanoseconds_per_microsecond;
+        private const i64 nanoseconds_per_second = 1000 * nanoseconds_per_millisecond;
+        private const i64 nanoseconds_per_minute = 60 * nanoseconds_per_second;
+        private const i64 nanoseconds_per_hour = 60 * nanoseconds_per_minute;
+
+        // The time between two moments. It can be negative.
+        struct duration {
+            i64 nanoseconds;
+
+            @macro
+            func in_microseconds() -> f64 {
+                return f64(nanoseconds) / f64(nanoseconds_per_microsecond);
+            }
+
+            @macro
+            func in_milliseconds() -> f64 {
+                return f64(nanoseconds) / f64(nanoseconds_per_millisecond);
+            }
+
+            @macro
+            func in_seconds() -> f64 {
+                return f64(nanoseconds) / f64(nanoseconds_per_second);
+            }
+
+            @macro
+            func in_minutes() -> f64 {
+                return f64(nanoseconds) / f64(nanoseconds_per_minute);
+            }
+
+            @macro
+            func in_hours() -> f64 {
+                return f64(nanoseconds) / f64(nanoseconds_per_hour);
+            }
+        }
+
+        // A moment for measuring. It has no relation to a date, never goes back, and only has a meaning while the computer runs.
+        struct instant {
+            i64 nanoseconds;
+        }
+
+        // A moment in the world: the time since 1 January 1970 in UTC. From the year 1677 to 2262.
+        struct timestamp {
+            i64 nanoseconds;
+        }
+
+        // A moment as a person reads it.
+        struct date_time {
+            i32 year;               // 1 to 9999
+            i32 month;              // 1 to 12
+            i32 day;                // 1 to 31
+            i32 hour = 0;
+            i32 minute = 0;
+            i32 second = 0;
+            i32 nanosecond = 0;
+            i32 offset = 0;         // seconds that the clock is ahead of UTC
+        }
+
+        enum weekday { monday, tuesday, wednesday, thursday, friday, saturday, sunday }
+
+        @external_host
+        func get_instant() -> instant;
+
+        // Can go back if the clock of the computer is changed.
+        @external_host
+        func get_timestamp() -> timestamp;
+
+        @macro
+        func nanoseconds(i64 count) -> duration {
+            duration result = { nanoseconds = count };
+
+            return result;
+        }
+
+        @macro
+        func microseconds(i64 count) -> duration {
+            duration result = { nanoseconds = count * nanoseconds_per_microsecond };
+
+            return result;
+        }
+
+        @macro
+        func milliseconds(i64 count) -> duration {
+            duration result = { nanoseconds = count * nanoseconds_per_millisecond };
+
+            return result;
+        }
+
+        @macro
+        func seconds(i64 count) -> duration {
+            duration result = { nanoseconds = count * nanoseconds_per_second };
+
+            return result;
+        }
+
+        @macro
+        func minutes(i64 count) -> duration {
+            duration result = { nanoseconds = count * nanoseconds_per_minute };
+
+            return result;
+        }
+
+        @macro
+        func hours(i64 count) -> duration {
+            duration result = { nanoseconds = count * nanoseconds_per_hour };
+
+            return result;
+        }
+
+        @macro
+        func add(duration a, duration b) -> duration {
+            duration result = { nanoseconds = a.nanoseconds + b.nanoseconds };
+
+            return result;
+        }
+
+        @macro
+        func subtract(duration a, duration b) -> duration {
+            duration result = { nanoseconds = a.nanoseconds - b.nanoseconds };
+
+            return result;
+        }
+
+        @macro
+        func add(timestamp a, duration b) -> timestamp {
+            timestamp result = { nanoseconds = a.nanoseconds + b.nanoseconds };
+
+            return result;
+        }
+
+        @macro
+        func subtract(timestamp a, duration b) -> timestamp {
+            timestamp result = { nanoseconds = a.nanoseconds - b.nanoseconds };
+
+            return result;
+        }
+
+        @macro
+        func subtract(timestamp a, timestamp b) -> duration {
+            duration result = { nanoseconds = a.nanoseconds - b.nanoseconds };
+
+            return result;
+        }
+
+        @macro
+        func subtract(instant a, instant b) -> duration {
+            duration result = { nanoseconds = a.nanoseconds - b.nanoseconds };
+
+            return result;
+        }
+
+        // Negative if `a` is smaller or earlier, 0 if they are equal, and otherwise positive.
+        @macro
+        func compare(duration a, duration b) -> i32 {
+            return a.nanoseconds < b.nanoseconds ? -1 : (a.nanoseconds > b.nanoseconds ? 1 : 0);
+        }
+
+        @macro
+        func compare(instant a, instant b) -> i32 {
+            return a.nanoseconds < b.nanoseconds ? -1 : (a.nanoseconds > b.nanoseconds ? 1 : 0);
+        }
+
+        @macro
+        func compare(timestamp a, timestamp b) -> i32 {
+            return a.nanoseconds < b.nanoseconds ? -1 : (a.nanoseconds > b.nanoseconds ? 1 : 0);
+        }
+
+        // The time from `start` until now.
+        @macro
+        func elapsed(instant start) -> duration {
+            return subtract(get_instant(), start);
+        }
+
+        @external_host
+        func to_utc(timestamp moment) -> date_time;
+
+        // With the offset that the computer had, or will have, at that moment.
+        @external_host
+        func to_local(timestamp moment) -> date_time;
+
+        // A runtime error for a date that does not exist.
+        @external_host
+        func get_weekday(date_time date) -> weekday;
+
+        // In the form of ISO 8601, such as `2027-01-01T09:30:00+01:00`. A runtime error for a date that does not exist.
+        @external_host
+        func to_text(date_time date) -> string;
+
+        @external_host
+        private func find_timestamp(date_time date, ref u32 error_code, ref string error_text) -> timestamp;
+
+        // The error `invalid_date` or `out_of_range` if it fails.
+        func to_timestamp(date_time date) -> result<timestamp> {
+            result<timestamp> moment;
+            moment.value = find_timestamp(date, moment.error_code, moment.error_text);
+
+            return moment;
+        }
+
+        @external_host
+        private func find_local_offset(date_time date, ref u32 error_code, ref string error_text) -> date_time;
+
+        // The same date and time, with the offset of the computer at that moment. The first one if it occurs twice.
+        // The error `invalid_date` or `skipped_time` if it fails.
+        func with_local_offset(date_time date) -> result<date_time> {
+            result<date_time> local;
+            local.value = find_local_offset(date, local.error_code, local.error_text);
+
+            return local;
+        }
+
+        @external_host
+        private func parse_text(string text, ref u32 error_code, ref string error_text) -> date_time;
+
+        // The other way around as `to_text`. The error `invalid_text` or `invalid_date` if it fails.
+        func parse(string text) -> result<date_time> {
+            result<date_time> parsed;
+            parsed.value = parse_text(text, parsed.error_code, parsed.error_text);
+
+            return parsed;
+        }
+    }
+}

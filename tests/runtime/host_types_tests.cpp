@@ -279,6 +279,59 @@ TEST(host_types, type_that_the_program_does_not_have) {
     EXPECT_EQ(load(runtime, "struct color { }"), describe(load_error_kind::type_is_unknown, "empty", "The program has no struct `empty`.") + describe(load_error_kind::type_is_unknown, "m::color", "The program has no enum `m::color`."));
 }
 
+TEST(host_types, optional_type_that_the_program_does_not_have) {
+    runtime runtime;
+    runtime.add_optional_struct<point>("m::point").field<&point::x>("x").field<&point::y>("y");
+    runtime.add_optional_enum<color>("m::color");
+    runtime.add_optional_function<&turn>("m::turn");
+    runtime.add_optional_function<&get_next>("m::get_next");
+    //the same names outside the module are other types
+    ASSERT_EQ(load(runtime, "struct point { f64 x; } enum color { red }"), "");
+    ASSERT_TRUE(runtime.run());
+    EXPECT_THROW((void) runtime.create_object<point>(), std::logic_error);
+    EXPECT_THROW((void) runtime.create_array<point>(2), std::logic_error);
+    EXPECT_THROW((void) runtime.create_array<color>(2), std::logic_error);
+    EXPECT_FALSE(runtime.find_function<point(point)>("m::turn"));
+}
+
+TEST(host_types, optional_type_that_the_program_has) {
+    const auto add = [](runtime &runtime) {
+        runtime.add_optional_struct<point>("point").field<&point::x>("x").field<&point::y>("y");
+        runtime.add_optional_enum<color>("color");
+        runtime.add_optional_function<&turn>("turn");
+        runtime.add_optional_function<&get_next>("get_next");
+    };
+
+    runtime correct;
+    add(correct);
+    ASSERT_EQ(load(correct, R"(
+struct point { i32 x; i32 y; }
+enum u8 color { red, green = 5 }
+@external_host func turn(point p) -> point;
+@external_host func get_next(color c) -> color;
+exit turn({ x = 1, y = 20 }).x + i32(get_next(color::red));
+)"), "");
+    EXPECT_EQ(correct.run(), 25);
+
+    runtime different;
+    add(different);
+    EXPECT_EQ(load(different, "struct point { i32 x; f32 y; } enum color { red }"), describe(load_error_kind::struct_is_different, "point", "The field `y` of the struct `point` has the type `i32` in the host, and `f32` in the program.") + describe(load_error_kind::enum_is_different, "color", "The enum `color` has the integer type `u8` in the host, and `i32` in the program."));
+}
+
+TEST(host_types, optional_type_that_is_registered_wrongly) {
+    runtime runtime;
+    runtime.add_struct<point>("point");
+    runtime.add_optional_enum<color>("color");
+    EXPECT_THROW(runtime.add_optional_struct<point>("other"), std::logic_error);
+    EXPECT_THROW(runtime.add_optional_struct<empty>("point"), std::logic_error);
+    EXPECT_THROW(runtime.add_enum<color>("other"), std::logic_error);
+
+    ASSERT_NE(load(runtime, ""), "");
+    EXPECT_THROW(runtime.add_optional_struct<empty>("empty"), std::logic_error);
+    enum class size : int32_t { small };
+    EXPECT_THROW(runtime.add_optional_enum<size>("size"), std::logic_error);
+}
+
 TEST(host_types, differences) {
     const auto compare_point = [](const std::string &source) {
         runtime runtime;

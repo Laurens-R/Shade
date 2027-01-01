@@ -339,6 +339,8 @@ namespace shade {
         //also if `end` failed: a callable can still have values of Shade, and these must do nothing now
         p_state = program_state::closed;
         p_host_objects.destroy_all();
+        //last, because all others can still use it
+        p_host_data.destroy_all();
     }
 
     std::expected<int32_t, runtime_error> runtime::end() {

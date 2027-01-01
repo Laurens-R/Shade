@@ -1,0 +1,161 @@
+import "$lib/std/result.shade";
+import "$lib/std/time.shade";
+
+module std {
+    // Files and folders, without their contents. A path that a function gives always has `/` between folders.
+    module filesystem {
+        module errors {
+            // The reasons of the operating system. They have the same code in every module.
+            const u32 other = 1;
+            const u32 not_found = 2;
+            const u32 access_denied = 3;
+            const u32 already_exists = 4;
+            const u32 not_a_folder = 5;
+            const u32 is_a_folder = 6;
+            const u32 folder_not_empty = 7;
+            const u32 different_device = 8;
+            const u32 no_space = 9;
+            const u32 too_many_open_files = 10;
+            const u32 in_use = 11;
+            const u32 invalid_path = 12;
+
+            // A folder is copied or moved to a place inside itself.
+            const u32 inside_itself = 3000;
+        }
+
+        enum file_kind { file, folder, other }
+
+        struct file_info {
+            file_kind kind;
+            u64 size;                       // in bytes, 0 for anything but a file
+            std::time::timestamp changed;   // when the contents last changed
+        }
+
+        // If `name` is absolute, the result is `name`. This and the next three functions only work with the text.
+        @external_host
+        func join(string folder, string name) -> string;
+
+        // Empty if there is none.
+        @external_host
+        func parent(string path) -> string;
+
+        @external_host
+        func file_name(string path) -> string;
+
+        // With the point, such as `.txt`. Empty if there is none.
+        @external_host
+        func extension(string path) -> string;
+
+        @external_host
+        private func find_absolute_path(string path, ref u32 error_code, ref string error_text) -> string;
+
+        // The complete path, without `.` and `..`. It does not have to exist.
+        func absolute(string path) -> result<string> {
+            result<string> found;
+            found.value = find_absolute_path(path, found.error_code, found.error_text);
+
+            return found;
+        }
+
+        @external_host
+        private func find_current_folder(ref u32 error_code, ref string error_text) -> string;
+
+        func get_current_folder() -> result<string> {
+            result<string> found;
+            found.value = find_current_folder(found.error_code, found.error_text);
+
+            return found;
+        }
+
+        @external_host
+        private func find_temporary_folder(ref u32 error_code, ref string error_text) -> string;
+
+        func get_temporary_folder() -> result<string> {
+            result<string> found;
+            found.value = find_temporary_folder(found.error_code, found.error_text);
+
+            return found;
+        }
+
+        // Also false if that cannot be determined. `get_info` gives the reason.
+        @external_host
+        func exists(string path) -> bool;
+
+        @external_host
+        private func find_info(string path, ref u32 error_code, ref string error_text) -> file_info;
+
+        func get_info(string path) -> result<file_info> {
+            result<file_info> found;
+            found.value = find_info(path, found.error_code, found.error_text);
+
+            return found;
+        }
+
+        @external_host
+        private func list_folder(string folder, bool includes_subfolders, ref u32 error_code, ref string error_text) -> owned string[];
+
+        // The paths of everything in the folder, each starting with `folder`. In the order of their bytes.
+        func list(string folder, bool includes_subfolders = false) -> result<owned string[]> {
+            result<owned string[]> found;
+            found.value <- list_folder(folder, includes_subfolders, found.error_code, found.error_text);
+
+            return found;
+        }
+
+        @external_host
+        private func make_folder(string path, ref u32 error_code, ref string error_text);
+
+        // Also makes the folders around it. If the folder exists already, that is not an error.
+        func create_folder(string path) -> result {
+            result created;
+            make_folder(path, created.error_code, created.error_text);
+
+            return created;
+        }
+
+        @external_host
+        private func copy_item(string from, string to, bool replaces, ref u32 error_code, ref string error_text);
+
+        // Copies a file, or a folder with everything in it. `to` is the new path itself, not the folder to put it in.
+        // With `replaces`, it replaces a file, and adds to a folder that exists already.
+        func copy(string from, string to, bool replaces = false) -> result {
+            result copied;
+            copy_item(from, to, replaces, copied.error_code, copied.error_text);
+
+            return copied;
+        }
+
+        @external_host
+        private func move_item(string from, string to, bool replaces, ref u32 error_code, ref string error_text);
+
+        // Moves or renames a file or folder. With `replaces`, it replaces a file, but never a folder.
+        func move(string from, string to, bool replaces = false) -> result {
+            result moved;
+            move_item(from, to, replaces, moved.error_code, moved.error_text);
+
+            return moved;
+        }
+
+        @external_host
+        private func remove_item(string path, ref u32 error_code, ref string error_text);
+
+        // Removes a file or an empty folder.
+        func remove(string path) -> result {
+            result removed;
+            remove_item(path, removed.error_code, removed.error_text);
+
+            return removed;
+        }
+
+        @external_host
+        private func remove_complete_item(string path, ref u32 error_code, ref string error_text);
+
+        // Removes a file, or a folder with everything in it. This cannot be undone. If there is nothing, that is not an error.
+        func remove_all(string path) -> result {
+            result removed;
+            remove_complete_item(path, removed.error_code, removed.error_text);
+
+            return removed;
+        }
+    }
+}

@@ -323,10 +323,10 @@ namespace shade {
         for (const auto &type : p_structs) {
             const auto result = std::ranges::find(program.structs, type.path, &struct_description::path);
 
-            if (result == program.structs.end()) {
-                errors.push_back({.kind = load_error_kind::type_is_unknown, .text = std::format("The program has no struct `{}`.", type.path), .path = type.path});
-            } else {
+            if (result != program.structs.end()) {
                 compare_struct(type, *result, errors);
+            } else if (!type.is_optional) {
+                errors.push_back({.kind = load_error_kind::type_is_unknown, .text = std::format("The program has no struct `{}`.", type.path), .path = type.path});
             }
         }
 
@@ -334,7 +334,9 @@ namespace shade {
             const auto result = std::ranges::find(program.enums, type.path, &enum_description::path);
 
             if (result == program.enums.end()) {
-                errors.push_back({.kind = load_error_kind::type_is_unknown, .text = std::format("The program has no enum `{}`.", type.path), .path = type.path});
+                if (!type.is_optional) {
+                    errors.push_back({.kind = load_error_kind::type_is_unknown, .text = std::format("The program has no enum `{}`.", type.path), .path = type.path});
+                }
             } else if (const auto integer_type = get_name(type.integer_type); integer_type != result->integer_type) {
                 errors.push_back({.kind = load_error_kind::enum_is_different, .text = std::format("The enum `{}` has the integer type `{}` in the host, and `{}` in the program.", type.path, integer_type, result->integer_type), .path = type.path});
             }

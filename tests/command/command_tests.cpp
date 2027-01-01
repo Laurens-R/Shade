@@ -137,27 +137,16 @@ TEST(command, wrong_use) {
 
 TEST(command, print) {
     const source_file file(R"(
-@external_host
-func print(i8 value);
-@external_host
-func print(i32 value);
-@external_host
-func print(u64 value);
-@external_host
-func print(f32 value);
-@external_host
-func print(f64 value);
-@external_host
-func print(bool value);
+import "$lib/std/console.shade";
 i8 a = -5;
 u64 b = 18446744073709551615;
 f32 c = 0.1;
-print(a);
-print(i32(1000));
-print(b);
-print(c);
-print(2.0);
-print(true);
+std::console::print_line(a);
+std::console::print_line(i32(1000));
+std::console::print_line(b);
+std::console::print_line(c);
+std::console::print_line(2.0);
+std::console::print_line(true);
 )");
 
     testing::internal::CaptureStdout();
@@ -168,17 +157,14 @@ print(true);
 TEST(command, print_characters) {
     //the boundaries of 1 to 4 bytes, and numbers that are no character
     const source_file file(R"(
-@external_host
-func print(char value);
-@external_host
-func print(i32 value);
+import "$lib/std/console.shade";
 i32[14] numbers = { 0, 0x41, 0x7F, 0x80, 0x7FF, 0x800, 0xD7FF, 0xD800, 0xDFFF, 0xE000, 0xFFFF, 0x10000, 0x10FFFF, 0x110000 };
-foreach (i32 number in numbers) { print(char(number)); }
-print('b');
-print('\n');
+foreach (i32 number in numbers) { std::console::print_line(char(number)); }
+std::console::print_line('b');
+std::console::print_line('\n');
 char c = '\u{1F600}';
-print(c);
-print(i32('b'));
+std::console::print_line(c);
+std::console::print_line(i32('b'));
 )");
     using namespace std::string_view_literals;
     constexpr auto characters = "\0\n" "A\n" "\x7F\n" "\xC2\x80\n" "\xDF\xBF\n" "\xE0\xA0\x80\n" "\xED\x9F\xBF\n" "\xEF\xBF\xBD\n" "\xEF\xBF\xBD\n" "\xEE\x80\x80\n" "\xEF\xBF\xBF\n" "\xF0\x90\x80\x80\n" "\xF4\x8F\xBF\xBF\n" "\xEF\xBF\xBD\n"sv;
@@ -192,15 +178,14 @@ print(i32('b'));
 TEST(command, print_strings) {
     //the bytes are written as they are, also a null character in the text
     const source_file file(R"(
-@external_host
-func print(string value);
-print("hello");
-print("a" + 5);
-print("");
-print("h\u{E9}\0\u{1F600}\n");
+import "$lib/std/console.shade";
+std::console::print_line("hello");
+std::console::print_line("a" + 5);
+std::console::print_line("");
+std::console::print_line("h\u{E9}\0\u{1F600}\n");
 string s = "a" + 0.5 + true;
-print(s);
-print(s + s);
+std::console::print_line(s);
+std::console::print_line(s + s);
 )");
     using namespace std::string_view_literals;
 
@@ -214,12 +199,11 @@ print(s + s);
     }
 }
 
-TEST(command, print_as_a_value) {
+TEST(command, print_in_a_lambda) {
     const source_file file(R"(
-@external_host
-func print(string value);
+import "$lib/std/console.shade";
 func call(ref func(string) f, string text) { f(text); f(text + "!"); }
-call(print, "hello");
+call((string text) { std::console::print_line(text); }, "hello");
 )");
     std::ostringstream errors;
     testing::internal::CaptureStdout();
@@ -232,27 +216,16 @@ call(print, "hello");
 
 TEST(command, print_chooses_the_overload) {
     const source_file file(R"(
-@external_host
-func print(i32 value);
-@external_host
-func print(i64 value);
-@external_host
-func print(f64 value);
-@external_host
-func print(bool value);
-@external_host
-func print(char value);
-@external_host
-func print(string value);
+import "$lib/std/console.shade";
 i64 number = 7;
-print(5);
-print(number);
-print(1.5);
-print(true);
-print('b');
-print("a" + 5);
-print("a" + 'b' + number);
-print("text"[1]);
+std::console::print_line(5);
+std::console::print_line(number);
+std::console::print_line(1.5);
+std::console::print_line(true);
+std::console::print_line('b');
+std::console::print_line("a" + 5);
+std::console::print_line("a" + 'b' + number);
+std::console::print_line("text"[1]);
 )");
 
     testing::internal::CaptureStdout();
@@ -261,16 +234,16 @@ print("text"[1]);
 }
 
 TEST(command, print_of_null) {
-    const source_file file("@external_host\nfunc print(string value);\nstring s;\nprint(\"a\");\n\nprint(s);\n");
+    const source_file file("import \"$lib/std/console.shade\";\nstring s;\nstd::console::print_line(\"a\");\n\nstd::console::print_line(s);\n");
     const auto path = file.get_path();
     testing::internal::CaptureStdout();
-    expect_output({path}, 1, path + ":6: A value that is null is used.\n");
+    expect_output({path}, 1, path + ":5: A value that is null is used.\n");
     EXPECT_EQ(testing::internal::GetCapturedStdout(), "a\n");
 }
 
 TEST(command, print_of_a_character_that_is_not_valid) {
     //nothing checks a character behind an address. `llabs` only gives the address back as a number.
-    const source_file file("@external_host\nfunc print(char value);\n@external_c(library = \"libc\", name = \"llabs\", platform = \"macos\")\n@external_c(library = \"ucrtbase\", name = \"llabs\", platform = \"windows\")\nref func get_number(ptr u32 address) -> u64;\nu32 number = 0x110000;\nptr char c := ptr(get_number(number));\nprint(c);");
+    const source_file file("import \"$lib/std/console.shade\";\n@external_c(library = \"libc\", name = \"llabs\", platform = \"macos\")\n@external_c(library = \"ucrtbase\", name = \"llabs\", platform = \"windows\")\nref func get_number(ptr u32 address) -> u64;\nu32 number = 0x110000;\nptr char c := ptr(get_number(number));\nstd::console::print_line(c);");
 
     testing::internal::CaptureStdout();
     expect_output({file.get_path()}, 0, "");
@@ -322,7 +295,7 @@ TEST(command, blocks_after_exit_or_a_runtime_error) {
 }
 
 TEST(command, destructors_at_the_end) {
-    const source_file file("@external_host\nfunc print(i32 value);\ni32 zero;\nstruct part { i32 id; destructor() { print(id); if (id == 1) {\nzero = 1 / zero; } } }\npart a = { id = 1 }; part b = { id = 2 }; func main() { print(3); }");
+    const source_file file("import \"$lib/std/console.shade\";\n\ni32 zero;\nstruct part { i32 id; destructor() { std::console::print_line(id); if (id == 1) {\nzero = 1 / zero; } } }\npart a = { id = 1 }; part b = { id = 2 }; func main() { std::console::print_line(3); }");
     const auto path = file.get_path();
     testing::internal::CaptureStdout();
     expect_output({"--debug", path}, 1, path + ":5: An integer is divided by zero.\n");

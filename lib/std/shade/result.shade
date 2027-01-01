@@ -1,0 +1,57 @@
+module std {
+    /*
+        What a function without a value returns if it can fail.
+
+        - The code 0 means that it succeeded. The module `errors` of each module has the other codes.
+        - The text is null if it succeeded. It is meant for a person, and can change in a later version.
+    */
+    struct result {
+        u32 error_code = 0;
+        string error_text = null;
+
+        constructor() {}
+        
+        constructor(u32 error) {
+            error_code = error;
+        }
+
+        constructor(u32 error, string text) {
+            error_code = error;
+            error_text = text;
+        }
+
+        @macro
+        func is_ok() -> bool {
+            return error_code == 0;
+        }
+    }
+
+    const result result_ok = result();
+
+    // The same, for a function with a value. After a failure, that is the zero value of its type.
+    struct result<T> {
+        u32 error_code = 0;
+        string error_text = null;
+        T value;
+
+        constructor() {}
+        
+        constructor(u32 error) {
+            error_code = error;
+        }
+
+        constructor(u32 error, string text) {
+            error_code = error;
+            error_text = text;
+        }
+
+        constructor(ref T result_value) {
+            value = result_value;
+        }
+
+        @macro
+        func is_ok() -> bool {
+            return error_code == 0;
+        }
+    }
+}

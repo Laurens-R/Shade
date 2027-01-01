@@ -25,7 +25,7 @@ const auto exit_code = runtime.run();           // std::expected<int32_t, shade:
 
 | Step | Method | What happens |
 |---|---|---|
-| 1. Register | `add_function`, `add_optional_function`, `add_library_folder`, `add_struct`, `add_enum` | The host tells what it supplies. Nothing is compared yet. |
+| 1. Register | `add_function`, `add_optional_function`, `add_library_folder`, `add_struct`, `add_optional_struct`, `add_enum`, `add_optional_enum` | The host tells what it supplies. Nothing is compared yet. |
 | 2. Load | `load`, `load_file` or `load_bytes` | The program is loaded from the result of the compiler, a file or [bytes in memory](standalone-programs.md#the-runtime-library), and compared with everything that was registered, see [Checks while loading](#checks-while-loading). |
 | 3. Run | `run` | The module-level statements run, and then `main`. The result is the exit code: 0, or the value of `exit`. |
 | 4. Call | `find_function` | Optional: the host calls functions of the program, see [Calling Shade](#calling-shade). |
@@ -104,6 +104,22 @@ All memory of a Shade program comes from its runtime. Shade can therefore releas
 - An array of which the elements have no zero value cannot be created with a length. `create_array` then receives a `std::vector<T>` and moves its elements. Braces always give elements, and a number gives the length: `create_array<int32_t>({5})` has one element, and `create_array<int32_t>(5)` has five. For a fixed array, `create_value<std::array<T, n>>` receives a `std::array<shade::value<T>, n>` in the same way. If one of its elements has been moved already, that throws a `shade::runtime_error`, and the other elements are still released.
 - An object of `create_function` starts with a release address, as the [struct of a lambda](../compiler/function-values.md#the-struct-of-a-lambda). Shade can therefore release it without knowing where it comes from. The function type must be used in the program, in something that the host can exchange, see [Creating a function](external-functions.md#creating-a-function).
 
+## Data of the host
+
+A host function can need data that stays between two calls, such as a list of open files. `runtime.get_host_data<T>()` returns a `T &` that belongs to this runtime:
+
+```cpp
+void add_score(shade::runtime &runtime, const int32_t score) {
+    runtime.get_host_data<score_list>().add(score);
+}
+```
+
+- The first call for a type makes the object, with the constructor of `T` without arguments. Later calls return the same one. It never moves.
+- Each runtime has its own objects, so several runtimes still share nothing.
+- The destructor of `runtime` destroys them, in the reverse order in which they were made. This is after the program has ended and the functions of `create_function` have been destroyed, so a destructor in Shade can still use them. It also happens after `exit` or a runtime error.
+- Such an object must not contain values of Shade, because it can outlive them.
+- It can be called in every state, also before `load`.
+
 ## Structs and enums
 
 The host writes a C++ struct with the same fields, and registers it with its path in Shade:
@@ -128,6 +144,13 @@ runtime.add_enum<color>("color");
 - An instance of a generic struct is registered with its arguments: `add_struct<box_of_integers>("box<i32>")`.
 - If a struct has a constructor in Shade, the host should use `create_object`. Whether the host fills such a struct in directly is not checked.
 
+### Optional types
+
+`add_optional_struct<T>(path)` and `add_optional_enum<T>(path)` do the same for a type that the program does not have to contain. They are for a host that supplies the same functions to different programs, next to `add_optional_function`.
+
+- If the program has the type, it is compared as every other one.
+- If it does not, nothing is reported. Creating a value of the type throws a `std::logic_error`, as for a type that is not registered.
+
 ## Checks while loading
 
 `load` compares the program with everything that is registered, before the first statement runs. It returns all differences, not only the first one:
@@ -139,7 +162,7 @@ runtime.add_enum<color>("color");
 | Wrong return type | The path and parameter types match, but the return type does not |
 | Function is ambiguous | Two functions with `@external_host` only differ in a [`const` that C++ does not have](external-functions.md#functions-that-are-the-same-for-c), such as `f(const i32)` and `f(i32)` |
 | Type is not registered | A registered function uses a C++ struct or enum that is not registered |
-| Type is unknown | The path of a registered struct or enum does not exist in the program |
+| Type is unknown | The path of a registered struct or enum that is not optional does not exist in the program |
 | Struct is different | The size, the number of fields, or the name, type or offset of a field is not the same |
 | Enum is different | The integer type is not the same |
 | File cannot be read | `load_file` cannot open or read its file |

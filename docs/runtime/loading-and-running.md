@@ -116,7 +116,7 @@ If the host calls Shade again while Shade is running, the limit stays the same. 
 
 A program can use the codes 1 to 3 itself too. On macOS, only the lowest 8 bits of an exit code reach the shell.
 
-From part 2 on, a program can write with [`print`](external-functions.md#the-function-print). Until then, its only output is its exit code.
+A program can write text with [`std::console`](standard-library/console.md).
 
 ### Options
 
@@ -164,7 +164,7 @@ Each class has its own files in `runtime`:
 | `runtime_error` | The exception with the text, the file and the line |
 | `error_texts` | The text for each error of the backend |
 | `thread_stack` | The end of the stack, and making it ready for use. It has one `.cpp` file for each operating system, in `runtime/platform/macos` and `runtime/platform/windows`. CMake only adds the one that is needed. |
-| `standard_output` | Makes sure that the standard output [does not change the bytes](strings.md#the-command). Only `shade` and `shade-run` use it. It has the same folders as `thread_stack`. |
+| `standard_output` | Makes sure that the standard output and the error output [do not change the bytes](standard-library/console.md#in-c). Only `shade` and `shade-run` use it. It has the same folders as `thread_stack`. |
 
 The size of a function is counted by a class `bytecode_size` in `shared/bytecode`, because both the compiler and the runtime need it. In the compiler, `bytecode_limit_check` uses it and logs the compile error. `shade::command` in the folder `cli` does the work of the command, so that it can be tested without starting a process. `cli/main.cpp` only calls it. In the same folder, `argument_parser` reads the arguments and gives either `command_arguments`, which is only data, or the text of the mistake. `dump_writer` writes a dump. What the command shares with `shade-run`, such as loading and running a program, is in `shared/runtime`, see [Classes](standalone-programs.md#classes).
 

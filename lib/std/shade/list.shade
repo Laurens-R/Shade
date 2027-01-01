@@ -1,0 +1,104 @@
+import "result.shade";
+
+module std {
+    module collections {
+        module errors {
+            const u32 index_out_of_bounds = 5001; 
+        }
+
+        const u64 default_list_size = 16;
+
+        struct list<T> {
+            private owned T[] data;
+            private u64 size;
+            private u64 cursor;
+
+            constructor() {
+                resize_and_clear(default_list_size);
+            }
+
+            constructor(u64 start_capacity) {
+                if(start_capacity < default_list_size) {
+                    start_capacity = default_list_size;
+                }
+                resize_and_clear(start_capacity);
+            }
+
+            private func resize_and_clear(u64 newsize) {
+                data := T[newsize];
+                size = newsize;
+                cursor = 0;
+            }
+
+            private func grow() {
+                size *= 2;
+                owned T[] tmp_target := T[size];
+                for(u64 i = 0; i < cursor; ++i) {
+                    tmp_target[i] <- data[i];
+                }
+                data <- tmp_target;
+            }
+
+            private func check_and_shrink() {
+                if ((size / 2) >= cursor) {
+                    owned T[] tmp_smaller := T[size/2];
+                    for(u64 i = 0; i < cursor; ++i) {
+                        tmp_smaller[i] <- data[i];
+                    }
+                    data <- tmp_smaller;
+                }
+            }
+
+            @macro
+            func get(u64 index) -> std::result<ref T> {
+                if(index >= cursor) {
+                    return result<ref T>(errors::index_out_of_bounds);
+                }
+
+                return result<ref T>(data[index]);
+            }
+
+            func set(const u64 index, ref T element) -> std::result {
+                if(index >= cursor) {
+                    return result(errors::index_out_of_bounds);
+                }
+
+                data[index] <- element;
+                return result_ok;
+            }
+
+            func add(ref T element) {
+                if(cursor == (size - 1)) {
+                    grow();
+                }
+
+                data[cursor] <- element;
+                cursor++;
+            }
+
+            func remove(u64 index, bool optimize = false) -> std::result {
+                if (index >= cursor) {
+                    return result(errors::index_out_of_bounds);
+                }
+
+                if(index == cursor - 1) {
+                    cursor--;
+                    return result_ok;
+                }
+
+                data[index] <- data[cursor - 1];
+                cursor--;
+
+                if(optimize) {
+                    check_and_shrink();
+                }
+
+                return result_ok;
+            }
+
+            func clear() {
+                resize_and_clear(default_list_size);
+            }
+        }
+    }
+}

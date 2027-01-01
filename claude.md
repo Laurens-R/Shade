@@ -12,6 +12,8 @@ This project contains a compiler and runtime for the Shade programming language.
 
 While working on this project, refer to /docs/ for all relevant information about the project, the language and the compiler and runtime design. The design documents and language documentation are always the source of truth never the other way around. If any changes are made  from a code perspective to the compiler, always verify if it matches the language- and compiler design. If the design documentation is inconclusive or lacks the required design documents and/or language specification, always flag it with the user and don't continue until the specification has been written.
 
+Under /docs/ideas you will find ideas which can be worked upon. These are not part of the official documentation, but purely ideas to be worked on later. Do not take the documents under /docs/ideas as a truth.
+
 ## Way of working
 - ALWAYS refer to /docs/ before making a change OR making a design decision. Always check if the existing docs have something to say about the thing you are creating/changing. The documentation is ALWAYS LEADING. If documentation does not exist; flag it and don't proceed with build until the user says the specification is complete.
 - If a certain architecture piece is not described in the design docs, flag it with the user and ALWAYS ask on how to proceed.

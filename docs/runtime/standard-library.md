@@ -1,6 +1,16 @@
 # Standard library
 
-This document describes where the code of the standard library is, and how a program gets it. Which modules and functions it contains is not described yet.
+This document describes where the code of the standard library is, how a program gets it, and which modules it has.
+
+| Module | File | Contents |
+|---|---|---|
+| `std` | `result.shade` | [Results and errors](standard-library/results.md): how a function reports that it failed |
+| `std::console` | `console.shade` | [Console](standard-library/console.md): reading and writing text |
+| `std::files` | `file.shade` | [Files](standard-library/files.md): the contents of files |
+| `std::filesystem` | `filesystem.shade` | [Filesystem](standard-library/filesystem.md): files, folders and paths |
+| `std::time` | `time.shade` | [Time](standard-library/time.md): measuring, and dates |
+
+The other modules are written completely in Shade, and are not described yet.
 
 The standard library has two sides:
 
@@ -30,18 +40,27 @@ shade::runtime runtime;
 shade::standard_library::add(runtime);
 ```
 
-- All its functions are registered with `add_optional_function`, because a program does not have to use them.
+- All its functions are registered with `add_optional_function`, and all its structs and enums with `add_optional_struct` and `add_optional_enum`, because a program does not have to use them.
+- It uses the STL where that is possible. What differs for each operating system is in `lib/std/native/platform`, with the same folders as `runtime/platform`. The platforms are macOS and Windows.
 
 | Class in `lib/std/native` | Responsibility |
 |---|---|
 | `standard_library` | Adds everything of the native side to a `runtime`. It contains no functions of its own. |
-| `print_functions` | The functions for [`print`](external-functions.md#the-function-print). Moved from `shared/runtime`. |
+| `system_errors`, `error_report` | Make an [error code](standard-library/results.md#in-c) out of an error of the operating system, and report it |
 
-A program still declares `print` itself, with `@external_host`.
+The classes of each module are in its own document. A program does not declare these functions itself: it imports the file in Shade that does.
 
 ## Tests
 
 | Folder | Tests |
 |---|---|
-| `tests/standard_library` | `standard_library` with a `runtime` of its own: a program that uses `print`, and one that uses nothing |
-| `tests/command` | The output of `print` for every type, and that `lib/std` next to the command contains each file of `lib/std/shade` |
+| `tests/standard_library` | `standard_library` with a `runtime` of its own: a program that uses nothing, and the tests of each module. They import the files from `lib/std/shade`. |
+| `tests/command` | The output of a program that uses `std::console`, and that `lib/std` next to the command contains each file of `lib/std/shade` |
+
+## Order of building
+
+1. `add_optional_struct`, `add_optional_enum` and `get_host_data` in the [runtime](host-interface.md)
+2. `result.shade`, and `std::console`. The old `print` is removed, and the tests that use the one of the command import `console.shade`.
+3. `std::time`
+4. `std::files`
+5. `std::filesystem`, which uses `std::time`

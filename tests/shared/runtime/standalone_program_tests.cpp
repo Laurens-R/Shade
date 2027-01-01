@@ -19,7 +19,7 @@
 #include "run_process.hpp"
 
 namespace {
-    constexpr std::string_view print = "@external_host\nfunc print(string value);\n";
+    constexpr std::string_view console = "import \"$lib/std/console.shade\";\n";
 
     /// A folder with `main.shade`, and the program in both forms in the folder `out`: `game.sbc` and `game.exe`.
     class stored_forms {
@@ -94,11 +94,11 @@ namespace {
 }
 
 TEST(standalone_program, output_and_exit_code) {
-    expect_same_as_command(std::string(print) + "func main() { print(\"hello\"); print(\"h\\u{E9} \" + 5); exit 42; }", 42, "hello\nh\xC3\xA9 5\n");
+    expect_same_as_command(std::string(console) + "func main() { std::console::print_line(\"hello\"); std::console::print_line(\"h\\u{E9} \" + 5); exit 42; }", 42, "hello\nh\xC3\xA9 5\n");
 }
 
 TEST(standalone_program, runtime_error) {
-    expect_same_as_command(std::string(print) + "i32 zero = 0;\nprint(\"before\");\n\nexit 1 / zero;", 1, "before\n", ":6: An integer is divided by zero.\n");
+    expect_same_as_command(std::string(console) + "i32 zero = 0;\nstd::console::print_line(\"before\");\n\nexit 1 / zero;", 1, "before\n", ":5: An integer is divided by zero.\n");
 }
 
 TEST(standalone_program, blocks_that_are_left_in_a_debug_build) {

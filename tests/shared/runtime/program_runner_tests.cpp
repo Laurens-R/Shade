@@ -19,7 +19,7 @@ using shade::load_error;
 using shade::program_runner;
 
 TEST(program_runner, runs_what_was_loaded) {
-    const auto program = compile_source("@external_host\nfunc print(i32 value);\nprint(5);\nexit 42;");
+    const auto program = compile_source("module std { module console { @external_host func print_line(i32 value); } }\nstd::console::print_line(5);\nexit 42;");
     std::ostringstream errors;
     testing::internal::CaptureStdout();
     const auto exit_code = program_runner::run("game.sbc", [&](shade::runtime &runtime) { return runtime.load(program); }, errors);

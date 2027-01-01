@@ -19,6 +19,8 @@ namespace shade {
         std::string path{};
         std::type_index type;
         host_type_description integer_type{};
+        /// Whether the program does not have to contain it.
+        bool is_optional = false;
         /// From the program, so empty until `load`.
         std::optional<int64_t> zero_value{};
     };
