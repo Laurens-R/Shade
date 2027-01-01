@@ -94,7 +94,7 @@ namespace shade {
                     return {.end = get_targets(p_function, instructions.back())[0], .block = index};
                 }
 
-                /// The number of parameters that get another register from each side. Empty if one of them is a `bool`.
+                /// The number of parameters that get another register from each side. Empty if one of them is a `bool` or SIMD value.
                 [[nodiscard]] std::optional<size_t> count_selects(const branch_sides &sides) const {
                     const auto if_true = p_function.get_arguments(sides[0].end);
                     const auto if_false = p_function.get_arguments(sides[1].end);
@@ -105,8 +105,10 @@ namespace shade {
                             continue;
                         }
 
-                        //`&&` and `||` have this form too, and `jump_shortener` makes better code of them
-                        if (p_function.register_types[get_index(if_true[index])] == bytecode_type::boolean) {
+                        const auto type = p_function.register_types[get_index(if_true[index])];
+
+                        //`&&` and `||` have this form too, and `jump_shortener` makes better code of them. A `select` does not accept a SIMD value.
+                        if (type == bytecode_type::boolean || is_simd(type)) {
                             return std::nullopt;
                         }
 

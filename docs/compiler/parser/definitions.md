@@ -156,7 +156,7 @@ A struct contains the fields of the structs in it. Without stored answers, a str
 
 ### Default values with a list
 
-A default value that contains a `{`, such as `{ 1, 2 }` or `{ x = 1 }`, a new array, such as `point[5]`, or a `sizeof`, can need the fields, sizes and constructors of any struct. Steps 2 and 3 therefore only store an empty node for it, which shows that there is a default value. When the fields and signatures of all definitions and instances are known, `parse_default_lists` of `struct_parser` and `function_parser` replace the contents of that node:
+A default value that contains a `{`, such as `{ 1, 2 }` or `{ x = 1 }`, a new array, such as `point[5]`, or a `sizeof`, can need the fields, sizes and constructors of any struct. One with a SIMD type, such as `simd128<f32>(1)`, is treated in the same way, because only `parse_default_value` accepts the name of a type. Steps 2 and 3 therefore only store an empty node for it, which shows that there is a default value. When the fields and signatures of all definitions and instances are known, `parse_default_lists` of `struct_parser` and `function_parser` replace the contents of that node:
 
 1. `constant_expression_parser::parse_default_value` checks the names. Besides literals, it accepts the name of a field before an assignment operator in a list, the name of a struct before a `{`, and the name of a type before a `[`. The elements of a new array cannot need a constructor, so `get_zero_value_constructors` must give none.
 2. The type of the field or parameter determines the type of the list, see [Initializer lists](expressions.md#initializer-lists) and [Array lists](expressions.md#array-lists).
@@ -227,7 +227,7 @@ An error in the signature is logged once, and `is_signature_valid` becomes `fals
 
 How a call to such a function is handled is described in [Choosing a function](../type-checker.md#choosing-a-function). The body is not parsed again for [instances](struct-instances.md#method-bodies).
 
-A default value is a [constant expression](type-expressions.md#constant-expressions). Its AST node is stored in `default_value` of the parameter, which is empty if there is none. Without a list, a new array or a `sizeof`, it is parsed when the declaration is, with a `declaration_scope` of its module as host, so that the path of an enum value is found from there, as in `func f(color c = color::red)`. The operator is checked in the same way as for a [field](#fields). The parser does not check whether the value fits the type of the parameter; that belongs to the checks of complete code, see [Type checker](../type-checker.md#scope).
+A default value is a [constant expression](type-expressions.md#constant-expressions). Its AST node is stored in `default_value` of the parameter, which is empty if there is none. Without a list, a new array, a `sizeof` or a SIMD type, it is parsed when the declaration is, with a `declaration_scope` of its module as host, so that the path of an enum value is found from there, as in `func f(color c = color::red)`. The operator is checked in the same way as for a [field](#fields). The parser does not check whether the value fits the type of the parameter; that belongs to the checks of complete code, see [Type checker](../type-checker.md#scope).
 
 ## Constructors and destructors
 

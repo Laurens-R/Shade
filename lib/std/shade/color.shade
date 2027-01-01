@@ -1,0 +1,63 @@
+module std {
+    module graphics {
+
+        private const f32 rgba_conversion_factor = 1.0 / 256;
+
+        struct color_rgba {
+            u8 r;
+            u8 g;
+            u8 b;
+            u8 a;
+
+
+            constructor() {
+                r = 0;
+                g = 0;
+                b = 0;
+                a = 0;
+            }
+
+            constructor(u8 r, u8 g, u8 b, u8 a) {
+                this.r = r;
+                this.g = g;
+                this.b = b;
+                this.a = a;
+            }
+
+            @macro
+            func to_color_rgba_f32() -> color_rgba_f32 {
+                color_rgba_f32 result;
+
+                result.r = rgba_conversion_factor * r;
+                result.g = rgba_conversion_factor * g;
+                result.b = rgba_conversion_factor * b;
+                result.a = rgba_conversion_factor * a;
+
+                return result;
+            }
+        }
+
+        struct color_rgba_f32 {
+            f32 r;
+            f32 g;
+            f32 b;
+            f32 a;
+
+            @macro
+            func to_color_rgba() -> color_rgba {
+                color_rgba result;
+
+                result.r = r * 255;
+                result.g = g * 255;
+                result.b = b * 255;
+                result.a = a * 255;
+
+                return result;
+            }
+        }
+
+        const color_rgba color_black = color_rgba(0, 0, 0, 255);
+        const color_rgba color_black_transparant = color_rgba(0, 0, 0, 0);
+        const color_rgba color_white = color_rgba(255, 255, 255, 255);
+    }
+}

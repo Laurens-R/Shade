@@ -19,6 +19,10 @@ namespace shade {
             function_context &p_context;
 
             register_number compare_floating_point(ops_and_actions operation, register_number left, register_number right);
+            //a comparison of two SIMD values gives a mask
+            register_number compare_simd_integers(ops_and_actions operation, register_number left, register_number right, bool is_signed);
+            register_number compare_simd_floating_point(ops_and_actions operation, register_number left, register_number right);
+
         public:
             explicit comparison_emitter(function_context &context);
 

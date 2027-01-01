@@ -6,6 +6,7 @@
 #define SHADE_FUNCTION_CONTEXT_HPP
 
 #include <optional>
+#include <unordered_map>
 #include <variant>
 #include <vector>
 
@@ -34,6 +35,7 @@ namespace shade {
     class source_table;
     class step_function_emitter;
     class text_count_emitter;
+    struct ast_node;
     struct function_definition;
     struct language_token;
     struct source_position;
@@ -74,6 +76,8 @@ namespace shade {
             variable_flags flags;
             /// Which fields already got a value from the constructor that is emitted.
             constructor_fields fields;
+            /// The nodes in a calculation with arrays of which the value is in a register already. See `array_calculation_emitter`.
+            std::unordered_map<const ast_node *, register_number> known_values;
             /// Only in a method: the slot with the address of the struct that it belongs to. For a lambda, that is the struct with the captured variables, and not `this`.
             std::optional<slot_number> this_slot;
             /// Only if the function returns a struct or fixed array: the address where the result must be stored.

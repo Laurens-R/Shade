@@ -41,6 +41,11 @@ namespace shade {
             }
         }
 
+        //the value between the parentheses is checked separately
+        if (tokens[name_index].has_spelling(spelling::types::simd_128) || tokens[name_index].has_spelling(spelling::types::simd_256)) {
+            return type_end;
+        }
+
         //only before a `[` can it be the keyword of a primitive type
         if (!token_utils::is_identifier(tokens[name_index])) {
             return std::nullopt;
@@ -156,6 +161,10 @@ namespace shade {
         if (value.type == ast_node_types::variable_reference && value.constant_value == nullptr) {
             const bool is_const = value.related_type_expression != nullptr && value.related_type_expression->is_const;
             return log_error(is_const ? type_error{type_error_reason::value_not_constant, &value, value.value}.get_message() : cstring(not_constant_message));
+        }
+
+        if (type_checker::is_simd_calculation(value)) {
+            return log_error(not_constant_message);
         }
 
         if (value.type == ast_node_types::array_alloc) {

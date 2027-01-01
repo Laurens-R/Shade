@@ -275,6 +275,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/analysis/variable_use.hpp
         compiler/frontend/analysis/written_place.cpp
         compiler/frontend/analysis/written_place.hpp
+        compiler/frontend/analysis/checks/array_calculation_check.cpp
+        compiler/frontend/analysis/checks/array_calculation_check.hpp
         compiler/frontend/analysis/checks/call_argument_check.cpp
         compiler/frontend/analysis/checks/call_argument_check.hpp
         compiler/frontend/analysis/checks/constant_field_check.cpp
@@ -465,6 +467,16 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/emit/lifetimes/variable_flags.hpp
         compiler/frontend/emit/module_variable_states.cpp
         compiler/frontend/emit/module_variable_states.hpp
+        compiler/frontend/emit/simd/array_calculation_emitter.cpp
+        compiler/frontend/emit/simd/array_calculation_emitter.hpp
+        compiler/frontend/emit/simd/simd_call_emitter.cpp
+        compiler/frontend/emit/simd/simd_call_emitter.hpp
+        compiler/frontend/emit/simd/simd_element_emitter.cpp
+        compiler/frontend/emit/simd/simd_element_emitter.hpp
+        compiler/frontend/emit/simd/simd_list_emitter.cpp
+        compiler/frontend/emit/simd/simd_list_emitter.hpp
+        compiler/frontend/emit/simd/simd_memory_emitter.cpp
+        compiler/frontend/emit/simd/simd_memory_emitter.hpp
         compiler/frontend/emit/places/element_emitter.cpp
         compiler/frontend/emit/places/element_emitter.hpp
         compiler/frontend/emit/places/field_emitter.cpp
@@ -529,6 +541,15 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/meta/source_position.hpp
         compiler/frontend/meta/source_range.hpp
         compiler/frontend/meta/operation_types.hpp
+        compiler/frontend/meta/simd_call_types.hpp
+        compiler/frontend/meta/simd_elements.hpp
+        compiler/frontend/meta/simd_function.hpp
+        compiler/frontend/meta/simd_function_table.cpp
+        compiler/frontend/meta/simd_function_table.hpp
+        compiler/frontend/meta/simd_rules.cpp
+        compiler/frontend/meta/simd_rules.hpp
+        compiler/frontend/meta/simd_type.cpp
+        compiler/frontend/meta/simd_type.hpp
         compiler/frontend/meta/type_checker.cpp
         compiler/frontend/meta/type_checker.hpp
         compiler/frontend/meta/type_error.cpp
@@ -628,6 +649,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/optimize/values/select_simplifier.hpp
         compiler/frontend/optimize/values/value_context.cpp
         compiler/frontend/optimize/values/value_context.hpp
+        compiler/frontend/optimize/values/simd_simplifier.cpp
+        compiler/frontend/optimize/values/simd_simplifier.hpp
         compiler/frontend/optimize/values/value_simplifier.cpp
         compiler/frontend/optimize/values/value_simplifier.hpp
         compiler/frontend/optimize/variables/joined_parts.cpp
@@ -1128,6 +1151,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/optimize/values/neutral_operand_remover_tests.cpp
         tests/optimize/values/power_of_two_simplifier_tests.cpp
         tests/optimize/values/select_simplifier_tests.cpp
+        tests/optimize/values/simd_simplifier_tests.cpp
         tests/optimize/values/simplified_value.hpp
         tests/optimize/variables/joined_parts_tests.cpp
         tests/optimize/variables/slot_remover_tests.cpp
@@ -1187,6 +1211,8 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/random_program.hpp
         tests/programs/random_programs_tests.cpp
         tests/programs/reference_programs_tests.cpp
+        tests/programs/simd_array_programs_tests.cpp
+        tests/programs/simd_programs_tests.cpp
         tests/programs/string_container_programs_tests.cpp
         tests/programs/string_programs_tests.cpp
         tests/programs/string_c_programs_tests.cpp
@@ -1335,6 +1361,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/emit/declaration_emitter_tests.cpp
         tests/emit/end_function_emitter_tests.cpp
         tests/emit/scope_tracker_tests.cpp
+        tests/emit/simd_emitter_tests.cpp
         tests/emit/step_function_emitter_tests.cpp
         tests/emit/struct_function_emitter_tests.cpp
         tests/emit/statement_emitter_tests.cpp
@@ -1362,6 +1389,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/meta/module_definition_tests.cpp
         tests/meta/name_table_tests.cpp
         tests/meta/type_definition_tests.cpp
+        tests/meta/simd_rules_tests.cpp
         tests/meta/struct_layout_tests.cpp
         tests/meta/function_definition_tests.cpp
         tests/meta/program_structure_tests.cpp
@@ -1382,6 +1410,9 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/text_function_tests.cpp
         tests/parser/conditional_expression_tests.cpp
         tests/parser/increment_tests.cpp
+        tests/parser/simd_array_calculation_tests.cpp
+        tests/parser/simd_expression_tests.cpp
+        tests/parser/simd_type_tests.cpp
         tests/parser/sizeof_tests.cpp
         tests/parser/enum_tests.cpp
         tests/parser/constant_tests.cpp
@@ -1422,6 +1453,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/definition_error_tests.cpp
         tests/analysis/analyzed_source.hpp
         tests/analysis/analysis_context_tests.cpp
+        tests/analysis/array_calculation_check_tests.cpp
         tests/analysis/call_argument_check_tests.cpp
         tests/analysis/code_analyzer_tests.cpp
         tests/analysis/code_walker_tests.cpp

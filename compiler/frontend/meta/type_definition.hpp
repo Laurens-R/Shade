@@ -42,6 +42,8 @@ namespace shade {
         f64,
         character,
         string,
+        /// A `simd128<T>` or `simd256<T>`, see `simd_type`.
+        simd,
         nothing,
         unknown
     };
@@ -103,7 +105,7 @@ namespace shade {
             std::vector<cstring> generics;
 
             /// The number of generic parameters in the source. Structs with the same path differ in it, see /docs/compiler/parser/definitions.md#structs-with-the-same-name.
-            /// It is known before `generics`, and also counts the invalid ones. An enum, a primitive type and an instance have 0.
+            /// It is known before `generics`, and also counts the invalid ones. An enum, a primitive type and an instance have 0, and the generic SIMD types 1.
             size_t generic_parameter_count = 0;
 
             /// The placeholders for the generics, in the same order. Types inside the struct refer to them.
@@ -175,7 +177,7 @@ namespace shade {
             /// Whether the type contains generic arguments and thus needs to be monomorphized.
             bool is_generic_type = false;
 
-            /// The generic struct that this type is an instance of. Empty for every other type.
+            /// The generic struct or SIMD type that this type is an instance of. Empty for every other type.
             const type_definition *generic_type = nullptr;
 
             /// The arguments of an instance, in the order of the generic parameters of its generic struct.
@@ -207,7 +209,7 @@ namespace shade {
 
             /// Whether this is the placeholder for a generic parameter, so that the actual type is not known yet.
             [[nodiscard]] bool is_generic_parameter() const {
-                return is_generic_type && !is_struct && !is_enum;
+                return is_generic_type && !is_struct && !is_enum && !is_primitive;
             }
 
             /// The size of the type, taking alignment into account. It is calculated again each time until the layout of a struct is known.
@@ -290,6 +292,9 @@ namespace shade {
 
             /// Creates a type definition for the struct with the given full path. The related node is the AST node of the struct, or nullptr if there is none.
             static type_definition create(const cstring &full_path, ast_node *related_node = nullptr);
+
+            /// Creates `simd128<T>` or `simd256<T>`, of which `create_instance` gives the types with known elements. See /docs/compiler/parser/simd.md#types.
+            static type_definition create_generic_simd_type(const cstring &name);
 
             /// Creates the placeholder for a generic parameter with the given name, such as `T`. It has no size of its own.
             static type_definition create_generic_parameter(const cstring &name);

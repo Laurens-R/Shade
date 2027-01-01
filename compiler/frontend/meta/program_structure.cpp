@@ -8,6 +8,9 @@
 #include <array>
 
 #include "../compiler_exception.hpp"
+#include "../lang/spelling.hpp"
+
+#include "simd_elements.hpp"
 
 namespace shade {
     namespace {
@@ -34,6 +37,20 @@ namespace shade {
 
         for (const auto built_in_type : built_in_types) {
             add_type_definition(type_definition::get_for_primitive_type(built_in_type));
+        }
+
+        add_simd_types();
+    }
+
+    void program_structure::add_simd_types() {
+        for (const auto name : {spelling::types::simd_128, spelling::types::simd_256}) {
+            const auto *const generic_type = add_type_definition(type_definition::create_generic_simd_type(name));
+
+            //they have no fields and methods, so the queue for instances does not have to complete them
+            for (const auto element : simd_elements::all) {
+                auto *const element_type = get_type_definition(type_definition::get_for_primitive_type(element).name);
+                add_type_definition(generic_type->create_instance({{.type = element_type}}));
+            }
         }
     }
 

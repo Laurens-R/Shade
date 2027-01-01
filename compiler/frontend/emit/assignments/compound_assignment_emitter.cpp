@@ -15,6 +15,7 @@
 #include "../expressions/arithmetic_emitter.hpp"
 #include "../expressions/bitwise_emitter.hpp"
 #include "../function_context.hpp"
+#include "../simd/array_calculation_emitter.hpp"
 #include "../texts/emitted_text.hpp"
 #include "../texts/text_join_emitter.hpp"
 #include "../type_translator.hpp"
@@ -24,9 +25,8 @@ namespace shade {
     compound_assignment_emitter::compound_assignment_emitter(function_context &context) : p_context(context) {
     }
 
-    register_number compound_assignment_emitter::calculate(const ast_node &node, const register_number left, const register_number right) {
+    register_number compound_assignment_emitter::calculate(const ast_node &node, const type_expression &type, const register_number left, const register_number right) {
         const auto operation = get_assigned_operation(get_operation_from_spelling(node.value));
-        const auto &type = *node.related_type_expression;
 
         switch (operation) {
             case ops_and_actions::add:
@@ -48,6 +48,12 @@ namespace shade {
 
     void compound_assignment_emitter::emit(const ast_node &node) {
         const auto &target = node.get_child_node(0);
+
+        if (target.related_type_expression->is_array()) {
+            array_calculation_emitter(p_context).emit(node);
+            return;
+        }
+
         const auto target_type = target.related_type_expression->get_underlying_type();
         const auto &calculation_type = *node.related_type_expression;
         auto &memory = p_context.builder.memory;
@@ -63,7 +69,7 @@ namespace shade {
 
         const auto left = conversions.convert(memory.load(type_translator::get_type(target_type), address), target_type, calculation_type);
         const auto right = p_context.expressions.emit_register(node.get_child_node(1));
-        const auto result = calculate(node, left, right);
+        const auto result = calculate(node, calculation_type, left, right);
         memory.store(address, conversions.convert(result, calculation_type, target_type));
     }
 } // shade

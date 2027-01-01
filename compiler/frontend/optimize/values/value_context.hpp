@@ -24,7 +24,7 @@ namespace shade {
     /// What the classes that simplify one instruction know, and how they change it. An instruction only changes in its own place, so none of them moves.
     class value_context {
         private:
-            const bytecode_program &p_program;
+            bytecode_program &p_program;
             bytecode_function &p_function;
             const register_definitions p_definitions;
             register_replacements p_replacements;
@@ -32,7 +32,7 @@ namespace shade {
             size_t p_room;
 
         public:
-            value_context(const bytecode_program &program, bytecode_function &function, size_t room);
+            value_context(bytecode_program &program, bytecode_function &function, size_t room);
 
             [[nodiscard]] const bytecode_program &get_program() const;
 
@@ -51,6 +51,9 @@ namespace shade {
             void set_operands(instruction &instruction, std::span<const register_number> operands);
 
             void make_constant(instruction &instruction, bytecode_type type, uint64_t value) const;
+
+            /// Makes a `simd_constant` with the same number for every element.
+            void make_repeated_constant(instruction &instruction, bytecode_type type, uint64_t value) const;
 
             /// Every use of the result becomes a use of the value. The instruction itself is then without a use, and is removed by `unused_code_remover`.
             void replace_result(const instruction &instruction, register_number value);

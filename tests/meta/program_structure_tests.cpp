@@ -30,7 +30,8 @@ TEST(program_structure, primitive_types_are_registered) {
         EXPECT_EQ(type->related_module, program.get_global_module()) << name;
     }
 
-    EXPECT_EQ(program.get_types().size(), 13);
+    //also `simd128` and `simd256`, each with ten types of elements
+    EXPECT_EQ(program.get_types().size(), 35);
 }
 
 TEST(program_structure, unknown_paths) {
@@ -96,7 +97,8 @@ TEST(program_structure, parent_must_exist) {
     EXPECT_FALSE(program.contains_type_definition("missing::a"));
     EXPECT_TRUE(program.get_modules().empty());
     EXPECT_TRUE(program.get_functions().empty());
-    EXPECT_EQ(program.get_types().size(), 13);
+    //also `simd128` and `simd256`, each with ten types of elements
+    EXPECT_EQ(program.get_types().size(), 35);
 }
 
 TEST(program_structure, type_needs_a_path) {

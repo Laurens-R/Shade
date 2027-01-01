@@ -4,6 +4,7 @@
 
 #include "constant_evaluator.hpp"
 
+#include <bit>
 #include <cmath>
 #include <concepts>
 #include <cstddef>
@@ -724,21 +725,19 @@ namespace shade {
     }
 
     std::expected<void, type_error> constant_evaluator::check_fits(const ast_node &node, const primitive_types number_type) {
-        const auto ignore_value = [](auto) {};
+        return evaluate_bits(node, number_type).transform([](uint64_t) {});
+    }
 
+    std::expected<uint64_t, type_error> constant_evaluator::evaluate_bits(const ast_node &node, const primitive_types number_type) {
         if (number_type == primitive_types::f32) {
-            return floating_point_calculator<float>::evaluate(node).transform(ignore_value);
+            return floating_point_calculator<float>::evaluate(node).transform([](const float value) { return uint64_t{std::bit_cast<uint32_t>(value)}; });
         }
 
         if (number_type == primitive_types::f64) {
-            return floating_point_calculator<double>::evaluate(node).transform(ignore_value);
+            return floating_point_calculator<double>::evaluate(node).transform([](const double value) { return std::bit_cast<uint64_t>(value); });
         }
 
-        return evaluate_bits(node, number_type).transform(ignore_value);
-    }
-
-    std::expected<uint64_t, type_error> constant_evaluator::evaluate_bits(const ast_node &node, const primitive_types integer_type) {
-        return with_integer_type(integer_type, [&node]<std::integral integer>(integer, const std::string_view type_name) -> std::expected<uint64_t, type_error> {
+        return with_integer_type(number_type, [&node]<std::integral integer>(integer, const std::string_view type_name) -> std::expected<uint64_t, type_error> {
             const auto value = calculator<integer>::evaluate(node, type_name);
 
             if (!value) {

@@ -10,18 +10,19 @@
 #include <utility>
 #include <vector>
 
-#include <shared/bytecode/opcode.hpp>
+#include <shared/bytecode/opcode_properties.hpp>
+#include <shared/bytecode/opcode_table.hpp>
 
 namespace shade {
     namespace {
-        /// Removes the values of the list that the instructions with this operation do not refer to.
+        /// Removes the values of the list that no instruction with this kind of reference refers to.
         template <typename type>
-        void remove_unused(bytecode_program &program, std::vector<type> &values, const opcode operation) {
-            const auto for_each_reference = [&program, operation](const auto &action) {
+        void remove_unused(bytecode_program &program, std::vector<type> &values, const reference_kind kind) {
+            const auto for_each_reference = [&program, kind](const auto &action) {
                 for (auto &function : program.functions) {
                     for (auto &block : function.blocks) {
                         for (auto &instruction : block.instructions) {
-                            if (instruction.operation == operation) {
+                            if (get_properties(instruction.operation).reference == kind) {
                                 action(instruction.reference);
                             }
                         }
@@ -58,7 +59,8 @@ namespace shade {
     }
 
     void unused_data_remover::run(bytecode_program &program) {
-        remove_unused(program, program.constant_data, opcode::data_address);
-        remove_unused(program, program.signatures, opcode::call_address);
+        remove_unused(program, program.constant_data, reference_kind::data);
+        remove_unused(program, program.signatures, reference_kind::signature);
+        remove_unused(program, program.simd_rows.rows, reference_kind::simd_data);
     }
 } // shade

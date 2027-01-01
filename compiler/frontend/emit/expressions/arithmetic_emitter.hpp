@@ -15,7 +15,7 @@ namespace shade {
     struct language_token;
     struct type_expression;
 
-    /// Emits `+` `-` `*` `/` `%` and the unary `-` with numbers. See /docs/compiler/code-generation/translation.md#expressions.
+    /// Emits `+` `-` `*` `/` `%` and the unary `-` with numbers and SIMD values. See /docs/compiler/code-generation/translation.md#expressions.
     class arithmetic_emitter {
         private:
             function_context &p_context;
@@ -23,6 +23,7 @@ namespace shade {
             register_number negate(const ast_node &node);
             register_number calculate_integers(ops_and_actions operation, register_number left, register_number right, bool is_signed);
             register_number calculate_floating_point(ops_and_actions operation, register_number left, register_number right);
+            register_number calculate_simd(ops_and_actions operation, register_number left, register_number right, bool has_floating_point);
 
         public:
             explicit arithmetic_emitter(function_context &context);

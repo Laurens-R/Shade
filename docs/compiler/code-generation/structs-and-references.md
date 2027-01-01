@@ -21,7 +21,7 @@ This document describes part 3 of the [order of building](translation.md#order-o
 
 | Kind | Types | A value of an expression is |
 |---|---|---|
-| one register | numbers, `bool`, enums, `ptr` | the register |
+| one register | numbers, `bool`, enums, `ptr`, [SIMD values](simd.md) | the register |
 | two registers | `ref` | the address, and the size as an `i64` |
 | in memory | structs, `T[n]` | the address of the memory that contains it |
 

@@ -10,17 +10,18 @@
 namespace shade {
     class function_context;
     struct ast_node;
+    struct type_expression;
 
     /// Emits an assignment with a compound operator, such as `+=`. See /docs/compiler/code-generation/translation.md#assignments.
     class compound_assignment_emitter {
         private:
             function_context &p_context;
 
-            /// The left operand must have the type of the calculation.
-            register_number calculate(const ast_node &node, register_number left, register_number right);
-
         public:
             explicit compound_assignment_emitter(function_context &context);
+
+            /// Only the calculation of the assignment, which has this type. The left operand must have it too.
+            register_number calculate(const ast_node &node, const type_expression &type, register_number left, register_number right);
 
             void emit(const ast_node &node);
     };

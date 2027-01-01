@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <optional>
 #include <ranges>
 #include <tuple>
 #include <vector>
@@ -227,8 +228,10 @@ namespace shade {
             }
 
             void walk_child_nodes(const ast_node &node) {
+                const auto place = type_checker::is_array_calculation(node) ? value_place::array_operand : value_place::operand;
+
                 for (size_t index = 0; index < node.get_child_node_count(); ++index) {
-                    walk_operand(node.get_child_node(index));
+                    walk_unused_value(node.get_child_node(index), place);
                 }
             }
 
@@ -315,13 +318,12 @@ namespace shade {
 
             void walk_array_list(const ast_node &node) {
                 const auto *const type = node.related_type_expression;
-                const bool is_type_known = type != nullptr && type->is_array();
-                const auto element_type = is_type_known ? type->get_element_type() : type_expression{};
+                const auto element_type = type != nullptr ? type_checker::get_list_element_type(*type) : std::nullopt;
 
                 for (size_t index = 0; index < node.get_argument_node_count(); ++index) {
                     const auto &element = node.get_argument_node(index);
                     walk(element);
-                    notify_passed_value(element, is_type_known ? &element_type : nullptr, value_place::element);
+                    notify_passed_value(element, element_type ? &*element_type : nullptr, value_place::element);
                 }
 
                 notify_node<ast_node_types::array_list>(node);
@@ -359,7 +361,8 @@ namespace shade {
 
                 //the parser has checked the types of the calculation
                 if (get_assigned_operation(operation) != ops_and_actions::unknown) {
-                    walk_operand(value);
+                    const auto *const target_type = assignment.get_child_node(0).related_type_expression;
+                    walk_unused_value(value, target_type != nullptr && target_type->is_array() ? value_place::array_operand : value_place::operand);
                     return;
                 }
 
@@ -672,6 +675,7 @@ namespace shade {
                     case ast_node_types::move: return walk_move(node);
                     case ast_node_types::null_value: return walk_value<ast_node_types::null_value>(node);
                     case ast_node_types::this_reference: return walk_this(node);
+                    case ast_node_types::simd_call: return walk_value<ast_node_types::simd_call>(node);
                     case ast_node_types::subscript: return walk_value<ast_node_types::subscript>(node);
                     case ast_node_types::substring: return walk_value<ast_node_types::substring>(node);
                     case ast_node_types::variable_definition: return walk_definition(node);

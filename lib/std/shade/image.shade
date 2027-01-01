@@ -1,0 +1,62 @@
+import "color.shade";
+import "rect.shade";
+
+module std {
+    module graphics {
+        struct image_rgba {
+            private owned color_rgba[] pixels;
+            private ptr color_rgba ptr_pixels;
+            const u32 width;
+            const u32 height;
+
+            constructor(const u32 width, const u32 height) {
+                this.pixels = color_rgba[width * height];
+                this.ptr_pixels := ptr(pixels);
+                this.width = width;
+                this.height = height;
+                clear(color_black_transparant);
+            }
+
+            func get_rect() -> rect {
+                return rect(0, 0, i32(width), i32(height));
+            }
+
+            func get_size() -> u64 {
+                return width * height * 4;
+            }
+
+            func get_length() -> u64 {
+                return length(pixels);
+            }
+
+            func is_valid() -> bool {
+                return width > 0 && height > 0 && pixels !== null && ptr_pixels !== null;
+            }
+
+            func clear(const color_rgba color) {
+                for (u64 i = 0; i < length(pixels); ++i)  {
+                    ptr_pixels[i] = color;
+                }
+            }
+
+            func clone() -> owned ref image_rgba {
+                owned ref image_rgba result;
+
+                result := new image_rgba(width, height);
+                result.pixels = pixels;
+
+                return result;
+            }
+
+            @macro
+            func set_pixel(const u32 x, const u32 y, const color_rgba color) {
+                ptr_pixels[(y * width) + x] = color;
+            }
+
+            @macro
+            func get_pixel(const u32 x, const u32 y) -> color_rgba {
+                return ptr_pixels[(y * width) + x];
+            }
+        }
+    }
+}

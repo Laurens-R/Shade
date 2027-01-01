@@ -36,6 +36,13 @@ namespace shade {
 
         return {.element = element, .element_count = size / get_size(element), .size = size, .mask = mask};
     }
+
+    /// The type with these elements. The size is that of a SIMD type, in bytes.
+    constexpr bytecode_type get_simd_type(const bytecode_type element, const size_t size) {
+        const auto first_type = size == get_size(bytecode_type::i8x16) ? bytecode_type::i8x16 : bytecode_type::i8x32;
+
+        return static_cast<bytecode_type>(std::to_underlying(first_type) + std::to_underlying(element));
+    }
 } // shade
 
 #endif //SHADE_SIMD_SHAPE_HPP

@@ -246,11 +246,11 @@
                 },
                 {
                     "name": "support.function.shade",
-                    "match": "\\b(length|byte_length|substring)\\b"
+                    "match": "\\b(length|byte_length|substring|simd_abs|simd_all|simd_any|simd_cast|simd_ceil|simd_floor|simd_load|simd_max|simd_min|simd_round|simd_select|simd_shuffle|simd_sqrt|simd_store|simd_sum|simd_trunc)\\b"
                 },
                 {
                     "name": "support.type.shade",
-                    "match": "\\b(bool|char|string|u8|u16|u32|u64|i8|i16|i32|i64|f32|f64)\\b"
+                    "match": "\\b(bool|char|string|u8|u16|u32|u64|i8|i16|i32|i64|f32|f64|simd128|simd256)\\b"
                 },
                 {
                     "name": "variable.language.shade",

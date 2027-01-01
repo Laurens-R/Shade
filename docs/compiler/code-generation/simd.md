@@ -123,7 +123,7 @@ Only what numbers do not have is in new classes, in the folder `simd` of `compil
 |---|---|
 | list with only literals or constants | `simd_constant` |
 | list with other values | `simd_constant` with 0 at those places, followed by a `simd_insert` for each one. All values are first evaluated, in order. |
-| a number for every element | `simd_constant` if it is a literal, and otherwise `simd_splat` |
+| a number for every element | `simd_constant` if it is a literal or constant with the type of the elements. Otherwise the number is converted to that type, followed by `simd_splat` |
 | zero value | `simd_constant` |
 | `v[2]` | the value, and `simd_extract` |
 | `v[i]` | `check_bounds`. The value is stored in a slot of its own, and the element is loaded from there. |
@@ -134,6 +134,7 @@ Only what numbers do not have is in new classes, in the folder `simd` of `compil
 | `simd_cast` | `simd_reinterpret`, or nothing if the type of the register is the same |
 | `v << n` | `n` is extended or truncated to an `i32` first |
 
+- A constant NaN is no `simd_constant`, because its bits differ for each processor.
 - Reading an element never uses the address of `v` itself, so `v` can still be in a register. Assigning one does use the address, and the optimizer [removes that again](#elements-in-registers) if the index is a constant.
 - For a compound operator or an element as the target, everything in the target is evaluated once, as in [Assignments](translation.md#assignments).
 - The bounds of a load or store of `n` elements are checked with `check_bounds` for `i`, and then for `i + n - 1`. The first check makes sure that the addition cannot wrap around. For a constant index, only the second one is needed. A `ptr` has neither.
@@ -146,9 +147,10 @@ Only what numbers do not have is in new classes, in the folder `simd` of `compil
 2. Compare the length of each array with that of the target, with `check` and the error `different_number_of_elements`. Two sizes that are both known need no check.
 3. For each index: `load` the element of each array, calculate, and `store` the result.
 
-- The calculation for one element is emitted by `expression_emitter`, as for single values. It gets the register with the element where the AST has the array.
+- The calculation for one element is emitted by `expression_emitter`, as for single values. `array_calculation_emitter` makes a copy of its nodes with the types for one element, and puts the registers of the operands in `known_values` of `function_context`. `expression_emitter` looks there first.
+- `first_value_emitter` calls it too, for a fixed array that has no value yet.
 - No index is checked in the loop, because step 2 is enough.
-- The same array is loaded once in each pass, if it is the same variable. The optimizer does that for others where it can.
+- The same array is loaded once in each pass, if it is the same variable and no operand between them can change that variable, as a call can. The optimizer does that for others where it can.
 - `target = other;` without a calculation stays a [copy of an array](objects-and-ownership.md#copying-arrays).
 
 ```shade
@@ -185,6 +187,7 @@ The passes treat the new instructions as every other one without an effect. The 
 | [Variables in registers](../optimizer.md#2-variables-in-registers) | A part of a slot can have a SIMD type. Without a `store`, it gets a `simd_constant` of 0. An element can be assigned, see [below](#elements-in-registers). |
 | [Known values](../optimizer.md#3-known-values-and-branches) | Nothing is calculated. `simd_splat` of a constant becomes a `simd_constant`. `simd_reinterpret` of a `simd_reinterpret` becomes one. |
 | [Values chosen without a branch](../optimizer.md#values-chosen-without-a-branch) | The `branch` stays if a value that is chosen has a SIMD type. |
+| `unused_data_remover` | Rows of SIMD data that nothing uses are removed. |
 | [Equal calculations](../optimizer.md#4-equal-calculations-and-checks) | No change. The fixed number is a part of the comparison. |
 
 A small function with SIMD parameters is usually put at the place of its call, which also removes the cost of passing them.
@@ -328,11 +331,12 @@ A function with a SIMD type in its signature is not in the list of functions for
 | `shared/bytecode` | `simd_shape`, `simd_data` | The properties of the types, and the rows of bytes |
 | | `simd_usage` | Whether a function or program uses SIMD, and the room that its registers can need on the stack |
 | `shared/bytecode/instructions` | `simd_instructions` | The domain |
-| `compiler/frontend/emit/simd` | `simd_list_emitter` | Lists |
+| `compiler/frontend/emit/simd` | `simd_list_emitter` | Lists, and a constant number for every element |
 | | `simd_element_emitter` | `v[i]` as a value |
 | | `simd_call_emitter` | The functions |
 | | `simd_memory_emitter` | `simd_load` and `simd_store` |
 | | `array_calculation_emitter` | The loop for arrays |
+| `compiler/frontend/optimize/values` | `simd_simplifier` | `simd_splat` of a constant, and `simd_reinterpret` of another one |
 | `compiler/backend/targets/native/lowering` | `simd_lowering` | The instructions |
 | `compiler/backend/targets/native/machine` | `simd_operations`, `simd_element`, `simd_preparation`, `shuffle_pattern`, `vector_constants`, `processor_features` | As described above |
 | `.../machine/x64` | `simd_to_integer`, `simd_to_float`, `simd_sum`, `simd_shuffle`, `float_instruction_set`, `element_instructions`, `upper_half_pass`, `unaligned_copy_pass` | What takes several steps on x64 |

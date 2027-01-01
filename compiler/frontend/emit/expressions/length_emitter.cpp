@@ -7,6 +7,7 @@
 #include <shared/bytecode/bytecode_type.hpp>
 
 #include "../../ast/ast_node.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../array_reference_emitter.hpp"
 #include "../function_context.hpp"
@@ -20,7 +21,9 @@ namespace shade {
         const auto &array = node.get_child_node(0);
         const auto &type = *array.related_type_expression;
 
-        if (!type.is_array()) {
+        const auto known_count = type_checker::get_known_element_count(type);
+
+        if (!type.is_array() && !known_count) {
             return character_emitter(p_context).emit_length(node);
         }
 
@@ -28,9 +31,9 @@ namespace shade {
             return array_reference_emitter(p_context).emit_checked(array).length;
         }
 
-        //the array can contain a call, or be reached through a reference that is null
+        //the array or SIMD value can contain a call, or be reached through a reference that is null
         static_cast<void>(p_context.places.emit(array));
 
-        return p_context.builder.constants.integer(bytecode_type::i64, type.array_parts.front().size);
+        return p_context.builder.constants.integer(bytecode_type::i64, *known_count);
     }
 } // shade

@@ -347,6 +347,21 @@ TEST(reference_target_check, generic_code) {
     expect_analysis_errors("struct list<T> { owned T[] items; func get(u64 i) -> ref T { return items[i]; } func each(ref func(ref T) g) { foreach (ref T x in items) { g(x); } } }\nfunc f(list<i32> a, list<ref i32> b) { ref i32 r := a.get(0); a.each((ref i32 x) { x = 1; }); }", "");
 }
 
+//see /docs/language/types/simd.md#elements
+TEST(reference_target_check, elements_of_a_simd_value) {
+    const auto get_error = [](const std::string &position, const std::string &type) { return position + " An element of a SIMD value has no address, so a `" + type + "` cannot refer to it. Copy it to a variable first.\n"; };
+    const std::string start = "struct s { simd128<f32> v; } func g(const ref f32 x) { } func h(simd128<f32> a, s b, ref f32 r, simd128<f32>[] l, u64 i) {\n";
+
+    expect_analysis_errors(start + "ref f32 x := a[0]; }", get_error("2:15", "ref f32"));
+    expect_analysis_errors(start + "const ref f32 x := a[i]; }", get_error("2:21", "const ref f32"));
+    expect_analysis_errors(start + "ptr f32 x := b.v[0]; }", get_error("2:17", "ptr f32"));
+    expect_analysis_errors(start + "r := l[i][0]; }", get_error("2:10", "ref f32"));
+    expect_analysis_errors(start + "g(a[0]); }", get_error("2:4", "const ref f32"));
+    expect_analysis_errors("func f(simd128<f32> a) -> ref f32 {\nreturn a[0]; }", get_error("2:9", "ref f32"));
+    //the value itself has an address, and an element can be copied
+    expect_analysis_errors(start + "ref simd128<f32> x := b.v; ref simd128<f32> y := l[i]; const ref simd128<f32> z := a * 2; f32 c = a[0]; ref f32 d := c; r = a[1]; g(c); }", "");
+}
+
 TEST(reference_target_check, damaged_source) {
     expect_no_crash_if_damaged("func change(ref i64 a) { } func f(i64 l, const i64[] h, ptr i64 p) { ref i64 r := l; const ref i64 c := 5; change(r); p := 0xFF; foreach (const ref i64 v in h) { } }");
 }

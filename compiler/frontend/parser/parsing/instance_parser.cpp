@@ -113,6 +113,11 @@ namespace shade {
     type_definition *instance_parser::find_or_create(const type_expression &type, const language_token &token, compile_context &context) {
         auto &program_structure = context.get_program_structure();
 
+        if (const auto result = type_checker::check_simd_element(type); !result) {
+            context.log_error(token.position, result.error().get_message());
+            return nullptr;
+        }
+
         auto instance = type.type->create_instance(type.generic_arguments);
 
         if (auto *const existing_instance = program_structure.get_type_definition(instance.full_path)) {

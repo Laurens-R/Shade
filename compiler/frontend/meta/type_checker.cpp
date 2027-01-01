@@ -34,6 +34,9 @@
 #include "function_type.hpp"
 #include "module_definition.hpp"
 #include "program_structure.hpp"
+#include "simd_function_table.hpp"
+#include "simd_rules.hpp"
+#include "simd_type.hpp"
 #include "type_definition.hpp"
 #include "variable_definition.hpp"
 
@@ -109,6 +112,48 @@ namespace shade {
         bool is_enum(const type_expression &type) {
             const auto *definition = get_single_type(type);
             return definition != nullptr && definition->is_enum;
+        }
+
+        /// Whether the type is a `simd128` or `simd256`, of which the elements can still depend on a generic parameter.
+        bool is_simd(const type_expression &type) {
+            const auto *definition = get_single_type(type);
+            return type.is_valid && definition != nullptr && definition->primitive_type == primitive_types::simd;
+        }
+
+        /// The type of the elements of a SIMD type. Those of a constant are constant too, as in an array.
+        type_expression get_simd_element(const type_expression &type) {
+            auto element_type = type.get_generic_arguments().front();
+            element_type.is_const = element_type.is_const || type.is_const;
+
+            return element_type;
+        }
+
+        /// Whether the value is a SIMD value, or a reference to one.
+        bool is_simd_value(const ast_node &value) {
+            return value.related_type_expression != nullptr && is_simd(*value.related_type_expression);
+        }
+
+        /// The type of one element, if the value is an array of SIMD values. Also if it is only known after monomorphizing whether that is the case.
+        std::optional<type_expression> get_simd_array_element(const ast_node &value) {
+            const auto *const type = value.related_type_expression;
+
+            if (type == nullptr || !type->is_valid || !type->is_array()) {
+                return std::nullopt;
+            }
+
+            const auto element_type = type->get_element_type();
+            const bool is_possible = !is_reference(element_type) && (is_simd(element_type) || is_generic_parameter(element_type));
+
+            return is_possible ? std::optional(element_type) : std::nullopt;
+        }
+
+        bool is_simd_array(const ast_node &value) {
+            return get_simd_array_element(value).has_value();
+        }
+
+        /// The type of a calculation with arrays that gives this type for one element.
+        type_expression get_calculated_array(const type_expression &element_type) {
+            return type_expression::create_array({{.is_dynamic = true}}, element_type, false, false);
         }
 
         /// A size that depends on a generic parameter matches every fixed size, and derives nothing.
@@ -464,9 +509,16 @@ namespace shade {
             return stored_type;
         }
 
-        /// Whether the elements of an array list without a type can be used for this kind of target. The list is a new array, so it cannot be moved to something that does not own it.
+        /// Whether the elements of an array list without a type can be used for this kind of target. A list for an array is a new one, so it cannot be moved to something that does not own it.
         bool can_refer_to_list(const ast_node &value, const type_expression &target) {
-            return target.is_array() && (value.type != ast_node_types::move || !target.is_dynamic_array() || target.is_owned);
+            const bool is_moved = value.type == ast_node_types::move;
+
+            //a SIMD value is an ordinary value, so only a `const ref` can refer to a temporary one
+            if (is_simd(target)) {
+                return !target.is_owned && !target.is_ptr() && (!target.is_ref || (target.is_const && !is_moved));
+            }
+
+            return target.is_array() && (!is_moved || !target.is_dynamic_array() || target.is_owned);
         }
 
         /// Whether an array can be used for a dynamic array that does not own it. See /docs/language/types/arrays.md#ownership.
@@ -1157,6 +1209,14 @@ namespace shade {
                 }
             }
 
+            if (is_simd(target) && (is_number(*value_type) || type_checker::is_character_literal(value))) {
+                return fail(type_error_reason::simd_number, &value, target.get_name());
+            }
+
+            if (is_simd(*value_type) && is_bool(target)) {
+                return fail(type_error_reason::simd_as_condition, &value, value_type->get_name());
+            }
+
             return fail(type_error_reason::conversion_not_possible, &value, value_type->get_name(), target.get_name());
         }
 
@@ -1202,7 +1262,7 @@ namespace shade {
                 return false;
             }
 
-            const auto element_type = target.get_element_type();
+            const auto element_type = *type_checker::get_list_element_type(target);
 
             return is_true_for_elements(moved_value, [&element_type](const ast_node &element) {
                 return can_use_value(element, element_type) || depends_on_generic(element, element_type);
@@ -1225,7 +1285,7 @@ namespace shade {
             }
 
             if (value.type == ast_node_types::array_list && type_checker::is_list_without_type(value)) {
-                const auto element_type = target.get_underlying_type().get_element_type();
+                const auto element_type = *type_checker::get_list_element_type(target.get_underlying_type());
                 auto worst_level = conversion_level::same_type;
 
                 for (size_t index = 0; index < value.get_argument_node_count(); ++index) {
@@ -1296,7 +1356,7 @@ namespace shade {
                 return false;
             }
 
-            const auto element_type = target.get_underlying_type().get_element_type();
+            const auto element_type = *type_checker::get_list_element_type(target.get_underlying_type());
 
             return std::ranges::any_of(std::views::iota(size_t{0}, used_value.get_argument_node_count()), [&used_value, &element_type](const size_t index) {
                 return uses_character_as_number(used_value.get_argument_node(index), element_type);
@@ -1462,6 +1522,233 @@ namespace shade {
 
             return matches.front().choice;
         }
+
+        /// Whether a SIMD type is somewhere in a type, also behind a reference.
+        bool has_simd_part(const type_expression &type, std::vector<const type_definition *> &visited_types) {
+            const auto is_in_type = [&visited_types](const type_expression &part) { return has_simd_part(part, visited_types); };
+
+            if (type.function != nullptr) {
+                return is_in_type(type.function->return_type) || std::ranges::any_of(type.function->parameter_types, is_in_type);
+            }
+
+            if (type.type == nullptr || std::ranges::contains(visited_types, type.type)) {
+                return false;
+            }
+
+            visited_types.push_back(type.type);
+
+            return type.type->primitive_type == primitive_types::simd || std::ranges::any_of(type.type->fields, is_in_type, &variable_definition::type_declaration);
+        }
+
+        /// Checks that an operator exists for the elements of a SIMD value.
+        std::expected<void, type_error> check_simd_operator(const ops_and_actions operation, const ast_node &operand, const type_expression &type) {
+            const bool is_possible = simd_rules::has_operator(operation, simd_type::find(*type.type)->get_element());
+            return is_possible ? std::expected<void, type_error>{} : fail(type_error_reason::invalid_operand, &operand, type.get_name());
+        }
+
+        /// Checks that a function exists for the elements of a SIMD value.
+        std::expected<void, type_error> check_simd_function(const simd_function_description &function, const ast_node &value, const type_expression &type) {
+            const auto simd = *simd_type::find(*type.type);
+
+            if (std::ranges::contains(function.elements, simd.get_element())) {
+                return {};
+            }
+
+            const bool needs_mask = function.function == simd_function::any || function.function == simd_function::all;
+
+            return needs_mask ? fail(type_error_reason::simd_mask, &value, simd_rules::get_mask(simd).get_path(), type.get_name()) : fail(type_error_reason::simd_function_elements, &value, cstring(function.keyword), type.get_name());
+        }
+
+        /// The type of a value that must be a SIMD value, and of which the elements fit the function.
+        std::expected<type_expression, type_error> get_simd_type_for_function(const simd_function_description &function, const ast_node &value) {
+            if (is_type_unknown(value)) {
+                return fail(type_error_reason::depends_on_generic);
+            }
+
+            const auto type = get_value_type(value);
+
+            if (!type) {
+                return type;
+            }
+
+            if (!is_simd(*type)) {
+                return fail(type_error_reason::simd_value_expected, &value, cstring(function.keyword), type->get_name());
+            }
+
+            if (type->has_generic_parameter()) {
+                return fail(type_error_reason::depends_on_generic);
+            }
+
+            return check_simd_function(function, value, *type).transform([&type] { return *type; });
+        }
+
+        /// Checks a number next to a SIMD value of this type, which is then used for each element.
+        std::expected<void, type_error> check_simd_number(const ast_node &number, const type_expression &type) {
+            const auto number_type = get_value_type(number);
+            const auto element_type = get_simd_element(type);
+
+            if (is_floating_point(*number_type) && is_integer(element_type)) {
+                return fail(type_error_reason::simd_number_rounded, &number, number_type->get_name(), type.get_name());
+            }
+
+            return type_checker::can_convert(number, element_type) ? std::expected<void, type_error>{} : fail_for_conversion(number, element_type);
+        }
+
+        /// The SIMD type of two values, of which one can be a number. `check_type` checks a value with a SIMD type, and `fail_for_value` gives the error for one that is neither of these, or if both are a number.
+        std::expected<type_expression, type_error> get_common_simd_type(const ast_node &first, const ast_node &second, const auto &check_type, const auto &fail_for_value) {
+            std::optional<type_expression> common_type;
+            const ast_node *number = nullptr;
+            bool has_unknown_type = false;
+
+            for (const auto *const value : {&first, &second}) {
+                if (is_type_unknown(*value)) {
+                    has_unknown_type = true;
+                    continue;
+                }
+
+                const auto type = get_value_type(*value);
+
+                if (!type) {
+                    return type;
+                }
+
+                if (!is_simd(*type)) {
+                    if (number != nullptr || (!is_number(*type) && !type_checker::is_character_literal(*value))) {
+                        return fail_for_value(number != nullptr ? *number : *value);
+                    }
+
+                    number = value;
+                    continue;
+                }
+
+                if (type->has_generic_parameter()) {
+                    has_unknown_type = true;
+                    continue;
+                }
+
+                if (const auto result = check_type(*value, *type); !result) {
+                    return std::unexpected(result.error());
+                }
+
+                if (common_type && !is_same_type(*common_type, *type)) {
+                    return fail(type_error_reason::no_common_type, nullptr, common_type->get_name(), type->get_name());
+                }
+
+                common_type = *type;
+            }
+
+            if (has_unknown_type) {
+                return fail(type_error_reason::depends_on_generic);
+            }
+
+            if (number != nullptr) {
+                if (const auto result = check_simd_number(*number, *common_type); !result) {
+                    return std::unexpected(result.error());
+                }
+            }
+
+            return *common_type;
+        }
+
+        /// Asks for the types of a calculation with one element of each array, so that the rules for single values are also those for arrays. The values that are an array get no other type.
+        auto get_types_for_elements(const std::vector<const ast_node *> &values, const auto &get_types) {
+            std::vector<ast_node> elements;
+            auto single_values = values;
+            //the values point to the elements
+            elements.reserve(values.size());
+
+            for (auto &value : single_values) {
+                if (const auto element_type = get_simd_array_element(*value)) {
+                    value = &elements.emplace_back(type_checker::get_foreach_element(*value, *element_type));
+                }
+            }
+
+            auto types = get_types(single_values);
+
+            if (!types) {
+                if (const auto position = std::ranges::find(single_values, types.error().node); position != single_values.end()) {
+                    types.error().node = values[static_cast<size_t>(position - single_values.begin())];
+                }
+            }
+
+            return types;
+        }
+
+        /// Checks that the arrays of a calculation have the same number of elements, as far as that is known.
+        std::expected<void, type_error> check_element_counts(const std::vector<const ast_node *> &values) {
+            std::optional<uint64_t> known_count;
+
+            for (const auto *const value : values) {
+                const auto count = type_checker::get_calculated_element_count(*value);
+
+                if (count && known_count && *count != *known_count) {
+                    return fail(type_error_reason::different_element_counts, value, cstring::from_u64(*known_count), cstring::from_u64(*count));
+                }
+
+                known_count = known_count ? known_count : count;
+            }
+
+            return {};
+        }
+
+        /// The type between `<` and `>` must be a SIMD type of which the elements are known.
+        std::expected<void, type_error> check_simd_result_type(const simd_function_description &function, const type_expression &type) {
+            if (is_generic_parameter(type) && !is_reference(type)) {
+                return fail(type_error_reason::depends_on_generic);
+            }
+
+            if (!is_simd(type) || is_reference(type) || type.is_const) {
+                return fail(type_error_reason::simd_result_type, nullptr, cstring(function.keyword));
+            }
+
+            return type.has_generic_parameter() ? fail(type_error_reason::depends_on_generic) : std::expected<void, type_error>{};
+        }
+
+        /// Checks that a SIMD value of this type can be loaded from the array or `ptr` at the index, or stored there.
+        std::expected<void, type_error> check_simd_place(const simd_function_description &function, const ast_node &items, const ast_node &index, const type_expression &type) {
+            if (is_type_unknown(items)) {
+                return fail(type_error_reason::depends_on_generic);
+            }
+
+            if (const auto items_type = get_value_type(items); !items_type) {
+                return std::unexpected(items_type.error());
+            }
+
+            const auto needed_type = get_simd_element(type);
+            auto element_type = *items.related_type_expression;
+
+            if (element_type.is_array()) {
+                element_type = element_type.get_element_type();
+            } else if (element_type.is_ptr()) {
+                --element_type.pointer_count;
+            } else {
+                return fail(type_error_reason::simd_place, &items, cstring(function.keyword), needed_type.get_name());
+            }
+
+            if (is_generic_parameter(element_type) && !is_reference(element_type)) {
+                return fail(type_error_reason::depends_on_generic);
+            }
+
+            if (is_reference(element_type) || !is_same_type(element_type.get_underlying_type(), needed_type)) {
+                return fail(type_error_reason::simd_place, &items, cstring(function.keyword), needed_type.get_name());
+            }
+
+            if (function.function == simd_function::store) {
+                ast_node element;
+                element.type = ast_node_types::subscript;
+                element.token = items.token;
+                element.add_child_node(items);
+                element.set_type(element_type);
+
+                if (const auto result = type_checker::check_target(ops_and_actions::assignment, element, nullptr); !result) {
+                    return fail(result.error().reason, &items, result.error().type_name);
+                }
+            }
+
+            const auto result = type_checker::check_index(items, index, *type_checker::get_known_element_count(type));
+
+            return result || result.error().node != nullptr ? result : fail(result.error().reason, &index, result.error().type_name);
+        }
     }
 
     type_checker::type_checker(program_structure &structure) : p_program_structure(structure) {}
@@ -1476,6 +1763,54 @@ namespace shade {
         }
 
         return value.type == ast_node_types::constant_value && value.related_type_expression != nullptr && is_character(*value.related_type_expression);
+    }
+
+    bool type_checker::is_simd_element(const ast_node &value) {
+        const auto *const type = value.type == ast_node_types::subscript ? value.get_child_node(0).related_type_expression : nullptr;
+
+        return type != nullptr && !type->is_ptr() && is_simd(*type);
+    }
+
+    std::optional<uint64_t> type_checker::get_known_element_count(const type_expression &type) {
+        if (type.is_array()) {
+            const auto &part = type.array_parts.front();
+
+            return part.is_dynamic || part.calculation != nullptr ? std::nullopt : std::optional(part.size);
+        }
+
+        const auto simd = is_simd(type) ? simd_type::find(*type.type) : std::nullopt;
+
+        return simd ? std::optional<uint64_t>(simd->get_element_count()) : std::nullopt;
+    }
+
+    bool type_checker::is_array_calculation(const ast_node &value) {
+        const bool is_calculation = value.type == ast_node_types::operation || value.type == ast_node_types::simd_call || value.type == ast_node_types::conversion;
+
+        return is_calculation && value.related_type_expression != nullptr && value.related_type_expression->is_array();
+    }
+
+    std::expected<void, type_error> type_checker::check_array_calculation_place(const ast_node &value) {
+        return is_array_calculation(value) ? fail(type_error_reason::array_calculation_place, &value) : std::expected<void, type_error>{};
+    }
+
+    std::optional<uint64_t> type_checker::get_calculated_element_count(const ast_node &value) {
+        if (!is_array_calculation(value)) {
+            return is_simd_array(value) ? get_known_element_count(*value.related_type_expression) : std::nullopt;
+        }
+
+        for (size_t index = 0; index < value.get_child_node_count(); ++index) {
+            if (const auto count = get_calculated_element_count(value.get_child_node(index))) {
+                return count;
+            }
+        }
+
+        return std::nullopt;
+    }
+
+    bool type_checker::contains_simd(const type_expression &type) {
+        std::vector<const type_definition *> visited_types;
+
+        return has_simd_part(type, visited_types);
     }
 
     bool type_checker::is_character_of_text(const ast_node &value) {
@@ -1568,6 +1903,14 @@ namespace shade {
             return std::unexpected(value_type.error());
         }
 
+        if (is_simd(target) && is_simd_array(value)) {
+            return get_types_for_elements({&value}, [&target](const std::vector<const ast_node *> &elements) { return check_explicit_conversion(*elements.front(), target); });
+        }
+
+        if (is_simd(target)) {
+            return check_simd_conversion(value, *value_type, target);
+        }
+
         if (target.is_raw_address() && (is_string(*value_type) || value_type->is_array())) {
             const bool is_literal = value.type == ast_node_types::constant_value;
 
@@ -1602,7 +1945,50 @@ namespace shade {
         return is_enum(target) ? check_enum_value(value, *target.type) : std::expected<void, type_error>{};
     }
 
+    std::expected<void, type_error> type_checker::check_simd_conversion(const ast_node &value, const type_expression &value_type, const type_expression &target) {
+        if (!is_simd(value_type)) {
+            auto result = target.has_generic_parameter() ? fail(type_error_reason::depends_on_generic) : check_explicit_conversion(value, get_simd_element(target));
+
+            //the type of the elements is not what is written
+            if (!result && result.error().reason == type_error_reason::explicit_conversion_not_possible) {
+                return fail(result.error().reason, &value, result.error().type_name, target.get_name());
+            }
+
+            return result;
+        }
+
+        if (value_type.has_generic_parameter() || target.has_generic_parameter()) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        const bool is_possible = simd_rules::can_convert(*simd_type::find(*value_type.type), *simd_type::find(*target.type));
+
+        return is_possible ? std::expected<void, type_error>{} : fail(type_error_reason::explicit_conversion_not_possible, &value, value_type.get_name(), target.get_name());
+    }
+
+    bool type_checker::is_simd_calculation(const ast_node &node) {
+        if (node.type == ast_node_types::conversion) {
+            return false;
+        }
+
+        for (size_t index = 0; index < node.get_child_node_count(); ++index) {
+            if (const auto &value = node.get_child_node(index); is_simd_value(value) || is_simd_array(value)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    type_expression type_checker::get_literal_type(const type_expression &target) {
+        return is_simd(target) ? get_simd_element(target) : target;
+    }
+
     type_expression type_checker::get_converted_type(const ast_node &value, const type_expression &target) {
+        if (is_simd(target) && is_simd_array(value)) {
+            return get_calculated_array(target);
+        }
+
         const auto value_type = get_value_type(value);
         //a text never changes, because several strings can share it
         const bool has_constant_contents = value_type && (is_string(*value_type) || (value_type->is_array() && is_constant_variable(value)));
@@ -1651,7 +2037,7 @@ namespace shade {
                     return false;
                 }
 
-                const auto element_type = target.get_element_type();
+                const auto element_type = *get_list_element_type(target);
 
                 return is_true_for_elements(created_value, [&element_type](const ast_node &element) { return can_use_value(element, element_type); });
             }
@@ -1695,6 +2081,11 @@ namespace shade {
 
         const auto target_type = target.get_underlying_type();
         const bool is_same = is_same_type(*value_type, target_type);
+
+        //not even a `const ref` can refer to it, because it would keep the old number
+        if (is_reference(target) && is_simd_element(value)) {
+            return false;
+        }
 
         //only a `const ref` can refer to the temporary value that a conversion gives: a change to it would be lost
         if (target.is_ptr() || (target.is_ref && !target.is_const)) {
@@ -1976,6 +2367,11 @@ namespace shade {
         const bool is_bitwise = is_shift_operation || operation == ops_and_actions::bitwise_and || operation == ops_and_actions::bitwise_or || operation == ops_and_actions::bitwise_xor;
         const auto is_possible_text = [](const ast_node &operand) { return is_type_unknown(operand) || (operand.related_type_expression != nullptr && is_string(operand.related_type_expression->get_underlying_type())); };
         const bool can_join_texts = operation == ops_and_actions::add && (is_possible_text(left) || is_possible_text(right));
+
+        if (is_simd_value(left) || is_simd_value(right)) {
+            return is_shift_operation ? get_simd_shift_types(operation, left, right) : get_simd_operation_types(operation, left, right);
+        }
+
         bool has_string = false;
         bool has_unknown_type = false;
 
@@ -2088,6 +2484,17 @@ namespace shade {
             return without_conversion;
         }
 
+        //a generic parameter can become a SIMD type, and the result is then a mask
+        const auto can_be_simd = [](const ast_node &operand) { return is_type_unknown(operand) || is_simd_value(operand); };
+        const auto can_be_next_to_simd = [&can_be_simd](const ast_node &operand) {
+            return can_be_simd(operand) || is_character_literal(operand) || (operand.related_type_expression != nullptr && is_number(*operand.related_type_expression));
+        };
+        const bool is_possible_mask = (can_be_simd(left) && can_be_next_to_simd(right)) || (can_be_next_to_simd(left) && can_be_simd(right));
+
+        if (!is_reference_comparison && (is_simd_value(left) || is_simd_value(right) || is_possible_mask)) {
+            return get_simd_operation_types(operation, left, right);
+        }
+
         bool has_unknown_type = false;
 
         for (const auto &[operand, other_operand] : {std::pair{&left, &right}, std::pair{&right, &left}}) {
@@ -2114,7 +2521,7 @@ namespace shade {
             const auto &complete_type = *operand->related_type_expression;
 
             if (is_reference_comparison) {
-                if (!is_reference(complete_type) && !exists_after_statement(*operand)) {
+                if (!is_reference(complete_type) && (!exists_after_statement(*operand) || is_simd_element(*operand))) {
                     return fail(type_error_reason::value_without_address, operand);
                 }
 
@@ -2168,6 +2575,11 @@ namespace shade {
             return std::unexpected(type.error());
         }
 
+        if (is_simd(*type)) {
+            const auto result = type->has_generic_parameter() ? fail(type_error_reason::depends_on_generic) : check_simd_operator(operation, operand, *type);
+            return result.transform([&type] { return operation_types{.left = {}, .right = {}, .result = *type}; });
+        }
+
         const bool is_valid = operation == ops_and_actions::negate
                                   ? is_floating_point(*type) || (is_integer(*type) && type->type->is_signed_integer())
                                   : is_integer(*type);
@@ -2179,7 +2591,258 @@ namespace shade {
         return operation_types{.left = {}, .right = {}, .result = *type};
     }
 
+    type_expression type_checker::get_mask_type(const type_expression &type) const {
+        return {.type = p_program_structure.get_type_definition(simd_rules::get_mask(*simd_type::find(*type.type)).get_path())};
+    }
+
+    std::expected<operation_types, type_error> type_checker::get_simd_operation_types(const ops_and_actions operation, const ast_node &left, const ast_node &right) const {
+        const auto check_type = [operation](const ast_node &operand, const type_expression &type) { return check_simd_operator(operation, operand, type); };
+        const auto fail_for_value = [](const ast_node &value) { return fail(type_error_reason::invalid_operand, &value, value.related_type_expression->get_name()); };
+        const auto type = get_common_simd_type(left, right, check_type, fail_for_value);
+
+        if (!type) {
+            return std::unexpected(type.error());
+        }
+
+        return operation_types{.left = *type, .right = *type, .result = simd_rules::is_comparison(operation) ? get_mask_type(*type) : *type};
+    }
+
+    std::expected<operation_types, type_error> type_checker::get_simd_shift_types(const ops_and_actions operation, const ast_node &left, const ast_node &right) const {
+        if (is_simd_value(right)) {
+            return fail(type_error_reason::simd_shift, &right, right.related_type_expression->get_name());
+        }
+
+        const auto type = get_value_type(left);
+
+        if (!type) {
+            return std::unexpected(type.error());
+        }
+
+        if (!type->has_generic_parameter()) {
+            if (const auto result = check_simd_operator(operation, left, *type); !result) {
+                return std::unexpected(result.error());
+            }
+        }
+
+        if (const auto result = check_integer(right); !result) {
+            return result.error().reason == type_error_reason::not_an_integer ? fail(type_error_reason::simd_shift, &right, right.related_type_expression->get_name()) : std::unexpected(result.error());
+        }
+
+        if (type->has_generic_parameter()) {
+            return fail(type_error_reason::depends_on_generic);
+        }
+
+        return operation_types{.left = {}, .right = is_character_literal(right) ? get_primitive_type(spelling::types::signed_int_64) : type_expression{}, .result = *type};
+    }
+
+    std::expected<operation_types, type_error> type_checker::get_array_operation_types(const ops_and_actions operation, const ast_node *left, const ast_node &right) const {
+        const auto operands = left != nullptr ? std::vector{left, &right} : std::vector{&right};
+        const auto types = get_types_for_elements(operands, [this, operation](const std::vector<const ast_node *> &elements) {
+            return get_operation_type(operation, elements.size() > 1 ? elements.front() : nullptr, *elements.back());
+        });
+
+        if (!types) {
+            return types;
+        }
+
+        return check_element_counts(operands).transform([&types, left, &right] {
+            return operation_types{
+                .left = left == nullptr || is_simd_array(*left) ? type_expression{} : types->left,
+                .right = is_simd_array(right) ? type_expression{} : types->right,
+                .result = get_calculated_array(types->result)
+            };
+        });
+    }
+
+    std::expected<simd_call_types, type_error> type_checker::get_array_call_types(const simd_function called_function, const std::vector<const ast_node *> &values, const type_expression &written_type) const {
+        auto types = get_types_for_elements(values, [this, called_function, &written_type](const std::vector<const ast_node *> &elements) { return get_simd_call_type(called_function, elements, written_type); });
+
+        if (!types) {
+            return types;
+        }
+
+        for (size_t index = 0; index < values.size(); ++index) {
+            if (is_simd_array(*values[index])) {
+                types->values[index] = {};
+            }
+        }
+
+        types->result = get_calculated_array(types->result);
+
+        return check_element_counts(values).transform([&types] { return *types; });
+    }
+
+    std::expected<simd_call_types, type_error> type_checker::get_simd_call_type(const simd_function called_function, const std::vector<const ast_node *> &values, const type_expression &written_type) const {
+        const auto &function = simd_function_table::get(called_function);
+
+        if (function.can_use_arrays && std::ranges::any_of(values, [](const ast_node *value) { return is_simd_array(*value); })) {
+            return get_array_call_types(called_function, values, written_type);
+        }
+
+        if (function.needs_type) {
+            if (const auto result = check_simd_result_type(function, written_type); !result) {
+                return std::unexpected(result.error());
+            }
+        }
+
+        switch (called_function) {
+            case simd_function::min:
+            case simd_function::max:
+            case simd_function::select: return get_simd_choice_types(function, values);
+            case simd_function::load: {
+                const auto &index = *values.at(1);
+
+                if (const auto result = check_simd_place(function, *values.front(), index, written_type); !result) {
+                    return std::unexpected(result.error());
+                }
+
+                return simd_call_types{.values = {{}, get_simd_index_type(index)}, .result = written_type};
+            }
+            case simd_function::store: {
+                const auto &index = *values.at(1);
+                const auto type = get_simd_type_for_function(function, *values.back());
+
+                if (!type) {
+                    return std::unexpected(type.error());
+                }
+
+                if (const auto result = check_simd_place(function, *values.front(), index, *type); !result) {
+                    return std::unexpected(result.error());
+                }
+
+                return simd_call_types{.values = {{}, get_simd_index_type(index), {}}, .result = {}};
+            }
+            default: break;
+        }
+
+        const auto type = get_simd_type_for_function(function, *values.front());
+
+        if (!type) {
+            return std::unexpected(type.error());
+        }
+
+        for (const auto *const value : values | std::views::drop(1)) {
+            const auto other_type = get_simd_type_for_function(function, *value);
+
+            if (!other_type) {
+                return std::unexpected(other_type.error());
+            }
+
+            if (!is_same_type(*type, *other_type)) {
+                return fail(type_error_reason::no_common_type, nullptr, type->get_name(), other_type->get_name());
+            }
+        }
+
+        const std::vector<type_expression> value_types(values.size());
+
+        switch (called_function) {
+            case simd_function::any:
+            case simd_function::all: return simd_call_types{.values = value_types, .result = get_primitive_type(spelling::types::boolean)};
+            case simd_function::sum: return simd_call_types{.values = value_types, .result = get_simd_element(*type)};
+            case simd_function::cast:
+                if (type->type->get_size() != written_type.type->get_size()) {
+                    return fail(type_error_reason::simd_cast_size, values.front(), type->get_name(), written_type.get_name());
+                }
+
+                return simd_call_types{.values = value_types, .result = written_type};
+            default: return simd_call_types{.values = value_types, .result = *type};
+        }
+    }
+
+    std::expected<simd_call_types, type_error> type_checker::get_simd_choice_types(const simd_function_description &function, const std::vector<const ast_node *> &values) const {
+        const auto check_type = [&function](const ast_node &value, const type_expression &type) { return check_simd_function(function, value, type); };
+        const auto fail_for_value = [&function](const ast_node &value) { return fail(type_error_reason::simd_value_expected, &value, cstring(function.keyword), value.related_type_expression->get_name()); };
+        const auto type = get_common_simd_type(*values.at(values.size() - 2), *values.back(), check_type, fail_for_value);
+
+        if (!type && type.error().reason != type_error_reason::depends_on_generic) {
+            return std::unexpected(type.error());
+        }
+
+        if (function.function != simd_function::select) {
+            return type.transform([](const type_expression &common_type) { return simd_call_types{.values = {common_type, common_type}, .result = common_type}; });
+        }
+
+        const auto &mask = *values.front();
+        const auto mask_type = get_simd_type_for_function(function, mask);
+
+        if (!mask_type || !type) {
+            return std::unexpected(mask_type ? type.error() : mask_type.error());
+        }
+
+        const auto needed_type = get_mask_type(*type);
+
+        if (!is_same_type(*mask_type, needed_type)) {
+            return fail(type_error_reason::simd_mask, &mask, needed_type.get_name(), mask_type->get_name());
+        }
+
+        return simd_call_types{.values = {{}, *type, *type}, .result = *type};
+    }
+
+    type_expression type_checker::get_simd_index_type(const ast_node &index) const {
+        return is_character_literal(index) ? get_primitive_type(spelling::types::signed_int_64) : type_expression{};
+    }
+
+    std::expected<std::vector<uint8_t>, type_error> type_checker::get_simd_positions(const ast_node &list, const type_expression &value_type, const size_t value_count) {
+        //the positions are the same for each element of an array
+        const auto type = value_type.is_array() ? value_type.get_element_type() : value_type;
+        const auto element_count = *get_known_element_count(type);
+        const auto last_position = cstring::from_u64(element_count * value_count - 1);
+        const size_t position_count = list.get_argument_node_count();
+
+        if (!is_list_without_type(list) || !is_array_list(list, type)) {
+            return fail(type_error_reason::simd_position, &list, last_position);
+        }
+
+        if (position_count != element_count) {
+            return fail(type_error_reason::simd_position_count, &list, cstring::from_u64(position_count), cstring::from_u64(element_count));
+        }
+
+        std::vector<uint8_t> positions;
+        bool has_unknown_position = false;
+
+        for (size_t index = 0; index < position_count; ++index) {
+            const auto &position = list.get_argument_node(index);
+
+            if (constant_evaluator::is_generic_size(position)) {
+                has_unknown_position = true;
+                continue;
+            }
+
+            const auto value = constant_evaluator::is_constant(position) && check_integer(position) ? constant_evaluator::evaluate_integer(position) : std::expected<int64_t, type_error>(-1);
+
+            if (!value) {
+                return std::unexpected(value.error());
+            }
+
+            if (*value < 0 || static_cast<uint64_t>(*value) >= element_count * value_count) {
+                return fail(type_error_reason::simd_position, &position, last_position);
+            }
+
+            positions.push_back(static_cast<uint8_t>(*value));
+        }
+
+        return has_unknown_position ? std::expected<std::vector<uint8_t>, type_error>(fail(type_error_reason::depends_on_generic)) : positions;
+    }
+
+    std::expected<void, type_error> type_checker::check_simd_element(const type_expression &type) {
+        if (type.type->primitive_type != primitive_types::simd) {
+            return {};
+        }
+
+        const auto &element_type = type.generic_arguments.front();
+        const bool is_possible = is_number(element_type) && !is_reference(element_type) && !element_type.is_owned && !element_type.is_const;
+
+        return is_possible ? std::expected<void, type_error>{} : fail(type_error_reason::simd_invalid_element, nullptr, type.type->name, element_type.get_name());
+    }
+
     std::expected<operation_types, type_error> type_checker::get_operation_type(const ops_and_actions operation, const ast_node *left, const ast_node &right) const {
+        const bool has_array = is_simd_array(right) || (left != nullptr && is_simd_array(*left));
+        const bool has_null = is_null(right) || (left != nullptr && is_null(*left));
+
+        if (has_array && !has_null && simd_rules::is_calculation(operation)) {
+            return get_array_operation_types(operation, left, right);
+        }
+
         switch (operation) {
             case ops_and_actions::logical_and:
             case ops_and_actions::logical_or:
@@ -2197,7 +2860,8 @@ namespace shade {
                     }
 
                     if (!can_convert(*operand, bool_type)) {
-                        return fail(type_error_reason::conversion_not_possible, operand, operand->related_type_expression->get_name(), bool_type.get_name());
+                        const auto reason = is_simd_value(*operand) ? type_error_reason::simd_as_condition : type_error_reason::conversion_not_possible;
+                        return fail(reason, operand, operand->related_type_expression->get_name(), bool_type.get_name());
                     }
 
                     *target = bool_type;
@@ -2562,28 +3226,36 @@ namespace shade {
     }
 
     bool type_checker::is_new_array(const ast_node &value) {
-        return value.type == ast_node_types::array_alloc || value.type == ast_node_types::array_list;
+        //the list of a SIMD value creates no array
+        return value.type == ast_node_types::array_alloc || (value.type == ast_node_types::array_list && !is_simd_value(value));
     }
 
     bool type_checker::is_array_list(const ast_node &list, const type_expression &type) {
         const bool is_empty_list = list.type == ast_node_types::initializer_list && list.value.is_empty() && list.get_argument_node_count() == 0;
 
-        return list.type == ast_node_types::array_list || (is_empty_list && !type.array_parts.empty());
+        return list.type == ast_node_types::array_list || (is_empty_list && (type.is_array() || is_simd(type)));
     }
 
     std::expected<void, type_error> type_checker::check_list_elements(const type_expression &type, const ast_node &list) {
-        if (!type.is_array()) {
+        if (!type.is_array() && !is_simd(type)) {
             return fail(type_error_reason::elements_for_other_type, nullptr, type.get_name());
         }
 
-        const auto &array = type.array_parts.front();
         const size_t element_count = list.get_argument_node_count();
 
-        if (!array.is_dynamic && array.size != element_count) {
+        if (const auto needed_count = get_known_element_count(type); needed_count && *needed_count != element_count) {
             return fail(type_error_reason::wrong_element_count, nullptr, type.get_name(), cstring(std::format("{}", element_count)));
         }
 
         return {};
+    }
+
+    std::optional<type_expression> type_checker::get_list_element_type(const type_expression &type) {
+        if (type.is_array()) {
+            return type.get_element_type();
+        }
+
+        return type.is_valid && is_simd(type) ? std::optional(get_simd_element(type)) : std::nullopt;
     }
 
     bool type_checker::is_struct_value(const type_expression &type) {
@@ -2923,6 +3595,10 @@ namespace shade {
             return value_type;
         }
 
+        if (type != nullptr && is_simd(*type)) {
+            return get_simd_element(*type);
+        }
+
         if (type != nullptr && type->type != nullptr && type->type->primitive_type == primitive_types::string) {
             return get_primitive_type(spelling::types::character);
         }
@@ -2940,7 +3616,7 @@ namespace shade {
         }
 
         const auto type = get_value_type(value);
-        const bool has_length = type && (is_string(*type) || !type->array_parts.empty());
+        const bool has_length = type && (is_string(*type) || is_simd(*type) || !type->array_parts.empty());
 
         return has_length ? std::expected<void, type_error>{} : fail(type_error_reason::no_length);
     }
@@ -2982,7 +3658,16 @@ namespace shade {
         return type->has_same_name(target) ? std::expected<void, type_error>{} : fail(type_error_reason::attribute_argument_type, nullptr, type->get_name(), target.get_name());
     }
 
-    std::expected<void, type_error> type_checker::check_external_type(const type_expression &type, const bool is_return_type) {
+    std::expected<void, type_error> type_checker::check_external_type(const type_expression &type, const bool is_return_type, const bool is_implemented_in_c) {
+        if (contains_simd(type)) {
+            return fail(type_error_reason::simd_exchanged, nullptr, type.get_name());
+        }
+
+        //the host follows the rules of Shade for everything else
+        if (!is_implemented_in_c) {
+            return {};
+        }
+
         const bool is_address = type.is_ref || type.is_ptr() || type.is_array();
 
         const bool has_characters = !type.is_function() && type.type != nullptr && type.type->primitive_type == primitive_types::character;
@@ -3038,12 +3723,12 @@ namespace shade {
         //a variable stays the owner. A function is an error in any case, which names the type as it was written.
         passed_type.is_owned = passed_type.is_owned && (passed_type.is_function() || gives_owner_away(value));
 
-        if (const auto result = check_external_type(passed_type, false); !result) {
+        if (const auto result = check_external_type(passed_type, false, true); !result) {
             return std::unexpected(result.error());
         }
 
         //the value that a reference refers to is copied
-        if (const auto result = check_external_type(type, false); !result) {
+        if (const auto result = check_external_type(type, false, true); !result) {
             return std::unexpected(result.error());
         }
 
@@ -3081,7 +3766,7 @@ namespace shade {
         return fail(is_type_unknown(value) ? type_error_reason::depends_on_generic : type_error_reason::no_array);
     }
 
-    std::expected<void, type_error> type_checker::check_index(const ast_node &value, const ast_node &index) {
+    std::expected<void, type_error> type_checker::check_index(const ast_node &value, const ast_node &index, const size_t element_count) {
         if (!constant_evaluator::is_constant(index)) {
             return check_integer(index);
         }
@@ -3099,9 +3784,9 @@ namespace shade {
             return {};
         }
 
-        const bool has_fixed_size = type != nullptr && !type->array_parts.empty() && !type->array_parts.front().is_dynamic;
+        const auto known_count = type != nullptr ? get_known_element_count(*type) : std::nullopt;
 
-        if (*index_value < 0 || (has_fixed_size && static_cast<uint64_t>(*index_value) >= type->array_parts.front().size)) {
+        if (*index_value < 0 || (known_count && (*known_count < element_count || static_cast<uint64_t>(*index_value) > *known_count - element_count))) {
             return fail(type_error_reason::index_out_of_bounds);
         }
 
@@ -3240,6 +3925,13 @@ namespace shade {
         }
 
         const bool is_target_reference = is_reference(target);
+
+        //only an array that exists can get the result
+        if (operation == ops_and_actions::reference_assignment || operation == ops_and_actions::move_assignment || (is_declaration && is_target_reference)) {
+            if (const auto result = check_array_calculation_place(value); !result) {
+                return result;
+            }
+        }
 
         //the argument can still be a reference
         if (!is_target_reference && is_generic_parameter(target)) {
@@ -3512,6 +4204,10 @@ namespace shade {
     }
 
     std::expected<void, type_error> type_checker::check_reference(const ops_and_actions operation, const ast_node &value, const type_expression &target) {
+        if (operation != ops_and_actions::assignment && target.is_valid && is_reference(target) && !target.is_array() && !target.is_function() && is_simd_element(value)) {
+            return fail(type_error_reason::simd_element_referenced, &value, target.get_name());
+        }
+
         if (operation == ops_and_actions::assignment || !target.is_valid || !needs_same_type(target) || is_null(value)) {
             return {};
         }
@@ -3715,7 +4411,7 @@ namespace shade {
     std::expected<std::optional<type_expression>, type_error> type_checker::get_conversion(const ops_and_actions operation, const ast_node &value, const type_expression &target) {
         const bool is_address_used = operation != ops_and_actions::assignment && is_reference(target);
 
-        if (is_null(value) || !target.is_valid || (is_address_used && needs_same_type(target))) {
+        if (is_null(value) || !target.is_valid || (is_address_used && (needs_same_type(target) || is_simd_element(value)))) {
             return std::nullopt;
         }
 
@@ -3727,6 +4423,10 @@ namespace shade {
             //the elements would no longer be constant in the copy
             if (operation == ops_and_actions::assignment && target.is_array() && is_reference(target.get_element_type()) && !target.is_const && !target.elements.is_const && (is_constant_variable(value) || type->elements.is_const)) {
                 return fail(type_error_reason::constant_reference, &value, target.get_name());
+            }
+
+            if (const auto count = get_known_element_count(target), value_count = get_calculated_element_count(value); is_copy_of_array && count && value_count && *count != *value_count) {
+                return fail(type_error_reason::different_element_counts, &value, cstring::from_u64(*count), cstring::from_u64(*value_count));
             }
 
             const bool has_converted_value = is_number(value_target) || is_bool(value_target) || is_string(value_target);

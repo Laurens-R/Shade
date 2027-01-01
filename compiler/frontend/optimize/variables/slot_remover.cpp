@@ -81,9 +81,27 @@ namespace shade {
                     }
                 }
 
-                void replace_instruction(const instruction &instruction) {
-                    const auto [first, count] = p_uses.get_used_parts(instruction);
+                /// Makes an instruction of a `load` or `store` that uses one element of a SIMD value, with the complete value as its first operand.
+                void use_element(instruction &instruction, const size_t part, const uint32_t element) {
+                    std::vector operands = {get_value(part)};
+                    const bool is_load = instruction.operation == opcode::load;
 
+                    if (!is_load) {
+                        operands.push_back(p_function.get_operands(instruction)[1]);
+                        instruction.result = add_register(p_uses.get_parts()[part].type);
+                        instruction.result_count = 1;
+                        set_value(part, instruction.result);
+                    }
+
+                    instruction.operation = is_load ? opcode::simd_extract : opcode::simd_insert;
+                    instruction.type = p_uses.get_parts()[part].type;
+                    instruction.fixed_value = element;
+                    instruction.first_operand = static_cast<uint32_t>(p_function.operands.size());
+                    instruction.operand_count = static_cast<uint16_t>(operands.size());
+                    p_function.operands.append_range(operands);
+                }
+
+                void remove_instruction(const instruction &instruction, const size_t first, const size_t count) {
                     if (instruction.operation == opcode::load) {
                         p_replacements.add(instruction.result, get_value(first));
                     } else if (instruction.operation == opcode::store) {
@@ -96,11 +114,19 @@ namespace shade {
                 }
 
                 void replace_instructions(const block_number block) {
-                    const auto &instructions = p_function.blocks[get_index(block)].instructions;
+                    auto &instructions = p_function.blocks[get_index(block)].instructions;
 
                     for (size_t index = 0; index < instructions.size(); ++index) {
-                        if (p_uses.is_removed(instructions[index])) {
-                            replace_instruction(instructions[index]);
+                        if (!p_uses.is_removed(instructions[index])) {
+                            continue;
+                        }
+
+                        const auto [first, count, element] = p_uses.get_used_parts(instructions[index]);
+
+                        if (element) {
+                            use_element(instructions[index], first, *element);
+                        } else {
+                            remove_instruction(instructions[index], first, count);
                             p_removals.add(block, index);
                         }
                     }
@@ -136,7 +162,7 @@ namespace shade {
                 }
 
             public:
-                part_values(bytecode_function &function, const slot_uses &uses, const joined_parts &joined) : p_function(function), p_uses(uses), p_joined(joined), p_removals(function), p_replacements(function.register_types.size()), p_values(uses.get_parts().size(), no_register), p_constants(function) {
+                part_values(bytecode_program &program, bytecode_function &function, const slot_uses &uses, const joined_parts &joined) : p_function(function), p_uses(uses), p_joined(joined), p_removals(function), p_replacements(function.register_types.size()), p_values(uses.get_parts().size(), no_register), p_constants(program, function) {
                 }
 
                 void replace_reachable_blocks(const block_dominance &dominance) {
@@ -184,7 +210,7 @@ namespace shade {
         };
     }
 
-    void slot_remover::run(bytecode_function &function, const size_t room) {
+    void slot_remover::run(bytecode_program &program, bytecode_function &function, const size_t room) {
         if (function.slots.empty()) {
             return;
         }
@@ -200,11 +226,11 @@ namespace shade {
         const joined_parts joined(function, dominance, uses);
 
         //a constant for each type is the most that is added next to the arguments
-        if (joined.get_argument_count() + static_cast<size_t>(bytecode_type::address) + 1 > room) {
+        if (joined.get_argument_count() + bytecode_type_count > room) {
             return;
         }
 
-        part_values values(function, uses, joined);
+        part_values values(program, function, uses, joined);
         values.replace_reachable_blocks(dominance);
 
         for (size_t index = 0; index < function.blocks.size(); ++index) {

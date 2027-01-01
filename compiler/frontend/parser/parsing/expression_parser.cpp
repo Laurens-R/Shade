@@ -9,6 +9,7 @@
 #include <format>
 #include <iterator>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -26,6 +27,8 @@
 #include "../../meta/function_type.hpp"
 #include "../../meta/layout_state.hpp"
 #include "../../meta/program_structure.hpp"
+#include "../../meta/simd_function.hpp"
+#include "../../meta/simd_function_table.hpp"
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_definition.hpp"
 #include "../../meta/value_converter.hpp"
@@ -1001,7 +1004,22 @@ namespace shade {
             return parse_sizeof;
         }
 
+        if (simd_function_table::find(token.text.to_std_string_view()) != nullptr) {
+            return parse_simd_call;
+        }
+
         return token.has_spelling(spelling::functions::keyword_substring) ? parse_substring : nullptr;
+    }
+
+    bool expression_parser::is_built_in_call(const std::vector<language_token> &tokens, const size_t token_index, const size_t last_token_index) {
+        if (token_index >= last_token_index || find_built_in_function(tokens[token_index]) == nullptr) {
+            return false;
+        }
+
+        const auto *const simd_function = simd_function_table::find(tokens[token_index].text.to_std_string_view());
+        const auto &next_token = tokens[token_index + 1];
+
+        return next_token.has_spelling(spelling::functions::begin_arguments) || (simd_function != nullptr && simd_function->needs_type && next_token.has_spelling(spelling::generics::generic_begin));
     }
 
     bool expression_parser::is_conversion(const std::vector<language_token> &tokens, const size_t token_index, const size_t last_token_index, compile_context &context) {
@@ -1329,6 +1347,110 @@ namespace shade {
         return value_range->to_token_index + 1;
     }
 
+    std::optional<size_t> expression_parser::parse_simd_call(ast_node &node, const std::vector<language_token> &tokens, const size_t function_token_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
+        const auto &function_token = tokens[function_token_index];
+        const auto &function = *simd_function_table::find(function_token.text.to_std_string_view());
+        const auto log_error = [&function_token, &context](const std::string_view message) {
+            context.log_error(function_token.position, message);
+            return std::nullopt;
+        };
+
+        const auto written_arguments = parse_generic_arguments(tokens, function_token_index + 1, last_token_index, scope, context);
+
+        if (!written_arguments) {
+            return std::nullopt;
+        }
+
+        const size_t arguments_index = written_arguments->next_token_index;
+        const bool has_arguments = arguments_index <= last_token_index && tokens[arguments_index].has_spelling(spelling::functions::begin_arguments);
+        const auto value_range = has_arguments ? parse_methods::get_instance().sub_expressions.try_capture(tokens, arguments_index, last_token_index).get_captured_range(range_keys::statement_expression) : std::nullopt;
+
+        if (!value_range) {
+            return log_error(std::format("The values of this `{}` are missing or never closed. Check the `(` and `)`.", function.keyword));
+        }
+
+        const token_part values_part = {value_range->from_token_index + 1, value_range->to_token_index};
+        const auto value_parts = values_part.is_empty() ? std::vector<token_part>{} : split_call_arguments(tokens, values_part);
+
+        if (value_parts.size() < function.smallest_value_count || value_parts.size() > function.largest_value_count) {
+            const auto count = function.smallest_value_count == function.largest_value_count ? std::format("{}", function.smallest_value_count) : std::format("{} or {}", function.smallest_value_count, function.largest_value_count);
+            return log_error(std::format("`{}` needs {} {} between the parentheses, and there are {}.", function.keyword, count, function.largest_value_count == 1 ? "value" : "values", value_parts.size()));
+        }
+
+        const bool has_positions = function.function == simd_function::shuffle;
+        const auto simd_value_parts = value_parts | std::views::take(value_parts.size() - (has_positions ? 1 : 0));
+
+        for (const auto &value_part : simd_value_parts) {
+            auto value = parse_value_with_type(tokens, value_part, scope, context);
+
+            if (value.node_state != ast_node_state::ok) {
+                return std::nullopt;
+            }
+
+            node.add_child_node(std::move(value));
+        }
+
+        node.type = ast_node_types::simd_call;
+        node.called_simd_function = function.function;
+
+        const auto written_type = written_arguments->types && written_arguments->types->size() == 1 ? written_arguments->types->front() : type_expression{};
+        std::vector<const ast_node *> values;
+
+        for (size_t index = 0; index < node.get_child_node_count(); ++index) {
+            values.push_back(&node.get_child_node(index));
+        }
+
+        const auto types = type_checker(context.get_program_structure()).get_simd_call_type(function.function, values, written_type);
+
+        if (!types && types.error().reason != type_error_reason::depends_on_generic) {
+            log_type_error(types.error(), function_token, context);
+            return std::nullopt;
+        }
+
+        for (size_t index = 0; types && index < node.get_child_node_count(); ++index) {
+            auto &value = node.get_child_node(index);
+
+            if (!value_converter::has_type(value, types->values[index])) {
+                value = value_converter::convert_to_type(value, types->values[index]);
+            }
+        }
+
+        if (has_positions && !parse_positions(node, tokens, value_parts.back(), types ? &types->result : nullptr, scope, context)) {
+            return std::nullopt;
+        }
+
+        if (types) {
+            set_type(node, types->result);
+        }
+
+        return value_range->to_token_index + 1;
+    }
+
+    bool expression_parser::parse_positions(ast_node &node, const std::vector<language_token> &tokens, const token_part &list_part, const type_expression *type, const name_scope &scope, compile_context &context) {
+        auto list = parse_value(tokens, list_part, scope, context);
+
+        if (list.node_state != ast_node_state::ok) {
+            return false;
+        }
+
+        const auto positions = type != nullptr ? type_checker::get_simd_positions(list, *type, node.get_child_node_count()) : std::unexpected(type_error{type_error_reason::depends_on_generic});
+
+        if (positions) {
+            node.positions = *positions;
+            return true;
+        }
+
+        if (positions.error().reason != type_error_reason::depends_on_generic) {
+            log_type_error(positions.error(), tokens[list_part.from_token_index], context);
+            return false;
+        }
+
+        //an instance calculates them
+        node.add_argument_node(std::move(list));
+
+        return true;
+    }
+
     std::optional<size_t> expression_parser::parse_conversion(ast_node &node, const std::vector<language_token> &tokens, const size_t type_token_index, const size_t arguments_index, const type_expression &type, const size_t last_token_index, const name_scope &scope, compile_context &context) {
         const auto &type_token = tokens[type_token_index];
         const auto log_error = [&type_token, &context](const std::string_view message) {
@@ -1377,7 +1499,7 @@ namespace shade {
         }
 
         //an address is a number of 64 bits
-        const auto literal_type = type.is_raw_address() ? type_expression{.type = context.get_program_structure().get_type_definition(spelling::types::unsigned_int_64)} : type;
+        const auto literal_type = type.is_raw_address() ? type_expression{.type = context.get_program_structure().get_type_definition(spelling::types::unsigned_int_64)} : type_checker::get_literal_type(type);
         auto converted_value = value;
 
         if (type_checker::takes_type_explicitly(converted_value, literal_type)) {
@@ -1469,7 +1591,8 @@ namespace shade {
         const auto &module_path = get_module(scope, context)->full_path;
         const auto structs = program_structure.find_type_definitions(type_path, module_path);
 
-        if (std::ranges::none_of(structs, &type_definition::is_generic_type)) {
+        //the elements of a SIMD type are always written, because a number could become any of them
+        if (std::ranges::none_of(structs, [](const type_definition *type) { return type->is_generic_type && !type->is_primitive; })) {
             return {};
         }
 
@@ -1920,7 +2043,7 @@ namespace shade {
         //without elements, only the type tells the difference with a struct
         list_node.type = ast_node_types::array_list;
 
-        const auto element_type = type.get_element_type();
+        const auto element_type = *type_checker::get_list_element_type(type);
         bool is_valid = true;
 
         for (size_t index = 0; index < list_node.get_argument_node_count(); ++index) {
@@ -1945,8 +2068,8 @@ namespace shade {
             }
         }
 
-        //the list is a new array, also if it goes to a fixed array that a lambda has captured by reference
-        auto list_type = type;
+        //the list is a new array or value, also if it goes to a fixed array that a lambda has captured by reference
+        auto list_type = type.is_array() ? type : type.get_underlying_type();
         list_type.is_ref = type.is_dynamic_array();
         set_type(list_node, list_type);
 
@@ -2803,11 +2926,8 @@ namespace shade {
                 continue;
             }
 
-            const bool is_before_parenthesis = current_token_index < last_token_index && tokens[current_token_index + 1].has_spelling(spelling::functions::begin_arguments);
-            const auto parse_built_in_function = find_built_in_function(current_token);
-
-            if (is_before_parenthesis && parse_built_in_function != nullptr) {
-                const auto end_token_index = parse_built_in_function(node, tokens, current_token_index, last_token_index, scope, context);
+            if (is_built_in_call(tokens, current_token_index, last_token_index)) {
+                const auto end_token_index = find_built_in_function(current_token)(node, tokens, current_token_index, last_token_index, scope, context);
 
                 if (!end_token_index) {
                     return false;

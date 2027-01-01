@@ -255,3 +255,12 @@ TEST_F(constant_evaluator_tests, conversions_of_characters) {
     EXPECT_FALSE(constant_evaluator::is_constant(convert(variable, char_type)));
     EXPECT_FALSE(constant_evaluator::is_constant(convert(convert(variable, char_type), i64_type)));
 }
+
+TEST_F(constant_evaluator_tests, bits_of_floating_point_numbers) {
+    const auto half = create_literal("0.5");
+
+    EXPECT_EQ(constant_evaluator::evaluate_bits(half, shade::primitive_types::f32), 0x3F000000);
+    EXPECT_EQ(constant_evaluator::evaluate_bits(half, shade::primitive_types::f64), 0x3FE0000000000000);
+    EXPECT_EQ(constant_evaluator::evaluate_bits(create_unary_operation("-", half), shade::primitive_types::f32), 0xBF000000);
+    EXPECT_EQ(constant_evaluator::evaluate_bits(create_operation("+", half, half), shade::primitive_types::f64), 0x3FF0000000000000);
+}

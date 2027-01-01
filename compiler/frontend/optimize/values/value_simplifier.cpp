@@ -15,6 +15,7 @@
 #include "neutral_operand_remover.hpp"
 #include "power_of_two_simplifier.hpp"
 #include "select_simplifier.hpp"
+#include "simd_simplifier.hpp"
 #include "value_context.hpp"
 
 namespace shade {
@@ -30,6 +31,10 @@ namespace shade {
                     return;
                 case opcode::select:
                     select_simplifier::simplify(context, instruction);
+                    return;
+                case opcode::simd_splat:
+                case opcode::simd_reinterpret:
+                    simd_simplifier::simplify(context, instruction);
                     return;
                 default:
                     break;
@@ -47,7 +52,7 @@ namespace shade {
         }
     }
 
-    void value_simplifier::run(const bytecode_program &program, bytecode_function &function, const size_t room) {
+    void value_simplifier::run(bytecode_program &program, bytecode_function &function, const size_t room) {
         value_context context(program, function, room);
 
         //in this order, every operand has been simplified before the instruction that uses it

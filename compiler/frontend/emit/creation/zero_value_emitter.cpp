@@ -4,7 +4,10 @@
 
 #include "zero_value_emitter.hpp"
 
+#include <vector>
+
 #include <shared/bytecode/bytecode_type.hpp>
+#include <shared/bytecode/simd_data.hpp>
 
 #include "../../meta/function_definition.hpp"
 #include "../../meta/source_position.hpp"
@@ -76,6 +79,10 @@ namespace shade {
     register_number zero_value_emitter::emit(const type_expression &type) {
         auto &constants = p_context.builder.constants;
         const auto value_type = type_translator::get_type(type);
+
+        if (is_simd(value_type)) {
+            return p_context.builder.simd.constant(value_type, simd_data::create_repeated_row(value_type, 0));
+        }
 
         switch (value_type) {
             case bytecode_type::address: return constants.address(0);

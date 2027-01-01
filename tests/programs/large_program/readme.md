@@ -27,15 +27,17 @@ The generator writes most code twice: in Shade, and in Python. It runs the Pytho
 
 1. Add it to a file in `written`, with a few checks: `report::same(actual, expected, #);`. The generator replaces the `#` with the number of the check. A check in a loop, or in a function that is called more than once, runs more often than it is in the text: add the extra times to `REPEATED_CHECKS` in `generate.py`.
 2. Add a family if it can be combined with other parts in many ways. A new operator or statement belongs in `expressions.py` or `statements.py`, so that it occurs everywhere.
-3. Try it before the whole file is changed. `--only` puts nothing but one family in the modules, and another seed gives another program:
+3. Try it first. `--only` puts nothing but one family in the modules, and another seed gives another program:
 
     ```bash
-    python3 tests/programs/large_program/generator/generate.py --only halves --modules 12 --seed 3 --output /tmp/try.shade
+    python3 tests/programs/large_program/generator/generate.py --only halves --modules 12 --seed 3
     ```
 
     ```bash
-    cmake-build-debug/shade /tmp/try.shade
+    cmake-build-debug/tests --gtest_filter='*large_program*'
     ```
+
+    The program needs the `print` functions of that test, so `shade` cannot run it.
 
 4. Write `large_program.shade` again, and run the tests with `large_program` in their name.
 

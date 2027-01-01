@@ -448,3 +448,76 @@ TEST(expression_emitter, character_as_a_number) {
     return %5
 )");
 }
+
+TEST(expression_emitter, arithmetic_with_simd_values) {
+    expect_binary_operations({
+        {"simd128<i8>", "i8x16", "+", "    %8 = simd_add i8x16 %5, %7\n    return %8\n"},
+        {"simd256<u64>", "i64x4", "-", "    %8 = simd_subtract i64x4 %5, %7\n    return %8\n"},
+        {"simd128<u16>", "i16x8", "*", "    %8 = simd_multiply i16x8 %5, %7\n    return %8\n"},
+        {"simd128<f32>", "f32x4", "+", "    %8 = simd_float_add f32x4 %5, %7\n    return %8\n"},
+        {"simd256<f64>", "f64x4", "-", "    %8 = simd_float_subtract f64x4 %5, %7\n    return %8\n"},
+        {"simd256<f32>", "f32x8", "*", "    %8 = simd_float_multiply f32x8 %5, %7\n    return %8\n"},
+        {"simd128<f64>", "f64x2", "/", "    %8 = simd_float_divide f64x2 %5, %7\n    return %8\n"}
+    });
+}
+
+TEST(expression_emitter, unary_operators_with_simd_values) {
+    expect_unary_operations({
+        {"simd128<i32>", "i32x4", "-a", "    %4 = simd_negate i32x4 %3\n    return %4\n"},
+        {"simd128<f32>", "f32x4", "-a", "    %4 = simd_float_negate f32x4 %3\n    return %4\n"},
+        {"simd256<u8>", "i8x32", "~a", "    %4 = simd_not i8x32 %3\n    return %4\n"}
+    });
+}
+
+TEST(expression_emitter, bitwise_operators_with_simd_values) {
+    expect_binary_operations({
+        {"simd128<i32>", "i32x4", "&", "    %8 = simd_and i32x4 %5, %7\n    return %8\n"},
+        {"simd128<u8>", "i8x16", "|", "    %8 = simd_or i8x16 %5, %7\n    return %8\n"},
+        {"simd256<u64>", "i64x4", "^", "    %8 = simd_xor i64x4 %5, %7\n    return %8\n"}
+    });
+}
+
+//the number of positions is always an `i32`
+TEST(expression_emitter, shifts_of_simd_values) {
+    const auto expect_shift = [](const std::string_view type, const std::string_view register_type, const std::string_view operation, const std::string_view count_type, const std::string_view instructions) {
+        const auto source = std::format("func test({0} a) -> {0} {{ {1} n; return a {2} n; }}", type, count_type, operation);
+        const auto code = emitted_source(source).describe_code("test");
+        EXPECT_TRUE(code.ends_with(instructions)) << code;
+        EXPECT_NE(code.find(std::format("load {} ", register_type)), std::string::npos);
+    };
+
+    expect_shift("simd128<i16>", "i16x8", "<<", "i32", "    %8 = simd_shift_left i16x8 %5, %7\n    return %8\n");
+    expect_shift("simd128<u32>", "i32x4", ">>", "u8", "    %8 = extend_unsigned i32 %7\n    %9 = simd_shift_right_unsigned i32x4 %5, %8\n    return %9\n");
+    expect_shift("simd256<i32>", "i32x8", ">>", "u64", "    %8 = truncate i32 %7\n    %9 = simd_shift_right_signed i32x8 %5, %8\n    return %9\n");
+}
+
+TEST(expression_emitter, comparisons_of_simd_values) {
+    const auto expect_simd_comparisons = [](const std::string_view type, const std::string_view register_type, const std::string_view mask, const comparison_names &names) {
+        const auto compare = [&](const std::string_view operation, const std::string_view name, const std::string_view operands) {
+            const auto instructions = std::format("    %8 = {} {} {}\n    return %8\n", name, register_type, operands);
+            expect_binary_operations({{type, register_type, operation, instructions}}, mask);
+        };
+
+        compare("==", names.equal, "%5, %7");
+        compare("!=", names.not_equal, "%5, %7");
+        compare("<", names.less, "%5, %7");
+        compare("<=", names.less_equal, "%5, %7");
+        compare(">", names.less, "%7, %5");
+        compare(">=", names.less_equal, "%7, %5");
+    };
+
+    expect_simd_comparisons("simd128<i8>", "i8x16", "simd128<u8>", {"simd_equal", "simd_not_equal", "simd_less_signed", "simd_less_equal_signed"});
+    expect_simd_comparisons("simd256<u32>", "i32x8", "simd256<u32>", {"simd_equal", "simd_not_equal", "simd_less_unsigned", "simd_less_equal_unsigned"});
+    expect_simd_comparisons("simd128<f64>", "f64x2", "simd128<u64>", {"simd_float_equal", "simd_float_not_equal", "simd_float_less", "simd_float_less_equal"});
+}
+
+TEST(expression_emitter, zero_value_and_length_of_a_simd_value) {
+    expect_code("func test() -> simd256<f32> { return simd256<f32>(); }", "test", "  block 0:\n    %0 = simd_constant f32x8 0\n    return %0\n");
+    expect_code("func test(simd128<i16> v) -> u64 { return length(v); }", "test", R"(  block 0 (%0: i16x8):
+    %1 = slot_address 0
+    store i16x8 %1, 0, %0
+    %2 = slot_address 0
+    %3 = constant i64 8
+    return %3
+)");
+}

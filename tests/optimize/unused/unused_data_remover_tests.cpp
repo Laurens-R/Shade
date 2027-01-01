@@ -32,3 +32,26 @@ TEST(unused_data_remover, texts_and_signatures) {
     EXPECT_EQ(test.function().blocks[0].instructions[2].reference, 0);
     EXPECT_EQ(test.find_error(), "");
 }
+
+TEST(unused_data_remover, simd_rows) {
+    built_function test;
+    std::vector<std::vector<uint8_t>> rows;
+
+    for (const uint8_t value : {1, 2, 3, 0}) {
+        rows.emplace_back(value == 0 ? 2 : 16, value);
+        test.program.simd_rows.add(rows.back());
+    }
+
+    const auto value = test.builder.simd.constant(shade::bytecode_type::i64x2, rows[2]);
+    test.builder.simd.shuffle(value, value, rows[3]);
+    test.builder.simd.constant(shade::bytecode_type::i64x2, rows[0]);
+    test.builder.block_ends.return_values();
+
+    shade::unused_data_remover::run(test.program);
+
+    EXPECT_EQ(test.program.simd_rows.rows, (std::vector<std::vector<uint8_t>>{rows[0], rows[2], rows[3]}));
+    EXPECT_EQ(test.function().blocks[0].instructions[0].reference, 1);
+    EXPECT_EQ(test.function().blocks[0].instructions[1].reference, 2);
+    EXPECT_EQ(test.function().blocks[0].instructions[2].reference, 0);
+    EXPECT_EQ(test.find_error(), "");
+}

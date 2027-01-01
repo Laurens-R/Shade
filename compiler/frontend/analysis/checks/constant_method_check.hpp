@@ -80,7 +80,7 @@ namespace shade {
             void report(const constant_call &call, const std::string &message);
 
         public:
-            static constexpr std::array node_types = {ast_node_types::assignment, ast_node_types::function_call, ast_node_types::increment, ast_node_types::loop_foreach};
+            static constexpr std::array node_types = {ast_node_types::assignment, ast_node_types::function_call, ast_node_types::increment, ast_node_types::loop_foreach, ast_node_types::simd_call};
 
             explicit constant_method_check(analysis_context &context);
 

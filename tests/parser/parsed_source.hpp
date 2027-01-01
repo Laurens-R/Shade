@@ -223,6 +223,7 @@ std::string describe_nodes(const size_t node_count, const auto &get_node) {
 /// - `length(a)` becomes `(length a)`, also for `byte_length` and `substring`, and `a ? b : c` becomes `(? a b c)`
 /// - a function that is used as a value becomes its name, without `[]`
 /// - a conversion becomes `i64(a)`, also if it is not written in the source
+/// - `simd_min(a, b)` becomes `simd_min[a b]`, and `simd_shuffle(a, { 1, 0 })` becomes `simd_shuffle[a @1 0]` with its positions
 /// - an enum value becomes `color::red`, with the full path of the enum
 /// - a lambda becomes `(lambda (:= a a))`, with every variable that it captures and the value of it in the surrounding code
 /// - a node that could not be parsed becomes `<error>`
@@ -265,6 +266,15 @@ inline std::string describe_node(const shade::ast_node &node) {
         case ast_node_types::sizeof_statement: return "(sizeof " + (node.measured_type == nullptr ? "<unknown>" : describe_type(*node.measured_type)) + ")";
         case ast_node_types::conditional_expression: return "(? " + arguments() + ")";
         case ast_node_types::array_alloc: return "(new " + describe_type_of(node) + " " + arguments() + ")";
+        case ast_node_types::simd_call: {
+            std::string positions;
+
+            for (const auto position : node.positions) {
+                positions += (positions.empty() ? " @" : " ") + std::to_string(position);
+            }
+
+            return value + "[" + children() + (node.get_argument_node_count() == 0 ? "" : " " + arguments()) + positions + "]";
+        }
         case ast_node_types::subscript: return "(at " + children() + " " + arguments() + ")";
         case ast_node_types::function_call:
             if (node.is_function_value) {

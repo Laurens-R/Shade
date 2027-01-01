@@ -5,13 +5,15 @@
 #include "added_constants.hpp"
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 #include <shared/bytecode/instruction.hpp>
 #include <shared/bytecode/opcode.hpp>
+#include <shared/bytecode/simd_data.hpp>
 
 namespace shade {
-    added_constants::added_constants(bytecode_function &function) : p_function(function) {
+    added_constants::added_constants(bytecode_program &program, bytecode_function &function) : p_program(program), p_function(function) {
     }
 
     register_number added_constants::get(const bytecode_type type, const uint64_t value) {
@@ -29,8 +31,15 @@ namespace shade {
         std::vector<instruction> constants;
 
         for (size_t index = 0; index < p_registers.size(); ++index) {
+            const auto type = static_cast<bytecode_type>(index);
+
             for (const auto &[value, result] : p_registers[index]) {
-                constants.push_back({.fixed_value = value, .result = result, .operation = opcode::constant, .type = static_cast<bytecode_type>(index), .result_count = 1});
+                if (is_simd(type)) {
+                    const auto row = p_program.simd_rows.add(simd_data::create_repeated_row(type, value));
+                    constants.push_back({.result = result, .reference = std::to_underlying(row), .operation = opcode::simd_constant, .type = type, .result_count = 1});
+                } else {
+                    constants.push_back({.fixed_value = value, .result = result, .operation = opcode::constant, .type = type, .result_count = 1});
+                }
             }
         }
 

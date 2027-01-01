@@ -45,6 +45,12 @@ The type checker answers the questions that the parser needs to give every expre
 | `check_byte_length`, `check_substring`, `check_text_position` | Can `byte_length` or `substring` be used for this value, and can this value be the start or count of a `substring`? | [Strings](../language/types/primitive-types.md#strings) |
 | `is_character_literal` | Is this a character literal that has not become a number or a text? | [Types of literals](../language/types/conversions.md#types-of-literals) |
 | `is_character_of_text` | Is this the character `s[i]` of a string, which is a value and not a place? | [Strings](../language/types/primitive-types.md#strings) |
+| `is_simd_element` | Is this an element `v[i]` of a SIMD value, which has no address? | [SIMD](../language/types/simd.md#elements) |
+| `get_known_element_count` | How many elements does this fixed array or SIMD value have? | [SIMD](../language/types/simd.md#elements) |
+| `is_array_calculation` | Is this a calculation with arrays, and not an ordinary array? | [SIMD](../language/types/simd.md#calculating-with-arrays) |
+| `check_array_calculation_place` | The error for a calculation with arrays in a place where it is not allowed | [SIMD](../language/types/simd.md#calculating-with-arrays) |
+| `get_calculated_element_count` | How many elements does this array or calculation with arrays give, if the types contain that? | [SIMD](../language/types/simd.md#calculating-with-arrays) |
+| `contains_simd` | Is there a SIMD type somewhere in this type, so that the host and C cannot use it? | [SIMD](../language/types/simd.md) |
 | `get_increment_type` | Can `++` or `--` change this value, and which type does that give? | [Increment and decrement](../language/expressions.md#increment-and-decrement) |
 | `get_measured_type` | Of which type does `sizeof` give the size for this value? | [Size of a type](../language/expressions.md#size-of-a-type) |
 | `get_conditional_type` | Which type does a `? :` with these branches have? | [Conditional expression](../language/expressions.md#conditional-expression) |
@@ -434,7 +440,7 @@ A `char` follows the rules of an [enum](#enums) for operators and explicit conve
 | `is_constant` | Whether the compiler can calculate the value of a node: a literal, a `sizeof` of a type without a generic parameter, or a calculation with only these. The size of a `ref`, `ptr`, function or dynamic array never depends on a generic parameter, so `sizeof(ref T)` is a constant as well. An `enum_value`, and an explicit `conversion` of an integer constant to an integer type, a `char` or an enum, such as `i32(color::blue)`, `u8(300)` or `char(233)`, are constants as well. So is that of a character literal or a constant `char` to an integer type or a `char`, such as `i32('a')`. The automatic conversion of a constant number or `bool` to a floating-point type is one too, as in `n * 0.5`. An explicit conversion from or to a floating-point type is not, because the language does not call it a [constant expression](../language/variables.md#constants). A `variable_reference` with `constant_value` is a constant as well, see [Constants](parser/constants.md#calculating). |
 | `evaluate_conversion` | The value after an explicit conversion to an integer type, as the bits of that type: the value is calculated in its own type, or in `i64` for a literal without one, and keeps its lowest bits. An `enum_value` gives the value of its name, and a `char` its code point. A conversion to a `char` looks at all bits of the number, and gives U+FFFD if it is no character. |
 | `get_next_value`, `get_integer_type` | The value after another one in an integer type, for the names of an enum without a value. The integer type in which a type is calculated: its own, or that of an enum. |
-| `evaluate_bits` | The value of an integer constant in a given integer type, as a `uint64_t` with the bits of that type. Used for the values of an [enum](parser/enums.md#names-and-values), because a `u64` does not fit in an `i64`. |
+| `evaluate_bits` | The value of a constant in a given number type, as a `uint64_t` with the bits of that type. Used for the values of an [enum](parser/enums.md#names-and-values), because a `u64` does not fit in an `i64`. |
 | `is_generic_constant` | The same, but a `sizeof` can depend on a generic parameter: the value is known as soon as the generic arguments are. Both use one function, so they always have the same rules. |
 | `is_generic_size` | Whether `is_generic_constant` is true and `is_constant` is not, for an integer. Only such a value can be kept as the [size of an array](parser/type-expressions.md#sizes-with-a-generic-parameter). |
 | `for_each_size` | Calls a function for every `sizeof` in a constant expression |
@@ -529,13 +535,13 @@ Steps 4 to 7 of [Choosing a function](#choosing-a-function) are then used with t
 
 ## Types of external functions
 
-`check_external_type` receives the type and whether it is a return type. It is only used for `@external_c`: a function with `@external_host` can use every type, as a function in Shade. An `owned ref`, an `owned` array and a function type are not allowed. An array and a `string` are not allowed as a return type, also not with `ref`. An array of which an element is a `ref`, a `string`, a dynamic array or a function is not allowed as a parameter. A struct that [cannot be copied](../language/structs.md#copying-and-moving) is not allowed by value. The other properties of its fields are not checked: whether a struct matches its counterpart cannot be checked.
+`check_external_type` receives the type and whether it is a return type. A type with a [SIMD value](../language/types/simd.md) in it is never allowed, also not behind a `ref`, in a field or in a function type. That is the only rule for `@external_host`, which can use every other type, as a function in Shade. The rest is only for `@external_c`. An `owned ref`, an `owned` array and a function type are not allowed. An array and a `string` are not allowed as a return type, also not with `ref`. An array of which an element is a `ref`, a `string`, a dynamic array or a function is not allowed as a parameter. A struct that [cannot be copied](../language/structs.md#copying-and-moving) is not allowed by value. The other properties of its fields are not checked: whether a struct matches its counterpart cannot be checked.
 
 `get_variable_argument_type` receives the node of an argument for [`...`](../language/functions.md#variable-arguments), and gives the type that C receives. A literal gets its default type first. An `f32` gives `f64`, and a `bool` and an integer smaller than 32 bits give `i32`. An enum follows the rule for its integer type. A `ref` gives the type that it refers to, and an owned variable the type without its owner. A temporary owned value and a move of an owned value keep the owner, so that they are an error. Every other type stays the same, and must be allowed by `check_external_type` as a parameter. `null` and `ptr(...)` give a `ptr` without a type.
 
 ## Generic code
 
-In a [template](parser/struct-instances.md#instances-of-generic-structs), the answer can depend on a generic parameter. The `reason` is then `depends_on_generic`, which the caller does not log. The node keeps an empty type, and so does an expression that uses it, except for an operator that always gives a `bool`. If the parameter makes no difference to the answer, the question is answered normally.
+In a [template](parser/struct-instances.md#instances-of-generic-structs), the answer can depend on a generic parameter. The `reason` is then `depends_on_generic`, which the caller does not log. The node keeps an empty type, and so does an expression that uses it, except for an operator that always gives a `bool`. That is not so for a comparison of a `T` with another `T` or with a number: if `T` is a SIMD type, the result is a [mask](../language/types/simd.md#comparisons-and-masks). `:==`, `!==`, and a comparison with `null`, a `string` or a `bool` do always give one. If the parameter makes no difference to the answer, the question is answered normally.
 
 When the body is parsed again for an instance, all types are known. The type checker does not know whether it is working on an instance.
 
@@ -552,6 +558,8 @@ The expression parser asks for the type of a node as soon as that node is comple
 | `type_checker` | All type rules |
 | `type_error` | The reason and the node of an error |
 | `operation_types` | The types of the operands and the result of an operator |
+| `simd_rules`, `simd_elements` | The tables for SIMD types, only for `type_checker` and `simd_function_table` |
+| `simd_call_types` | The types of the values and the result of a built-in function for SIMD values |
 | `chosen_function` | The function that a call refers to, and its generic arguments |
 | `constant_evaluator` | The value of a constant expression |
 | `value_converter` | Adds an automatic conversion to the AST, see [Conversions](#conversions) |

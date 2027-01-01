@@ -36,19 +36,23 @@ namespace shade {
             const auto block = static_cast<uint32_t>(index);
 
             for (const auto &instruction : p_function.blocks[get_index(ordered_blocks[index])].instructions) {
-                const auto [first, count] = uses.get_used_parts(instruction);
+                const auto [first, count, element] = uses.get_used_parts(instruction);
+                //the other elements keep their value
+                const bool is_read = instruction.operation == opcode::load || element.has_value();
 
                 for (size_t part = first; part < first + count; ++part) {
                     if (last_writing_blocks[part] == block) {
                         continue;
                     }
 
+                    if (is_read && last_reading_blocks[part] != block) {
+                        p_reading_blocks.add(part, block);
+                        last_reading_blocks[part] = block;
+                    }
+
                     if (instruction.operation != opcode::load) {
                         p_writing_blocks.add(part, block);
                         last_writing_blocks[part] = block;
-                    } else if (last_reading_blocks[part] != block) {
-                        p_reading_blocks.add(part, block);
-                        last_reading_blocks[part] = block;
                     }
                 }
             }

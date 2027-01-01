@@ -12,6 +12,7 @@
 #include "../../compiler_exception.hpp"
 #include "../../lexer/language_token.hpp"
 #include "../../meta/source_position.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../assignments/array_copy_emitter.hpp"
 #include "../calls/function_call_emitter.hpp"
@@ -21,6 +22,7 @@
 #include "../expressions/moved_value_emitter.hpp"
 #include "../function_context.hpp"
 #include "../reference_emitter.hpp"
+#include "../simd/array_calculation_emitter.hpp"
 #include "../texts/emitted_text.hpp"
 #include "../texts/share_function_emitter.hpp"
 #include "../texts/text_emitter.hpp"
@@ -48,6 +50,10 @@ namespace shade {
     }
 
     void first_value_emitter::emit_in_memory(const ast_node &node, const type_expression &type, const register_number address) {
+        if (type_checker::is_array_calculation(node)) {
+            return array_calculation_emitter(p_context).emit_first_value(node, type, address);
+        }
+
         if (node.related_type_expression->is_dynamic_array()) {
             return array_copy_emitter(p_context).emit_first_value(node, type, address);
         }

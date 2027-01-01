@@ -13,6 +13,7 @@
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>
 #include <shared/bytecode/runtime_function.hpp>
+#include <shared/bytecode/simd_shape.hpp>
 #include <tests/bytecode/built_function.hpp>
 
 using shade::bytecode_type;
@@ -101,6 +102,52 @@ TEST(slot_uses, parts_that_overlap) {
             test.builder.memory.clear_memory(slot, test.builder.constants.integer(bytecode_type::i64, cleared_size));
         }).empty());
     }
+}
+
+TEST(slot_uses, elements_of_a_simd_value) {
+    for (const auto type : {bytecode_type::i8x16, bytecode_type::i16x8, bytecode_type::i32x4, bytecode_type::i64x2, bytecode_type::f32x4, bytecode_type::f64x2}) {
+        const auto shape = shade::get_simd_shape(type);
+        const size_t last_offset = shape.size - shade::get_size(shape.element);
+
+        for (const uint64_t offset : {size_t{0}, last_offset}) {
+            EXPECT_EQ(find_parts([&](built_function &test, const register_number slot) {
+                test.builder.memory.load(shape.element, slot, offset);
+                test.builder.memory.load(type, slot);
+            }), (std::vector<slot_part>{{0, 0, type}}));
+        }
+    }
+
+    //without a use of the complete value, each one is a part of its own
+    EXPECT_EQ(find_parts([](built_function &test, const register_number slot) {
+        test.builder.memory.load(bytecode_type::i32, slot, 4);
+        test.builder.memory.load(bytecode_type::i32, slot, 12);
+    }), (std::vector<slot_part>{{0, 4, bytecode_type::i32}, {0, 12, bytecode_type::i32}}));
+}
+
+TEST(slot_uses, other_places_in_a_simd_value) {
+    const auto find_parts_with = [](const bytecode_type type, const uint64_t offset) {
+        return find_parts([&](built_function &test, const register_number slot) {
+            test.builder.memory.load(bytecode_type::i32x4, slot);
+            test.builder.memory.load(type, slot, offset);
+        });
+    };
+
+    EXPECT_TRUE(find_parts_with(bytecode_type::i32, 2).empty());
+    EXPECT_TRUE(find_parts_with(bytecode_type::f32, 4).empty());
+    EXPECT_TRUE(find_parts_with(bytecode_type::i16, 4).empty());
+    EXPECT_TRUE(find_parts_with(bytecode_type::i64, 8).empty());
+    EXPECT_TRUE(find_parts_with(bytecode_type::f32x4, 0).empty());
+
+    EXPECT_TRUE(find_parts([](built_function &test, const register_number slot) {
+        test.builder.memory.load(bytecode_type::i32x4, slot);
+        test.builder.memory.clear_memory(slot, test.builder.constants.integer(bytecode_type::i64, 4));
+    }).empty());
+
+    //an index that is not known
+    EXPECT_TRUE(find_parts([](built_function &test, const register_number slot) {
+        test.builder.memory.load(bytecode_type::i32x4, slot);
+        test.builder.memory.load(bytecode_type::i32, test.builder.constants.element_address(slot, test.parameter(0), 4));
+    }).empty());
 }
 
 //this can only be in code after a check that always fails

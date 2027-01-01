@@ -19,7 +19,7 @@ from modules import Module, make_enum, make_function, make_record
 FOLDER = pathlib.Path(__file__).resolve().parent.parent
 
 # In this order: every part can use the modules of the parts before it.
-WRITTEN_PARTS = ['foundation', 'foundation_tests', 'languages_and_ledgers', 'scheduler_and_lifetimes', 'oddities', 'program_state_and_c', 'rarities']
+WRITTEN_PARTS = ['foundation', 'foundation_tests', 'languages_and_ledgers', 'scheduler_and_lifetimes', 'oddities', 'program_state_and_c', 'rarities', 'simd']
 
 # Some checks in the written parts are in a function or loop that runs more than once. This is how many more of them run than there are in the text.
 REPEATED_CHECKS = 49
@@ -189,7 +189,7 @@ def main():
     by_name = {family.__name__: family for family in families.COMMENTS}
     parser = argparse.ArgumentParser(description='Writes the large program that tests the compiler and the runtime.')
     parser.add_argument('--seed', type=int, default=5, help='another number gives another program')
-    parser.add_argument('--modules', type=int, default=52, help='at most %d' % len(MODULE_NAMES))
+    parser.add_argument('--modules', type=int, default=54, help='at most %d' % len(MODULE_NAMES))
     parser.add_argument('--only', choices=sorted(by_name), help='puts only this family in the modules, to try a new one')
     parser.add_argument('--output', type=pathlib.Path, default=FOLDER.parent / 'large_program.shade')
     options = parser.parse_args()

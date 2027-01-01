@@ -19,7 +19,7 @@
 #include "../register_definitions.hpp"
 
 namespace shade {
-    /// A place in a slot that is always read and written as a whole.
+    /// A place in a slot that is always read and written as a whole. Only of a SIMD value, an element can also be used separately.
     struct slot_part {
         size_t slot = 0;
         uint64_t offset = 0;
@@ -28,6 +28,9 @@ namespace shade {
         [[nodiscard]] uint64_t get_end() const {
             return offset + get_size(type);
         }
+
+        /// The index of the element at this offset in the slot. Empty if the part has no element with this type there.
+        [[nodiscard]] std::optional<uint32_t> find_element(uint64_t element_offset, bytecode_type element_type) const;
 
         auto operator<=>(const slot_part &) const = default;
     };
@@ -62,6 +65,9 @@ namespace shade {
 
             void find_reachable_slots();
 
+            /// An element of a SIMD value is no part of its own if there is a part with the complete value.
+            void remove_elements();
+
             /// Also keeps the slots of which two parts overlap, or of which a part is only partly cleared.
             void find_parts();
 
@@ -75,6 +81,8 @@ namespace shade {
             struct part_range {
                 size_t first = 0;
                 size_t count = 0;
+                /// The index of the element if the `load` or `store` only uses one element of a SIMD value.
+                std::optional<uint32_t> element;
             };
 
             [[nodiscard]] part_range get_used_parts(const instruction &instruction) const;

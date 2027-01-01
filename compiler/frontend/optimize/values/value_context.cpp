@@ -4,12 +4,14 @@
 
 #include "value_context.hpp"
 
+#include <utility>
 #include <vector>
 
 #include <shared/bytecode/opcode.hpp>
+#include <shared/bytecode/simd_data.hpp>
 
 namespace shade {
-    value_context::value_context(const bytecode_program &program, bytecode_function &function, const size_t room) : p_program(program), p_function(function), p_definitions(function), p_replacements(function.register_types.size()), p_constants(function), p_room(room) {
+    value_context::value_context(bytecode_program &program, bytecode_function &function, const size_t room) : p_program(program), p_function(function), p_definitions(function), p_replacements(function.register_types.size()), p_constants(program, function), p_room(room) {
     }
 
     const bytecode_program &value_context::get_program() const {
@@ -50,6 +52,11 @@ namespace shade {
 
     void value_context::make_constant(instruction &instruction, const bytecode_type type, const uint64_t value) const {
         instruction = {.fixed_value = value, .result = instruction.result, .operation = opcode::constant, .type = type, .result_count = 1};
+    }
+
+    void value_context::make_repeated_constant(instruction &instruction, const bytecode_type type, const uint64_t value) const {
+        const auto row = p_program.simd_rows.add(simd_data::create_repeated_row(type, value));
+        instruction = {.result = instruction.result, .reference = std::to_underlying(row), .operation = opcode::simd_constant, .type = type, .result_count = 1};
     }
 
     void value_context::replace_result(const instruction &instruction, const register_number value) {

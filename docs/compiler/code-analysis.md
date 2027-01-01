@@ -100,7 +100,7 @@ The type and the operator depend on the place:
 | exit code | `i32` | `=` |
 | variable of a `foreach` | the type of the variable | `=` or `:=`, see [foreach](parser/bodies.md#foreach) |
 | captured variable of a lambda | the type of the field | as in the AST |
-| value that goes nowhere, such as a statement or an operand | none | none |
+| value that goes nowhere, such as a statement or an operand. An operand of a [calculation with arrays](parser/simd.md#calculating-with-arrays) has a place of its own, `array_operand`. | none | none |
 
 The checks for a `value_use` run in a fixed order. The first one that reports an error stops the others for that value, so that `i32 a = null;` gives one error and not two. `on_value_use` returns whether it reported one.
 
@@ -154,7 +154,7 @@ A `variable_use` contains the action and the node. The node has the [identity](p
 | `released_object_check` | Use of a released object, only for the value after [`return`](../language/structs.md#using-a-released-object) | value |
 | `module_variable_check` | Function uses a variable without a value, if it is certain | flow, node, variable, program |
 | `macro_circle_check` | Macro calls itself | node, value, program |
-| `array_calculation_check`, added for [SIMD](parser/simd.md#calculating-with-arrays) | Calculation with arrays in another place | node |
+| `array_calculation_check`, added for [SIMD](parser/simd.md#calculating-with-arrays) | Calculation with arrays in another place. It runs before `null_value_check`. A branch of a `? :` is no use of a value, so that needs the node. | value, node |
 | `constant_method_check` | Method changes a `const` | node, value, variable, program |
 
 The checks for a value are in the order in which they run.
@@ -348,6 +348,7 @@ A method changes its struct in its own body if one of these is `this` or a part 
 |---|---|
 | `on_variable_use`: a field is assigned | The field. The first value of something new is not such a use, so a field in an initializer list does not count. |
 | `on_node`: an assignment, a compound operator, `++` or `--` | The target, if it is not only the name of a variable. For `:=` and `<-`, the reference itself is a part too, as in `check_target`: `is_stored_in_this` tells this. |
+| `on_node`: a `simd_store` | The array that it writes to, if that is a fixed one. The elements behind a `T[]` or `ptr` are no part of the struct. |
 | `on_value_use` with `<-` | The value that is moved, also in a branch of a `? :` |
 | `on_value_use` with a type that is a `ref`, `ptr` or `T[]` without `const` | The value, also in a branch of a `? :`, and the array in a `ptr(...)`. A string in a `ptr(...)` always gives a `const`. For a `ptr ptr`, a field with a `ptr` is a part as well. |
 | `on_node`: a `foreach` | An element of the array, in the same way, if the variable is a `ref` or `ptr` without `const`. The element in the `value_use` does not show what it belongs to. |
@@ -428,9 +429,9 @@ If a value needs an automatic conversion, the AST must get a `conversion` node, 
 - The facts are bits in one array, which is reused for every function.
 - Shared information, such as the variable and the required type, is determined once by the walker.
 
-The [`benchmark` project](benchmarks.md) must confirm this, with the same large source:
+The [`benchmark` project](benchmarks.md) shows whether this is still the case, with the same large source:
 
-| Measurement | Limit | Measured on 2026-12-23 |
+| Measurement | Guideline | Measured on 2026-12-23 |
 |---|---|---|
 | all checks in one walk, compared with a separate walk for each check | at most half the time | 34% to 35% |
 | all checks in one walk, compared with a walk without checks | at most 8 times as long | 6.4 to 6.6 times |
@@ -439,7 +440,7 @@ The [`benchmark` project](benchmarks.md) must confirm this, with the same large 
 
 - The source is generated: about 50,000 lines without errors, with structs, methods, loops, lambdas, generics and calls.
 - It is measured in a release build. The benchmark only shows numbers and never fails, because timings differ for each computer.
-- What to do if a limit is exceeded is in [Benchmarks](benchmarks.md#when-a-limit-is-exceeded). The limits are relative, so they can be compared between computers.
+- The numbers are [guidelines](benchmarks.md#guidelines), and no strict limits. They are relative, so they can be compared between computers.
 
 ## Tests
 

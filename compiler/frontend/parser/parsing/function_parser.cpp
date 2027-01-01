@@ -145,11 +145,11 @@ namespace shade {
     }
 
     bool function_parser::check_external_type(const std::vector<language_token> &tokens, const type_expression &type, const bool is_return_type, const function_definition &func, compile_context &context) {
-        if (!type.is_valid || !func.is_implemented_in_c()) {
+        if (!type.is_valid || !func.is_external) {
             return true;
         }
 
-        const auto result = type_checker::check_external_type(type, is_return_type);
+        const auto result = type_checker::check_external_type(type, is_return_type, func.is_implemented_in_c());
 
         if (!result) {
             const auto &token = tokens[type.token_index_from];

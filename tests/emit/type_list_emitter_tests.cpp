@@ -57,3 +57,26 @@ TEST(type_list_emitter, only_instances_of_a_generic_struct) {
     EXPECT_TRUE(std::ranges::contains(paths, "box<u8>"));
     EXPECT_TRUE(std::ranges::contains(paths, "box<box<u8>>"));
 }
+
+//the host cannot use any of these
+TEST(type_list_emitter, types_with_a_simd_value_are_left_out) {
+    const emitted_source source(R"(
+struct particle { simd128<f32> place; }
+struct group { particle[2] particles; }
+struct node { ref node next; const ref particle value; }
+struct plain { ref plain next; i32 value; }
+struct callback { ref func(simd128<i32>) call; }
+
+func with_simd(simd128<f32> v) { }
+func with_array(simd128<f32>[] v) { }
+func with_struct(ref particle p) { }
+func with_function(ref func() -> simd128<f32> f) { }
+func with_result() -> simd128<i32> { return simd128<i32>(); }
+func number() -> i32 { return 1; }
+)");
+    ASSERT_EQ(source.program.structs.size(), 1);
+    EXPECT_EQ(source.program.structs.front().path, "plain");
+    ASSERT_EQ(source.program.callable_functions.size(), 1);
+    EXPECT_EQ(source.program.callable_functions.front().declaration.path, "number");
+    EXPECT_TRUE(source.program.function_types.empty());
+}

@@ -31,7 +31,6 @@ namespace shade {
             /// If the elements must be released, the target has become their owner, so only the memory of the array that contained them is left.
             void release_source(const ast_node &value, const type_expression &element_type, const emitted_array &source);
 
-            void check_lengths(const emitted_array &target, const emitted_array &source, const source_position &position);
             /// Copies a `T[]` to memory that has no value yet. The elements are not shared.
             void write_elements(const type_expression &type, register_number address, const emitted_array &source, const source_position &position);
             void copy_elements(const type_expression &element_type, const emitted_array &target, const emitted_array &source);
@@ -47,6 +46,9 @@ namespace shade {
 
             /// Whether the elements are only made for this copy, so that the target becomes their owner. Otherwise, they are used by something else too, so the target shares their texts.
             [[nodiscard]] static bool has_new_elements(const ast_node &value);
+
+            /// Reports a runtime error if the arrays do not have the same number of elements.
+            void check_lengths(const emitted_array &target, const emitted_array &source, const source_position &position);
 
             /// The assignment is a `=`.
             void emit(const ast_node &assignment);

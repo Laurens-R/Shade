@@ -31,6 +31,9 @@
 #include "expressions/reference_comparison_emitter.hpp"
 #include "expressions/stored_value_emitter.hpp"
 #include "function_context.hpp"
+#include "simd/simd_call_emitter.hpp"
+#include "simd/simd_element_emitter.hpp"
+#include "simd/simd_list_emitter.hpp"
 #include "texts/character_emitter.hpp"
 #include "texts/emitted_text.hpp"
 #include "texts/text_emitter.hpp"
@@ -89,6 +92,10 @@ namespace shade {
     }
 
     emitted_value expression_emitter::emit(const ast_node &node) {
+        if (const auto known_value = p_context.known_values.find(&node); known_value != p_context.known_values.end()) {
+            return {.value = known_value->second, .size = std::nullopt};
+        }
+
         if (node.related_type_expression != nullptr && type_translator::is_text(node.related_type_expression->get_underlying_type())) {
             const auto text = text_emitter(p_context).emit_read(node);
 
@@ -103,6 +110,11 @@ namespace shade {
 
         switch (node.type) {
             case ast_node_types::array_list:
+                if (!is_in_memory(node)) {
+                    return {.value = simd_list_emitter(p_context).emit(node), .size = std::nullopt};
+                }
+
+                return {.value = p_context.places.emit(node), .size = std::nullopt};
             case ast_node_types::initializer_list: return {.value = p_context.places.emit(node), .size = std::nullopt};
             case ast_node_types::constant_value:
             case ast_node_types::sizeof_statement: return {.value = literal_emitter(p_context).emit(node), .size = std::nullopt};
@@ -120,9 +132,14 @@ namespace shade {
             case ast_node_types::operation: return emit_operation(node);
             case ast_node_types::length_of_statement: return {.value = length_emitter(p_context).emit(node), .size = std::nullopt};
             case ast_node_types::byte_length: return {.value = character_emitter(p_context).emit_byte_length(node), .size = std::nullopt};
+            case ast_node_types::simd_call: return {.value = simd_call_emitter(p_context).emit(node), .size = std::nullopt};
             case ast_node_types::subscript:
                 if (type_checker::is_character_of_text(node)) {
                     return {.value = character_emitter(p_context).emit(node), .size = std::nullopt};
+                }
+
+                if (type_checker::is_simd_element(node)) {
+                    return {.value = simd_element_emitter(p_context).emit(node), .size = std::nullopt};
                 }
 
                 return {.value = stored_value_emitter(p_context).emit(node), .size = std::nullopt};

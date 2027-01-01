@@ -62,7 +62,7 @@ namespace shade {
         p_call_replacer.run(number, get_room());
         check_pass(p_program, function, "call_replacer");
         update_size(function);
-        slot_remover::run(function, get_room().get_smallest());
+        slot_remover::run(p_program, function, get_room().get_smallest());
         check_pass(p_program, function, "slot_remover");
         update_size(function);
         value_simplifier::run(p_program, function, get_room().get_smallest());

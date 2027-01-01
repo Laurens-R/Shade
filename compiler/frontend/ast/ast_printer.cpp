@@ -69,6 +69,7 @@ namespace shade {
                 case ast_node_types::null_value: return "null_value";
                 case ast_node_types::operation: return "operation";
                 case ast_node_types::return_statement: return "return_statement";
+                case ast_node_types::simd_call: return "simd_call";
                 case ast_node_types::sizeof_statement: return "sizeof_statement";
                 case ast_node_types::subscript: return "subscript";
                 case ast_node_types::substring: return "substring";
@@ -189,6 +190,14 @@ namespace shade {
 
         if (node.measured_type != nullptr) {
             text += ", measures " + get_declared_type(*node.measured_type);
+        }
+
+        if (!node.positions.empty()) {
+            text += ", positions";
+
+            for (const auto position : node.positions) {
+                text += std::format(" {}", position);
+            }
         }
 
         if (node.node_state == ast_node_state::compiler_error) {

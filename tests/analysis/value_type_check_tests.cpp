@@ -122,6 +122,28 @@ TEST(value_type_check, generic_code) {
     expect_analysis_errors("struct pair<A, B> { A a; B b; constructor(A x, B y) { a <- x; b <- y; } func first() -> A { return a; } } func make<T>(T v) -> pair<T, i32> { return pair<T, i32>(v, 1); }\nfunc g() { pair<string, i32> p = make(\"x\"); string s = p.first(); pair<i32, string> q = pair<i32, string>(1, \"y\"); }", "");
 }
 
+//see /docs/language/types/simd.md#creating-a-value and /docs/language/types/simd.md#comparisons-and-masks
+TEST(value_type_check, simd_values) {
+    const std::string start = "func g(simd128<f32> v) { } func h(simd128<f32> a, simd128<i32> b, simd128<u32> m, simd256<f32> w, i32 n, f64 d) {\n";
+    const auto get_number_error = [](const std::string &position, const std::string &type) { return position + " A number is only converted to a `" + type + "` automatically if it is an operand. Write `" + type + "(...)`.\n"; };
+    const std::string mask_error = " A `simd128<u32>` is not a `bool`. Use `simd_any(...)` or `simd_all(...)` for a mask.\n";
+
+    expect_analysis_errors(start + "simd128<i32> v = 5; }", get_number_error("2:18", "simd128<i32>"));
+    expect_analysis_errors(start + "a = n; }", get_number_error("2:5", "simd128<f32>"));
+    expect_analysis_errors(start + "g(1); }", get_number_error("2:3", "simd128<f32>"));
+    expect_analysis_errors(start + "a = b; }", get_conversion_error("2:5", "simd128<i32>", "simd128<f32>"));
+    expect_analysis_errors(start + "a = w; }", get_conversion_error("2:5", "simd256<f32>", "simd128<f32>"));
+    expect_analysis_errors(start + "n = b; }", get_conversion_error("2:5", "simd128<i32>", "i32"));
+    expect_analysis_errors(start + "bool x = m; }", "2:10" + mask_error);
+    expect_analysis_errors(start + "b = { n, 1, 2, m }; }", get_conversion_error("2:16", "simd128<u32>", "i32"));
+    expect_analysis_errors(start + "a = { n, 1, 2, 3 }; simd128<f32> v = a; g({ 1, 2, 3, 4 }); g(simd128<f32>(n)); var x = a < 2; x = m; simd128<f32>[2] l = { a, { 1, 2, 3, 4 } }; l[n] = a * d; b = { n, 1, 2, d }; }", "");
+    expect_analysis_errors("func f(simd128<f32> a = { 1, 2, 3, 4 }, simd128<f32> b = simd128<f32>(2), simd256<i8> c = simd256<i8>()) { } struct s { simd128<i32> v = { 1, 2, 3, 4 }; } func g() { f(); s v; }", "");
+}
+
+TEST(value_type_check, damaged_simd_source) {
+    expect_no_crash_if_damaged("func f<T>(simd128<T> a, T[] b, u64 i) -> T { a = { 1, 2, 3, 4 }; simd_store(b, i, simd_load<simd128<T>>(b, 1) * 2); a[1] = simd_sum(simd_shuffle(a, { 3, 2, 1, 0 })); return simd_select(a < 1, a, -a)[0]; } func g(simd128<f32> a, f32[] b) { f(a, b, 1); }");
+}
+
 TEST(value_type_check, damaged_source) {
     expect_no_crash_if_damaged("struct s { i32 x = 1; } func use(i64 a) -> i32 { return 1; } func f(i32 i, i32[] h) -> string { i64 a = i; use(i); s p = { x = 2 }; foreach (i64 x in h) { } if (i) { exit 1; } return i; }");
 }

@@ -29,6 +29,8 @@ namespace shade {
                 return "Several structs with this name fit this list equally well.";
             case type_error_reason::argument_not_moved:
                 return cstring(std::format("A `{}` becomes the owner of this value, so it must be moved. Write `<-` before it.", type));
+            case type_error_reason::array_calculation_place:
+                return "The result of a calculation with arrays needs an array that exists. It can only be the complete value of `=` or a compound operator.";
             case type_error_reason::array_has_no_members:
                 return "An array has no members.";
             case type_error_reason::array_needs_move_operator:
@@ -67,6 +69,8 @@ namespace shade {
                 return cstring(std::format("This text is known during compilation, and is longer than the maximum of {} bytes.", limits::maximum_constant_text_length));
             case type_error_reason::conversion_not_possible:
                 return cstring(std::format("A value of the type `{}` cannot be converted to `{}` automatically.", type, other_type));
+            case type_error_reason::different_element_counts:
+                return cstring(std::format("The arrays in a calculation must have the same number of elements, and {} is not {}.", other_type, type));
             case type_error_reason::division_by_zero:
                 return "Division by zero.";
             case type_error_reason::elements_for_other_type:
@@ -201,6 +205,36 @@ namespace shade {
                 return cstring(std::format("The field `{}` is in this list more than once.", type));
             case type_error_reason::result_has_no_members:
                 return "This function does not return a value, so there are no members.";
+            case type_error_reason::simd_as_condition:
+                return cstring(std::format("A `{}` is not a `bool`. Use `simd_any(...)` or `simd_all(...)` for a mask.", type));
+            case type_error_reason::simd_cast_size:
+                return cstring(std::format("`simd_cast` gives the same bits, and a `{}` and a `{}` do not have the same size.", type, other_type));
+            case type_error_reason::simd_element_referenced:
+                return cstring(std::format("An element of a SIMD value has no address, so a `{}` cannot refer to it. Copy it to a variable first.", type));
+            case type_error_reason::simd_exchanged:
+                return cstring(std::format("There is a SIMD value in the type `{}`, so it cannot be exchanged with C or the host.", type));
+            case type_error_reason::simd_function_elements:
+                return cstring(std::format("`{}` cannot be used with the type `{}`.", type, other_type));
+            case type_error_reason::simd_invalid_element:
+                return cstring(std::format("The elements of a `{}` must have an integer or floating-point type without modifiers, and `{}` is not one.", type, other_type));
+            case type_error_reason::simd_mask:
+                return cstring(std::format("The mask must be a `{}`, and a `{}` is not one.", type, other_type));
+            case type_error_reason::simd_number:
+                return cstring(std::format("A number is only converted to a `{0}` automatically if it is an operand. Write `{0}(...)`.", type));
+            case type_error_reason::simd_number_rounded:
+                return cstring(std::format("A `{}` would be rounded for the elements of a `{}`. Use an integer.", type, other_type));
+            case type_error_reason::simd_place:
+                return cstring(std::format("The first value of `{}` must be an array of `{}`, or a `ptr` to one.", type, other_type));
+            case type_error_reason::simd_position:
+                return cstring(std::format("Each position must be an integer from 0 to {} that is known during compilation.", type));
+            case type_error_reason::simd_position_count:
+                return cstring(std::format("The number of positions is {}, but the result has {} elements.", type, other_type));
+            case type_error_reason::simd_result_type:
+                return cstring(std::format("`{0}` needs one SIMD type without modifiers between `<` and `>`, such as `{0}<simd128<f32>>(...)`.", type));
+            case type_error_reason::simd_shift:
+                return cstring(std::format("The number of positions of a shift must be one integer, and a `{}` is not one.", type));
+            case type_error_reason::simd_value_expected:
+                return cstring(std::format("`{}` needs a SIMD value, and a `{}` is not one.", type, other_type));
             case type_error_reason::target_without_address:
                 return cstring(std::format("The address of a `{}` cannot change. Use `=` to change the value.", type));
             case type_error_reason::temporary_reference:

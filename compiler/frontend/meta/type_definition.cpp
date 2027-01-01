@@ -16,6 +16,7 @@
 
 #include "function_kind.hpp"
 #include "module_definition.hpp"
+#include "simd_type.hpp"
 
 namespace shade {
     bool type_definition::is_template() const {
@@ -48,6 +49,8 @@ namespace shade {
                     return sizeof(uint64_t);
                 case primitive_types::string:
                     return address_with_length_size;
+                case primitive_types::simd:
+                    return simd_type::get_size(*this);
                 case primitive_types::nothing:
                 case primitive_types::unknown:
                 default:
@@ -81,6 +84,10 @@ namespace shade {
     size_t type_definition::get_alignment() const {
         if (is_primitive && primitive_type == primitive_types::string) {
             return address_size;
+        }
+
+        if (is_primitive && primitive_type == primitive_types::simd) {
+            return simd_type::alignment;
         }
 
         if (p_known_layout) {
@@ -296,6 +303,8 @@ namespace shade {
         type_definition instance;
         instance.generic_type = this;
         instance.generic_arguments = arguments;
+        instance.is_primitive = is_primitive;
+        instance.primitive_type = primitive_type;
         instance.is_struct = is_struct;
         instance.is_private = is_private;
         instance.attributes = attributes;
@@ -382,6 +391,19 @@ namespace shade {
         result.name = typemap[primitive_type];
         result.module_path = path_utils::get_global_path() + cstring::empty();
         result.full_path = result.name;
+
+        return result;
+    }
+
+    type_definition type_definition::create_generic_simd_type(const cstring &name) {
+        type_definition result;
+
+        result.is_primitive = true;
+        result.primitive_type = primitive_types::simd;
+        result.name = name;
+        result.full_path = name;
+        result.generic_parameter_count = 1;
+        result.set_generic_parameters({std::make_shared<type_definition>(create_generic_parameter("T"))});
 
         return result;
     }

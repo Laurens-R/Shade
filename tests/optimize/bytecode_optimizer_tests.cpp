@@ -96,3 +96,103 @@ TEST(bytecode_optimizer, only_in_a_release_build) {
 
     EXPECT_LT(count_instructions(false), count_instructions(true));
 }
+
+TEST(bytecode_optimizer, simd_value_of_which_elements_are_assigned) {
+    EXPECT_EQ(optimize("func test(i32 x) -> i32 { simd128<i32> v = simd128<i32>(x); v[1] = 5; v[3] += x; return simd_sum(v); }", "test"), R"(
+
+  block 0 (%0: i32):
+    %1 = simd_splat i32x4 %0
+    %2 = constant i32 5
+    %3 = simd_insert i32x4 %1, 1, %2
+    %4 = simd_extract i32x4 %3, 3
+    %5 = add i32 %4, %0
+    %6 = simd_insert i32x4 %3, 3, %5
+    %7 = simd_sum i32x4 %6
+    return %7
+)");
+}
+
+//an element with another index is read from a slot that only exists for that
+TEST(bytecode_optimizer, simd_value_of_which_any_element_is_read) {
+    EXPECT_EQ(optimize("func test(i32 x, i64 i) -> i32 { simd128<i32> v = simd128<i32>(x);\nv[1] = 5; return v[i]; }", "test"), R"(
+  slot 0: size 16, alignment 16
+
+  block 0 (%0: i32, %1: i64):
+    %2 = simd_splat i32x4 %0
+    %3 = constant i32 5
+    %4 = simd_insert i32x4 %2, 1, %3
+    %5 = constant i64 4
+    check_bounds %1, %5 at 0:2
+    %6 = slot_address 0
+    store i32x4 %6, 0, %4
+    %7 = element_address %6, %1, 4
+    %8 = load i32 %7, 0
+    return %8
+)");
+}
+
+TEST(bytecode_optimizer, simd_value_with_a_reference_stays_on_the_stack) {
+    //a function that calls itself is not put at the place of its call
+    const auto text = optimize("func other(ref simd128<i32> v) { if (v[0] > 0) { v[0] -= 1; other(v); } } func test(i32 x) -> i32 { simd128<i32> v = simd128<i32>(x); v[1] = 5; other(v); return simd_sum(v); }", "test");
+    EXPECT_NE(text.find("slot 0: size 16"), std::string::npos) << text;
+    EXPECT_EQ(text.find("simd_insert"), std::string::npos) << text;
+}
+
+//see /docs/compiler/code-generation/simd.md#calculating-with-arrays
+TEST(bytecode_optimizer, calculation_with_arrays) {
+    EXPECT_EQ(optimize("simd128<f32>[] items; func test(f32 factor) {\nitems *= factor; }", "test"), R"(
+
+  block 0 (%0: f32):
+    %1 = variable_address 0
+    %2 = load address %1, 0
+    %3 = load i64 %1, 8
+    check_null %2 at 0:2
+    %4 = simd_splat f32x4 %0
+    %5 = constant i64 0
+    jump block 1(%5)
+
+  block 1 (%6: i64):
+    %7 = less_unsigned i64 %6, %3
+    branch %7, block 2, block 3
+
+  block 2:
+    %8 = element_address %2, %6, 16
+    %9 = load f32x4 %8, 0
+    %10 = simd_float_multiply f32x4 %9, %4
+    store f32x4 %8, 0, %10
+    %11 = constant i64 1
+    %12 = add i64 %6, %11
+    jump block 1(%12)
+
+  block 3:
+    return
+)");
+    EXPECT_EQ(optimize("simd128<f32>[4] a; simd128<f32>[4] b; func test() {\na = a * b + a; }", "test"), R"(
+
+  block 0:
+    %0 = variable_address 0
+    %1 = constant i64 4
+    %2 = variable_address 1
+    %3 = constant i64 0
+    jump block 1(%3)
+
+  block 1 (%4: i64):
+    %5 = less_unsigned i64 %4, %1
+    branch %5, block 2, block 3
+
+  block 2:
+    %6 = element_address %0, %4, 16
+    %7 = load f32x4 %6, 0
+    %8 = element_address %2, %4, 16
+    %9 = load f32x4 %8, 0
+    %10 = simd_float_multiply f32x4 %7, %9
+    %11 = simd_float_add f32x4 %10, %7
+    store f32x4 %6, 0, %11
+    %12 = constant i64 1
+    %13 = add i64 %4, %12
+    jump block 1(%13)
+
+  block 3:
+    return
+)");
+}

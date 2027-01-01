@@ -28,10 +28,10 @@ namespace shade {
                || (kind != declaration_kinds::parameter && token.has_spelling(spelling::variables::move_assignment));
     }
 
-    /// Whether a default value can contain a list, a new array or a `sizeof`, so that it needs the contents of other structs.
-    static bool needs_other_structs(const std::vector<language_token> &tokens, const token_part &value) {
+    /// Whether a default value can contain a list, a new array or a `sizeof`, so that it needs the contents of other structs. One with a SIMD type is parsed at the same moment, because only `parse_default_value` accepts a type.
+    static bool must_be_parsed_later(const std::vector<language_token> &tokens, const token_part &value) {
         return std::ranges::any_of(std::views::iota(value.from_token_index, value.end_token_index), [&tokens](const size_t token_index) {
-            return std::ranges::any_of(std::array{spelling::scopes::begin_body, spelling::types::array_index_begin, spelling::types::dynamic_array, spelling::functions::keyword_sizeof}, [&tokens, token_index](const std::string_view spelling) {
+            return std::ranges::any_of(std::array{spelling::scopes::begin_body, spelling::types::array_index_begin, spelling::types::dynamic_array, spelling::functions::keyword_sizeof, spelling::types::simd_128, spelling::types::simd_256}, [&tokens, token_index](const std::string_view spelling) {
                 return tokens[token_index].has_spelling(spelling);
             });
         });
@@ -96,7 +96,7 @@ namespace shade {
         //the name and the operator are between the type and the value
         const token_part value_part = {type.token_index_to + 2, declaration_end_token_index};
 
-        if (!needs_other_structs(tokens, value_part)) {
+        if (!must_be_parsed_later(tokens, value_part)) {
             return std::nullopt;
         }
 
@@ -147,7 +147,7 @@ namespace shade {
 
         const token_part value_part = {next_index + 1, part.end_token_index};
 
-        if (needs_other_structs(tokens, value_part)) {
+        if (must_be_parsed_later(tokens, value_part)) {
             declaration.default_value = std::make_shared<ast_node>();
             return declaration;
         }

@@ -4,12 +4,14 @@
 
 #include "function_declarations.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
 #include "../meta/function_definition.hpp"
 #include "../meta/function_type.hpp"
 #include "../meta/module_definition.hpp"
+#include "../meta/type_checker.hpp"
 #include "../meta/type_expression.hpp"
 
 namespace shade {
@@ -58,6 +60,11 @@ namespace shade {
 
     bool function_declarations::is_callable_by_host(const function_definition &function) {
         if (function.is_private || function.is_method || function.is_generic() || function.get_generated_origin()) {
+            return false;
+        }
+
+        //the host cannot give or receive a SIMD value
+        if (type_checker::contains_simd(function.return_type) || std::ranges::any_of(function.arguments, type_checker::contains_simd, &function_argument::type)) {
             return false;
         }
 

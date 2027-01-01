@@ -12,6 +12,7 @@
 #include "../../lang/ops_and_actions.hpp"
 #include "../../meta/function_definition.hpp"
 #include "../../meta/function_kind.hpp"
+#include "../../meta/simd_function.hpp"
 #include "../../meta/type_checker.hpp"
 #include "../analysis_context.hpp"
 
@@ -87,6 +88,10 @@ namespace shade {
         }
 
         const auto &target = node.get_child_node(0);
+
+        if (node.type == ast_node_types::simd_call) {
+            return node.called_simd_function == simd_function::store && type_checker::is_part_of_this(target, p_function);
+        }
 
         if (node.type == ast_node_types::increment) {
             return type_checker::is_part_of_this(target, p_function);

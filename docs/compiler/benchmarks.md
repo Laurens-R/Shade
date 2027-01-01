@@ -68,7 +68,7 @@ The time for each line must not depend on the size of the program. `parser_bench
 | overloads | functions with the same name in one module |
 | structs | structs that each contain the one before it |
 
-A line of the larger program may take at most 1.5 times as long as one of the smaller. If it takes longer, find the cause, as for [every other limit](#when-a-limit-is-exceeded). These programs only have to pass the parser, because some of them are too large for the [limits of the generated code](code-generation/limits.md).
+The guideline is that a line of the larger program takes at most 1.5 times as long as one of the smaller, see [Guidelines](#guidelines). These programs only have to pass the parser, because some of them are too large for the [limits of the generated code](code-generation/limits.md).
 
 ### The large program
 
@@ -80,9 +80,11 @@ A different version of the script is a different program, so only compare result
 
 Most code of the large program runs once, so a large part of its time is not the generated code. `repeated_programs` therefore contains small programs that spend their time in a loop, each with one kind of code, such as calculations, small functions, sorting, strings and lambdas. They show how fast the generated code is.
 
+Four of them do the same [calculation](../language/types/simd.md) with an array of 1024 numbers: one number at a time, with `simd128`, with `simd256`, and as a calculation with arrays. They show how much faster SIMD makes a loop.
+
 ### Requirements
 
-The generated sources must not have errors, because the code analysis skips code with errors. It must also be possible to load and run them. Tests in `tests/benchmark` check this for each kind of program. For the repeated programs, they also check that the result is the same with and without the optimizer.
+The generated sources must not have errors, because the code analysis skips code with errors. It must also be possible to load and run them. Tests in `tests/benchmark` check this for each kind of program. For the repeated programs, they also check that the result is the same with and without the optimizer, and the same for the four programs about SIMD.
 
 ## Rules
 
@@ -90,9 +92,12 @@ The generated sources must not have errors, because the code analysis skips code
 - The unit is a line of source code or a token where possible, so that sources with other sizes can be compared. After the emitter, it is an instruction of the bytecode, because a line of one kind of program needs many more instructions than one of another kind.
 - A benchmark only uses what the project itself uses. The project does not get functions that only exist to be measured.
 
-## When a limit is exceeded
+## Guidelines
 
-- Run the `analysis` and `compiler` benchmarks when a change to `compiler/frontend/analysis` is complete, and compare the results with the [limits](code-analysis.md#performance). The benchmark does not do this itself.
-- Do the same for a change to `compiler/frontend/optimize`, with the `compiler` and `runtime` benchmarks and the [limit of the optimizer](optimizer.md#measuring).
-- If a limit is exceeded, find the cause and report it to the user with a proposal. The user decides whether to optimize, to raise the limit, or to leave it for now.
-- Do not optimize the code analysis while it is within its limits.
+The documents give numbers for how long something should take, such as the [code analysis](code-analysis.md#performance) and the [optimizer](optimizer.md#measuring). These are guidelines and no strict limits: they show when something gets out of hand.
+
+- Run the `analysis` and `compiler` benchmarks when a change to `compiler/frontend/analysis` is complete, and compare the results with the guidelines. The benchmark does not do this itself.
+- Do the same for a change to `compiler/frontend/optimize`, with the `compiler` and `runtime` benchmarks.
+- A result around a guideline, or a little above it, needs no change. Mention it to the user in one sentence.
+- If a result is far above a guideline, or gets worse with each change, look for the cause and advise the user. The user decides whether to optimize.
+- A clear design is more important than a few percent. Do not add an exception to the design for that.

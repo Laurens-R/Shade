@@ -13,6 +13,7 @@
 
 #include "../../../shared/utils/cstring.hpp"
 #include "../lexer/language_token.hpp"
+#include "../meta/simd_function.hpp"
 
 #include "variable_identity.hpp"
 
@@ -61,6 +62,7 @@ namespace shade {
         null_value,
         operation,
         return_statement,
+        simd_call,
         sizeof_statement,
         subscript,
         substring,
@@ -105,6 +107,10 @@ namespace shade {
             std::optional<size_t> text_length;
             /// Only for an integer calculation with a value that is known: the bits of that value in its own type. It is stored for the same reason.
             std::optional<uint64_t> integer_bits;
+            /// Only for a `simd_call` of `simd_shuffle`: the position of each element of the result. Empty if they are only known after monomorphizing, and the list is then an argument node.
+            std::vector<uint8_t> positions;
+            /// Only for a `simd_call`.
+            simd_function called_simd_function = simd_function::none;
             function_definition *related_function_definition = nullptr;
             cstring value;
             /// Only for a `variable_reference`, `variable_definition` or `member_access`.

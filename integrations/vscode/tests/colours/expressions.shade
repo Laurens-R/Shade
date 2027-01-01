@@ -22,3 +22,12 @@
 //          ^^^^^^^ - keyword.control
 //                  ^ keyword.operator.shade
 //                    ^^^^ - keyword.control
+
+    simd256<f32> v = simd_select(a < b, simd_load<simd256<f32>>(items, 0), simd_maximum(a));
+//  ^^^^^^^ support.type.shade
+//          ^^^ support.type.shade
+//                   ^^^^^^^^^^^ support.function.shade
+//                                 ^ keyword.operator.shade
+//                                      ^^^^^^^^^ support.function.shade
+//                                                ^^^^^^^ support.type.shade
+//                                                                         ^^^^^^^^^^^^ entity.name.function.shade

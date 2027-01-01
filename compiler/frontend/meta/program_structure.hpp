@@ -33,6 +33,9 @@ namespace shade {
             module_definition p_global_module;
             instance_queue p_instance_queue;
 
+            /// Adds the generic SIMD types and all their instances.
+            void add_simd_types();
+
             /// Makes a function that has been added to a module or type available under its full path. Accepts nullptr, and then returns it.
             function_definition *register_function(function_definition *added_function);
 

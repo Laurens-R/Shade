@@ -294,6 +294,14 @@ TEST(select_maker, bool_stays) {
     EXPECT_FALSE(choice({bytecode_type::boolean}, add_constant(true), add_constant(false)).is_replaced());
 }
 
+TEST(select_maker, simd_value_stays) {
+    const auto add_value = [](const uint64_t value) {
+        return [value](function_builder &builder, const built_function &) { return registers{builder.simd.splat(bytecode_type::i32x4, builder.constants.integer(bytecode_type::i32, value))}; };
+    };
+
+    EXPECT_FALSE(choice({bytecode_type::i32x4}, add_value(1), add_value(2)).is_replaced());
+}
+
 //only the innermost of choices inside each other is replaced
 TEST(select_maker, side_with_a_select_stays) {
     EXPECT_FALSE(is_replaced([](function_builder &builder, const built_function &test) { return builder.comparisons.select(builder.constants.boolean(true), test.parameter(0), test.parameter(1)); }));

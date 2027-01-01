@@ -120,6 +120,12 @@ namespace shade {
         return type;
     }
 
+    /// Whether the keyword is a built-in type or function that has a type between `<` and `>`.
+    static bool is_generic_keyword(const language_token &token) {
+        return token.has_spelling(spelling::types::simd_128) || token.has_spelling(spelling::types::simd_256)
+               || token.has_spelling(spelling::functions::keyword_simd_load) || token.has_spelling(spelling::functions::keyword_simd_cast);
+    }
+
     bool type_expression_parser::is_modifier(const language_token &token) {
         return token.has_spelling(spelling::types::keyword_owning) || token.has_spelling(spelling::types::keyword_constant)
                || token.has_spelling(spelling::types::keyword_reference) || token.has_spelling(spelling::types::keyword_pointer);
@@ -454,7 +460,7 @@ namespace shade {
     }
 
     std::optional<size_t> type_expression_parser::find_generic_arguments_end(const std::vector<language_token> &tokens, const size_t from_token_index, const size_t to_token_index) {
-        const bool is_after_name = from_token_index > 0 && token_utils::is_identifier(tokens[from_token_index - 1]);
+        const bool is_after_name = from_token_index > 0 && (token_utils::is_identifier(tokens[from_token_index - 1]) || is_generic_keyword(tokens[from_token_index - 1]));
 
         if (!is_after_name || from_token_index >= to_token_index || !tokens[from_token_index].has_spelling(spelling::generics::generic_begin)) {
             return std::nullopt;

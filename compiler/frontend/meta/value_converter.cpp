@@ -63,11 +63,13 @@ namespace shade {
             return value;
         }
 
-        if (type_checker::takes_type(value.type == ast_node_types::move ? value.get_child_node(0) : value, target)) {
+        const auto literal_type = type_checker::get_literal_type(target);
+
+        if (type_checker::takes_type(value.type == ast_node_types::move ? value.get_child_node(0) : value, literal_type)) {
             //the parts can be shared with the value of a constant, which keeps its own type
             auto literal = value.create_deep_copy();
-            set_literal_type(literal, target);
-            return literal;
+            set_literal_type(literal, literal_type);
+            return has_type(literal, target) ? literal : add_conversion(literal, target);
         }
 
         return add_conversion(value, target);

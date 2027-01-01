@@ -7,6 +7,7 @@
 
 #include <tuple>
 
+#include "checks/array_calculation_check.hpp"
 #include "checks/call_argument_check.hpp"
 #include "checks/constant_field_check.hpp"
 #include "checks/constant_method_check.hpp"
@@ -30,6 +31,7 @@ namespace shade {
         moved_variable_check,
         constructor_field_check,
         constant_field_check,
+        array_calculation_check,
         null_value_check,
         move_source_check,
         ownership_check,

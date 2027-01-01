@@ -5,12 +5,15 @@
 #include "conversion_emitter.hpp"
 
 #include <shared/bytecode/bytecode_type.hpp>
+#include <shared/bytecode/simd_shape.hpp>
 
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_definition.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../function_context.hpp"
+#include "../simd/simd_list_emitter.hpp"
 #include "../type_translator.hpp"
 #include "boolean_conversion_emitter.hpp"
 #include "character_conversion_emitter.hpp"
@@ -35,6 +38,12 @@ namespace shade {
             return p_context.builder.constants.integer(type_translator::get_value_type(to), *constant);
         }
 
+        if (const auto to_type = type_translator::get_value_type(to); is_simd(to_type)) {
+            if (const auto repeated_constant = simd_list_emitter(p_context).emit_repeated_constant(operand, to_type)) {
+                return *repeated_constant;
+            }
+        }
+
         const auto value = p_context.expressions.emit_register(operand);
 
         if (enum_conversion_emitter::needs_check(from, to)) {
@@ -45,6 +54,16 @@ namespace shade {
         }
 
         return convert(value, from, to);
+    }
+
+    register_number conversion_emitter::convert_elements(const register_number value, const type_expression &from, const type_expression &to) {
+        auto &simd = p_context.builder.simd;
+
+        if (is_floating_point(get_simd_shape(type_translator::get_value_type(to)).element)) {
+            return type_translator::is_signed(from) ? simd.signed_to_float(value) : simd.unsigned_to_float(value);
+        }
+
+        return type_translator::is_signed(to) ? simd.float_to_signed(value) : simd.float_to_unsigned(value);
     }
 
     register_number conversion_emitter::convert(const register_number value, const type_expression &from, const type_expression &to) {
@@ -65,6 +84,10 @@ namespace shade {
 
         if (from_type == to_type) {
             return value;
+        }
+
+        if (is_simd(to_type)) {
+            return is_simd(from_type) ? convert_elements(value, from, to) : p_context.builder.simd.splat(to_type, convert(value, from, type_checker::get_literal_type(to.get_underlying_type())));
         }
 
         if (from_type == bytecode_type::boolean || to_type == bytecode_type::boolean) {

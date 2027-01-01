@@ -5,6 +5,7 @@
 #include "arithmetic_emitter.hpp"
 
 #include <shared/bytecode/bytecode_type.hpp>
+#include <shared/bytecode/simd_shape.hpp>
 
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
@@ -18,8 +19,13 @@ namespace shade {
     register_number arithmetic_emitter::negate(const ast_node &node) {
         const auto value = p_context.expressions.emit_register(node.get_child_node(1));
         auto &builder = p_context.builder;
+        const auto type = type_translator::get_value_type(*node.related_type_expression);
 
-        return is_floating_point(type_translator::get_value_type(*node.related_type_expression)) ? builder.floats.negate(value) : builder.integers.negate(value);
+        if (is_simd(type)) {
+            return is_floating_point(get_simd_shape(type).element) ? builder.simd.float_negate(value) : builder.simd.negate(value);
+        }
+
+        return is_floating_point(type) ? builder.floats.negate(value) : builder.integers.negate(value);
     }
 
     register_number arithmetic_emitter::calculate_integers(const ops_and_actions operation, const register_number left, const register_number right, const bool is_signed) {
@@ -48,6 +54,18 @@ namespace shade {
         }
     }
 
+    register_number arithmetic_emitter::calculate_simd(const ops_and_actions operation, const register_number left, const register_number right, const bool has_floating_point) {
+        auto &simd = p_context.builder.simd;
+
+        switch (operation) {
+            case ops_and_actions::add: return has_floating_point ? simd.float_add(left, right) : simd.add(left, right);
+            case ops_and_actions::subtract: return has_floating_point ? simd.float_subtract(left, right) : simd.subtract(left, right);
+            case ops_and_actions::multiply: return has_floating_point ? simd.float_multiply(left, right) : simd.multiply(left, right);
+            case ops_and_actions::divide: return simd.float_divide(left, right);
+            default: throw compiler_exception("arithmetic_emitter: this is not an arithmetic operation with SIMD values.");
+        }
+    }
+
     register_number arithmetic_emitter::emit(const ast_node &node) {
         if (node.is_unary_operation) {
             return negate(node);
@@ -60,7 +78,13 @@ namespace shade {
     }
 
     register_number arithmetic_emitter::calculate(const ops_and_actions operation, const register_number left, const register_number right, const type_expression &type, const language_token &token) {
-        if (is_floating_point(type_translator::get_value_type(type))) {
+        const auto register_type = type_translator::get_value_type(type);
+
+        if (is_simd(register_type)) {
+            return calculate_simd(operation, left, right, is_floating_point(get_simd_shape(register_type).element));
+        }
+
+        if (is_floating_point(register_type)) {
             return calculate_floating_point(operation, left, right);
         }
 

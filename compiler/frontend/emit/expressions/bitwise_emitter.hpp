@@ -6,6 +6,7 @@
 #define SHADE_BITWISE_EMITTER_HPP
 
 #include <shared/bytecode/bytecode_number.hpp>
+#include <shared/bytecode/bytecode_type.hpp>
 
 #include "../../lang/ops_and_actions.hpp"
 
@@ -19,8 +20,11 @@ namespace shade {
         private:
             function_context &p_context;
 
-            /// Gives the number of positions the type of the value that is shifted. This keeps the lowest bits, which are the only ones that count.
-            register_number convert_position_count(register_number count, const type_expression &type);
+            /// Gives the number of positions the type that the instruction needs: that of the value that is shifted, or an `i32` for a SIMD value. This keeps the lowest bits, which are the only ones that count.
+            register_number convert_position_count(register_number count, bytecode_type target_type);
+
+            register_number calculate_integers(ops_and_actions operation, register_number left, register_number right, bytecode_type type, bool is_signed);
+            register_number calculate_simd(ops_and_actions operation, register_number left, register_number right, bool is_signed);
 
         public:
             explicit bitwise_emitter(function_context &context);

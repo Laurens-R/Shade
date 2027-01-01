@@ -19,7 +19,7 @@ namespace shade {
 
     /// How a value is stored. See /docs/compiler/code-generation/structs-and-references.md#how-a-value-is-stored.
     enum class storage_kind {
-        /// A number, `bool`, `char`, enum or `ptr`.
+        /// A number, `bool`, `char`, enum, `ptr` or SIMD value.
         one_register,
         /// A `ref`: an address, and the size of what it refers to. Also a `T[]`: an address, and the number of elements.
         reference,
@@ -57,7 +57,7 @@ namespace shade {
             /// The registers with which a value goes to a function or comes back from it. One in memory has only its address.
             static std::vector<bytecode_type> get_register_types(const type_expression &type);
 
-            /// Whether the values are read as signed integers. A register does not contain that itself.
+            /// Whether the values are read as signed integers. For a SIMD type, its elements. A register does not contain that itself.
             static bool is_signed(const type_expression &type);
 
             /// The number of addresses before the value: 1 for a `ref` and a `ptr`, 2 for a `ptr ptr`, and 0 for the value itself. A `ref func` is a value itself, because nothing can be done with what it refers to.

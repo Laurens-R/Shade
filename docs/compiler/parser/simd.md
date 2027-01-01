@@ -52,7 +52,7 @@ If a step seems to need a second way to do something for SIMD, the step itself i
 - `simd128<f32>(x)` and `simd128<f32>()` need no case: `parse_new_value` and `apply_new_value` make a `conversion` or a `zero_value` for every type with `is_primitive`, as for `T(x)` in an instance.
 - A list gets its type in `apply_array_list`, so it is allowed in the same places as the list of an array: a default value, a field, an argument and a `return`. Only `is_new_array` of the type checker then has to look at the type too, because the list of a SIMD value is no array.
 - `simd_call` gets a case in `code_walker` and `ast_printer`. It is the only new kind of node.
-- The positions are read by `parse_list` and calculated by `constant_evaluator`. If one [depends on a generic parameter](type-expressions.md#sizes-with-a-generic-parameter), the template keeps its expression, and the instance calculates it.
+- The positions are read by `parse_list` and calculated by `constant_evaluator`. If one [depends on a generic parameter](type-expressions.md#sizes-with-a-generic-parameter), the template keeps its expression, as an argument node, and the instance calculates it. The same happens if the type of the values is not known yet, because the number of positions depends on it.
 
 ## Type rules
 
@@ -75,17 +75,19 @@ The parser asks `type_checker`, as for every other type, and calls the same meth
 
 - `v[i]` can be the target of an assignment if `v` can. It counts as a part of `v` for `const`, for a moved variable and for the events of the [code analysis](../code-analysis.md#uses-of-a-variable), as an element of a fixed array does.
 - If a type depends on a generic parameter, the answer is `depends_on_generic`, as everywhere else.
-- Calculations with SIMD values are never done by the compiler, so `constant_evaluator` does not know them, except that it accepts a list, and a `conversion` of a constant, as a default value.
+- Calculations with SIMD values are never done by the compiler, so `constant_evaluator` does not know them, except that it accepts a list, and a `conversion` of a constant, as a default value. `is_simd_calculation` of the type checker refuses an operator or an element there, as in `simd128<i32>(1) + 2`.
 
 ## Calculating with arrays
 
 An operand with a type such as `simd128<f32>[]` or `simd128<f32>[8]` makes the `operation`, `simd_call` or `conversion` around it a *calculation with arrays*.
 
-- Its type is a dynamic array of the type that the same calculation has for single values: `a < b` has the type `simd128<u32>[]`. The rules for the elements are therefore not written twice.
+- Its type is a dynamic array of the type that the same calculation has for single values: `a < b` has the type `simd128<u32>[]`. The rules for the elements are therefore not written twice: the type checker replaces each array by a node for one of its elements, and asks itself for the types again.
 - A single value or number in it has no array type, and is used for each element. A number still gets a `conversion` to the SIMD type.
-- If two sizes are known and differ, the type checker reports it.
+- An array of a generic parameter, such as `T[]`, can become an array of SIMD values, so the answer is `depends_on_generic`.
+- If two sizes are known and differ, the type checker reports it, also if one is that of the target.
 - `type_checker::is_array_calculation` tells whether a node is one. A variable, field or call with an array type is not: it is an operand, or an ordinary array.
 - The new check `array_calculation_check` of the [code analysis](../code-analysis.md#checks-in-the-first-version) reports every calculation with arrays that is not the complete value of `=` or a compound operator, or an operand of another one. That is one rule in one place, also for `var`, arguments and `return`.
+- `check_assignment` gives the same error for `:=`, `<-` and the declaration of a dynamic array, because its other errors would suggest an operator that is not possible either. Both use `check_array_calculation_place`.
 
 ## Language server and editor
 
@@ -96,6 +98,7 @@ An operand with a type such as `simd128<f32>[]` or `simd128<f32>[8]` makes the `
 | File | Subject |
 |---|---|
 | `tests/meta/simd_rules_tests.cpp` | Each operator and function with each type of elements: the exact result, or the exact error |
+| `tests/analysis/value_type_check_tests.cpp`, `reference_target_check_tests.cpp`, `constant_method_check_tests.cpp` | Assigning and passing a value of another type, a mask where a `bool` is needed, a reference to an element, and a method that stores in a field. These are checked by the code analysis, as for every type. |
 | `tests/parser/simd_type_tests.cpp` | The types, also nested, in generic code, as an argument and with every error. Size, alignment and layout of a struct. |
 | `tests/parser/simd_expression_tests.cpp` | The AST of lists, numbers as operands, elements, calls, positions and conversions, with every error |
 | `tests/parser/simd_array_calculation_tests.cpp`, `tests/analysis/array_calculation_check_tests.cpp` | The AST of calculations with arrays, and every place where they are not allowed |

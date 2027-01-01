@@ -7,10 +7,12 @@
 #include "../../ast/ast_node.hpp"
 #include "../../lexer/language_token.hpp"
 #include "../../meta/source_position.hpp"
+#include "../../meta/type_checker.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../creation/first_value_emitter.hpp"
 #include "../function_context.hpp"
 #include "../lifetimes/release_rules.hpp"
+#include "../simd/array_calculation_emitter.hpp"
 #include "../temporary_places.hpp"
 #include "../type_translator.hpp"
 #include "array_copy_emitter.hpp"
@@ -52,6 +54,11 @@ namespace shade {
         const auto &target = node.get_child_node(0);
         const auto &value = node.get_child_node(1);
         const auto type = target.related_type_expression->get_underlying_type();
+
+        if (type_checker::is_array_calculation(value)) {
+            array_calculation_emitter(p_context).emit(node);
+            return;
+        }
 
         if (release_rules::needs_release(type)) {
             value_replacer(p_context).emit(node);

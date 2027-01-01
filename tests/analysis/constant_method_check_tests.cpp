@@ -240,6 +240,15 @@ TEST(constant_method_check, generic_struct) {
     expect_analysis_errors("struct node { i32 n; } struct box<T> { T value; func get() -> ref T { return value; } }\nfunc f(const ref box<owned ref node> b) { b.get(); }", "");
 }
 
+//see /docs/language/types/simd.md#loading-and-storing
+TEST(constant_method_check, simd_store) {
+    const std::string buffer = "struct buffer { f32[8] items; simd128<f32> v; func write() { simd_store(items, 0, v); } func change() { v[0] = 1; } func read() -> f32 { return simd_sum(simd_load<simd128<f32>>(items, 0)) + v[0]; } }\n";
+    expect_analysis_errors(buffer + "func f(const ref buffer b) { b.write(); b.change(); b.read(); }", error("2:32", "write") + error("2:43", "change"));
+    //what is behind a dynamic array or a `ptr` is no part of the struct, as for an element that is assigned
+    const std::string view = "struct view { f32[] items; ptr f32 start; func assign() { items[0] = 1; start[0] = 1; } func write(simd128<f32> v) { simd_store(items, 0, v); simd_store(start, 0, v); } }\n";
+    expect_analysis_errors(view + "func f(const ref view a, simd128<f32> v) { a.assign(); a.write(v); }", "");
+}
+
 TEST(constant_method_check, error_in_generic_code) {
     const std::string point = "struct point { i32 x; func set() { x = 1; } } struct other { i32 x; func set() { } }\n";
     //the error is in the template, so it is not repeated for the instances

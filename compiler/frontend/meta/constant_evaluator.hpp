@@ -63,8 +63,8 @@ namespace shade {
             /// Checks whether every step of the calculation fits in an integer type, or every literal in a floating-point type.
             static std::expected<void, type_error> check_fits(const ast_node &node, primitive_types number_type);
 
-            /// The value in an integer type, as the bits of that type: a signed value is extended to 64 bits. An error refers to the part that cannot be calculated, or that does not fit in that type.
-            static std::expected<uint64_t, type_error> evaluate_bits(const ast_node &node, primitive_types integer_type);
+            /// The value in a number type, as the bits of that type: a signed integer is extended to 64 bits. An error refers to the part that cannot be calculated, or that does not fit in that type.
+            static std::expected<uint64_t, type_error> evaluate_bits(const ast_node &node, primitive_types number_type);
 
             /// The value after converting it to an integer type, as the bits of that type. The value is calculated in its own type, or the default type of a literal, and keeps its lowest bits. That of a `char` is its code point.
             static std::expected<uint64_t, type_error> evaluate_conversion(const ast_node &value, primitive_types integer_type);

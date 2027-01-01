@@ -20,6 +20,8 @@
 
 #include "chosen_function.hpp"
 #include "operation_types.hpp"
+#include "simd_call_types.hpp"
+#include "simd_function.hpp"
 #include "type_error.hpp"
 #include "type_expression.hpp"
 
@@ -28,6 +30,7 @@ namespace shade {
     struct function_definition;
     struct module_definition;
     class program_structure;
+    struct simd_function_description;
     struct type_definition;
 
     /// Where a size is in a new array, such as `i32[n][4]`.
@@ -62,6 +65,22 @@ namespace shade {
             [[nodiscard]] std::expected<operation_types, type_error> get_comparison_types(ops_and_actions operation, const ast_node &left, const ast_node &right) const;
             [[nodiscard]] std::expected<operation_types, type_error> get_unary_types(ops_and_actions operation, const ast_node &operand) const;
 
+            /// The type of the mask that a comparison of SIMD values of this type gives.
+            [[nodiscard]] type_expression get_mask_type(const type_expression &type) const;
+            /// The types of an operator with two operands, except for a shift. At least one operand is a SIMD value, or both can still become one. See /docs/compiler/parser/simd.md#type-rules.
+            [[nodiscard]] std::expected<operation_types, type_error> get_simd_operation_types(ops_and_actions operation, const ast_node &left, const ast_node &right) const;
+            /// The types of a shift with at least one SIMD value.
+            [[nodiscard]] std::expected<operation_types, type_error> get_simd_shift_types(ops_and_actions operation, const ast_node &left, const ast_node &right) const;
+            /// The types of `simd_min`, `simd_max` and `simd_select`, of which one of the last two values can be a number.
+            [[nodiscard]] std::expected<simd_call_types, type_error> get_simd_choice_types(const simd_function_description &function, const std::vector<const ast_node *> &values) const;
+            /// The types of an operator or function in a calculation with arrays. See /docs/compiler/parser/simd.md#calculating-with-arrays.
+            [[nodiscard]] std::expected<operation_types, type_error> get_array_operation_types(ops_and_actions operation, const ast_node *left, const ast_node &right) const;
+            [[nodiscard]] std::expected<simd_call_types, type_error> get_array_call_types(simd_function called_function, const std::vector<const ast_node *> &values, const type_expression &written_type) const;
+            /// The type that the index of a `simd_load` or `simd_store` must get. Void if it stays as it is.
+            [[nodiscard]] type_expression get_simd_index_type(const ast_node &index) const;
+            /// Whether a value can be converted to a SIMD type, as in `simd128<f32>(a)`.
+            static std::expected<void, type_error> check_simd_conversion(const ast_node &value, const type_expression &value_type, const type_expression &target);
+
             /// The types of the parameters, with the arguments of the struct that has the method filled in.
             static std::expected<std::vector<type_expression>, type_error> get_parameter_types(const function_definition &function, const type_expression *owner_type);
             static std::expected<void, type_error> check_written_arguments(const function_definition &function, const std::vector<type_expression> &written_arguments);
@@ -81,6 +100,15 @@ namespace shade {
             /// The types of an operator with two operands, or with one if the left operand is nullptr.
             [[nodiscard]] std::expected<operation_types, type_error> get_operation_type(ops_and_actions operation, const ast_node *left, const ast_node &right) const;
 
+            /// The types of a built-in function for SIMD values. The values do not contain the positions of a `simd_shuffle`, and the written type is the one between `<` and `>`, or void. See /docs/compiler/parser/simd.md#type-rules.
+            [[nodiscard]] std::expected<simd_call_types, type_error> get_simd_call_type(simd_function called_function, const std::vector<const ast_node *> &values, const type_expression &written_type) const;
+
+            /// The positions in the list of a `simd_shuffle` with this number of values, which have this type or are arrays of it.
+            static std::expected<std::vector<uint8_t>, type_error> get_simd_positions(const ast_node &list, const type_expression &value_type, size_t value_count);
+
+            /// Whether the argument of a SIMD type can be the type of its elements. Always true for another type. The arguments must be complete.
+            static std::expected<void, type_error> check_simd_element(const type_expression &type);
+
             /// Checks an operator with two operands or one, or a compound assignment, after its operands have been converted. Gives the bits of its value if that is known during compilation and its type is an integer that no longer changes.
             static std::expected<std::optional<uint64_t>, type_error> calculate_integer(const ast_node &operation);
 
@@ -93,11 +121,35 @@ namespace shade {
             /// Whether a value can be converted to a type with its name, as in `i32(a)` and `ptr(a)`.
             static std::expected<void, type_error> check_explicit_conversion(const ast_node &value, const type_expression &target);
 
+            /// Whether a node calculates with a SIMD value, or reads an element of one. The compiler never does that itself, so the result is not a constant. A conversion is not a calculation.
+            static bool is_simd_calculation(const ast_node &node);
+
+            /// The type that a literal gets if it is converted to this type: that of the elements for a SIMD type, and otherwise the type itself.
+            static type_expression get_literal_type(const type_expression &target);
+
             /// The type of the result of an explicit conversion. The address of a constant string or array is constant too. Must only be used if the conversion is valid.
             static type_expression get_converted_type(const ast_node &value, const type_expression &target);
 
             /// Whether the value is a character literal that has not become a number or a text, whichever branch of a `? :` is chosen.
             static bool is_character_literal(const ast_node &value);
+
+            /// Whether the value is a calculation with arrays of SIMD values, as `a * b`. An ordinary array is not one.
+            static bool is_array_calculation(const ast_node &value);
+
+            /// The error for a value in a place where a calculation with arrays is not allowed, if it is one.
+            static std::expected<void, type_error> check_array_calculation_place(const ast_node &value);
+
+            /// The number of elements that an array of SIMD values or a calculation with arrays gives, if the types contain it.
+            static std::optional<uint64_t> get_calculated_element_count(const ast_node &value);
+
+            /// Whether the value is an element of a SIMD value, as in `v[0]`. It can change, but it has no address.
+            static bool is_simd_element(const ast_node &value);
+
+            /// The number of elements of a fixed array or SIMD value. Empty if it is only known while the program runs, or after monomorphizing.
+            static std::optional<uint64_t> get_known_element_count(const type_expression &type);
+
+            /// Whether a SIMD type is somewhere in the type, also behind a reference. The host and C cannot use such a type.
+            static bool contains_simd(const type_expression &type);
 
             /// Whether the value is a character of a string, as in `s[0]`. It is a value, because the string only stores the bytes of the text.
             static bool is_character_of_text(const ast_node &value);
@@ -156,10 +208,13 @@ namespace shade {
             /// Whether the value creates an array: `i32[n]` or a list of elements.
             static bool is_new_array(const ast_node &value);
 
-            /// Whether a list gives the elements of an array, if this is the type that it must get. `{ }` can also be a struct.
+            /// The type of the elements that a list for this type has. Empty if it is not an array or SIMD type.
+            static std::optional<type_expression> get_list_element_type(const type_expression &type);
+
+            /// Whether a list gives the elements of an array or SIMD value, if this is the type that it must get. `{ }` can also be a struct.
             static bool is_array_list(const ast_node &list, const type_expression &type);
 
-            /// Whether a list has the right number of elements to create an array of the type. Does not check the elements.
+            /// Whether a list has the right number of elements to create an array or SIMD value of the type. Does not check the elements.
             static std::expected<void, type_error> check_list_elements(const type_expression &type, const ast_node &list);
 
             /// Whether a value of the type is a struct, so that `new` can create it. Also true for a generic parameter, which can still become one.
@@ -207,8 +262,8 @@ namespace shade {
             /// Whether the value of an argument of an attribute has the type of that argument by itself, because it is not converted. `null` has no type, and is accepted.
             static std::expected<void, type_error> check_attribute_type(const ast_node &value, const type_expression &target);
 
-            /// Whether a C function can have a parameter or return value with this type. See /docs/compiler/type-checker.md#types-of-external-functions.
-            static std::expected<void, type_error> check_external_type(const type_expression &type, bool is_return_type);
+            /// Whether an external function can have a parameter or return value with this type. One that is not implemented in C belongs to the host. See /docs/compiler/type-checker.md#types-of-external-functions.
+            static std::expected<void, type_error> check_external_type(const type_expression &type, bool is_return_type, bool is_implemented_in_c);
 
             /// The type that C receives for an argument for `...`, see /docs/language/functions.md#variable-arguments. An address keeps its type, and that of `null` is a `ptr` without a type.
             [[nodiscard]] std::expected<type_expression, type_error> get_variable_argument_type(const ast_node &value) const;
@@ -222,8 +277,8 @@ namespace shade {
             /// The type of the elements that a `foreach` goes through: those of an array, or the characters of a string.
             [[nodiscard]] std::expected<type_expression, type_error> get_foreach_type(const ast_node &value) const;
 
-            /// Checks whether an index has an integer type, and also whether it is within the bounds if its value is known during compilation.
-            static std::expected<void, type_error> check_index(const ast_node &value, const ast_node &index);
+            /// Checks whether an index has an integer type, and also whether it is within the bounds if its value is known during compilation. With several elements, it is the index of the first one.
+            static std::expected<void, type_error> check_index(const ast_node &value, const ast_node &index, size_t element_count = 1);
 
             /// Checks whether a size in a new array, such as the `5` in `i32[5]`, has an integer type. Also checks its value if that is known during compilation, and otherwise whether it would be used.
             static std::expected<void, type_error> check_array_size(const ast_node &size, array_size_place place);

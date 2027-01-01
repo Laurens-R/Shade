@@ -3,7 +3,10 @@
 //
 
 #include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <string_view>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -18,9 +21,14 @@
 using shade::bytecode_type;
 
 namespace {
-    void remove_slots(shade::bytecode_function &function) {
-        shade::slot_remover::run(function, std::numeric_limits<size_t>::max());
-        shade::unused_code_remover::run(function);
+    /// Removes the slots of the function, and compares what is left.
+    void expect_without_slots(built_function &test, const std::string_view text) {
+        const auto remove_slots = [&test](shade::bytecode_function &function) {
+            shade::slot_remover::run(test.program, function, std::numeric_limits<size_t>::max());
+            shade::unused_code_remover::run(function);
+        };
+
+        expect_optimized(test.program, remove_slots, text);
     }
 }
 
@@ -33,7 +41,7 @@ TEST(slot_remover, load_gets_the_last_stored_value) {
     builder.memory.store(address, builder.integers.add(first, first));
     builder.block_ends.return_values({builder.memory.load(bytecode_type::i32, address)});
 
-    expect_optimized(test.program, remove_slots, R"(
+    expect_without_slots(test, R"(
 
   block 0 (%0: i32):
     %1 = add i32 %0, %0
@@ -49,7 +57,7 @@ TEST(slot_remover, parts_that_are_cleared) {
     builder.memory.clear_memory(builder.constants.offset_address(address, 8), builder.constants.integer(bytecode_type::i64, 8));
     builder.block_ends.return_values({builder.memory.load(bytecode_type::address, address), builder.memory.load(bytecode_type::i64, address, 8)});
 
-    expect_optimized(test.program, remove_slots, R"(
+    expect_without_slots(test, R"(
 
   block 0 (%0: address):
     %1 = constant i64 0
@@ -82,7 +90,7 @@ TEST(slot_remover, loop) {
     builder.set_block(end);
     builder.block_ends.return_values({builder.memory.load(bytecode_type::i32, total)});
 
-    expect_optimized(test.program, remove_slots, R"(
+    expect_without_slots(test, R"(
 
   block 0 (%0: i32):
     %1 = constant i32 0
@@ -118,7 +126,7 @@ TEST(slot_remover, value_of_only_one_path) {
     builder.set_block(end);
     builder.block_ends.return_values({builder.memory.load(bytecode_type::i32, address)});
 
-    expect_optimized(test.program, remove_slots, R"(
+    expect_without_slots(test, R"(
 
   block 0 (%0: bool, %1: i32):
     %2 = constant i32 0
@@ -152,7 +160,7 @@ TEST(slot_remover, value_of_another_branch_is_not_used) {
         builder.block_ends.return_values({builder.memory.load(bytecode_type::i32, address)});
     }
 
-    expect_optimized(test.program, remove_slots, R"(
+    expect_without_slots(test, R"(
 
   block 0 (%0: bool, %1: i32, %2: i32):
     branch %0, block 1, block 2
@@ -180,7 +188,7 @@ TEST(slot_remover, block_without_a_path_to_it) {
     builder.set_block(end);
     builder.block_ends.return_values({builder.memory.load(bytecode_type::i32, address)});
 
-    expect_optimized(test.program, remove_slots, R"(
+    expect_without_slots(test, R"(
 
   block 0 (%0: i32):
     jump block 2
@@ -201,6 +209,142 @@ TEST(slot_remover, function_without_room_stays) {
     builder.block_ends.return_values({builder.memory.load(bytecode_type::i32, address)});
 
     const auto before = shade::bytecode_printer::print(test.program, shade::function_number{0});
-    shade::slot_remover::run(test.function(), 0);
+    shade::slot_remover::run(test.program, test.function(), 0);
+    EXPECT_EQ(shade::bytecode_printer::print(test.program, shade::function_number{0}), before);
+}
+
+TEST(slot_remover, elements_of_a_simd_value) {
+    built_function test({.parameters = {bytecode_type::i32x4, bytecode_type::i32}, .results = {bytecode_type::i32x4}});
+    auto &builder = test.builder;
+    const auto address = builder.constants.slot_address(builder.add_slot(16, 16));
+    builder.memory.store(address, test.parameter(0));
+    builder.memory.store(builder.constants.element_address(address, builder.constants.integer(bytecode_type::i64, 3), 4), test.parameter(1));
+    const auto changed = builder.integers.add(builder.memory.load(bytecode_type::i32, address, 4), test.parameter(1));
+    builder.memory.store(address, changed, 4);
+    builder.block_ends.return_values({builder.memory.load(bytecode_type::i32x4, address)});
+
+    expect_without_slots(test, R"(
+
+  block 0 (%0: i32x4, %1: i32):
+    %2 = simd_insert i32x4 %0, 3, %1
+    %3 = simd_extract i32x4 %2, 1
+    %4 = add i32 %3, %1
+    %5 = simd_insert i32x4 %2, 1, %4
+    return %5
+)");
+}
+
+TEST(slot_remover, element_of_a_simd_value_without_a_store) {
+    built_function test({.parameters = {bytecode_type::f64}, .results = {bytecode_type::f64x4}});
+    auto &builder = test.builder;
+    const auto address = builder.constants.slot_address(builder.add_slot(32, 16));
+    builder.memory.store(address, test.parameter(0), 8);
+    builder.block_ends.return_values({builder.memory.load(bytecode_type::f64x4, address)});
+
+    expect_without_slots(test, R"(
+
+  block 0 (%0: f64):
+    %1 = simd_constant f64x4 0
+    %2 = simd_insert f64x4 %1, 1, %0
+    return %2
+)");
+    EXPECT_EQ(test.program.simd_rows.rows, (std::vector<std::vector<uint8_t>>(1, std::vector<uint8_t>(32))));
+}
+
+//the other elements come from the value before the loop, so that a parameter is needed
+TEST(slot_remover, element_of_a_simd_value_in_a_loop) {
+    built_function test({.parameters = {bytecode_type::i32x4, bytecode_type::boolean, bytecode_type::i32}, .results = {bytecode_type::i32x4}});
+    auto &builder = test.builder;
+    const auto loop = builder.add_block();
+    const auto end = builder.add_block();
+    const auto address = builder.constants.slot_address(builder.add_slot(16, 16));
+    builder.memory.store(address, test.parameter(0));
+    builder.block_ends.jump(loop);
+    builder.set_block(loop);
+    builder.memory.store(address, test.parameter(2), 8);
+    builder.block_ends.branch(test.parameter(1), {.block = loop, .arguments = {}}, {.block = end, .arguments = {}});
+    builder.set_block(end);
+    builder.block_ends.return_values({builder.memory.load(bytecode_type::i32x4, address)});
+
+    expect_without_slots(test, R"(
+
+  block 0 (%0: i32x4, %1: bool, %2: i32):
+    jump block 1(%0)
+
+  block 1 (%3: i32x4):
+    %4 = simd_insert i32x4 %3, 2, %2
+    branch %1, block 1(%4), block 2
+
+  block 2:
+    return %4
+)");
+}
+
+TEST(slot_remover, element_of_a_simd_value_in_one_of_two_branches) {
+    built_function test({.parameters = {bytecode_type::i32x4, bytecode_type::boolean, bytecode_type::i32}, .results = {bytecode_type::i32x4}});
+    auto &builder = test.builder;
+    const auto changed = builder.add_block();
+    const auto end = builder.add_block();
+    const auto address = builder.constants.slot_address(builder.add_slot(16, 16));
+    builder.memory.store(address, test.parameter(0));
+    builder.block_ends.branch(test.parameter(1), {.block = changed, .arguments = {}}, {.block = end, .arguments = {}});
+    builder.set_block(changed);
+    builder.memory.store(address, test.parameter(2));
+    builder.block_ends.jump(end);
+    builder.set_block(end);
+    builder.block_ends.return_values({builder.memory.load(bytecode_type::i32x4, address)});
+
+    expect_without_slots(test, R"(
+
+  block 0 (%0: i32x4, %1: bool, %2: i32):
+    branch %1, block 1, block 2(%0)
+
+  block 1:
+    %3 = simd_insert i32x4 %0, 0, %2
+    jump block 2(%3)
+
+  block 2 (%4: i32x4):
+    return %4
+)");
+}
+
+TEST(slot_remover, element_of_a_simd_value_in_a_block_without_a_path_to_it) {
+    built_function test({.parameters = {bytecode_type::i32x4, bytecode_type::i32}, .results = {bytecode_type::i32x4}});
+    auto &builder = test.builder;
+    const auto unreachable = builder.add_block();
+    const auto end = builder.add_block();
+    const auto address = builder.constants.slot_address(builder.add_slot(16, 16));
+    builder.memory.store(address, test.parameter(0));
+    builder.block_ends.jump(end);
+    builder.set_block(unreachable);
+    builder.memory.store(address, builder.integers.add(builder.memory.load(bytecode_type::i32, address, 4), test.parameter(1)), 4);
+    builder.block_ends.jump(end);
+    builder.set_block(end);
+    builder.block_ends.return_values({builder.memory.load(bytecode_type::i32x4, address)});
+
+    expect_without_slots(test, R"(
+
+  block 0 (%0: i32x4, %1: i32):
+    jump block 2
+
+  block 1:
+    jump block 2
+
+  block 2:
+    return %0
+)");
+}
+
+TEST(slot_remover, simd_value_with_an_index_that_is_not_known_stays) {
+    built_function test({.parameters = {bytecode_type::i32x4, bytecode_type::i64, bytecode_type::i32}, .results = {bytecode_type::i32x4}});
+    auto &builder = test.builder;
+    const auto address = builder.constants.slot_address(builder.add_slot(16, 16));
+    builder.memory.store(address, test.parameter(0));
+    builder.memory.store(address, test.parameter(2), 4);
+    builder.memory.store(builder.constants.element_address(address, test.parameter(1), 4), test.parameter(2));
+    builder.block_ends.return_values({builder.memory.load(bytecode_type::i32x4, address)});
+
+    const auto before = shade::bytecode_printer::print(test.program, shade::function_number{0});
+    shade::slot_remover::run(test.program, test.function(), std::numeric_limits<size_t>::max());
     EXPECT_EQ(shade::bytecode_printer::print(test.program, shade::function_number{0}), before);
 }

@@ -12,7 +12,9 @@
 #include <shared/bytecode/struct_description.hpp>
 
 #include "../meta/program_structure.hpp"
+#include "../meta/type_checker.hpp"
 #include "../meta/type_definition.hpp"
+#include "../meta/type_expression.hpp"
 #include "../meta/variable_definition.hpp"
 #include "function_declarations.hpp"
 
@@ -39,7 +41,8 @@ namespace shade {
         std::vector<type_definition *> structs;
 
         for (auto *const type : structure.get_types()) {
-            if (type->is_struct && !is_hidden(*type)) {
+            //the host cannot use a struct with a SIMD value
+            if (type->is_struct && !is_hidden(*type) && !type_checker::contains_simd({.type = type})) {
                 structs.push_back(type);
             }
         }

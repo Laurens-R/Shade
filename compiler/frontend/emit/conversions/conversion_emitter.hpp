@@ -17,6 +17,9 @@ namespace shade {
         private:
             function_context &p_context;
 
+            /// Between a SIMD value with integers and one with floating-point numbers.
+            register_number convert_elements(register_number value, const type_expression &from, const type_expression &to);
+
         public:
             explicit conversion_emitter(function_context &context);
 

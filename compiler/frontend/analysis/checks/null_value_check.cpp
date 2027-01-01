@@ -17,7 +17,7 @@ namespace shade {
 
     bool null_value_check::on_value_use(const value_use &use) {
         //the parser checks `null` as an operand, because the other operand determines its type
-        if (use.place == value_place::operand) {
+        if (use.place == value_place::operand || use.place == value_place::array_operand) {
             return false;
         }
 

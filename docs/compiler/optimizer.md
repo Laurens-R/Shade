@@ -122,6 +122,7 @@ The functions are optimized in the order of their calls: a function comes after 
 | | `address_simplifier` | `offset_address` and `element_address` |
 | | `select_simplifier` | A `select` of which the result is known |
 | | `known_call_simplifier` | `call_address` of a known function |
+| | `simd_simplifier` | `simd_splat` of a constant, and `simd_reinterpret` of another one |
 | `branches` | `known_branch_remover` | A `branch` of which the target is known |
 | | `jump_shortener` | A target that passes a constant to a block that only does a `branch` on it |
 | | `select_maker` | A `branch` that only chooses between values |
@@ -138,7 +139,7 @@ The functions are optimized in the order of their calls: a function comes after 
 | `unused` | `unused_code_remover` | Instructions and block parameters |
 | | `unused_slot_remover` | Slots that nothing reads, with their `store`s |
 | | `unused_function_remover` | Functions |
-| | `unused_data_remover` | Texts and signatures |
+| | `unused_data_remover` | Texts, signatures and rows of [SIMD data](code-generation/simd.md#simd-data) |
 
 The classes in `values` and `repeated` look at one instruction at a time. `value_simplifier` and `repetition_remover` go through the function once and ask each of them, so that separate files do not mean separate walks.
 
@@ -377,9 +378,9 @@ The optimizer makes the program faster, but also takes time before it starts. Fe
 - `emitted_program` gives the bytecode with and without the optimizer, so that `backend_benchmarks` shows what it means for the backend.
 - `runtime_benchmarks` measures the [large program](benchmarks.md#the-large-program) and the [repeated programs](benchmarks.md#repeated-programs), with and without the optimizer.
 
-A release build may take at most 15% longer because of the optimizer. This is the time from source to a program that can run, for the mixed program of 50,000 lines. The time that the backend saves counts as well. That program has no macros: the time for the code that they add is a choice of the program.
+The guideline is that a release build takes at most 15% longer because of the optimizer. This is the time from source to a program that can run, for the mixed program of 50,000 lines. The time that the backend saves counts as well. That program has no macros: the time for the code that they add is a choice of the program.
 
-If it takes longer, first try to make the optimizer itself faster. If that is not enough, report it, as for [every other limit](benchmarks.md#when-a-limit-is-exceeded).
+If it takes much longer, first try to make the optimizer itself faster. See [Guidelines](benchmarks.md#guidelines).
 
 A pass that does not make programs measurably faster is reported to the user, who decides whether it stays. `value_simplifier` and `text_count_remover` stay: the measured programs have little of the code that they work on.
 

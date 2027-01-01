@@ -16,6 +16,8 @@ namespace shade {
     enum class value_place {
         /// An argument of a call, or the default value of a parameter.
         argument,
+        /// The same as `operand`, for a part of a calculation with arrays, or the value of a compound operator with an array as the target.
+        array_operand,
         /// A declaration, an assignment, a field in an initializer list, or the default value of a field.
         assignment,
         captured_variable,
@@ -48,7 +50,7 @@ namespace shade {
 
         /// Whether the value goes to something, also if its type is not known.
         [[nodiscard]] bool has_target() const {
-            return place != value_place::operand && place != value_place::statement;
+            return place != value_place::array_operand && place != value_place::operand && place != value_place::statement;
         }
     };
 } // shade

@@ -213,7 +213,7 @@ func add_scaled(simd256<f32>[] target, const simd256<f32>[] a, const simd256<f32
 }
 ```
 
-- The calculation is the complete value of `=`, or of a compound operator. The target is a fixed or dynamic array. With `=`, it can also be a fixed array that is being declared.
+- The calculation is the complete value of `=`, or of a compound operator. The target is a fixed or dynamic array. With `=`, it can also be a fixed array that gets its first value: one that is being declared, or a field in an initializer list.
 - At least one operand is an array. All arrays have the same number of elements, including the target. A difference is a runtime error, or a compile error if the compiler can see it.
 - Every other operand is a single SIMD value or a number, which is used for each element.
 - All [operators](#operators) can be used, and every function that gives a SIMD value: `simd_select`, `simd_min`, `simd_max`, `simd_abs`, `simd_sqrt`, `simd_floor`, `simd_ceil`, `simd_trunc`, `simd_round`, `simd_shuffle`, `simd_cast`, and the conversions between SIMD types. The rules for their types are the same as for single values.

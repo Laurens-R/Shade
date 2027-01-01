@@ -1,0 +1,126 @@
+module std {
+    module graphics {
+        struct rect {
+            i32 x;
+            i32 y;
+            i32 width;
+            i32 height;
+
+            constructor() {
+                x = 0;
+                y = 0;
+                width = 0;
+                height = 0;
+            }
+
+            constructor(const i32 x, const i32 y, const i32 width, const i32 height) {
+                this.x = x;
+                this.y = y;
+                this.width = width;
+                this.height = height;
+            }
+
+            func overlaps(const ref rect other) -> bool {
+                return false;
+            }
+
+            func inside_of(const ref rect other) -> bool {
+                return left() >= other.left()
+                    && right() <= other.right()
+                    && top() >= other.top()
+                    && bottom() <= other.bottom();
+            }
+
+            func overlapping_area(const ref rect other) -> rect {
+                return rect();
+            }
+
+            @macro
+            func is_valid() -> bool {
+                return width >= 1 && height >= 1;
+            }
+
+            @macro
+            func left() -> i32 {
+                return x;
+            }
+
+            @macro
+            func right() -> i32 {
+                return x + width;
+            }
+
+            @macro
+            func top() -> i32 {
+                return y;
+            }
+
+            @macro
+            func bottom() -> i32 {
+                return y + height;
+            }
+        }
+
+        struct rectf {
+            f32 x;
+            f32 y;
+            f32 width;
+            f32 height;
+
+            constructor() {
+                x = 0.0;
+                y = 0.0;
+                width = 0.0;
+                height = 0.0;
+            }
+
+            constructor(const f32 x, const f32 y, const f32 width, const f32 height) {
+                this.x = x;
+                this.y = y;
+                this.width = width;
+                this.height = height;
+            }
+
+
+            func overlaps(const ref rectf other) -> bool {
+                return false;
+            }
+
+            func inside_of(const ref rectf other) -> bool {
+                return left() >= other.left()
+                    && right() <= other.right()
+                    && top() >= other.top()
+                    && bottom() <= other.bottom();
+            }
+
+            func overlapping_area(const ref rectf other) -> rectf {
+                return rectf();
+            }
+
+            @macro
+            func is_valid() -> bool {
+                return width >= 1 && height >= 1;
+            }
+
+            @macro
+            func left() -> f32 {
+                return x;
+            }
+
+            @macro
+            func right() -> f32 {
+                return x + width;
+            }
+
+            @macro
+            func top() -> f32 {
+                return y;
+            }
+
+            @macro
+            func bottom() -> f32 {
+                return y + height;
+            }
+        }
+    }
+}

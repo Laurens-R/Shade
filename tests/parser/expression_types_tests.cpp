@@ -315,8 +315,10 @@ TEST(expression_types, derived_generic_arguments_of_methods) {
 //see /docs/compiler/type-checker.md#generic-code
 TEST(expression_types, generic_code) {
     for (const auto &[expression, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
-        {"g + 1", "(+ g 1) : <unknown>"}, {"-g", "(- g) : <unknown>"}, {"g + 1 + a", "(+ (+ g 1) a) : <unknown>"}, {"g == g", "(== g g) : bool"}, {"g == null", "(== g null) : bool"}, {"!g", "(! g) : bool"},
+        {"g + 1", "(+ g 1) : <unknown>"}, {"-g", "(- g) : <unknown>"}, {"g + 1 + a", "(+ (+ g 1) a) : <unknown>"}, {"g == null", "(== g null) : bool"}, {"!g", "(! g) : bool"},
         {"g && a", "(&& g bool(a)) : bool"}, {"max(g, a)", "max[g a] : <unknown>"}, {"first(h)", "first[h] : T"}, {"count(g)", "count[g] : i32"},
+        //T can be a SIMD type, and a comparison then gives a mask
+        {"g == g", "(== g g) : <unknown>"}, {"g < 1", "(< g 1) : <unknown>"}, {"g == s", "(== g s) : bool"},
         //T can be an i32, so this is not an error
         {"get_first(m)", "get_first[m] : <unknown>"}, {"get_first(w)", "get_first[w] : T"},
         //an operand that is wrong whatever T is
@@ -603,8 +605,8 @@ TEST(expression_types, nearest_struct_or_function_as_value) {
 //see /docs/language/generics/using-parameters.md#what-a-generic-parameter-supports
 TEST(expression_types, zero_values_in_generic_code) {
     for (const auto &[expression, expected] : std::vector<std::pair<std::string_view, std::string_view>>{
-        {"T()", "T() : T"}, {"T() == g", "(== T() g) : bool"}, {"T().x", "T().x : <unknown>"}, {"list<T>()", "list<T>() : list<T>"}, {"max(T(), g)", "max[T() g] : <unknown>"},
-        {"T(5)", "T[5] : T"}, {"T(5) == g", "(== T[5] g) : bool"}
+        {"T()", "T() : T"}, {"T() == g", "(== T() g) : <unknown>"}, {"T().x", "T().x : <unknown>"}, {"list<T>()", "list<T>() : list<T>"}, {"max(T(), g)", "max[T() g] : <unknown>"},
+        {"T(5)", "T[5] : T"}, {"T(5) == g", "(== T[5] g) : <unknown>"}
     }) {
         SCOPED_TRACE(expression);
         EXPECT_EQ(describe("func f<T>(T g)", expression), expected);

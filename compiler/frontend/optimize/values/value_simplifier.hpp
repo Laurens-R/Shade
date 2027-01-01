@@ -15,7 +15,7 @@ namespace shade {
     class value_simplifier {
         public:
             /// The room is the number of instructions and operands that the function can still get.
-            static void run(const bytecode_program &program, bytecode_function &function, size_t room);
+            static void run(bytecode_program &program, bytecode_function &function, size_t room);
     };
 } // shade
 

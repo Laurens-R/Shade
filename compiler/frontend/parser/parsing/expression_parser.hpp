@@ -146,8 +146,14 @@ namespace shade {
             static std::optional<size_t> parse_length(ast_node &node, const std::vector<language_token> &tokens, size_t length_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// Parses the `substring(…)` that starts at the given token. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_substring(ast_node &node, const std::vector<language_token> &tokens, size_t substring_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// Parses the built-in function for SIMD values that starts at the given token, such as `simd_sum(…)` or `simd_load<simd128<f32>>(…)`. Returns the first token after it, or nothing after logging an error.
+            static std::optional<size_t> parse_simd_call(ast_node &node, const std::vector<language_token> &tokens, size_t function_token_index, size_t last_token_index, const name_scope &scope, compile_context &context);
+            /// Parses the list with the positions of a `simd_shuffle` of which the values have been parsed. They have the given type, or nullptr if it is not known yet. Returns false after logging an error.
+            static bool parse_positions(ast_node &node, const std::vector<language_token> &tokens, const token_part &list_part, const type_expression *type, const name_scope &scope, compile_context &context);
             /// The function that parses a built-in function with this keyword, or nullptr if the token is something else.
             static built_in_function_parser find_built_in_function(const language_token &token);
+            /// Whether a call of a built-in function starts at the given token. A type can come before the `(` of some functions for SIMD values.
+            static bool is_built_in_call(const std::vector<language_token> &tokens, size_t token_index, size_t last_token_index);
             /// Parses the explicit conversion or zero value of a primitive type, `ptr` or an enum. The `(` is at the arguments index, and errors are logged at the type token. Returns the first token after it, or nothing after logging an error.
             static std::optional<size_t> parse_conversion(ast_node &node, const std::vector<language_token> &tokens, size_t type_token_index, size_t arguments_index, const type_expression &type, size_t last_token_index, const name_scope &scope, compile_context &context);
             /// The enum of which the path can be a value, such as `color` for `color::red`. Returns nullptr if the part before the last `::` is not an enum.

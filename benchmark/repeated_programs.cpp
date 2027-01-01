@@ -5,7 +5,7 @@
 #include "repeated_programs.hpp"
 
 namespace shade::benchmarks {
-    const std::array<repeated_program, 10> repeated_programs = {{
+    const std::array<repeated_program, 14> repeated_programs = {{
         {"calculations", R"(
             func calculate(i32 count) -> i32 {
                 i32 total = 0;
@@ -169,6 +169,60 @@ namespace shade::benchmarks {
                 return total;
             }
             i64 result = run(1000000);
+        )"},
+        {"numbers one at a time", R"(
+            func scale(f32[] items, const f32[] other, f32 factor) {
+                for (u64 i = 0; i < length(items); ++i) { items[i] = items[i] * factor + other[i]; }
+            }
+            func run(i32 count) -> f32 {
+                owned f32[] items := f32[1024];
+                owned f32[] other := f32[1024];
+                for (u64 i = 0; i < length(other); ++i) { other[i] = f32(i % 100); }
+                for (i32 round = 0; round < count; ++round) { scale(items, other, 0.5); }
+                return items[10] + items[1023];
+            }
+            i32 result = i32(run(2000));
+        )"},
+        {"the same numbers with simd128", R"(
+            func scale(f32[] items, const f32[] other, f32 factor) {
+                for (u64 i = 0; i + 4 <= length(items); i += 4) {
+                    simd_store(items, i, simd_load<simd128<f32>>(items, i) * factor + simd_load<simd128<f32>>(other, i));
+                }
+            }
+            func run(i32 count) -> f32 {
+                owned f32[] items := f32[1024];
+                owned f32[] other := f32[1024];
+                for (u64 i = 0; i < length(other); ++i) { other[i] = f32(i % 100); }
+                for (i32 round = 0; round < count; ++round) { scale(items, other, 0.5); }
+                return items[10] + items[1023];
+            }
+            i32 result = i32(run(2000));
+        )"},
+        {"the same numbers with simd256", R"(
+            func scale(f32[] items, const f32[] other, f32 factor) {
+                for (u64 i = 0; i + 8 <= length(items); i += 8) {
+                    simd_store(items, i, simd_load<simd256<f32>>(items, i) * factor + simd_load<simd256<f32>>(other, i));
+                }
+            }
+            func run(i32 count) -> f32 {
+                owned f32[] items := f32[1024];
+                owned f32[] other := f32[1024];
+                for (u64 i = 0; i < length(other); ++i) { other[i] = f32(i % 100); }
+                for (i32 round = 0; round < count; ++round) { scale(items, other, 0.5); }
+                return items[10] + items[1023];
+            }
+            i32 result = i32(run(2000));
+        )"},
+        {"the same numbers as a calculation with arrays", R"(
+            func scale(simd256<f32>[] items, const simd256<f32>[] other, f32 factor) { items = items * factor + other; }
+            func run(i32 count) -> f32 {
+                owned simd256<f32>[] items := simd256<f32>[128];
+                owned simd256<f32>[] other := simd256<f32>[128];
+                for (i32 i = 0; i < 1024; ++i) { other[i / 8][i % 8] = f32(i % 100); }
+                for (i32 round = 0; round < count; ++round) { scale(items, other, 0.5); }
+                return items[1][2] + items[127][7];
+            }
+            i32 result = i32(run(2000));
         )"}
     }};
 } // shade::benchmarks

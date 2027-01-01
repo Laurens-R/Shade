@@ -7,9 +7,13 @@
 #include <algorithm>
 #include <format>
 
+#include <shared/bytecode/simd_shape.hpp>
+
 #include "../compiler_exception.hpp"
 #include "../meta/function_definition.hpp"
 #include "../meta/function_type.hpp"
+#include "../meta/simd_type.hpp"
+#include "../meta/type_checker.hpp"
 #include "../meta/type_definition.hpp"
 #include "../meta/type_expression.hpp"
 
@@ -113,6 +117,11 @@ namespace shade {
             case primitive_types::u64: return bytecode_type::i64;
             case primitive_types::f32: return bytecode_type::f32;
             case primitive_types::f64: return bytecode_type::f64;
+            case primitive_types::simd: {
+                const auto simd = *simd_type::find(*type.type);
+
+                return get_simd_type(get_type(type_checker::get_literal_type(type)), simd.get_size());
+            }
             default: throw_not_supported(type);
         }
     }
@@ -138,7 +147,8 @@ namespace shade {
             return false;
         }
 
-        const auto primitive_type = get_primitive_type(*type.type);
+        const auto simd = simd_type::find(*type.type);
+        const auto primitive_type = simd ? simd->get_element() : get_primitive_type(*type.type);
 
         return primitive_type >= primitive_types::i8 && primitive_type <= primitive_types::i64;
     }

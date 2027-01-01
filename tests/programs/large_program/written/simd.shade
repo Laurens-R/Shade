@@ -1,0 +1,110 @@
+// Calculations with several numbers at a time.
+module lanes {
+    struct particle {
+        simd128<f32> place = { 1.0, 2.0, 3.0, 4.0 };
+        simd128<f32> speed;
+        bool is_moving = true;
+
+        func move(f32 time) -> ref particle { if (is_moving) { place += speed * time; } return this; }
+    }
+
+    struct cloud<T> {
+        T[3] items;
+        string name = "cloud";
+
+        constructor(const T[] source) { items = source * source; }
+
+        func grow(T by) { items += by; items = simd_max(items, by * 2); }
+        func total() -> T { T result; foreach (T item in items) { result += item; } return result; }
+    }
+
+    func dot<T>(const T[] a, const T[] b) -> T {
+        simd128<T> sums;
+        u64 i = 0;
+        while (i + length(sums) <= length(a)) { sums += simd_load<simd128<T>>(a, i) * simd_load<simd128<T>>(b, i); i += length(sums); }
+        T result = simd_sum(sums);
+        while (i < length(a)) { result += a[i] * b[i]; i++; }
+        return result;
+    }
+
+    func index_of(const u8[] bytes, u8 wanted) -> i32 {
+        for (u64 i = 0; i + 32 <= length(bytes); i += 32) {
+            const simd256<u8> is_found = simd_load<simd256<u8>>(bytes, i) == wanted;
+            if (simd_any(is_found)) { i32 at = 0; while (is_found[at] == 0) { at++; } return i32(i) + at; }
+        }
+
+        return -1;
+    }
+
+    func transpose(const simd128<f32>[] rows) -> simd128<f32>[4] {
+        const simd128<f32> top_left = simd_shuffle(rows[0], rows[1], { 0, 4, 1, 5 });
+        const simd128<f32> top_right = simd_shuffle(rows[0], rows[1], { 2, 6, 3, 7 });
+        const simd128<f32> low_left = simd_shuffle(rows[2], rows[3], { 0, 4, 1, 5 });
+        const simd128<f32> low_right = simd_shuffle(rows[2], rows[3], { 2, 6, 3, 7 });
+        return {
+            simd_shuffle(top_left, low_left, { 0, 1, 4, 5 }), simd_shuffle(top_left, low_left, { 2, 3, 6, 7 }),
+            simd_shuffle(top_right, low_right, { 0, 1, 4, 5 }), simd_shuffle(top_right, low_right, { 2, 3, 6, 7 })
+        };
+    }
+
+    func multiply(const simd128<f32>[] a, const simd128<f32>[] b) -> simd128<f32>[4] {
+        simd128<f32>[4] result;
+        for (i32 i = 0; i < 4; i++) { for (i32 k = 0; k < 4; k++) { result[i] += b[k] * a[i][k]; } }
+        return result;
+    }
+
+    func multiplier(f64 factor) -> owned ref func(simd256<f64>) -> simd256<f64> {
+        simd256<f64> factors = simd256<f64>(factor);
+        factors[3] = -1.0;
+        return [factors](simd256<f64> v) -> simd256<f64> { return v * factors; };
+    }
+
+    /// Values that stay alive while the function calls itself.
+    func descend(i32 n, simd256<i32> kept) -> simd256<i32> {
+        if (n == 0) { return kept; }
+        const simd256<i32> other = kept + n;
+        return descend(n - 1, other) + other - kept;
+    }
+
+    func test() {
+        particle p = { speed = { 4.0, 3.0, 2.0, 1.0 } };
+        report::same(simd_sum(p.move(0.5).place), 15.0, #);
+        owned ref particle other := new particle();
+        other = p;
+        other.move(2.0).is_moving = false;
+        report::same(simd_sum(other.move(100.0).place) - p.place[3], 30.5, #);
+
+        simd128<i32>[3] source = { simd128<i32>(1), simd128<i32>(2), { 3, 3, 3, 4 } };
+        cloud<simd128<i32>> c = cloud<simd128<i32>>(source);
+        c.grow(simd128<i32>(2));
+        report::same(simd_sum(c.total()) + c.name, "91cloud", #);
+
+        report::same(dot<i32>({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }), 506, #);
+        report::same(dot<f32>({ 0.5, 1.5, 2.5 }, { 2.0, 2.0, 2.0 }) + dot<f64>({ 1.0, 2.0, 3.0 }, { 0.5, 0.25, 4.0 }), 22.0, #);
+
+        owned u8[] bytes := u8[100];
+        bytes[77] = 200;
+        bytes[98] = 7;
+        report::same(index_of(bytes, 200) * 100 + index_of(bytes, 7), 7699, #);
+        const ptr u8 letters := ptr("sixteen letters!");
+        report::same(simd_all((simd_load<simd128<u8>>(letters, 0) & 0xDF) != 'S'), false, #);
+
+        simd128<f32>[4] rows;
+        for (i32 i = 0; i < 16; i++) { rows[i / 4][i % 4] = i; }
+        const simd128<f32>[4] product = multiply(rows, transpose(rows));
+        report::same(product[1][2] * 1000.0 + product[3][0], 214086.0, #);
+        report::same(simd_all(product[2] == transpose(product)[2]), true, #);
+
+        owned ref func(simd256<f64>) -> simd256<f64> change <- multiplier(2.5);
+        report::same(simd_sum(change({ 1.0, 2.0, 3.0, 4.0 })), 11.0, #);
+        report::same(simd_sum(descend(10, { 1, 2, 3, 4, 5, 6, 7, 8 })), 36 + 8 * 110, #);
+
+        simd128<i32>[] none := null;
+        report::same(none :== null ? length(source) : length(none), 3, #);
+        simd128<u8> low = simd_cast<simd128<u8>>(source[2]);
+        report::same(low[0] + low[1] * 10 + low[12], 7, #);
+        report::same((c.total()[0] > 20 ? source[0] : source[2])[3], 1, #);
+    }
+}
+
+lanes::test();
