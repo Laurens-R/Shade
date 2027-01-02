@@ -47,6 +47,7 @@ func names_are_joined() {
 | `expect_not_equal` | `The value is 7, and another one was expected.` |
 | `expect_near` | `The value is 0.5, and 0.3 was expected, with a tolerance of 0.1.` |
 
+- A text that is null is shown as `null`.
 - A `string` is shown between quotes, as in `The value is "a", and "b" was expected.`, and null as `null`. Every other value is shown as in a [conversion to text](../../language/types/primitive-types.md#strings).
 - An enum has no conversion to text. The texts are then `The value is not the expected one.` and `The value is the one that was not expected.`
 

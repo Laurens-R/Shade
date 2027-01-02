@@ -14,6 +14,8 @@ namespace shade {
     struct compile_options {
         /// Skips the optimizer, and adds the checks that the runtime only does in a debug build.
         bool is_debug_build = false;
+        /// Keeps the tests of the main file, and does not call `main`. See /docs/runtime/testing.md#a-test-build.
+        bool is_test_build = false;
         /// The name of the source for errors. It can be empty. `compile_from_path` uses the path instead.
         cstring source_name = cstring::empty();
         /// Where an import is looked for after the folder of its own file, also known as `$lib`. If it is empty, there is no such folder.

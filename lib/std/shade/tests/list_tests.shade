@@ -1,0 +1,203 @@
+import "$lib/std/testing.shade";
+import "../list.shade";
+
+module std {
+    module collections {
+        module list_tests {
+            // A list with the numbers 1 to `count`.
+            private func create_numbers(i32 count) -> list<i32> {
+                list<i32> numbers = list<i32>();
+
+                for (i32 number = 1; number <= count; ++number) {
+                    numbers.add(number);
+                }
+
+                return numbers;
+            }
+
+            @test
+            func new_list_is_empty() {
+                list<i32> numbers = list<i32>();
+                std::testing::expect_equal(numbers.get_size(), 0);
+                std::testing::expect_equal(numbers.get_total_size(), default_list_size);
+            }
+
+            @test
+            func start_capacity() {
+                list<i32> large = list<i32>(100);
+                std::testing::expect_equal(large.get_size(), 0);
+                std::testing::expect_equal(large.get_total_size(), 100);
+
+                // never less than the default
+                list<i32> small = list<i32>(3);
+                std::testing::expect_equal(small.get_total_size(), default_list_size);
+            }
+
+            @test
+            func add_keeps_the_order() {
+                list<i32> numbers = create_numbers(3);
+                std::testing::expect_equal(numbers.get_size(), 3);
+                std::testing::expect_equal(numbers.get(0), 1);
+                std::testing::expect_equal(numbers.get(1), 2);
+                std::testing::expect_equal(numbers.get(2), 3);
+            }
+
+            @test
+            func add_grows_the_list() {
+                list<i32> numbers = create_numbers(16);
+                std::testing::expect_equal(numbers.get_total_size(), 16);
+                numbers.add(17);
+                std::testing::expect_equal(numbers.get_total_size(), 32);
+
+                numbers = create_numbers(1000);
+                std::testing::expect_equal(numbers.get_size(), 1000);
+
+                for (i32 index = 0; index < 1000; ++index) {
+                    if (!std::testing::expect_equal(numbers.get(u64(index)), index + 1)) {
+                        return;
+                    }
+                }
+            }
+
+            @test
+            func add_copies_the_element() {
+                list<i32> numbers = list<i32>();
+                i32 number = 5;
+                numbers.add(number);
+                number = 6;
+                std::testing::expect_equal(numbers.get(0), 5);
+            }
+
+            @test
+            func get_gives_a_reference() {
+                list<i32> numbers = create_numbers(2);
+                ref i32 second := numbers.get(1);
+                second = 20;
+                std::testing::expect_equal(numbers.get(1), 20);
+            }
+
+            @test
+            func get_out_of_bounds_is_null() {
+                list<i32> numbers = create_numbers(2);
+                std::testing::expect(numbers.get(2) :== null);
+                // there is room for it, but no element
+                std::testing::expect(numbers.get(15) :== null);
+                std::testing::expect(numbers.get(1000) :== null);
+            }
+
+            @test
+            func set_replaces_an_element() {
+                list<i32> numbers = create_numbers(3);
+                std::testing::expect(numbers.set(1, 20).is_ok());
+                std::testing::expect_equal(numbers.get(0), 1);
+                std::testing::expect_equal(numbers.get(1), 20);
+                std::testing::expect_equal(numbers.get(2), 3);
+                std::testing::expect_equal(numbers.get_size(), 3);
+            }
+
+            @test
+            func set_out_of_bounds() {
+                list<i32> numbers = create_numbers(2);
+                std::result changed = numbers.set(2, 20);
+                std::testing::expect(!changed.is_ok());
+                std::testing::expect_equal(changed.error_code, errors::index_out_of_bounds);
+                std::testing::expect_equal(numbers.get_size(), 2);
+            }
+
+            // The last element takes the place, so that the others do not have to move.
+            @test
+            func remove_an_element() {
+                list<i32> numbers = create_numbers(4);
+                std::testing::expect(numbers.remove(1).is_ok());
+                std::testing::expect_equal(numbers.get_size(), 3);
+                std::testing::expect_equal(numbers.get(0), 1);
+                std::testing::expect_equal(numbers.get(1), 4);
+                std::testing::expect_equal(numbers.get(2), 3);
+                std::testing::expect(numbers.get(3) :== null);
+            }
+
+            @test
+            func remove_the_last_element() {
+                list<i32> numbers = create_numbers(2);
+                std::testing::expect(numbers.remove(1).is_ok());
+                std::testing::expect_equal(numbers.get_size(), 1);
+                std::testing::expect_equal(numbers.get(0), 1);
+                std::testing::expect(numbers.remove(0).is_ok());
+                std::testing::expect_equal(numbers.get_size(), 0);
+                numbers.add(7);
+                std::testing::expect_equal(numbers.get(0), 7);
+            }
+
+            @test
+            func remove_out_of_bounds() {
+                list<i32> numbers = create_numbers(2);
+                std::testing::expect_equal(numbers.remove(2).error_code, errors::index_out_of_bounds);
+                std::testing::expect_equal(numbers.get_size(), 2);
+
+                list<i32> empty = list<i32>();
+                std::testing::expect_equal(empty.remove(0).error_code, errors::index_out_of_bounds);
+            }
+
+            @test
+            func remove_keeps_the_room() {
+                list<i32> numbers = create_numbers(17);
+                numbers.remove(16);
+                std::testing::expect_equal(numbers.get_total_size(), 32);
+            }
+
+            @test
+            func remove_gives_back_room() {
+                list<i32> numbers = create_numbers(17);
+                numbers.remove(0, true);
+                std::testing::expect_equal(numbers.get_total_size(), 16);
+                std::testing::expect_equal(numbers.get_size(), 16);
+                std::testing::expect_equal(numbers.get(0), 17);
+
+                for (i32 index = 1; index < 16; ++index) {
+                    std::testing::expect_equal(numbers.get(u64(index)), index + 1);
+                }
+            }
+
+            @test
+            func clear_removes_everything() {
+                list<i32> numbers = create_numbers(100);
+                numbers.clear();
+                std::testing::expect_equal(numbers.get_size(), 0);
+                std::testing::expect_equal(numbers.get_total_size(), default_list_size);
+                std::testing::expect(numbers.get(0) :== null);
+                numbers.add(7);
+                std::testing::expect_equal(numbers.get(0), 7);
+            }
+
+            @test
+            func list_of_strings() {
+                list<string> names = list<string>();
+
+                for (i32 number = 0; number < 20; ++number) {
+                    names.add("name " + number);
+                }
+
+                names.set(1, "other");
+                names.remove(0);
+                std::testing::expect_equal(names.get_size(), 19);
+                std::testing::expect_equal(names.get(0), "name 19");
+                std::testing::expect_equal(names.get(1), "other");
+                std::testing::expect_equal(names.get(18), "name 18");
+            }
+
+            // This one is the last, because a runtime error would end the program and with it the other tests.
+            @test
+            func add_after_all_room_is_given_back() {
+                list<i32> numbers = create_numbers(5);
+
+                while (numbers.get_size() > 0) {
+                    numbers.remove(0, true);
+                }
+
+                numbers.add(7);
+                std::testing::expect_equal(numbers.get_size(), 1);
+                std::testing::expect_equal(numbers.get(0), 7);
+            }
+        }
+    }
+}

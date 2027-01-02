@@ -39,6 +39,11 @@ add_library(shade_std STATIC
         standard_library.hpp
         system_errors.cpp
         system_errors.hpp
+        test_failure.hpp
+        test_failures.cpp
+        test_failures.hpp
+        test_functions.cpp
+        test_functions.hpp
         time_functions.cpp
         time_functions.hpp)
 target_link_libraries(shade_std PUBLIC shade_runtime)

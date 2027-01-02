@@ -25,6 +25,7 @@
 #include "../instruction.hpp"
 #include "../simd_data.hpp"
 #include "../struct_description.hpp"
+#include "../test_description.hpp"
 
 namespace shade {
     /// The struct that a file contains, which is `const` when it is written.
@@ -42,8 +43,8 @@ namespace shade {
             }
 
             void exchange_fields(stored_struct<bytecode_program> auto &program) {
-                auto &[functions, start_function, end_function, module_variables, constant_data, external_functions, callable_functions, structs, enums, function_types, release_object_function, release_value_function, release_function_value_function, release_host_value_function, share_text_function, release_text_function, signatures, simd_rows, files, is_debug_build] = program;
-                exchange_all(functions, start_function, end_function, module_variables, constant_data, external_functions, callable_functions, structs, enums, function_types, release_object_function, release_value_function, release_function_value_function, release_host_value_function, share_text_function, release_text_function, signatures, simd_rows, files, is_debug_build);
+                auto &[functions, start_function, end_function, module_variables, constant_data, external_functions, callable_functions, tests, structs, enums, function_types, release_object_function, release_value_function, release_function_value_function, release_host_value_function, share_text_function, release_text_function, signatures, simd_rows, files, is_debug_build, is_test_build] = program;
+                exchange_all(functions, start_function, end_function, module_variables, constant_data, external_functions, callable_functions, tests, structs, enums, function_types, release_object_function, release_value_function, release_function_value_function, release_host_value_function, share_text_function, release_text_function, signatures, simd_rows, files, is_debug_build, is_test_build);
             }
 
             void exchange_fields(stored_struct<simd_data> auto &data) {
@@ -128,6 +129,11 @@ namespace shade {
             void exchange_fields(stored_struct<callable_function> auto &callable) {
                 auto &[declaration, function] = callable;
                 exchange_all(declaration, function);
+            }
+
+            void exchange_fields(stored_struct<test_description> auto &test) {
+                auto &[path, function, position] = test;
+                exchange_all(path, function, position);
             }
 
             void exchange_fields(stored_struct<struct_description> auto &description) {

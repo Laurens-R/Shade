@@ -62,6 +62,9 @@ namespace shade {
             /// The address of the code, as in a function value.
             [[nodiscard]] uint64_t get_address(function_number function) const;
 
+            /// The position of the call of the last check, for a host function that the check calls. Line 0 if there was none. Only in a test build, see /docs/runtime/testing.md#position-of-a-check.
+            [[nodiscard]] bytecode_position get_call_position() const;
+
             /// The lowest address that the stack can use.
             void set_stack_limit(uintptr_t limit);
     };

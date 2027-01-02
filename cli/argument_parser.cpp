@@ -19,6 +19,8 @@ namespace shade {
     namespace {
         constexpr std::string_view option_indicator = "--";
         constexpr std::string_view debug_option = "--debug";
+        constexpr std::string_view test_option = "--test";
+        constexpr std::string_view filter_option = "--filter";
         constexpr std::string_view bytecode_file_extension = ".sbc";
 
         /// An option that is followed by the path of a file to write.
@@ -58,7 +60,21 @@ namespace shade {
             return !full_path.empty() && full_path == get_full_path(second_path);
         }
 
+        std::optional<std::string> find_test_conflict(const command_arguments &arguments) {
+            if (!arguments.runs_tests) {
+                return arguments.test_filter ? std::optional(std::format("The option `{}` needs `{}`.", filter_option, test_option)) : std::nullopt;
+            }
+
+            const auto output_option = std::ranges::find_if(path_options, [&](const path_option &option) { return (arguments.*option.path).has_value(); });
+
+            return output_option == path_options.end() ? std::nullopt : std::optional(std::format("The options `{}` and `{}` cannot be used together.", test_option, output_option->name));
+        }
+
         std::optional<std::string> find_conflict(const command_arguments &arguments) {
+            if (auto conflict = find_test_conflict(arguments)) {
+                return conflict;
+            }
+
             for (size_t index = 0; index < path_options.size(); ++index) {
                 const auto &first = path_options[index];
 
@@ -122,30 +138,40 @@ namespace shade {
                 continue;
             }
 
+            if (argument == test_option) {
+                if (result.runs_tests) {
+                    return used_twice;
+                }
+
+                result.runs_tests = true;
+                continue;
+            }
+
+            const bool is_filter = argument == filter_option;
             const auto option = std::ranges::find(path_options, argument, &path_option::name);
 
-            if (option == path_options.end()) {
+            if (!is_filter && option == path_options.end()) {
                 return std::unexpected(std::format("The option `{}` does not exist.", argument));
             }
 
-            auto &path = result.*option->path;
+            auto &value = is_filter ? result.test_filter : result.*option->path;
 
-            if (path) {
+            if (value) {
                 return used_twice;
             }
 
-            //the argument after the option is its path
+            //the argument after the option is its path or text
             ++index;
 
             if (index == arguments.size() || arguments[index].empty() || arguments[index].starts_with(option_indicator)) {
-                return std::unexpected(std::format("The option `{}` needs a path.", argument));
+                return std::unexpected(std::format("The option `{}` needs a {}.", argument, is_filter ? "text" : "path"));
             }
 
             if (argument == out_option && !arguments[index].ends_with(bytecode_file_extension)) {
                 return std::unexpected(std::format("The path of `{}` must end with `{}`.", out_option, bytecode_file_extension));
             }
 
-            path = arguments[index];
+            value = arguments[index];
         }
 
         if (result.path.empty()) {

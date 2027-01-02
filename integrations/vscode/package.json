@@ -66,6 +66,20 @@
                 "enablement": "isWorkspaceTrusted"
             },
             {
+                "command": "shade.runUnitTests",
+                "title": "Run Unit Tests",
+                "category": "Shade",
+                "icon": "$(beaker)",
+                "enablement": "isWorkspaceTrusted"
+            },
+            {
+                "command": "shade.runUnitTestsDebug",
+                "title": "Run Unit Tests (Debug)",
+                "category": "Shade",
+                "icon": "$(debug-alt-small)",
+                "enablement": "isWorkspaceTrusted"
+            },
+            {
                 "command": "shade.dumpAst",
                 "title": "Dump AST",
                 "category": "Shade"
@@ -97,23 +111,48 @@
                     "command": "shade.runDebugBuild",
                     "when": "resourceLangId == shade",
                     "group": "navigation@2"
+                },
+                {
+                    "command": "shade.runUnitTests",
+                    "when": "resourceLangId == shade",
+                    "group": "navigation@3"
+                },
+                {
+                    "command": "shade.runUnitTestsDebug",
+                    "when": "resourceLangId == shade",
+                    "group": "navigation@4"
                 }
             ],
             "editor/context": [
                 {
+                    "command": "shade.run",
+                    "when": "resourceLangId == shade",
+                    "group": "shade_1_run@1"
+                },
+                {
+                    "command": "shade.runUnitTests",
+                    "when": "resourceLangId == shade",
+                    "group": "shade_1_run@2"
+                },
+                {
+                    "command": "shade.runUnitTestsDebug",
+                    "when": "resourceLangId == shade",
+                    "group": "shade_1_run@3"
+                },
+                {
                     "command": "shade.dumpAst",
                     "when": "resourceLangId == shade",
-                    "group": "shade@1"
+                    "group": "shade_2_dump@1"
                 },
                 {
                     "command": "shade.dumpBytecodeDebug",
                     "when": "resourceLangId == shade",
-                    "group": "shade@2"
+                    "group": "shade_2_dump@2"
                 },
                 {
                     "command": "shade.dumpBytecodeRelease",
                     "when": "resourceLangId == shade",
-                    "group": "shade@3"
+                    "group": "shade_2_dump@3"
                 }
             ],
             "commandPalette": [
@@ -123,6 +162,14 @@
                 },
                 {
                     "command": "shade.runDebugBuild",
+                    "when": "editorLangId == shade"
+                },
+                {
+                    "command": "shade.runUnitTests",
+                    "when": "editorLangId == shade"
+                },
+                {
+                    "command": "shade.runUnitTestsDebug",
                     "when": "editorLangId == shade"
                 },
                 {

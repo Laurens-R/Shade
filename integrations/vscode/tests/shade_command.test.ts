@@ -20,6 +20,13 @@ test('a file in the open folder has a relative path', () => {
     assert.deepEqual(make_run_command(toolset, file, project, true), { program, arguments: ['--debug', path.join('source', 'my file.shade')], folder: project });
 });
 
+test('the unit tests of a file', () => {
+    const file = path.join(project, 'source', 'my file.shade');
+
+    assert.deepEqual(make_run_command(toolset, file, project, false, true), { program, arguments: ['--test', path.join('source', 'my file.shade')], folder: project });
+    assert.deepEqual(make_run_command(toolset, file, project, true, true), { program, arguments: ['--test', '--debug', path.join('source', 'my file.shade')], folder: project });
+});
+
 test('a file outside the open folder has its complete path', () => {
     const file = path.join(root, 'other', 'a.shade');
 

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -46,7 +47,7 @@ namespace {
                 }
 
                 std::ostringstream errors;
-                EXPECT_EQ(shade::command::run(arguments, errors), 0) << errors.str();
+                EXPECT_EQ(shade::command::run(arguments, std::cout, errors), 0) << errors.str();
             }
 
             [[nodiscard]] std::filesystem::path get(const std::string_view name) const {
@@ -114,7 +115,7 @@ TEST(standalone_program, bytecode_file_as_argument) {
     std::ofstream(program.source_path) << "exit 7;";
     const auto other = program.get("out/other.sbc").string();
     std::ostringstream errors;
-    ASSERT_EQ(shade::command::run(std::vector<std::string_view>{program.source_path, "--out", other}, errors), 0) << errors.str();
+    ASSERT_EQ(shade::command::run(std::vector<std::string_view>{program.source_path, "--out", other}, std::cout, errors), 0) << errors.str();
     ASSERT_EQ(program.run(SHADE_TEST_SHADE_RUN, {other}).exit_code, 7);
 
     EXPECT_EQ(program.run(program.executable_path, {other}), (process_result{.exit_code = 42}));

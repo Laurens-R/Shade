@@ -54,6 +54,12 @@ namespace shade {
         return p_parts.functions[get_index(function)].function;
     }
 
+    bytecode_position machine_program::get_call_position() const {
+        const uint64_t address = p_parts.state->call_address;
+
+        return address == 0 ? bytecode_position{} : p_parts.positions.find(address);
+    }
+
     void machine_program::set_stack_limit(const uintptr_t limit) {
         p_parts.state->stack_limit = limit + limits::reserved_stack_size;
     }

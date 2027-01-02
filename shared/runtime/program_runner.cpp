@@ -9,7 +9,6 @@
 #include <iostream>
 
 #include <lib/std/native/standard_library.hpp>
-#include <runtime/memory/memory_origin.hpp>
 #include <runtime/runtime.hpp>
 #include <runtime/runtime_error.hpp>
 
@@ -17,18 +16,16 @@
 #include "command_path.hpp"
 
 namespace shade {
-    namespace {
-        std::string describe(const std::string &path, const load_error &error) {
-            if (error.path.empty()) {
-                return std::format("{}: error: {}", path, error.text);
-            }
-
-            return std::format("{}: error: `{}`: {}", path, error.path, error.text);
+    std::string program_runner::describe(const std::string &path, const load_error &error) {
+        if (error.path.empty()) {
+            return std::format("{}: error: {}", path, error.text);
         }
 
-        std::string describe(const memory_origin &origin) {
-            return std::format("{}:{}: {} not released.", origin.file, origin.line, origin.block_count == 1 ? "1 block was" : std::format("{} blocks were", origin.block_count));
-        }
+        return std::format("{}: error: `{}`: {}", path, error.path, error.text);
+    }
+
+    std::string program_runner::describe_blocks(const memory_origin &origin) {
+        return origin.block_count == 1 ? "1 block was not released." : std::format("{} blocks were not released.", origin.block_count);
     }
 
     int32_t program_runner::run(const std::string &path, const load_function &load, std::ostream &errors) {
@@ -58,7 +55,7 @@ namespace shade {
 
         //empty in a release build
         for (const auto &origin : runtime.get_memory_origins()) {
-            errors << describe(origin) << '\n';
+            errors << std::format("{}:{}: {}\n", origin.file, origin.line, describe_blocks(origin));
         }
 
         return *exit_code;

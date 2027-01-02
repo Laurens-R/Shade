@@ -50,6 +50,10 @@ async function run_program(command: string): Promise<number | undefined> {
     return exit_code;
 }
 
+function make_unit_test(expected_sum: number): string {
+    return `import "$lib/std/testing.shade";\n\n@test\nfunc adds_numbers() {\n    std::testing::expect_equal(1 + 1, ${expected_sum});\n}\n`;
+}
+
 const tests: Record<string, (document: vscode.TextDocument) => Promise<void>> = {
     'the language is known': async (document) => {
         assert.equal(document.languageId, 'shade');
@@ -93,6 +97,19 @@ const tests: Record<string, (document: vscode.TextDocument) => Promise<void>> = 
         await wait_for('new text', () => vscode.workspace.textDocuments.find((other) => other.uri.path.endsWith('main.shade: AST') && other.getText().includes('new_function')));
         const tabs = vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter((tab) => tab.label.endsWith('main.shade: AST'));
         assert.equal(tabs.length, 1);
+    },
+    'unit tests that pass': async (document) => {
+        //a dump can be the active tab
+        await vscode.window.showTextDocument(document);
+        await replace_text(document, make_unit_test(2));
+        assert.equal(await run_program('shade.runUnitTests'), 0);
+        assert.equal(await run_program('shade.runUnitTestsDebug'), 0);
+    },
+    'unit tests that fail': async (document) => {
+        await vscode.window.showTextDocument(document);
+        await replace_text(document, make_unit_test(3));
+        assert.equal(await run_program('shade.runUnitTests'), 1);
+        assert.equal(await run_program('shade.runUnitTestsDebug'), 1);
     },
     'errors appear and disappear': async (document) => {
         await replace_text(document, 'unknown();\n');

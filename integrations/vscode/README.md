@@ -6,7 +6,8 @@ The extension needs the Shade toolset: one folder with the programs `shade` and 
 
 | Command | Shortcut | Where |
 |---|---|---|
-| Run | Ctrl+F5 | the run button |
+| Run | Ctrl+F5 | the run button, or right click in a file |
 | Run Debug Build | F5 | the run button |
+| Run Unit Tests, Run Unit Tests (Debug) | | the run button, or right click in a file |
 | Dump AST, Dump Bytecode (Debug), Dump Bytecode (Release) | | right click in a file |
 | Restart Language Server | | the list of commands |

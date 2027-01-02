@@ -158,6 +158,7 @@ See [SIMD](simd.md#operations).
 | `call_address` | calls the function at an address, with the same rules as `call` |
 | `call_c` | calls an existing C function at an address |
 | `return_address` | the address to which the current function returns. The function then keeps the frame pointer, directly behind which this address is stored. |
+| `store_return_address` | stores that address in the `execution_state`, for the [position of a check](../../runtime/testing.md#position-of-a-check) |
 
 - All functions of a program are in one `CodeHolder`, so that they can call each other directly.
 - Functions of Shade use the rules of C for their parameters too, so there is only one kind of call. `asmjit` knows these rules for each operating system, such as the 32 bytes that Windows wants to be free above the return address.

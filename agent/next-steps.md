@@ -16,8 +16,8 @@ The user decided on 2026-12-25: do not build or run anything with a sanitizer (a
 
 ## Where things stand
 
-- **Approved on 2027-01-02, not built**: the [tests in Shade](../docs/runtime/testing.md). The user said not to start building, so wait until they ask for it. Then follow its [order of building](../docs/runtime/testing.md#order-of-building). On the same day, the user asked for *Run* and *Run Unit Tests* in the menu of the right mouse button of the [extension](../docs/integrations/vscode.md#the-menu-of-the-right-mouse-button): steps 6 and 7 there, also not built.
-- **Built last, not committed yet**, on 2026-12-26: steps 1 to 4 of the [language server](../docs/integrations/lsp.md#order-of-building), see the last entry in [progress.md](progress.md).
+- **Built last, not committed yet**, on 2027-01-02: the [tests in Shade](../docs/runtime/testing.md), with `shade --test`, `std::testing` and the commands in the extension. See the last entries in [progress.md](progress.md). The layout of the bytecode file has changed, and the user has not decided yet whether the [version](../docs/compiler/code-generation/bytecode-file.md#versions) is raised.
+- **Built before that**, on 2026-12-26: steps 1 to 4 of the [language server](../docs/integrations/lsp.md#order-of-building), see the last entry in [progress.md](progress.md).
 - **Built after that, not committed yet either**, on 2026-12-26: the [extension for Visual Studio Code](../docs/integrations/vscode.md), see the last entry in [progress.md](progress.md). It has not been tried on Windows.
 - Built on 2026-12-25: [`import`](../docs/compiler/source-loading.md), see the last entry in [progress.md](progress.md). The next subject is [sessions](sessions.md), which needs a design in `/docs` first.
 - The user committed all code up to `9f4cca7`, including generated definitions and lambdas.

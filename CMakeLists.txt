@@ -121,6 +121,7 @@ SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/bytecode/function_builder.hpp
         shared/bytecode/function_signature.hpp
         shared/bytecode/function_type_description.hpp
+        shared/bytecode/test_description.hpp
         shared/bytecode/host_function_verifier.cpp
         shared/bytecode/host_function_verifier.hpp
         shared/bytecode/instruction.hpp
@@ -255,6 +256,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/parser/parsing/attributes/macro_attribute.cpp
         compiler/frontend/parser/parsing/attributes/macro_attribute.hpp
         compiler/frontend/parser/parsing/attributes/preserve_attribute.hpp
+        compiler/frontend/parser/parsing/attributes/test_attribute.cpp
+        compiler/frontend/parser/parsing/attributes/test_attribute.hpp
         compiler/frontend/parser/parsing/struct_parser.cpp
         compiler/frontend/parser/parsing/struct_parser.hpp
         compiler/frontend/parser/parsing/typed_declaration_parser.cpp
@@ -308,6 +311,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/analysis/checks/released_object_check.hpp
         compiler/frontend/analysis/checks/return_path_check.cpp
         compiler/frontend/analysis/checks/return_path_check.hpp
+        compiler/frontend/analysis/checks/test_use_check.cpp
+        compiler/frontend/analysis/checks/test_use_check.hpp
         compiler/frontend/analysis/checks/value_copy_check.cpp
         compiler/frontend/analysis/checks/value_copy_check.hpp
         compiler/frontend/analysis/checks/value_type_check.cpp
@@ -368,6 +373,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/emit/temporary_places.hpp
         compiler/frontend/emit/preserved_definitions.cpp
         compiler/frontend/emit/preserved_definitions.hpp
+        compiler/frontend/emit/tested_functions.cpp
+        compiler/frontend/emit/tested_functions.hpp
         compiler/frontend/emit/type_list_emitter.cpp
         compiler/frontend/emit/type_list_emitter.hpp
         compiler/frontend/emit/assignments/array_copy_emitter.cpp
@@ -750,6 +757,7 @@ SET( LIB_SHADE_RUNTIME
         runtime/program_checker.cpp
         runtime/program_checker.hpp
         runtime/program_state.hpp
+        runtime/program_test.hpp
         runtime/reference.hpp
         runtime/text/stored_string.hpp
         runtime/text/text_comparison.cpp
@@ -764,6 +772,7 @@ SET( LIB_SHADE_RUNTIME
         runtime/runtime_error.hpp
         runtime/runtime_string.cpp
         runtime/runtime_string.hpp
+        runtime/source_place.hpp
         runtime/standard_output.hpp
         runtime/thread_stack.hpp
         runtime/value.hpp)
@@ -1018,7 +1027,7 @@ elseif (WIN32)
     target_link_libraries(lib_shade_shared_runtime PUBLIC imagehlp)
 endif ()
 
-add_library(lib_shade_command OBJECT cli/argument_parser.cpp cli/argument_parser.hpp cli/command.cpp cli/command.hpp cli/command_arguments.hpp cli/command_folder.cpp cli/command_folder.hpp cli/dump_writer.cpp cli/dump_writer.hpp cli/executable_builder.cpp cli/executable_builder.hpp cli/temporary_folder.cpp cli/temporary_folder.hpp)
+add_library(lib_shade_command OBJECT cli/argument_parser.cpp cli/argument_parser.hpp cli/command.cpp cli/command.hpp cli/command_arguments.hpp cli/command_folder.cpp cli/command_folder.hpp cli/dump_writer.cpp cli/dump_writer.hpp cli/executable_builder.cpp cli/executable_builder.hpp cli/file_compiler.cpp cli/file_compiler.hpp cli/temporary_folder.cpp cli/temporary_folder.hpp cli/testing/source_lines.cpp cli/testing/source_lines.hpp cli/testing/test_command.cpp cli/testing/test_command.hpp cli/testing/test_finder.cpp cli/testing/test_finder.hpp cli/testing/test_report.cpp cli/testing/test_report.hpp cli/testing/test_result.hpp cli/testing/test_runner.cpp cli/testing/test_runner.hpp)
 target_include_directories(lib_shade_command PUBLIC ${PROJECT_SOURCE_DIR})
 
 add_executable(shade-run shared/runtime/main.cpp)
@@ -1134,6 +1143,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/standard_library/standard_library_tests.cpp
         tests/standard_library/standard_program.hpp
         tests/standard_library/system_errors_tests.cpp
+        tests/standard_library/testing_tests.cpp
         tests/standard_library/time_tests.cpp
         tests/source/source_finder_tests.cpp
         tests/source/source_loader_tests.cpp
@@ -1204,6 +1214,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/runtime/owned_function_tests.cpp
         tests/runtime/owned_types_tests.cpp
         tests/runtime/program_checker_tests.cpp
+        tests/runtime/program_tests_tests.cpp
         tests/runtime/runtime_end_tests.cpp
         tests/runtime/runtime_error_tests.cpp
         tests/runtime/runtime_string_tests.cpp
@@ -1220,6 +1231,8 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/command/command_output_tests.cpp
         tests/command/executable_builder_tests.cpp
         tests/command/command_tests.cpp
+        tests/command/test_command_tests.cpp
+        tests/command/test_finder_tests.cpp
         tests/compiler/compiler_tests.cpp
         tests/programs/added_numbers.hpp
         tests/programs/algorithm_programs_tests.cpp
@@ -1405,6 +1418,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/emit/text_emitter_tests.cpp
         tests/emit/text_join_emitter_tests.cpp
         tests/emit/preserved_definitions_tests.cpp
+        tests/emit/tested_functions_tests.cpp
         tests/emit/type_list_emitter_tests.cpp
         tests/emit/variable_emitter_tests.cpp
         tests/lexer/lexer_tests.cpp
@@ -1482,6 +1496,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/parser/attributes/attribute_target_tests.cpp
         tests/parser/attributes/macro_attribute_tests.cpp
         tests/parser/attributes/preserve_attribute_tests.cpp
+        tests/parser/attributes/test_attribute_tests.cpp
         tests/parser/inferred_type_tests.cpp
         tests/parser/definition_error_tests.cpp
         tests/analysis/analyzed_source.hpp
@@ -1504,6 +1519,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/analysis/reference_target_check_tests.cpp
         tests/analysis/released_object_check_tests.cpp
         tests/analysis/return_path_check_tests.cpp
+        tests/analysis/test_use_check_tests.cpp
         tests/analysis/specification_example_tests.cpp
         tests/analysis/value_copy_check_tests.cpp
         tests/analysis/value_type_check_tests.cpp

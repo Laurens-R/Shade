@@ -236,6 +236,7 @@ In a [test build](testing.md#a-test-build), `run` does not call `main`. The host
 |---|---|
 | `get_tests()` | Gives the path and the position of each test, in the order of the source. In any other build, the list is empty. |
 | `run_test(number)` | Calls the test with this index in the list. It is only allowed after `run` has finished, and passes on a runtime error or `exit` as every other [call by the host](#errors-and-exit). |
+| `has_ended()` | Whether a runtime error or `exit` has ended the program, also `exit 0`. |
 | `get_call_position()` | Gives a host function the [position of the check](testing.md#position-of-a-check) that calls it. In any other build, it throws a `std::logic_error`. |
 
 ## Errors and `exit`

@@ -55,6 +55,7 @@ namespace shade {
             inline constexpr std::string_view external_c = "external_c";
             inline constexpr std::string_view macro = "macro";
             inline constexpr std::string_view preserve = "preserve";
+            inline constexpr std::string_view test = "test";
             inline constexpr std::string_view alias = "alias";
             inline constexpr std::string_view argument_library = "library";
             inline constexpr std::string_view argument_name = "name";

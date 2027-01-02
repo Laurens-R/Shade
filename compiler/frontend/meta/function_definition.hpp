@@ -127,6 +127,9 @@ namespace shade {
         /// Whether it has the attribute `@preserve` itself. A function without it can be preserved as well, see `preserved_definitions`.
         [[nodiscard]] bool has_preserve_attribute() const;
 
+        /// Whether it has the attribute `@test`. See /docs/language/attributes.md#tests.
+        [[nodiscard]] bool is_test() const;
+
         /// The function with the construct that this function, or its struct, was generated for. Returns nullptr if there is none.
         [[nodiscard]] const function_definition *get_surrounding_function() const;
 

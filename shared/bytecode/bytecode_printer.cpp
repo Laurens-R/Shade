@@ -237,6 +237,7 @@ namespace shade {
 
     std::string bytecode_printer::print_parts(const bytecode_program &program) {
         std::string text = program.is_debug_build ? "debug build\n" : "";
+        text += program.is_test_build ? "test build\n" : "";
 
         if (program.start_function) {
             text += std::format("start function: {}\n", get_index(*program.start_function));

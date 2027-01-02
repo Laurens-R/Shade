@@ -93,12 +93,18 @@ namespace shade {
         p_program->set_stack_limit(lowest_address);
     }
 
+    source_place runtime::create_place(const bytecode_position &position) const {
+        return position.line == 0 ? source_place{} : source_place{.file = p_files[get_index(position.file)], .line = position.line};
+    }
+
     runtime_error runtime::create_error(const execution_error &error) const {
         //only the text of an external function is not known beforehand
         const bool is_external = error.kind == execution_error_kind::external_function_failed && p_external_failure;
         const auto text = is_external ? *p_external_failure : std::string(error_texts::get_text(error.kind));
 
-        return runtime_error(text, error.position.line == 0 ? "" : p_files[get_index(error.position.file)], error.position.line);
+        const auto place = create_place(error.position);
+
+        return runtime_error(text, place.file, place.line);
     }
 
     void runtime::add_host_function(host_function function) {
@@ -269,6 +275,13 @@ namespace shade {
         p_release_host_value_function = program.release_host_value_function;
         p_files = program.files;
         p_is_debug_build = program.is_debug_build;
+        p_is_test_build = program.is_test_build;
+
+        for (const auto &test : program.tests) {
+            p_tests.push_back({.path = test.path, .place = create_place(test.position)});
+            p_test_functions.push_back(test.function);
+        }
+
         p_thread = std::this_thread::get_id();
         p_state = program_state::loaded;
 
@@ -376,6 +389,36 @@ namespace shade {
         check_is_callable();
 
         return object_creator(*this).create_string(text);
+    }
+
+    const std::vector<program_test> &runtime::get_tests() const {
+        return p_tests;
+    }
+
+    bool runtime::has_ended() const {
+        return p_result.has_value();
+    }
+
+    void runtime::run_test(const size_t number) {
+        check_is_callable();
+
+        if (p_state != program_state::finished || p_call_depth > 0) {
+            throw std::logic_error("runtime: `run_test` cannot be used while the program runs.");
+        }
+
+        if (number >= p_test_functions.size()) {
+            throw std::logic_error(std::format("runtime: the program has no test with the number {}.", number));
+        }
+
+        call(p_test_functions[number], {}, {});
+    }
+
+    source_place runtime::get_call_position() const {
+        if (!p_is_test_build) {
+            throw std::logic_error("runtime: `get_call_position` needs a test build.");
+        }
+
+        return create_place(p_program->get_call_position());
     }
 
     memory_usage runtime::get_memory_usage() const {

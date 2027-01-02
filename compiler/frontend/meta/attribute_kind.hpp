@@ -17,6 +17,7 @@ namespace shade {
         external_c,
         macro,
         preserve,
+        test,
         alias
     };
 

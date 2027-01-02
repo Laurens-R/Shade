@@ -21,6 +21,7 @@
 #include "checks/reference_target_check.hpp"
 #include "checks/released_object_check.hpp"
 #include "checks/return_path_check.hpp"
+#include "checks/test_use_check.hpp"
 #include "checks/value_copy_check.hpp"
 #include "checks/value_type_check.hpp"
 
@@ -42,7 +43,8 @@ namespace shade {
         released_object_check,
         module_variable_check,
         macro_circle_check,
-        constant_method_check>;
+        constant_method_check,
+        test_use_check>;
 } // shade
 
 #endif //SHADE_ALL_CHECKS_HPP

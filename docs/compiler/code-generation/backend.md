@@ -135,7 +135,7 @@ division_failed:
 
 `exit` calls `leave` in the same way, with the code.
 
-`execution_state` is the memory that the generated code and C++ share: the limit of the stack, the place to return to, and how the program ended. Each `machine_program` has one. `leave_reason` knows what the values of `leave` mean.
+`execution_state` is the memory that the generated code and C++ share: the limit of the stack, the place to return to, how the program ended, and the address of the last [check of a test](../../runtime/testing.md#position-of-a-check). Each `machine_program` has one. `leave_reason` knows what the values of `leave` mean.
 
 ## Constant data
 

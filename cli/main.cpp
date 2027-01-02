@@ -12,5 +12,5 @@ int main(const int argument_count, const char *const *const arguments) {
     //the first one is the name of the command
     const std::vector<std::string_view> values(arguments + (argument_count > 0 ? 1 : 0), arguments + argument_count);
 
-    return shade::command::run(values, std::cerr);
+    return shade::command::run(values, std::cout, std::cerr);
 }

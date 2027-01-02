@@ -182,3 +182,32 @@ TEST(argument_parser, dump_that_would_replace_the_file) {
     std::filesystem::create_hard_link(path, link);
     expect_mistake({path, "--dump-ast", link.string()}, "The dump would replace the file `" + path + "`.");
 }
+
+//see /docs/runtime/testing.md#the-command
+TEST(argument_parser, tests) {
+    const auto all = argument_parser::parse(std::vector<std::string_view>{"--test", "folder"});
+    ASSERT_TRUE(all);
+    EXPECT_TRUE(all->runs_tests);
+    EXPECT_FALSE(all->test_filter);
+    EXPECT_FALSE(all->has_output());
+
+    const auto filtered = argument_parser::parse(std::vector<std::string_view>{"folder", "--filter", "geometry::", "--debug", "--test"});
+    ASSERT_TRUE(filtered);
+    EXPECT_TRUE(filtered->runs_tests);
+    EXPECT_TRUE(filtered->is_debug_build);
+    EXPECT_EQ(filtered->test_filter, "geometry::");
+}
+
+TEST(argument_parser, wrong_use_of_tests) {
+    expect_mistake({"--test"}, "There is no file to run.");
+    expect_mistake({"--test", "--test", "a.shade"}, "The option `--test` is used more than once.");
+    expect_mistake({"--filter", "a", "a.shade"}, "The option `--filter` needs `--test`.");
+    expect_mistake({"--test", "a.shade", "--filter"}, "The option `--filter` needs a text.");
+    expect_mistake({"--test", "a.shade", "--filter", ""}, "The option `--filter` needs a text.");
+    expect_mistake({"--filter", "--test", "a.shade"}, "The option `--filter` needs a text.");
+    expect_mistake({"--test", "--filter", "a", "--filter", "b", "a.shade"}, "The option `--filter` is used more than once.");
+
+    for (const std::string_view option : {"--dump-ast", "--dump-bytecode", "--out", "--compile"}) {
+        expect_mistake({"a.shade", option, "b.sbc", "--test"}, "The options `--test` and `" + std::string(option) + "` cannot be used together.");
+    }
+}

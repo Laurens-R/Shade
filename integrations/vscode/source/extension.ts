@@ -63,7 +63,7 @@ function get_open_folder(): string | undefined {
     return vscode.workspace.workspaceFolders?.find((folder) => folder.uri.scheme === 'file')?.uri.fsPath;
 }
 
-async function run(uri: vscode.Uri | undefined, is_debug_build: boolean): Promise<void> {
+async function run(uri: vscode.Uri | undefined, is_debug_build: boolean, is_test_build: boolean): Promise<void> {
     const toolset_folder = get_toolset_folder();
     const file = toolset_folder !== undefined ? await save(uri) : undefined;
 
@@ -71,11 +71,12 @@ async function run(uri: vscode.Uri | undefined, is_debug_build: boolean): Promis
         return;
     }
 
-    const command = make_run_command(toolset_folder, file.fsPath, get_open_folder(), is_debug_build);
+    const command = make_run_command(toolset_folder, file.fsPath, get_open_folder(), is_debug_build, is_test_build);
     //the editor uses the definition to see whether the same program still runs
-    const definition = { type: language, file: file.fsPath, isDebugBuild: is_debug_build };
+    const definition = { type: language, file: file.fsPath, isDebugBuild: is_debug_build, isTestBuild: is_test_build };
+    const name = `${vscode.workspace.asRelativePath(file)}${is_test_build ? ': Unit Tests' : ''}${is_debug_build ? ' (Debug)' : ''}`;
     const execution = new vscode.ProcessExecution(command.program, [...command.arguments], { cwd: command.folder });
-    const task = new vscode.Task(definition, vscode.TaskScope.Workspace, vscode.workspace.asRelativePath(file), 'Shade', execution, []);
+    const task = new vscode.Task(definition, vscode.TaskScope.Workspace, name, 'Shade', execution, []);
     task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, focus: true, clear: true };
 
     await vscode.tasks.executeTask(task);
@@ -137,8 +138,10 @@ export function activate(context: vscode.ExtensionContext): void {
         log,
         viewer,
         connection,
-        add_command('shade.run', (uri) => run(uri, false)),
-        add_command('shade.runDebugBuild', (uri) => run(uri, true)),
+        add_command('shade.run', (uri) => run(uri, false, false)),
+        add_command('shade.runDebugBuild', (uri) => run(uri, true, false)),
+        add_command('shade.runUnitTests', (uri) => run(uri, false, true)),
+        add_command('shade.runUnitTestsDebug', (uri) => run(uri, true, true)),
         add_command('shade.dumpAst', (uri) => dump(uri, viewer, log, 'ast', false, 'AST')),
         add_command('shade.dumpBytecodeDebug', (uri) => dump(uri, viewer, log, 'bytecode', true, 'Bytecode (Debug)')),
         add_command('shade.dumpBytecodeRelease', (uri) => dump(uri, viewer, log, 'bytecode', false, 'Bytecode (Release)')),

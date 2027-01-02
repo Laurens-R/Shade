@@ -103,6 +103,11 @@ TEST(bytecode_printer, preserved_function) {
     }
 }
 
+TEST(bytecode_printer, kinds_of_builds) {
+    EXPECT_EQ(bytecode_printer::print(shade::bytecode_program{.is_test_build = true}), "test build\n\n");
+    EXPECT_EQ(bytecode_printer::print(shade::bytecode_program{.is_debug_build = true, .is_test_build = true}), "debug build\ntest build\n\n");
+}
+
 //the number is that in the list of all structs
 TEST(bytecode_printer, preserved_structs) {
     shade::bytecode_program program;

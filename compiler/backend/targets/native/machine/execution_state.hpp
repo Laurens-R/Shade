@@ -17,6 +17,8 @@ namespace shade {
         /// Why `leave` was called. 0 if it was not.
         uint64_t reason = 0;
         uint64_t detail = 0;
+        /// The address to which the last check of a test returns. 0 until there was one. See /docs/runtime/testing.md#position-of-a-check.
+        uint64_t call_address = 0;
     };
 } // shade
 

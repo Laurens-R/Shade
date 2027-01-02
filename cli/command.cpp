@@ -6,10 +6,8 @@
 
 #include <exception>
 #include <filesystem>
-#include <format>
 #include <system_error>
 
-#include <compiler/frontend/compile_options.hpp>
 #include <compiler/frontend/compiler.hpp>
 #include <runtime/runtime.hpp>
 #include <runtime/standard_output.hpp>
@@ -19,34 +17,14 @@
 #include <shared/runtime/command_path.hpp>
 #include <shared/runtime/executable_path.hpp>
 #include <shared/runtime/program_runner.hpp>
-#include <shared/utils/cstring.hpp>
 
 #include "argument_parser.hpp"
-#include "command_folder.hpp"
 #include "dump_writer.hpp"
 #include "executable_builder.hpp"
+#include "file_compiler.hpp"
+#include "testing/test_command.hpp"
 
 namespace shade {
-    namespace {
-        constexpr std::string_view lib_folder_name = "lib";
-
-        /// The kind is `error` or `warning`.
-        std::string describe(const diagnostic &diagnostic, const std::string_view kind) {
-            const auto &position = diagnostic.position;
-            std::string place = diagnostic.file.to_std_string();
-
-            if (position.line != 0) {
-                place += std::format(":{}", position.line);
-            }
-
-            if (position.column != 0) {
-                place += std::format(":{}", position.column);
-            }
-
-            return std::format("{}: {}: {}", place, kind, diagnostic.message.to_std_string_view());
-        }
-    }
-
     command::command(std::ostream &errors) : p_errors(errors) {
     }
 
@@ -75,19 +53,7 @@ namespace shade {
     }
 
     std::optional<bytecode_program> command::compile_file(const command_arguments &arguments, compiler &compiler) const {
-        const auto folder = command_folder::get();
-        const auto lib_folder = folder.empty() ? folder : folder / lib_folder_name;
-        auto program = compiler.compile_from_path(cstring(arguments.path), {.is_debug_build = arguments.is_debug_build, .import_folder = lib_folder, .keeps_ast_text = arguments.ast_path.has_value()});
-
-        for (const auto &error : compiler.get_errors()) {
-            p_errors << describe(error, "error") << '\n';
-        }
-
-        for (const auto &warning : compiler.get_warnings()) {
-            p_errors << describe(warning, "warning") << '\n';
-        }
-
-        return program;
+        return file_compiler::compile(compiler, arguments.path, {.is_debug_build = arguments.is_debug_build, .keeps_ast_text = arguments.ast_path.has_value()}, p_errors);
     }
 
     int32_t command::write_output(const command_arguments &arguments) const {
@@ -143,7 +109,7 @@ namespace shade {
         return program_runner::run(arguments.path, [&](runtime &runtime) { return runtime.load(*program); }, p_errors);
     }
 
-    int32_t command::run(const std::span<const std::string_view> arguments, std::ostream &errors) {
+    int32_t command::run(const std::span<const std::string_view> arguments, std::ostream &output, std::ostream &errors) {
         standard_output::write_bytes_unchanged();
         const auto parsed_arguments = argument_parser::parse(arguments);
 
@@ -154,6 +120,10 @@ namespace shade {
         }
 
         try {
+            if (parsed_arguments->runs_tests) {
+                return test_command::run(*parsed_arguments, output, errors);
+            }
+
             const command command(errors);
 
             return parsed_arguments->has_output() ? command.write_output(*parsed_arguments) : command.run_file(*parsed_arguments);

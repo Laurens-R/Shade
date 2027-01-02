@@ -538,7 +538,11 @@ print(square_root(2.0));
 
 `@macro` before a function, method or constructor places its code at each call in a release build. It cannot be recursive. `@alias(simd128<f32>)` or `@alias(u32[4])` before a struct makes its fields names for the elements of that type, in the same order: `v.x` is `v[0]`. The struct can then do everything that the type can.
 
-A release build removes every function, method and constructor that the program itself does not use, also if it is public. `@preserve` before a function in a module or before a struct keeps it for the host, with everything that it uses. It cannot be before a single method or constructor: a struct is preserved with all of them. A program that only runs with `shade` does not need it. These five attributes are the only ones.
+A release build removes every function, method and constructor that the program itself does not use, also if it is public. `@preserve` before a function in a module or before a struct keeps it for the host, with everything that it uses. It cannot be before a single method or constructor: a struct is preserved with all of them. A program that only runs with `shade` does not need it.
+
+`@test` before a function in a module, without parameters and without a result, makes it a test. `shade --test file.shade` runs the tests of a file, and `shade --test folder` those of every file in a folder; `--filter <text>` only runs those with the text in their path. The source cannot call a test. Checks are in `std::testing` (`import "$lib/std/testing.shade";`): `expect(condition, text)`, `expect_equal(value, expected)`, `expect_not_equal(value, other)`, `expect_near(value, expected, tolerance)` and `add_failure(text)`. Each gives a `bool`, and the test continues after a failure.
+
+These six attributes are the only ones.
 
 ## Patterns
 

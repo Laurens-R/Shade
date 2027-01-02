@@ -40,7 +40,8 @@ module std {
             }
 
             private func check_and_shrink() {
-                if ((size / 2) >= cursor) {
+                // never less room than a new list has, because `grow` cannot double 0
+                if (size / 2 >= default_list_size && size / 2 >= cursor) {
                     owned T[] tmp_smaller := T[size/2];
                     for(u64 i = 0; i < cursor; ++i) {
                         tmp_smaller[i] <- data[i];

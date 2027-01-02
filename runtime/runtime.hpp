@@ -26,6 +26,7 @@
 
 #include <compiler/backend/execution_result.hpp>
 #include <compiler/backend/targets/native/machine_program.hpp>
+#include <shared/bytecode/bytecode_function.hpp>
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_program.hpp>
 #include <shared/bytecode/callable_function.hpp>
@@ -54,8 +55,10 @@
 #include "owned_reference.hpp"
 #include "program_exit.hpp"
 #include "program_state.hpp"
+#include "program_test.hpp"
 #include "runtime_error.hpp"
 #include "runtime_string.hpp"
+#include "source_place.hpp"
 #include "value.hpp"
 
 namespace shade {
@@ -64,6 +67,7 @@ namespace shade {
         private:
             program_state p_state = program_state::created;
             bool p_is_debug_build = false;
+            bool p_is_test_build = false;
             /// The thread that called `load`.
             std::thread::id p_thread;
             host_type_list p_host_types;
@@ -75,6 +79,9 @@ namespace shade {
             c_function_finder p_c_functions{*this};
             std::unique_ptr<machine_program> p_program;
             std::vector<callable_function> p_callable_functions;
+            std::vector<program_test> p_tests;
+            /// The functions of these tests, in the same order.
+            std::vector<function_number> p_test_functions;
             /// The function types that the host can make a value of.
             std::vector<function_type_description> p_function_types;
             /// The address of the function that calls a value of the host, for each C++ function type that has been used.
@@ -108,6 +115,8 @@ namespace shade {
             /// Throws if the host cannot use the program now. If it has ended, that is what ended it.
             void check_is_callable() const;
             void set_stack_limit();
+            /// Without a file if the source has no place for it.
+            [[nodiscard]] source_place create_place(const bytecode_position &position) const;
             [[nodiscard]] runtime_error create_error(const execution_error &error) const;
 
             void add_host_function(host_function function);
@@ -220,6 +229,18 @@ namespace shade {
 
             /// Releases the variables of modules. Returns how the program ended, here or before: the runtime error, the code of `exit`, or otherwise 0. A second call returns the same. The blocks that are left keep their memory until the destructor, so releasing a value of the host does nothing from now on. Throws a `std::logic_error` while the program runs.
             [[nodiscard]] std::expected<int32_t, runtime_error> end();
+
+            /// The tests of the main file, in the order of the source. Empty if the program is not a test build, or if nothing is loaded.
+            [[nodiscard]] const std::vector<program_test> &get_tests() const;
+
+            /// Whether a runtime error or `exit` has ended the program. The result of `run` and `end` does not tell this for `exit 0`.
+            [[nodiscard]] bool has_ended() const;
+
+            /// Calls the test with this index in the list. Throws a `runtime_error` or `program_exit` if the program ends, and a `std::logic_error` if there is no such test, before `run` has finished, or after `end`. See /docs/runtime/testing.md#running-the-tests-of-a-file.
+            void run_test(size_t number);
+
+            /// The place of the check that calls the host function now. Throws a `std::logic_error` if the program is not a test build. See /docs/runtime/testing.md#position-of-a-check.
+            [[nodiscard]] source_place get_call_position() const;
 
             [[nodiscard]] memory_usage get_memory_usage() const;
             /// The lines that created the blocks in use, or after `end`, the blocks that were left if the program finished normally. Empty in a release build.

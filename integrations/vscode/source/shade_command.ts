@@ -36,8 +36,8 @@ export function make_command(toolset_folder: string, file: string, open_folder: 
     };
 }
 
-export function make_run_command(toolset_folder: string, file: string, open_folder: string | undefined, is_debug_build: boolean): shade_command {
-    return make_command(toolset_folder, file, open_folder, is_debug_build ? ['--debug'] : []);
+export function make_run_command(toolset_folder: string, file: string, open_folder: string | undefined, is_debug_build: boolean, is_test_build = false): shade_command {
+    return make_command(toolset_folder, file, open_folder, [...(is_test_build ? ['--test'] : []), ...(is_debug_build ? ['--debug'] : [])]);
 }
 
 /// Starts `shade` and waits for it. An exception means that it could not be started. See /docs/integrations/vscode.md#showing-the-ast-and-bytecode.

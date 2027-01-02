@@ -75,7 +75,7 @@ namespace shade {
             /// Whether the function has a body that is not generic.
             static bool has_code(const function_definition &function);
 
-            /// The functions with a body that is not generic. The number of each one in the bytecode is its index in this list.
+            /// The functions with a body that is not generic. The number of each one in the bytecode is its index in this list, without the tests that are left out.
             static std::vector<const function_definition *> get_functions(program_structure &structure);
     };
 } // shade

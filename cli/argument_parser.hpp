@@ -17,7 +17,8 @@ namespace shade {
     class argument_parser {
         public:
             /// How the command must be used.
-            static constexpr std::string_view usage = "Usage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] [--out <path>] [--compile <path>] <file>";
+            static constexpr std::string_view usage = "Usage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] [--out <path>] [--compile <path>] <file>\n"
+                                                       "       shade --test [--filter <text>] [--debug] <file or folder>";
 
             static constexpr std::string_view out_option = "--out";
             static constexpr std::string_view compile_option = "--compile";

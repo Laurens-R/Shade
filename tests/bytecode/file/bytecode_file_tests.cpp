@@ -79,6 +79,7 @@ namespace {
             }
         };
         program.callable_functions = {{.declaration = {.path = "main::run", .parameter_types = {"string"}, .return_type = "i64"}, .function = function_number{2}}};
+        program.tests = {{.path = "main::check", .function = function_number{3}, .position = {.file = shade::file_number{1}, .line = 12}}};
         program.structs = {
             {
                 .path = "main::point",
@@ -107,6 +108,7 @@ namespace {
         program.simd_rows = {{{}, {0, 127, 128, 255}}};
         program.files = {"main.shade", "other.shade"};
         program.is_debug_build = true;
+        program.is_test_build = true;
 
         return program;
     }
@@ -182,8 +184,8 @@ TEST(bytecode_file, header) {
     expected.write_fixed(shade::current_toolset_version.third);
     expected.write_fixed(shade::bytecode_fingerprint::calculate());
     //every list, absent value and bool of an empty program takes one byte
-    expected.write_fixed(uint64_t{20});
-    ASSERT_EQ(bytes.size(), header_size + 20);
+    expected.write_fixed(uint64_t{22});
+    ASSERT_EQ(bytes.size(), header_size + 22);
     EXPECT_TRUE(std::ranges::equal(expected.get_bytes(), std::span(bytes).first(32)));
     EXPECT_TRUE(std::ranges::all_of(std::span(bytes).subspan(header_size), [](const std::byte value) { return value == std::byte{0}; }));
 }

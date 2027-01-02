@@ -37,6 +37,7 @@
 #include "places/this_emitter.hpp"
 #include "preserved_definitions.hpp"
 #include "struct_function_emitter.hpp"
+#include "tested_functions.hpp"
 #include "type_list_emitter.hpp"
 #include "type_translator.hpp"
 
@@ -225,7 +226,8 @@ namespace shade {
             return {};
         }
 
-        if (const auto *const main = p_structure.get_function_definition(spelling::functions::main_function)) {
+        //the tests run instead of it
+        if (const auto *const main = p_structure.get_function_definition(spelling::functions::main_function); main != nullptr && !p_program.is_test_build) {
             //the call is not in the source, so it has no line
             builder.set_position({.file = file_number{0}, .line = 0});
             builder.calls.call(p_numbers.get_function(*main), {});
@@ -240,13 +242,16 @@ namespace shade {
     bytecode_program bytecode_emitter::emit(compile_context &context, const compile_options &options) {
         bytecode_emitter emitter(context);
         auto &structure = emitter.p_structure;
-        const auto functions = get_functions(structure);
+        const tested_functions tested(emitter.p_sources, emitter.p_numbers, options);
+        auto functions = get_functions(structure);
+        std::erase_if(functions, [&](const function_definition *const function) { return tested.is_left_out(*function); });
 
         for (const auto &file : emitter.p_sources.get_files()) {
             emitter.p_program.files.push_back(file.to_std_string());
         }
 
         emitter.p_program.is_debug_build = options.is_debug_build;
+        emitter.p_program.is_test_build = options.is_test_build;
         emitter.add_module_variables();
         emitter.add_external_functions();
         const preserved_definitions preserved(structure);
@@ -255,7 +260,7 @@ namespace shade {
         for (const auto *const function : functions) {
             const auto number = function_builder::add_function(emitter.p_program, function->full_path.to_std_string(), type_translator::get_signature(*function));
             auto &emitted_function = emitter.p_program.functions[get_index(number)];
-            emitted_function.reports_at_caller = function->is_external_function_value();
+            emitted_function.reports_at_caller = function->is_external_function_value() || tested.is_check(*function);
             emitted_function.is_macro = function->is_macro();
             emitted_function.is_preserved = preserved.contains(*function);
             emitter.p_numbers.add_function(*function, number);
@@ -265,6 +270,7 @@ namespace shade {
             }
         }
 
+        emitter.p_program.tests = tested.create_list(functions);
         const auto start_function = function_builder::add_function(emitter.p_program, "", {});
         emitter.p_program.start_function = start_function;
 

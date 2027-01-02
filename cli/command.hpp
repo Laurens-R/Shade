@@ -20,7 +20,7 @@
 namespace shade {
     class compiler;
 
-    /// The `shade` command: compiles, loads and runs one file, or stores it to run it later. See /docs/runtime/loading-and-running.md#the-command.
+    /// The `shade` command: compiles, loads and runs one file, stores it to run it later, or runs tests. See /docs/runtime/loading-and-running.md#the-command.
     class command {
         private:
             std::ostream &p_errors;
@@ -44,8 +44,8 @@ namespace shade {
             [[nodiscard]] int32_t run_file(const command_arguments &arguments) const;
 
         public:
-            /// Returns the exit code. The arguments do not contain the name of the command. All errors and warnings are written to the stream.
-            static int32_t run(std::span<const std::string_view> arguments, std::ostream &errors);
+            /// Returns the exit code. The arguments do not contain the name of the command. The results of tests are written to the output, which must be the standard output to have them in the right order with what the tests write. All errors and warnings are written to the other stream.
+            static int32_t run(std::span<const std::string_view> arguments, std::ostream &output, std::ostream &errors);
     };
 } // shade
 

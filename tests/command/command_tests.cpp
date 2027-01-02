@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -47,13 +48,13 @@ namespace {
     void expect_output(const std::vector<std::string_view> &arguments, const int32_t exit_code, const std::string_view output) {
         std::ostringstream errors;
 
-        EXPECT_EQ(command::run(arguments, errors), exit_code);
+        EXPECT_EQ(command::run(arguments, std::cout, errors), exit_code);
         EXPECT_EQ(errors.str(), output);
     }
 
     /// The text of a mistake in the arguments, with the line after it.
     std::string with_usage(const std::string_view mistake) {
-        return std::string(mistake) + "\nUsage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] [--out <path>] [--compile <path>] <file>\n";
+        return std::string(mistake) + "\nUsage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] [--out <path>] [--compile <path>] <file>\n       shade --test [--filter <text>] [--debug] <file or folder>\n";
     }
 }
 
@@ -87,7 +88,7 @@ TEST(command, compile_errors) {
     const auto path = file.get_path();
     std::ostringstream errors;
 
-    EXPECT_EQ(command::run(std::vector<std::string_view>{path}, errors), 1);
+    EXPECT_EQ(command::run(std::vector<std::string_view>{path}, std::cout, errors), 1);
     const auto text = errors.str();
     EXPECT_TRUE(text.starts_with(path + ":2:1: error: ")) << text;
     EXPECT_NE(text.find("\n" + path + ":4:3: error: "), std::string::npos) << text;
@@ -207,7 +208,7 @@ call((string text) { std::console::print_line(text); }, "hello");
 )");
     std::ostringstream errors;
     testing::internal::CaptureStdout();
-    const auto exit_code = command::run(std::vector<std::string_view>{file.get_path()}, errors);
+    const auto exit_code = command::run(std::vector<std::string_view>{file.get_path()}, std::cout, errors);
 
     EXPECT_EQ(testing::internal::GetCapturedStdout(), "hello\nhello!\n");
     EXPECT_EQ(errors.str(), "");

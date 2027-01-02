@@ -262,6 +262,15 @@ namespace shade {
         invoke(p_state, processor_registers::get_integer(address), signature, arguments, results);
     }
 
+    void function_operations::store_return_address() const {
+        const value_operations values(p_state);
+        const auto returned_to = values.create_register(machine_type::i64);
+        const auto place = values.create_register(machine_type::i64);
+        return_address(returned_to);
+        values.constant(place, reinterpret_cast<uint64_t>(&p_state.execution.call_address));
+        values.store(place, 0, returned_to);
+    }
+
     void function_operations::return_values(const std::vector<machine_register> &values) const {
         std::array<asmjit::Operand, maximum_result_count> operands;
         size_t operand_index = 0;

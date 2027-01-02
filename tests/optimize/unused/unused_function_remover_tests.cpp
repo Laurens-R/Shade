@@ -21,6 +21,7 @@
 #include <shared/bytecode/callable_function.hpp>
 #include <shared/bytecode/function_builder.hpp>
 #include <shared/bytecode/struct_description.hpp>
+#include <shared/bytecode/test_description.hpp>
 #include <tests/emit/emitted_source.hpp>
 
 using shade::bytecode_program;
@@ -58,6 +59,16 @@ namespace {
 
         return names;
     }
+}
+
+TEST(unused_function_remover, tests) {
+    auto program = create_program(3);
+    program.is_test_build = true;
+    program.tests = {{.path = "2", .function = function_number{2}}, {.path = "1", .function = function_number{1}}};
+    shade::unused_function_remover::run(program);
+
+    EXPECT_EQ(get_names(program), (std::vector<std::string>{"1", "2"}));
+    EXPECT_EQ(program.tests, (std::vector<shade::test_description>{{.path = "2", .function = function_number{1}}, {.path = "1", .function = function_number{0}}}));
 }
 
 TEST(unused_function_remover, functions_of_instructions) {

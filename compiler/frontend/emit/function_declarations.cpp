@@ -66,7 +66,7 @@ namespace shade {
     }
 
     bool function_declarations::is_callable_by_host(const function_definition &function) {
-        if (function.is_private || function.is_method || function.is_generic() || function.get_generated_origin() || !has_types_of_host(function)) {
+        if (function.is_private || function.is_method || function.is_generic() || function.is_test() || function.get_generated_origin() || !has_types_of_host(function)) {
             return false;
         }
 

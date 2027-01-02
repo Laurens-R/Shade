@@ -104,9 +104,10 @@ The extension asks the editor to watch `**/*.shade`, and the language client pas
 | *Shade: Run* | `shade <file>` | Ctrl+F5 |
 | *Shade: Run Debug Build* | `shade --debug <file>` | F5 |
 | *Shade: Run Unit Tests* | `shade --test <file>`, see [Running unit tests](#running-unit-tests) | |
+| *Shade: Run Unit Tests (Debug)* | `shade --test --debug <file>` | |
 
-- All three are in the menu of the run button at the top right of a `.shade` file, and in the list of commands. *Shade: Run* is the first one, so it is what the button does.
-- *Run* and *Run Unit Tests* are also in the [menu of the right mouse button](#the-menu-of-the-right-mouse-button).
+- All four are in the menu of the run button at the top right of a `.shade` file, and in the list of commands. *Shade: Run* is the first one, so it is what the button does, until the user chooses another one from its menu: the editor then remembers that one for the button.
+- All except *Run Debug Build* are also in the [menu of the right mouse button](#the-menu-of-the-right-mouse-button).
 - The shortcuts are those that the editor already has for running without and with debugging. They only have this meaning in a `.shade` file.
 - The file is the one in the active editor, or the one in which the menu was opened. If another open file imports it, the editor checks it as a part of that program. It can then have errors when it is run by itself, although the editor shows none.
 - All changed `.shade` files are saved first, because `shade` reads them from the disk. If the file that must run has never been saved, the editor asks for its name. If the user cancels that, nothing runs.
@@ -117,13 +118,13 @@ The extension asks the editor to watch `**/*.shade`, and the language client pas
 
 ### Running unit tests
 
-*Run Unit Tests* runs the [tests](../runtime/testing.md) in the file, with `shade --test <file>`. Everything else is the same as for running a program: saving first, the task in a terminal, and the current folder.
+*Run Unit Tests* and *Run Unit Tests (Debug)* run the [tests](../runtime/testing.md) in the file. Everything else is the same as for running a program: saving first, the task in a terminal, and the current folder.
 
 - The results are in the terminal, as `shade` writes them. The place of a failure, such as `src/geometry.shade:10`, is a link there.
-- It is a release build, as with *Run*.
+- *Run Unit Tests* makes a release build, as *Run* does. *Run Unit Tests (Debug)* makes a debug build, which also finds [blocks that are not released](../runtime/testing.md#running-the-tests-of-a-file).
 - Only the tests in that file run, and not those in the files that it imports.
-- The command is there for every `.shade` file, also for one without tests, because the extension has no knowledge of the program. `shade` then writes that there are no tests.
-- A run of the program and a run of its tests are different tasks, so they can run at the same time.
+- The commands are there for every `.shade` file, also for one without tests, because the extension has no knowledge of the program. `shade` then writes that there are no tests.
+- A run of the program and a run of its tests are different tasks, and so are the two builds, so they can run at the same time.
 
 ## The menu of the right mouse button
 
@@ -131,10 +132,10 @@ The menu that opens with a right click in a `.shade` file, which also has *Go to
 
 | Group | Commands |
 |---|---|
-| running | *Run*, *Run Unit Tests* |
+| running | *Run*, *Run Unit Tests*, *Run Unit Tests (Debug)* |
 | [dumps](#showing-the-ast-and-bytecode) | *Dump AST*, *Dump Bytecode (Debug)*, *Dump Bytecode (Release)* |
 
-*Run* and *Run Unit Tests* are grey in a folder that is [not trusted](#settings).
+The commands for running are grey in a folder that is [not trusted](#settings).
 
 ## Showing the AST and bytecode
 
@@ -185,7 +186,7 @@ Open the folder `integrations/vscode` in the editor, after `npm ci`, and press F
 | `tests/vscode` | In C++, with the other unit tests: the grammar has exactly the keywords and primitive types of the compiler, and the package has the version of the toolset |
 | `integrations/vscode/tests` | The colours of pieces of source, with [`vscode-tmgrammar-test`](https://www.npmjs.com/package/vscode-tmgrammar-test): every row of the [table](#colours), nested comments, and a string over several lines |
 | `integrations/vscode/tests` | `toolset_finder` and `shade_command`, with the test runner of Node.js. They do not use the editor, so no copy of Visual Studio Code is needed. |
-| `integrations/vscode/tests/editor` | The complete extension with the real toolset, in an editor with an empty profile: go to definition, errors, running, unit tests that pass and that fail, dumps and restarting the server |
+| `integrations/vscode/tests/editor` | The complete extension with the real toolset, in an editor with an empty profile: go to definition, errors, running, unit tests that pass and that fail in both builds, dumps and restarting the server |
 
 `npm test` runs all tests of the extension except the last ones. Those open a window of the editor for a few seconds, and need to know where the programs are. [VSCodium](https://vscodium.com) can be used too:
 
@@ -212,4 +213,4 @@ The connection itself is already tested in [`tests/lsp`](lsp.md#tests).
 4. `dump_viewer`, and its three commands
 5. The package
 6. *Run* in the menu of the right mouse button
-7. *Run Unit Tests*, after [`shade --test`](../runtime/testing.md#order-of-building) for a file
+7. *Run Unit Tests* and *Run Unit Tests (Debug)*, after [`shade --test`](../runtime/testing.md#order-of-building) for a file

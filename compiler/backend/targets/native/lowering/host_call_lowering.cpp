@@ -40,6 +40,10 @@ namespace shade {
             code.values.store(address, static_cast<int64_t>(index * sizeof(uint64_t)), context.get_operand(instruction, index));
         }
 
+        if (context.program.program.is_test_build && context.function.reports_at_caller) {
+            code.functions.store_return_address();
+        }
+
         code.functions.call(context.program.host_calls.get_adapter(instruction.reference), {address}, {must_end});
         code.control.jump_if_true(must_end, context.add_failure(instruction, execution_error_kind::external_function_failed));
 

@@ -11,9 +11,13 @@
 namespace shade {
     /// What the user has asked the command to do. See /docs/runtime/loading-and-running.md#options.
     struct command_arguments {
-        /// The file to run.
+        /// The file to run. For tests, it can also be a folder.
         std::string path;
         bool is_debug_build = false;
+        /// Whether the tests run instead of the program. See /docs/runtime/testing.md#the-command.
+        bool runs_tests = false;
+        /// Only the tests with this text in their path run. Empty for all tests.
+        std::optional<std::string> test_filter;
         /// Where the AST is written as text. Empty if that is not asked for.
         std::optional<std::string> ast_path;
         /// The same for the bytecode.

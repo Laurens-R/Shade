@@ -95,6 +95,10 @@ namespace shade {
         return std::ranges::contains(attributes, attribute_kind::preserve, &attribute_instance::kind);
     }
 
+    bool function_definition::is_test() const {
+        return std::ranges::contains(attributes, attribute_kind::test, &attribute_instance::kind);
+    }
+
     const function_definition *function_definition::get_surrounding_function() const {
         const auto &origin_of_definition = get_generated_origin();
 

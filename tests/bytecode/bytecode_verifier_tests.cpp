@@ -100,6 +100,27 @@ TEST(bytecode_verifier, instructions_come_before_registers) {
     EXPECT_EQ(test.find_error(), "Block 0, instruction 1 (negate): The operands must have the type of the instruction.");
 }
 
+TEST(bytecode_verifier, tests) {
+    built_function test;
+    test.builder.block_ends.return_values();
+    test.program.tests = {{.path = "m::f", .function = function_number{0}}};
+    EXPECT_EQ(bytecode_verifier::find_error(test.program), "Only a test build can have tests.");
+
+    test.program.is_test_build = true;
+    EXPECT_EQ(bytecode_verifier::find_error(test.program).value_or(""), "");
+
+    test.program.tests.front().function = function_number{1};
+    EXPECT_EQ(bytecode_verifier::find_error(test.program), "The function of the test \"m::f\" does not exist.");
+}
+
+TEST(bytecode_verifier, signature_of_a_test) {
+    built_function test({.parameters = {bytecode_type::i32}});
+    test.builder.block_ends.return_values();
+    test.program.is_test_build = true;
+    test.program.tests = {{.path = "m::f", .function = function_number{0}}};
+    EXPECT_EQ(bytecode_verifier::find_error(test.program), "The test \"m::f\" cannot have parameters or results.");
+}
+
 TEST(bytecode_verifier, error_in_a_program_has_the_name_of_the_function) {
     built_function test;
     test.builder.block_ends.return_values();

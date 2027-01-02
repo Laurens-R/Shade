@@ -145,6 +145,9 @@ geometry.shade:31: The index is out of bounds.
 [  NOT RUN ] 3 tests, because geometry::first_corner ended the program.
 ```
 
+- If the module-level statements ended it, the reason is `the code outside the tests`.
+- There is an empty line between two files. A file without a test that has the filter in its path writes nothing, and does not run.
+
 | Exit code | Meaning |
 |---|---|
 | 0 | every test passed |
@@ -191,17 +194,19 @@ The checks are functions in Shade, so the compiler and the runtime do this toget
 |---|---|
 | `test_command` | The complete work of `--test`: goes through the files, and decides the exit code |
 | `test_finder` | The files of a folder, and whether a file has a `@test`. It uses the lexer, so that one in a comment or text does not count. |
-| `test_runner` | Runs the tests of one file in one `runtime`, and gives a `test_result` for each, and one for the file itself |
-| `test_result` | Only data: the path, the position, the failures, the time, and whether it ran |
-| `test_report` | Writes the results |
+| `test_runner` | Runs the tests of one file in one `runtime`, and gives each result to `test_report`, also what fails outside the tests |
+| `test_result` | Only data: the path, the position, the failures and the time of a test |
+| `test_report` | Writes the results, and counts them for the end |
+| `source_lines` | The line of the source of a failure. It reads each file once. |
 
 | Other class | Change |
 |---|---|
 | `argument_parser`, `command_arguments` | the new options |
+| `file_compiler` | new: compiles a file and writes the errors and warnings, for both `command` and `test_command` |
 | `command` | starts `test_command`. It also gets a stream for the output. |
-| `runtime` | `get_tests()` gives the list of tests. `run_test(number)` calls one, and is only allowed in the state `finished`. It passes on a runtime error or `exit`, as every [call by the host](host-interface.md#errors-and-exit). `get_call_position()` gives the [position of a check](#position-of-a-check). |
+| `runtime` | `get_tests()` gives the list of tests. `run_test(number)` calls one, and is only allowed in the state `finished`. It passes on a runtime error or `exit`, as every [call by the host](host-interface.md#errors-and-exit). `get_call_position()` gives the [position of a check](#position-of-a-check). `has_ended()` tells whether a runtime error or `exit` ended the program, because the result of `run` is the same for `exit 0` and a normal end. |
 | `program_runner` | The texts for load errors and blocks become available for `test_runner`, so that they exist once |
-| `bytecode_emitter` | sets `reports_at_caller` for the checks |
+| `bytecode_emitter` | uses the new class `tested_functions`, which knows the tests that are left out, the list of tests, and the checks that get `reports_at_caller` |
 | `host_call_lowering`, `execution_state` | store the return address |
 | `machine_program` | finds the position of that address |
 | `test_attribute` | new, see [Adding an attribute](../compiler/parser/attributes.md#adding-an-attribute) |
@@ -227,7 +232,7 @@ The checks are functions in Shade, so the compiler and the runtime do this toget
 4. [`std::testing`](standard-library/testing.md)
 5. `--test` for a file, and then for a folder
 6. `--filter`
-7. *Run Unit Tests* in the [extension for Visual Studio Code](../integrations/vscode.md#running-unit-tests), which only needs `--test` for a file
+7. *Run Unit Tests* and *Run Unit Tests (Debug)* in the [extension for Visual Studio Code](../integrations/vscode.md#running-unit-tests), which only need `--test` for a file
 
 ## Later
 

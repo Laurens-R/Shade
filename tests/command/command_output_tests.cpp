@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <span>
 #include <sstream>
@@ -69,13 +70,13 @@ namespace {
     /// Runs the command, and compares the exit code and the errors and warnings.
     void expect_result(const std::vector<std::string_view> &arguments, const int32_t exit_code, const std::string_view output) {
         std::ostringstream errors;
-        EXPECT_EQ(command::run(arguments, errors), exit_code);
+        EXPECT_EQ(command::run(arguments, std::cout, errors), exit_code);
         EXPECT_EQ(errors.str(), output);
     }
 }
 
 TEST(command_output, usage) {
-    expect_result({"main.shade", "--out", "game"}, 2, "The path of `--out` must end with `.sbc`.\nUsage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] [--out <path>] [--compile <path>] <file>\n");
+    expect_result({"main.shade", "--out", "game"}, 2, "The path of `--out` must end with `.sbc`.\nUsage: shade [--debug] [--dump-ast <path>] [--dump-bytecode <path>] [--out <path>] [--compile <path>] <file>\n       shade --test [--filter <text>] [--debug] <file or folder>\n");
 }
 
 TEST(command_output, bytecode_file) {
@@ -116,7 +117,7 @@ TEST(command_output, compile_errors) {
     program.add("game.sbc", "old");
     std::ostringstream errors;
 
-    EXPECT_EQ(command::run(std::vector<std::string_view>{program.path, "--out", program.bytecode_path, "--compile", program.executable_path}, errors), 1);
+    EXPECT_EQ(command::run(std::vector<std::string_view>{program.path, "--out", program.bytecode_path, "--compile", program.executable_path}, std::cout, errors), 1);
     EXPECT_TRUE(errors.str().starts_with(program.path + ":1:1: error: ")) << errors.str();
     EXPECT_EQ(written_program::read(program.bytecode_path), "old");
     EXPECT_EQ(program.count(), 2);
@@ -130,7 +131,7 @@ TEST(command_output, load_errors_are_not_found) {
 TEST(command_output, warnings) {
     const written_program program("@macro func large(i32 i) -> i32 { i32[2000] x; x[i] = 1; return x[i + 1]; }\nexit large(1);");
     std::ostringstream errors;
-    EXPECT_EQ(command::run(std::vector<std::string_view>{program.path, "--out", program.bytecode_path}, errors), 0);
+    EXPECT_EQ(command::run(std::vector<std::string_view>{program.path, "--out", program.bytecode_path}, std::cout, errors), 0);
     EXPECT_TRUE(errors.str().starts_with(program.path + ":2: warning: ")) << errors.str();
 }
 

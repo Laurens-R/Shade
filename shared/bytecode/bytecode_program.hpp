@@ -19,6 +19,7 @@
 #include "function_type_description.hpp"
 #include "simd_data.hpp"
 #include "struct_description.hpp"
+#include "test_description.hpp"
 
 namespace shade {
     struct module_variable {
@@ -42,6 +43,8 @@ namespace shade {
         std::vector<external_function> external_functions;
         /// Everything that the host can find by its path.
         std::vector<callable_function> callable_functions;
+        /// The tests of the main file, in the order of the source. Only in a test build.
+        std::vector<test_description> tests;
         /// The types that the host can use as well.
         std::vector<struct_description> structs;
         std::vector<enum_description> enums;
@@ -65,6 +68,8 @@ namespace shade {
         std::vector<std::string> files;
         /// Whether the runtime must do the checks that only a debug build has.
         bool is_debug_build = false;
+        /// Whether the program is made to run its tests. See /docs/runtime/testing.md#a-test-build.
+        bool is_test_build = false;
 
         bool operator==(const bytecode_program &) const = default;
     };

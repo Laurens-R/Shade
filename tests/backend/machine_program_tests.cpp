@@ -126,6 +126,64 @@ TEST(machine_program, position_of_each_call) {
     EXPECT_EQ(program.run_to_end({0}), create_error(execution_error_kind::calls_too_deep, 32));
 }
 
+//see /docs/runtime/testing.md#position-of-a-check
+TEST(machine_program, position_of_a_check) {
+    for (const bool is_test_build : {true, false}) {
+        SCOPED_TRACE(is_test_build);
+        executed_program program;
+        std::vector<shade::bytecode_position> positions;
+        const auto caller = program.add_function({});
+        const auto check = program.add_function({});
+        const auto other = program.add_function({});
+        program.program.is_test_build = is_test_build;
+        program.program.external_functions = {{}};
+        program.program.functions[1].reports_at_caller = true;
+        function_builder caller_builder(program.program, caller);
+
+        for (const auto &[function, line] : {std::pair{check, uint32_t{31}}, std::pair{check, uint32_t{32}}, std::pair{other, uint32_t{33}}, std::pair{check, uint32_t{34}}}) {
+            caller_builder.set_position({.file = shade::file_number{0}, .line = line});
+            (void) caller_builder.calls.call(function, {});
+        }
+
+        caller_builder.block_ends.return_values();
+
+        for (const auto &[function, line] : {std::pair{check, uint32_t{90}}, std::pair{other, uint32_t{91}}}) {
+            function_builder builder(program.program, function);
+            builder.set_position({.file = shade::file_number{0}, .line = line});
+            (void) builder.calls.call_external(shade::external_function_number{0}, {});
+            builder.block_ends.return_values();
+        }
+
+        struct called_program {
+            const executed_program &program;
+            std::vector<shade::bytecode_position> &positions;
+        };
+
+        called_program context{.program = program, .positions = positions};
+        const auto store_position = [](void *const address, const uint64_t *, uint64_t *) {
+            const auto &called = *static_cast<called_program *>(address);
+            called.positions.push_back(called.program.machine->get_call_position());
+
+            return false;
+        };
+        program.generate({shade::host_target{.call = store_position, .context = &context}});
+        (void) program.run({});
+
+        const auto get_lines = [&] {
+            std::vector<uint32_t> lines;
+
+            for (const auto &position : positions) {
+                lines.push_back(position.line);
+            }
+
+            return lines;
+        };
+
+        //the third function is not a check, so it does not change the address
+        EXPECT_EQ(get_lines(), is_test_build ? (std::vector<uint32_t>{31, 32, 32, 34}) : (std::vector<uint32_t>{0, 0, 0, 0}));
+    }
+}
+
 TEST(machine_program, wrong_number_of_values) {
     executed_program program;
     const auto function = program.add_function({.parameters = {bytecode_type::i32}});

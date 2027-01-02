@@ -87,6 +87,20 @@ namespace shade {
             }
         }
 
+        if (!program.tests.empty() && !program.is_test_build) {
+            return "Only a test build can have tests.";
+        }
+
+        for (const auto &test : program.tests) {
+            if (get_index(test.function) >= program.functions.size()) {
+                return std::format("The function of the test \"{}\" does not exist.", test.path);
+            }
+
+            if (program.functions[get_index(test.function)].signature != function_signature{}) {
+                return std::format("The test \"{}\" cannot have parameters or results.", test.path);
+            }
+        }
+
         return std::nullopt;
     }
 

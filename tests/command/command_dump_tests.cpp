@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <sstream>
 #include <string>
@@ -48,7 +49,7 @@ namespace {
     /// Runs the command, and compares the exit code and the errors and warnings.
     void expect_result(const std::vector<std::string_view> &arguments, const int32_t exit_code, const std::string_view output) {
         std::ostringstream errors;
-        EXPECT_EQ(command::run(arguments, errors), exit_code);
+        EXPECT_EQ(command::run(arguments, std::cout, errors), exit_code);
         EXPECT_EQ(errors.str(), output);
     }
 }
@@ -85,7 +86,7 @@ TEST(command_dump, compile_errors) {
     std::ofstream(program.bytecode_path) << "old";
     std::ostringstream errors;
 
-    EXPECT_EQ(command::run(std::vector<std::string_view>{program.path, "--dump-ast", program.ast_path, "--dump-bytecode", program.bytecode_path}, errors), 1);
+    EXPECT_EQ(command::run(std::vector<std::string_view>{program.path, "--dump-ast", program.ast_path, "--dump-bytecode", program.bytecode_path}, std::cout, errors), 1);
     EXPECT_TRUE(errors.str().starts_with(program.path + ":2:1: error: ")) << errors.str();
     EXPECT_TRUE(dumped_program::read(program.ast_path).contains("\nglobal module, error\n  variable 0: i32 a\n"));
     //there is no bytecode, so the file does not change
@@ -119,7 +120,7 @@ TEST(command_dump, existing_file_is_replaced) {
 TEST(command_dump, warnings) {
     const dumped_program program("@macro func large(i32 i) -> i32 { i32[2000] x; x[i] = 1; return x[i + 1]; }\nexit large(1);");
     std::ostringstream errors;
-    EXPECT_EQ(command::run(std::vector<std::string_view>{program.path, "--dump-bytecode", program.bytecode_path}, errors), 0);
+    EXPECT_EQ(command::run(std::vector<std::string_view>{program.path, "--dump-bytecode", program.bytecode_path}, std::cout, errors), 0);
     EXPECT_TRUE(errors.str().starts_with(program.path + ":2: warning: ")) << errors.str();
 }
 

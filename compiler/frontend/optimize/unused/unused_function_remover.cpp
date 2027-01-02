@@ -24,6 +24,10 @@ namespace shade {
             parts.add_kept_function(program.start_function);
             parts.add_kept_function(program.end_function);
 
+            for (const auto &test : program.tests) {
+                parts.add_kept_function(test.function);
+            }
+
             for (size_t index = 0; index < program.functions.size(); ++index) {
                 if (program.functions[index].is_preserved) {
                     parts.add_kept_function(create_number<function_number>(index));
@@ -133,6 +137,10 @@ namespace shade {
 
         for (auto &callable : program.callable_functions) {
             update_number(callable.function);
+        }
+
+        for (auto &test : program.tests) {
+            update_number(test.function);
         }
 
         for (auto &type : program.function_types) {

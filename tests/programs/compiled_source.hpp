@@ -17,9 +17,9 @@
 #include "stored_program.hpp"
 
 /// The bytecode of a source without errors, with the file name `main.shade`. It was written as a file and read again, so a test that runs it also tests the file.
-inline shade::bytecode_program compile_source(const std::string_view source, const bool is_debug_build = false) {
+inline shade::bytecode_program compile_source(const std::string_view source, const bool is_debug_build = false, const bool is_test_build = false) {
     shade::compiler compiler;
-    const auto program = compiler.compile_from_source(shade::cstring(source), {.is_debug_build = is_debug_build, .source_name = "main.shade"});
+    const auto program = compiler.compile_from_source(shade::cstring(source), {.is_debug_build = is_debug_build, .is_test_build = is_test_build, .source_name = "main.shade"});
 
     if (!program) {
         for (const auto &error : compiler.get_errors()) {
