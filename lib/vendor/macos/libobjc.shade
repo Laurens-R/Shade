@@ -1,0 +1,239 @@
+/*
+    Bindings for `libobjc` on macOS, which is the way to use the classes of Foundation, AppKit and every other framework.
+
+    The classes of a framework exist after it has been loaded with `dlopen` of `libsystem.shade`:
+
+        dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", RTLD_LAZY);
+        u64 text = objc_msgSend_with_text(objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), "hello");
+        u64 length = objc_msgSend(text, sel_registerName("length"));
+
+    - An object, class, selector, method and every other address of the runtime is a `u64`. It is 0 for `nil`.
+    - Functions that need the address of a function, such as `class_addMethod`, can only get one of `class_getMethodImplementation` or `dlsym`.
+      A function in Shade is not possible yet, and neither is a block.
+    - The result of a function with `copy` in its name must be released with `free` of `cstd.shade`.
+*/
+module vendor {
+    module macos {
+        // Classes
+
+        // These give 0 if the class does not exist.
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_getClass(string name) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_getMetaClass(string name) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_getProtocol(string name) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func class_getName(u64 class_address) -> const ptr u8;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func class_getSuperclass(u64 class_address) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func class_isMetaClass(u64 class_address) -> bool;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func class_getInstanceSize(u64 class_address) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func class_respondsToSelector(u64 class_address, u64 selector) -> bool;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func class_conformsToProtocol(u64 class_address, u64 protocol) -> bool;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func class_getInstanceMethod(u64 class_address, u64 selector) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func class_getClassMethod(u64 class_address, u64 selector) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func class_getMethodImplementation(u64 class_address, u64 selector) -> u64;
+
+        // Gives the address of a list of methods, each a `u64`.
+        @external_c(library = "libobjc", platform = "macos")
+        ref func class_copyMethodList(u64 class_address, ptr u32 count) -> u64;
+
+        // A new class
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_allocateClassPair(u64 superclass, string name, u64 extra_bytes) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_registerClassPair(u64 class_address);
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_disposeClassPair(u64 class_address);
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func class_addMethod(u64 class_address, u64 selector, u64 implementation, string types) -> bool;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func class_addProtocol(u64 class_address, u64 protocol) -> bool;
+
+        // The alignment is a power of two: 3 for 8 bytes.
+        @external_c(library = "libobjc", platform = "macos")
+        ref func class_addIvar(u64 class_address, string name, u64 size, u8 alignment, string types) -> bool;
+
+        // Methods
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func sel_registerName(string name) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func sel_getName(u64 selector) -> const ptr u8;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func method_getName(u64 method) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func method_getImplementation(u64 method) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func method_getTypeEncoding(u64 method) -> const ptr u8;
+
+        // Counts the object and the selector as well.
+        @external_c(library = "libobjc", platform = "macos")
+        ref func method_getNumberOfArguments(u64 method) -> u32;
+
+        // Objects
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func object_getClass(u64 object) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func object_getClassName(u64 object) -> const ptr u8;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_retain(u64 object) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_release(u64 object);
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_autorelease(u64 object) -> u64;
+
+        // An object that a method gives without `alloc`, `new` or `copy` in its name is released by the `objc_autoreleasePoolPop` of the last `objc_autoreleasePoolPush`.
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_autoreleasePoolPush() -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_autoreleasePoolPop(u64 pool);
+
+        /*
+            Calling a method
+
+            `objc_msgSend` passes its arguments on to the method, so its declaration must have exactly the types of that method. Never use `...`,
+            because C passes such arguments in another way. Below are those for the most common methods. Declare another one in the same way:
+
+                @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+                ref func objc_msgSend_f32(u64 object, u64 selector) -> f32;
+
+            A declaration with another result has a name of its own, because functions cannot only differ in their result.
+        */
+
+        struct CGPoint {
+            f64 x;
+            f64 y;
+        }
+
+        struct CGSize {
+            f64 width;
+            f64 height;
+        }
+
+        struct CGRect {
+            CGPoint origin;
+            CGSize size;
+        }
+
+        struct NSRange {
+            u64 location;
+            u64 length;
+        }
+
+        // Also for a method without a result. Ignore the value then.
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_msgSend(u64 object, u64 selector) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_msgSend(u64 object, u64 selector, u64 first) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_msgSend(u64 object, u64 selector, u64 first, u64 second) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_msgSend(u64 object, u64 selector, u64 first, u64 second, u64 third) -> u64;
+
+        // For `nextEventMatchingMask:untilDate:inMode:dequeue:`.
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_msgSend(u64 object, u64 selector, u64 first, u64 second, u64 third, bool fourth) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_msgSend(u64 object, u64 selector, CGPoint point) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_msgSend(u64 object, u64 selector, CGSize size) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_msgSend(u64 object, u64 selector, CGRect rect) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_msgSend(u64 object, u64 selector, NSRange range) -> u64;
+
+        // For `initWithContentRect:styleMask:backing:defer:`.
+        @external_c(library = "libobjc", platform = "macos")
+        ref func objc_msgSend(u64 object, u64 selector, CGRect rect, u64 first, u64 second, bool third) -> u64;
+
+        // A text, `bool`, `i64` or `f64` has its own name. A number could otherwise be converted to another type than the method has.
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_with_text(u64 object, u64 selector, string text) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_with_bool(u64 object, u64 selector, bool value) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_with_i64(u64 object, u64 selector, i64 value) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_with_f64(u64 object, u64 selector, f64 value) -> u64;
+
+        // For `colorWithSRGBRed:green:blue:alpha:`.
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_with_f64(u64 object, u64 selector, f64 first, f64 second, f64 third, f64 fourth) -> u64;
+
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_bool(u64 object, u64 selector) -> bool;
+
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_bool(u64 object, u64 selector, u64 first) -> bool;
+
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_i64(u64 object, u64 selector) -> i64;
+
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_i64(u64 object, u64 selector, u64 first) -> i64;
+
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_f64(u64 object, u64 selector) -> f64;
+
+        // For `UTF8String`.
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_text(u64 object, u64 selector) -> const ptr u8;
+
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_CGPoint(u64 object, u64 selector) -> CGPoint;
+
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_CGSize(u64 object, u64 selector) -> CGSize;
+
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_CGRect(u64 object, u64 selector) -> CGRect;
+
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        ref func objc_msgSend_NSRange(u64 object, u64 selector, u64 first) -> NSRange;
+    }
+}

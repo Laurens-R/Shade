@@ -1,0 +1,21 @@
+import "$lib/std/testing.shade";
+import "../kernel32.shade";
+import "../wide_text.shade";
+
+module vendor {
+    module win32 {
+        module win32_tests {
+            // A wrong name would otherwise only be noticed when a program calls the function.
+            func expect_functions(string library, const string[] names) {
+                u64 handle = LoadLibraryW(to_wide(library + ".dll"));
+                test::expect(handle != 0, "The library `" + library + "` does not exist.");
+
+                foreach (string name in names) {
+                    test::expect(GetProcAddress(handle, name) != 0, "The library `" + library + "` has no function `" + name + "`.");
+                }
+
+                FreeLibrary(handle);
+            }
+        }
+    }
+}

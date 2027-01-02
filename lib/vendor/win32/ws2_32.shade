@@ -1,0 +1,225 @@
+/*
+    Bindings for `ws2_32` on Windows: the network. The same rules hold as for `kernel32.shade`.
+
+    - Call `WSAStartup` with the version `0x0202` before everything else.
+    - A function that fails gives `SOCKET_ERROR` or `INVALID_SOCKET`. The error is then in `WSAGetLastError`.
+    - A `sockaddr_in` for a `ptr sockaddr` must be in an array: `bind(server, ptr(address), 16)` with `sockaddr_in[1] address;`.
+    - Ports and addresses are in the order of the network. Use `htons` and `htonl`.
+*/
+module vendor {
+    module win32 {
+        const u64 INVALID_SOCKET = 0xFFFFFFFFFFFFFFFF;
+        const i32 SOCKET_ERROR = -1;
+
+        const i32 WSAEWOULDBLOCK = 10035;
+        const i32 WSAEINPROGRESS = 10036;
+        const i32 WSAEADDRINUSE = 10048;
+        const i32 WSAECONNRESET = 10054;
+        const i32 WSAENOTCONN = 10057;
+        const i32 WSAETIMEDOUT = 10060;
+        const i32 WSAECONNREFUSED = 10061;
+        const i32 WSAHOST_NOT_FOUND = 11001;
+
+        const i32 AF_UNSPEC = 0;
+        const i32 AF_INET = 2;
+        const i32 AF_INET6 = 23;
+
+        const i32 SOCK_STREAM = 1;
+        const i32 SOCK_DGRAM = 2;
+
+        const i32 IPPROTO_TCP = 6;
+        const i32 IPPROTO_UDP = 17;
+        const i32 IPPROTO_IPV6 = 41;
+
+        const u32 INADDR_ANY = 0x00000000;
+        const u32 INADDR_LOOPBACK = 0x7F000001;
+        const u32 INADDR_BROADCAST = 0xFFFFFFFF;
+
+        const i32 SOL_SOCKET = 0xFFFF;
+        const i32 SO_REUSEADDR = 0x0004;
+        const i32 SO_KEEPALIVE = 0x0008;
+        const i32 SO_BROADCAST = 0x0020;
+        const i32 SO_EXCLUSIVEADDRUSE = -5;
+        const i32 SO_SNDBUF = 0x1001;
+        const i32 SO_RCVBUF = 0x1002;
+        // The value is a `u32` in milliseconds, and not a `timeval`.
+        const i32 SO_SNDTIMEO = 0x1005;
+        const i32 SO_RCVTIMEO = 0x1006;
+        const i32 SO_ERROR = 0x1007;
+        const i32 TCP_NODELAY = 1;
+        const i32 IPV6_V6ONLY = 27;
+
+        const i32 SOMAXCONN = 0x7FFFFFFF;
+
+        const i32 MSG_OOB = 0x1;
+        const i32 MSG_PEEK = 0x2;
+        const i32 MSG_WAITALL = 0x8;
+
+        const i32 SD_RECEIVE = 0;
+        const i32 SD_SEND = 1;
+        const i32 SD_BOTH = 2;
+
+        // For `ioctlsocket`: whether the socket does not wait.
+        const i32 FIONBIO = -2147195266;
+        const i32 FIONREAD = 1074030207;
+
+        const i32 AI_PASSIVE = 0x1;
+        const i32 AI_CANONNAME = 0x2;
+        const i32 AI_NUMERICHOST = 0x4;
+        const i32 AI_NUMERICSERV = 0x8;
+
+        const i32 NI_NUMERICHOST = 0x2;
+        const i32 NI_NUMERICSERV = 0x8;
+
+        const i16 POLLERR = 0x0001;
+        const i16 POLLHUP = 0x0002;
+        const i16 POLLNVAL = 0x0004;
+        const i16 POLLOUT = 0x0010;
+        const i16 POLLIN = 0x0300;
+
+        struct WSADATA {
+            u16 wVersion;
+            u16 wHighVersion;
+            u16 iMaxSockets;
+            u16 iMaxUdpDg;
+            ptr u8 lpVendorInfo;
+            u8[257] szDescription;
+            u8[129] szSystemStatus;
+        }
+
+        struct sockaddr {
+            u16 sa_family;
+            u8[14] sa_data;
+        }
+
+        struct sockaddr_in {
+            u16 sin_family;
+            u16 sin_port;
+            u32 sin_addr;
+            private u8[8] sin_zero;
+        }
+
+        struct sockaddr_in6 {
+            u16 sin6_family;
+            u16 sin6_port;
+            u32 sin6_flowinfo;
+            u8[16] sin6_addr;
+            u32 sin6_scope_id;
+        }
+
+        // Large enough for every kind of address.
+        struct sockaddr_storage {
+            u16 ss_family;
+            private u8[6] ss_pad1;
+            private i64[15] ss_pad2;
+        }
+
+        struct addrinfo {
+            i32 ai_flags;
+            i32 ai_family;
+            i32 ai_socktype;
+            i32 ai_protocol;
+            u64 ai_addrlen;
+            ptr u8 ai_canonname;
+            ptr sockaddr ai_addr;
+            ptr addrinfo ai_next;
+        }
+
+        struct WSAPOLLFD {
+            u64 fd;
+            i16 events;
+            i16 revents;
+        }
+
+        // Gives the error itself.
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func WSAStartup(u16 version, ptr WSADATA result) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func WSACleanup() -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func WSAGetLastError() -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func htons(u16 value) -> u16;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func htonl(u32 value) -> u32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func ntohs(u16 value) -> u16;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func ntohl(u32 value) -> u32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func socket(i32 family, i32 kind, i32 protocol) -> u64;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func closesocket(u64 socket_handle) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func ioctlsocket(u64 socket_handle, i32 command, ptr u32 value) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func bind(u64 socket_handle, const ptr sockaddr address, i32 size) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func listen(u64 socket_handle, i32 queue_length) -> i32;
+
+        // The address and its size can both be null.
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func accept(u64 socket_handle, ptr sockaddr address, ptr i32 size) -> u64;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func connect(u64 socket_handle, const ptr sockaddr address, i32 size) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func shutdown(u64 socket_handle, i32 direction) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func send(u64 socket_handle, const ptr u8 source, i32 size, i32 flags) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func recv(u64 socket_handle, ptr u8 destination, i32 size, i32 flags) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func sendto(u64 socket_handle, const ptr u8 source, i32 size, i32 flags, const ptr sockaddr address, i32 address_size) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func recvfrom(u64 socket_handle, ptr u8 destination, i32 size, i32 flags, ptr sockaddr address, ptr i32 address_size) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func getsockname(u64 socket_handle, ptr sockaddr address, ptr i32 size) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func getpeername(u64 socket_handle, ptr sockaddr address, ptr i32 size) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func setsockopt(u64 socket_handle, i32 level, i32 option, const ptr u8 value, i32 size) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func getsockopt(u64 socket_handle, i32 level, i32 option, ptr u8 value, ptr i32 size) -> i32;
+
+        // A negative time in milliseconds waits without an end.
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func WSAPoll(WSAPOLLFD[] sockets, u32 count, i32 timeout) -> i32;
+
+        // Gives the error itself. Release the list with `freeaddrinfo`.
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func getaddrinfo(string host, string service, const ptr addrinfo hints, ptr ptr addrinfo result) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func freeaddrinfo(ptr addrinfo list);
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func getnameinfo(const ptr sockaddr address, i32 address_size, u8[] host, u32 host_size, u8[] service, u32 service_size, i32 flags) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func inet_pton(i32 family, string text, ptr u8 address) -> i32;
+
+        @external_c(library = "ws2_32", platform = "windows")
+        ref func inet_ntop(i32 family, const ptr u8 address, u8[] destination, u64 size) -> const ptr u8;
+    }
+}

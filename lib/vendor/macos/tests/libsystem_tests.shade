@@ -1,0 +1,605 @@
+import "$lib/std/testing.shade";
+import "../../c/cstd.shade";
+import "../libsystem.shade";
+
+module vendor {
+    module macos {
+        module libsystem_tests {
+            private func read_text(const ptr u8 address) -> string {
+                return string(address);
+            }
+
+            // Makes an empty folder, and gives its path.
+            private func make_folder() -> string {
+                u8[64] path;
+                c::strcpy(path, "/tmp/shade_libsystem_XXXXXX");
+                mkdtemp(path);
+
+                return read_text(ptr(path));
+            }
+
+            private func write_file(string path, string text) -> bool {
+                i32 descriptor = open(path, O_WRONLY | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR);
+
+                if (descriptor < 0) {
+                    return false;
+                }
+
+                i64 written = write(descriptor, ptr(text), byte_length(text));
+                close(descriptor);
+
+                return written == i64(byte_length(text));
+            }
+
+            private func read_all(i32 descriptor) -> string {
+                string result = "";
+                u8[256] buffer;
+                i64 count = read(descriptor, ptr(buffer), 255);
+
+                while (count > 0) {
+                    buffer[count] = 0;
+                    result += read_text(ptr(buffer));
+                    count = read(descriptor, ptr(buffer), 255);
+                }
+
+                return result;
+            }
+
+            private func expect_functions(const string[] names) {
+                foreach (string name in names) {
+                    test::expect(dlsym(RTLD_DEFAULT, name) != 0, "The function `" + name + "` does not exist.");
+                }
+            }
+
+            // A wrong name would otherwise only be noticed when a program calls the function.
+            @test
+            func every_function_for_files_and_folders_exists() {
+                expect_functions({
+                    "open", "close", "read", "write", "pread", "pwrite", "lseek", "truncate", "ftruncate", "fsync", "dup", "dup2", "pipe", "fcntl", "flock",
+                    "stat", "lstat", "fstat", "access", "chmod", "fchmod", "chown", "umask", "link", "symlink", "readlink", "unlink", "mkstemp", "mkdtemp",
+                    "copyfile", "clonefile", "opendir", "readdir", "rewinddir", "closedir", "mkdir", "rmdir", "chdir", "getcwd", "realpath", "statfs",
+                    "isatty", "ttyname", "tcgetattr", "tcsetattr", "cfmakeraw", "ioctl"
+                });
+            }
+
+            @test
+            func every_function_for_processes_and_memory_exists() {
+                expect_functions({
+                    "getpid", "getppid", "fork", "execv", "execvp", "posix_spawn", "posix_spawnp", "posix_spawn_file_actions_init", "posix_spawn_file_actions_destroy",
+                    "posix_spawn_file_actions_addclose", "posix_spawn_file_actions_adddup2", "posix_spawn_file_actions_addopen", "posix_spawnattr_init",
+                    "posix_spawnattr_destroy", "posix_spawnattr_setflags", "waitpid", "kill", "signal", "_exit", "_NSGetEnviron", "_NSGetExecutablePath",
+                    "setenv", "unsetenv", "getrusage", "getrlimit", "setrlimit", "getuid", "geteuid", "getgid", "getegid", "getpwuid", "getpwnam", "gethostname",
+                    "uname", "sysconf", "sysctlbyname", "mmap", "munmap", "mprotect", "msync", "madvise", "shm_open", "shm_unlink", "dlopen", "dlsym", "dlclose", "dlerror"
+                });
+            }
+
+            @test
+            func every_function_for_time_and_threads_exists() {
+                expect_functions({
+                    "clock_gettime", "clock_getres", "clock_gettime_nsec_np", "gettimeofday", "nanosleep", "usleep", "sleep", "mach_absolute_time",
+                    "mach_continuous_time", "mach_timebase_info", "mach_wait_until", "pthread_self", "pthread_threadid_np", "pthread_main_np", "pthread_setname_np",
+                    "pthread_getname_np", "sched_yield", "pthread_mutex_init", "pthread_mutex_destroy", "pthread_mutex_lock", "pthread_mutex_trylock",
+                    "pthread_mutex_unlock", "pthread_cond_init", "pthread_cond_destroy", "pthread_cond_wait", "pthread_cond_timedwait", "pthread_cond_signal",
+                    "pthread_cond_broadcast", "pthread_rwlock_init", "pthread_rwlock_destroy", "pthread_rwlock_rdlock", "pthread_rwlock_wrlock",
+                    "pthread_rwlock_trywrlock", "pthread_rwlock_unlock", "os_unfair_lock_lock", "os_unfair_lock_trylock", "os_unfair_lock_unlock", "sem_open",
+                    "sem_wait", "sem_trywait", "sem_post", "sem_close", "sem_unlink", "dispatch_semaphore_create", "dispatch_semaphore_wait",
+                    "dispatch_semaphore_signal", "dispatch_time", "dispatch_release"
+                });
+            }
+
+            @test
+            func every_function_for_events_and_the_network_exists() {
+                expect_functions({
+                    "poll", "kqueue", "kevent", "htons", "htonl", "ntohs", "ntohl", "socket", "socketpair", "bind", "listen", "accept", "connect", "shutdown", "send",
+                    "recv", "sendto", "recvfrom", "getsockname", "getpeername", "setsockopt", "getsockopt", "getaddrinfo", "freeaddrinfo", "gai_strerror",
+                    "getnameinfo", "inet_pton", "inet_ntop", "arc4random", "arc4random_uniform", "arc4random_buf", "getentropy", "uuid_generate_random",
+                    "uuid_parse", "uuid_unparse_lower"
+                });
+            }
+
+            @test
+            func sizes_of_structs() {
+                test::expect_equal(sizeof(timespec), 16);
+                test::expect_equal(sizeof(stat_t), 144);
+                test::expect_equal(sizeof(dirent), 1048);
+                test::expect_equal(sizeof(statfs_t), 2168);
+                test::expect_equal(sizeof(termios), 72);
+                test::expect_equal(sizeof(winsize), 8);
+                test::expect_equal(sizeof(timeval), 16);
+                test::expect_equal(sizeof(rusage), 144);
+                test::expect_equal(sizeof(passwd), 72);
+                test::expect_equal(sizeof(utsname), 1280);
+                test::expect_equal(sizeof(pthread_mutex_t), 64);
+                test::expect_equal(sizeof(pthread_cond_t), 48);
+                test::expect_equal(sizeof(pthread_rwlock_t), 200);
+                test::expect_equal(sizeof(pollfd), 8);
+                test::expect_equal(sizeof(kevent_t), 32);
+                test::expect_equal(sizeof(sockaddr), 16);
+                test::expect_equal(sizeof(sockaddr_in), 16);
+                test::expect_equal(sizeof(sockaddr_in6), 28);
+                test::expect_equal(sizeof(sockaddr_un), 106);
+                test::expect_equal(sizeof(sockaddr_storage), 128);
+                test::expect_equal(sizeof(addrinfo), 48);
+            }
+
+            @test
+            func file_and_its_properties() {
+                string folder = make_folder();
+                string path = folder + "/a.txt";
+                test::expect(write_file(path, "hello"));
+
+                stat_t properties;
+                test::expect_equal(stat(path, properties), 0);
+                test::expect_equal(properties.st_size, 5);
+                test::expect_equal(properties.st_mode & S_IFMT, S_IFREG);
+                test::expect_equal(properties.st_mode & S_IRWXU, S_IRUSR | S_IWUSR);
+                test::expect_equal(properties.st_nlink, 1);
+                test::expect_equal(properties.st_uid, geteuid());
+                test::expect(properties.st_blksize > 0);
+
+                timespec now;
+                clock_gettime(CLOCK_REALTIME, now);
+                test::expect(now.tv_sec - properties.st_mtimespec.tv_sec < 60);
+                test::expect(now.tv_sec - properties.st_birthtimespec.tv_sec < 60);
+
+                test::expect_equal(chmod(path, S_IRUSR), 0);
+                test::expect_equal(access(path, R_OK), 0);
+                test::expect_equal(truncate(folder + "/missing", 0), -1);
+                test::expect_equal(c::errno_address()[0], c::ENOENT);
+
+                test::expect_equal(unlink(path), 0);
+                test::expect_equal(access(path, F_OK), -1);
+                test::expect_equal(rmdir(folder), 0);
+            }
+
+            @test
+            func reading_at_an_offset() {
+                string folder = make_folder();
+                string path = folder + "/a.txt";
+                test::expect(write_file(path, "hello world"));
+
+                i32 descriptor = open(path, O_RDWR | O_CLOEXEC);
+                test::expect(descriptor >= 0);
+                test::expect_equal(fcntl(descriptor, F_GETFD), FD_CLOEXEC);
+
+                u8[16] buffer;
+                test::expect_equal(pread(descriptor, ptr(buffer), 5, 6), 5);
+                test::expect_equal(read_text(ptr(buffer)), "world");
+                test::expect_equal(pwrite(descriptor, ptr("W"), 1, 6), 1);
+                test::expect_equal(lseek(descriptor, 6, c::SEEK_SET), 6);
+                test::expect_equal(read_all(descriptor), "World");
+                test::expect_equal(ftruncate(descriptor, 3), 0);
+                test::expect_equal(lseek(descriptor, 0, c::SEEK_END), 3);
+                test::expect_equal(flock(descriptor, LOCK_EX | LOCK_NB), 0);
+                test::expect_equal(close(descriptor), 0);
+
+                unlink(path);
+                rmdir(folder);
+            }
+
+            @test
+            func links_and_copies() {
+                string folder = make_folder();
+                string path = folder + "/a.txt";
+                test::expect(write_file(path, "hello"));
+                test::expect_equal(symlink(path, folder + "/b"), 0);
+
+                stat_t properties;
+                test::expect_equal(lstat(folder + "/b", properties), 0);
+                test::expect_equal(properties.st_mode & S_IFMT, S_IFLNK);
+
+                u8[PATH_MAX] target;
+                test::expect_equal(readlink(folder + "/b", target, PATH_MAX - 1), i64(byte_length(path)));
+                test::expect_equal(read_text(ptr(target)), path);
+
+                test::expect_equal(copyfile(path, folder + "/c", 0, COPYFILE_ALL), 0);
+                test::expect_equal(stat(folder + "/c", properties), 0);
+                test::expect_equal(properties.st_size, 5);
+
+                unlink(folder + "/c");
+                unlink(folder + "/b");
+                unlink(path);
+                rmdir(folder);
+            }
+
+            @test
+            func files_in_a_folder() {
+                string folder = make_folder();
+                test::expect(write_file(folder + "/a.txt", ""));
+                test::expect_equal(mkdir(folder + "/b", S_IRWXU), 0);
+
+                i32 files = 0;
+                i32 folders = 0;
+                ptr DIR directory := opendir(folder);
+                test::expect(directory !== null);
+                ptr dirent entry := readdir(directory);
+
+                while (entry !== null) {
+                    const ptr u8 address := ptr(entry.d_name);
+                    string name = string(address);
+                    test::expect_equal(u64(entry.d_namlen), byte_length(name));
+
+                    if (name == "a.txt" && entry.d_type == DT_REG) {
+                        ++files;
+                    }
+
+                    if (name == "b" && entry.d_type == DT_DIR) {
+                        ++folders;
+                    }
+
+                    entry := readdir(directory);
+                }
+
+                test::expect_equal(closedir(directory), 0);
+                test::expect_equal(files, 1);
+                test::expect_equal(folders, 1);
+
+                rmdir(folder + "/b");
+                unlink(folder + "/a.txt");
+                rmdir(folder);
+            }
+
+            @test
+            func file_system() {
+                statfs_t properties;
+                test::expect_equal(statfs("/", properties), 0);
+                test::expect_equal(read_text(ptr(properties.f_mntonname)), "/");
+                test::expect_equal(read_text(ptr(properties.f_fstypename)), "apfs");
+                test::expect(properties.f_blocks > properties.f_bfree);
+            }
+
+            @test
+            func window_size_needs_a_terminal() {
+                i32[2] descriptors;
+                test::expect_equal(pipe(descriptors), 0);
+
+                winsize size;
+                ptr winsize address := size;
+                test::expect_equal(isatty(descriptors[0]), 0);
+                test::expect_equal(ioctl(descriptors[0], TIOCGWINSZ, address), -1);
+
+                close(descriptors[0]);
+                close(descriptors[1]);
+            }
+
+            @test
+            func output_and_exit_code_of_a_process() {
+                i32[2] descriptors;
+                test::expect_equal(pipe(descriptors), 0);
+
+                u64 actions;
+                test::expect_equal(posix_spawn_file_actions_init(actions), 0);
+                test::expect_equal(posix_spawn_file_actions_adddup2(actions, descriptors[1], STDOUT_FILENO), 0);
+                test::expect_equal(posix_spawn_file_actions_addclose(actions, descriptors[0]), 0);
+
+                const ptr u8[4] arguments = { ptr("sh"), ptr("-c"), ptr("printf hello; exit 7"), null };
+                i32 process;
+                test::expect_equal(posix_spawn(process, "/bin/sh", actions, null, ptr(arguments), _NSGetEnviron()[0]), 0);
+                test::expect_equal(posix_spawn_file_actions_destroy(actions), 0);
+                close(descriptors[1]);
+                test::expect_equal(read_all(descriptors[0]), "hello");
+                close(descriptors[0]);
+
+                i32 status;
+                test::expect_equal(waitpid(process, status, 0), process);
+                test::expect_equal(status & 127, 0);
+                test::expect_equal((status >> 8) & 255, 7);
+            }
+
+            @test
+            func process_that_is_ended_by_a_signal() {
+                const ptr u8[3] arguments = { ptr("sleep"), ptr("30"), null };
+                i32 process;
+
+                // without a process, `kill` would use a number that means something else
+                if (!test::expect_equal(posix_spawnp(process, "sleep", null, null, ptr(arguments), _NSGetEnviron()[0]), 0)) {
+                    return;
+                }
+
+                i32 status;
+                test::expect_equal(waitpid(process, status, WNOHANG), 0);
+                test::expect_equal(kill(process, SIGTERM), 0);
+                test::expect_equal(waitpid(process, status, 0), process);
+                test::expect_equal(status & 127, SIGTERM);
+            }
+
+            @test
+            func environment() {
+                test::expect_equal(setenv("SHADE_LIBSYSTEM_TEST", "a", 1), 0);
+                test::expect_equal(setenv("SHADE_LIBSYSTEM_TEST", "b", 0), 0);
+                test::expect_equal(string(c::getenv("SHADE_LIBSYSTEM_TEST")), "a");
+                test::expect_equal(unsetenv("SHADE_LIBSYSTEM_TEST"), 0);
+                test::expect_equal(string(c::getenv("SHADE_LIBSYSTEM_TEST")), null);
+            }
+
+            @test
+            func use_of_resources() {
+                rusage used;
+                test::expect_equal(getrusage(RUSAGE_SELF, used), 0);
+                test::expect(used.ru_maxrss > 0);
+
+                rlimit limit;
+                test::expect_equal(getrlimit(RLIMIT_NOFILE, limit), 0);
+                test::expect(limit.rlim_cur > 0 && limit.rlim_cur <= limit.rlim_max);
+            }
+
+            @test
+            func user_and_system() {
+                ptr passwd user := getpwuid(getuid());
+
+                if (test::expect(user !== null)) {
+                    test::expect_equal(user.pw_uid, getuid());
+                    test::expect(byte_length(string(user.pw_name)) > 0);
+                    test::expect_equal(access(string(user.pw_dir), F_OK), 0);
+                }
+
+                utsname system;
+                test::expect_equal(uname(system), 0);
+                test::expect_equal(read_text(ptr(system.sysname)), "Darwin");
+                test::expect(byte_length(read_text(ptr(system.machine))) > 0);
+
+                i32[1] processors;
+                u64 size = sizeof(i32);
+                test::expect_equal(sysctlbyname("hw.logicalcpu", ptr(processors), size, null, 0), 0);
+                test::expect_equal(size, sizeof(i32));
+                test::expect_equal(i64(processors[0]), sysconf(_SC_NPROCESSORS_ONLN));
+            }
+
+            @test
+            func new_pages() {
+                u64 size = u64(sysconf(_SC_PAGESIZE));
+                u64 address = mmap(0, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+
+                if (!test::expect(address != MAP_FAILED)) {
+                    return;
+                }
+
+                ptr i32 numbers := ptr(address);
+                test::expect_equal(numbers[3], 0);
+                numbers[3] = 5;
+                test::expect_equal(mprotect(address, size, PROT_READ), 0);
+                test::expect_equal(numbers[3], 5);
+                test::expect_equal(munmap(address, size), 0);
+            }
+
+            @test
+            func file_in_memory() {
+                string folder = make_folder();
+                string path = folder + "/a.txt";
+                test::expect(write_file(path, "hello"));
+
+                i32 descriptor = open(path, O_RDWR);
+                u64 address = mmap(0, 5, PROT_READ | PROT_WRITE, MAP_SHARED, descriptor, 0);
+
+                if (test::expect(address != MAP_FAILED)) {
+                    ptr u8 bytes := ptr(address);
+                    bytes[0] = 72;
+                    test::expect_equal(msync(address, 5, MS_SYNC), 0);
+                    test::expect_equal(munmap(address, 5), 0);
+                    test::expect_equal(read_all(descriptor), "Hello");
+                }
+
+                close(descriptor);
+                unlink(path);
+                rmdir(folder);
+            }
+
+            @test
+            func library() {
+                u64 handle = dlopen("/usr/lib/libz.dylib", RTLD_NOW);
+                test::expect(handle != 0);
+                test::expect(dlsym(handle, "zlibVersion") != 0);
+                test::expect_equal(dlsym(handle, "function_that_does_not_exist"), 0);
+                test::expect(dlerror() !== null);
+                test::expect_equal(dlclose(handle), 0);
+                test::expect_equal(dlopen("/library_that_does_not_exist.dylib", RTLD_NOW), 0);
+            }
+
+            @test
+            func clocks() {
+                timespec resolution;
+                test::expect_equal(clock_getres(CLOCK_MONOTONIC, resolution), 0);
+                test::expect(resolution.tv_nsec > 0);
+
+                mach_timebase_info_data_t base;
+                test::expect_equal(mach_timebase_info(base), 0);
+                test::expect(base.numer > 0 && base.denom > 0);
+
+                u64 start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+                u64 mach_start = mach_absolute_time();
+                timespec duration = { tv_sec = 0, tv_nsec = 2000000 };
+                test::expect_equal(nanosleep(duration, null), 0);
+                test::expect(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start >= 2000000);
+                test::expect((mach_absolute_time() - mach_start) * base.numer / base.denom >= 2000000);
+
+                timeval now;
+                test::expect_equal(gettimeofday(now, null), 0);
+                test::expect(c::time(null) - now.tv_sec <= 1);
+            }
+
+            @test
+            func name_of_the_thread() {
+                u64 number;
+                test::expect_equal(pthread_threadid_np(0, number), 0);
+                test::expect(number != 0);
+
+                u8[64] previous;
+                u8[64] name;
+                test::expect_equal(pthread_getname_np(pthread_self(), previous, 64), 0);
+                test::expect_equal(pthread_setname_np("shade"), 0);
+                test::expect_equal(pthread_getname_np(pthread_self(), name, 64), 0);
+                test::expect_equal(read_text(ptr(name)), "shade");
+                pthread_setname_np(read_text(ptr(previous)));
+            }
+
+            @test
+            func locks() {
+                pthread_mutex_t mutex;
+                test::expect_equal(pthread_mutex_init(mutex, null), 0);
+                test::expect_equal(pthread_mutex_lock(mutex), 0);
+                test::expect_equal(pthread_mutex_trylock(mutex), c::EBUSY);
+
+                // a moment that has passed already
+                pthread_cond_t condition;
+                timespec moment = { tv_sec = 1, tv_nsec = 0 };
+                test::expect_equal(pthread_cond_init(condition, null), 0);
+                test::expect_equal(pthread_cond_signal(condition), 0);
+                test::expect_equal(pthread_cond_timedwait(condition, mutex, moment), ETIMEDOUT);
+                test::expect_equal(pthread_cond_destroy(condition), 0);
+                test::expect_equal(pthread_mutex_unlock(mutex), 0);
+                test::expect_equal(pthread_mutex_destroy(mutex), 0);
+
+                pthread_rwlock_t shared_lock;
+                test::expect_equal(pthread_rwlock_init(shared_lock, null), 0);
+                test::expect_equal(pthread_rwlock_rdlock(shared_lock), 0);
+                test::expect_equal(pthread_rwlock_trywrlock(shared_lock), c::EBUSY);
+                test::expect_equal(pthread_rwlock_unlock(shared_lock), 0);
+                test::expect_equal(pthread_rwlock_destroy(shared_lock), 0);
+
+                os_unfair_lock small_lock;
+                test::expect(os_unfair_lock_trylock(small_lock));
+                test::expect(!os_unfair_lock_trylock(small_lock));
+                os_unfair_lock_unlock(small_lock);
+            }
+
+            @test
+            func semaphores() {
+                u64 semaphore = dispatch_semaphore_create(1);
+                test::expect_equal(dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER), 0);
+                test::expect(dispatch_semaphore_wait(semaphore, dispatch_time(DISPATCH_TIME_NOW, 1000000)) != 0);
+                test::expect_equal(dispatch_semaphore_signal(semaphore), 0);
+                dispatch_release(semaphore);
+
+                string name = "/shade_" + getpid();
+                u64 named = sem_open(name, O_CREAT | O_EXCL, S_IRUSR | S_IWUSR, i32(1));
+
+                if (test::expect(named != SEM_FAILED)) {
+                    test::expect_equal(sem_wait(named), 0);
+                    test::expect_equal(sem_trywait(named), -1);
+                    test::expect_equal(sem_post(named), 0);
+                    test::expect_equal(sem_close(named), 0);
+                    test::expect_equal(sem_unlink(name), 0);
+                }
+            }
+
+            @test
+            func events_of_a_queue() {
+                i32 queue = kqueue();
+                kevent_t[1] changes = { { ident = 7, filter = EVFILT_TIMER, flags = EV_ADD | EV_ONESHOT, fflags = NOTE_USECONDS, data = 1000, udata = 42 } };
+                kevent_t[2] events;
+                timespec timeout = { tv_sec = 5, tv_nsec = 0 };
+                test::expect_equal(kevent(queue, changes, 1, events, 2, timeout), 1);
+                test::expect_equal(events[0].ident, 7);
+                test::expect_equal(events[0].filter, EVFILT_TIMER);
+                test::expect_equal(events[0].data, 1);
+                test::expect_equal(events[0].udata, 42);
+                close(queue);
+            }
+
+            @test
+            func connected_sockets() {
+                i32[2] descriptors;
+                test::expect_equal(socketpair(AF_UNIX, SOCK_STREAM, 0, descriptors), 0);
+
+                pollfd[1] waiting = { { fd = descriptors[1], events = POLLIN, revents = 0 } };
+                test::expect_equal(poll(waiting, 1, 0), 0);
+                test::expect_equal(send(descriptors[0], ptr("hello"), 5, 0), 5);
+                test::expect_equal(poll(waiting, 1, 5000), 1);
+                test::expect_equal(waiting[0].revents, POLLIN);
+
+                u8[16] buffer;
+                test::expect_equal(recv(descriptors[1], ptr(buffer), 15, MSG_PEEK), 5);
+                test::expect_equal(shutdown(descriptors[0], SHUT_WR), 0);
+                test::expect_equal(read_all(descriptors[1]), "hello");
+
+                close(descriptors[0]);
+                close(descriptors[1]);
+            }
+
+            @test
+            func connection_over_the_network() {
+                i32 server = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+                i32[1] yes = { 1 };
+                test::expect_equal(setsockopt(server, SOL_SOCKET, SO_REUSEADDR, ptr(yes), 4), 0);
+
+                // the system chooses a free port
+                u32 size = u32(sizeof(sockaddr_in));
+                sockaddr_in[1] address;
+                address[0].sin_len = u8(size);
+                address[0].sin_family = u8(AF_INET);
+                address[0].sin_addr = htonl(INADDR_LOOPBACK);
+                test::expect_equal(bind(server, ptr(address), size), 0);
+                test::expect_equal(listen(server, SOMAXCONN), 0);
+                test::expect_equal(getsockname(server, ptr(address), size), 0);
+                test::expect(ntohs(address[0].sin_port) != 0);
+
+                i32 client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+
+                // `accept` would wait forever without a connection
+                if (test::expect_equal(connect(client, ptr(address), size), 0)) {
+                    sockaddr_in[1] peer;
+                    i32 connection = accept(server, ptr(peer), size);
+                    test::expect(connection >= 0);
+                    test::expect_equal(peer[0].sin_addr, htonl(INADDR_LOOPBACK));
+                    test::expect_equal(write(client, ptr("hello"), 5), 5);
+                    close(client);
+                    test::expect_equal(read_all(connection), "hello");
+                    close(connection);
+                }
+
+                close(server);
+            }
+
+            @test
+            func addresses_of_the_network() {
+                test::expect_equal(htons(0x1234), 0x3412);
+                test::expect_equal(ntohl(htonl(0x12345678)), 0x12345678);
+
+                u8[4] bytes;
+                u8[64] text;
+                test::expect_equal(inet_pton(AF_INET, "127.0.0.1", ptr(bytes)), 1);
+                test::expect_equal(bytes[0], 127);
+                test::expect_equal(string(inet_ntop(AF_INET, ptr(bytes), text, 64)), "127.0.0.1");
+
+                addrinfo hints;
+                hints.ai_family = AF_INET6;
+                hints.ai_socktype = SOCK_STREAM;
+                hints.ai_flags = AI_NUMERICHOST | AI_NUMERICSERV;
+                ptr addrinfo list := null;
+
+                if (test::expect_equal(getaddrinfo("::1", "80", hints, list), 0)) {
+                    test::expect_equal(list.ai_family, AF_INET6);
+                    test::expect_equal(u64(list.ai_addrlen), sizeof(sockaddr_in6));
+                    test::expect_equal(getnameinfo(list.ai_addr, list.ai_addrlen, text, 64, null, 0, NI_NUMERICHOST), 0);
+                    test::expect_equal(read_text(ptr(text)), "::1");
+                    freeaddrinfo(list);
+                }
+
+                i32 error = getaddrinfo("not a number", null, hints, list);
+                test::expect(error != 0);
+                test::expect(byte_length(string(gai_strerror(error))) > 0);
+            }
+
+            @test
+            func random_values() {
+                for (i32 i = 0; i < 100; ++i) {
+                    test::expect(arc4random_uniform(10) < 10);
+                }
+
+                u64[2] values;
+                test::expect_equal(getentropy(ptr(values), 16), 0);
+                test::expect(values[0] != 0 && values[0] != values[1]);
+
+                u8[16] uuid;
+                u8[16] parsed;
+                u8[37] text;
+                uuid_generate_random(uuid);
+                uuid_unparse_lower(uuid, text);
+                test::expect_equal(byte_length(read_text(ptr(text))), 36);
+                test::expect_equal(uuid_parse(read_text(ptr(text)), parsed), 0);
+                test::expect_equal(c::memcmp(ptr(uuid), ptr(parsed), 16), 0);
+                test::expect_equal(uuid_parse("no uuid", parsed), -1);
+            }
+        }
+    }
+}

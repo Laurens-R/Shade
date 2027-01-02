@@ -1,0 +1,64 @@
+import "ole32.shade";
+
+/*
+    Bindings for `shell32` on Windows: opening files, the folders of the user, the dialog to choose a folder, and files that are dropped on a window. The same rules hold as for
+    `kernel32.shade`.
+*/
+module vendor {
+    module win32 {
+        const GUID FOLDERID_Desktop = { Data1 = 0xB4BFCC3A, Data2 = 0xDB2C, Data3 = 0x424C, Data4 = { 0xB0, 0x29, 0x7F, 0xE9, 0x9A, 0x87, 0xC6, 0x41 } };
+        const GUID FOLDERID_Documents = { Data1 = 0xFDD39AD0, Data2 = 0x238F, Data3 = 0x46AF, Data4 = { 0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7 } };
+        const GUID FOLDERID_Downloads = { Data1 = 0x374DE290, Data2 = 0x123F, Data3 = 0x4565, Data4 = { 0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B } };
+        const GUID FOLDERID_Profile = { Data1 = 0x5E6C858F, Data2 = 0x0E22, Data3 = 0x4760, Data4 = { 0x9A, 0xFE, 0xEA, 0x33, 0x17, 0xB6, 0x71, 0x73 } };
+        const GUID FOLDERID_RoamingAppData = { Data1 = 0x3EB685DB, Data2 = 0x65F9, Data3 = 0x4CF6, Data4 = { 0xA0, 0x3A, 0xE3, 0xEF, 0x65, 0x72, 0x9F, 0x3D } };
+        const GUID FOLDERID_LocalAppData = { Data1 = 0xF1B32785, Data2 = 0x6FBA, Data3 = 0x4FCF, Data4 = { 0x9D, 0x55, 0x7B, 0x8E, 0x7F, 0x15, 0x70, 0x91 } };
+
+        // Stores the address of a text, which must be released with `CoTaskMemFree`, also if it fails. The token can be 0.
+        @external_c(library = "shell32", platform = "windows")
+        ref func SHGetKnownFolderPath(const ptr GUID folder, u32 flags, u64 token, ptr u64 path) -> i32;
+
+        // The operation is null, or a text such as `open` or `runas`. The result is more than 32 if it succeeds.
+        @external_c(library = "shell32", platform = "windows")
+        ref func ShellExecuteW(u64 window, const u16[] operation, const u16[] file, const u16[] parameters, const u16[] folder, i32 show_command) -> u64;
+
+        // Gives the address of a list of `ptr u16`, which must be released with `LocalFree`.
+        @external_c(library = "shell32", platform = "windows")
+        ref func CommandLineToArgvW(const ptr u16 command_line, ptr i32 count) -> u64;
+
+        const u32 BIF_RETURNONLYFSDIRS = 0x01;
+        const u32 BIF_EDITBOX = 0x10;
+        // Needs `CoInitializeEx` with `COINIT_APARTMENTTHREADED` first.
+        const u32 BIF_NEWDIALOGSTYLE = 0x40;
+
+        // `pszDisplayName` is an array with room for `MAX_PATH` characters, or null.
+        struct BROWSEINFOW {
+            u64 hwndOwner;
+            u64 pidlRoot;
+            ptr u16 pszDisplayName;
+            ptr u16 lpszTitle;
+            u32 ulFlags;
+            u64 lpfn;
+            i64 lParam;
+            i32 iImage;
+        }
+
+        // Gives 0 if the user cancels the dialog. Release the result with `CoTaskMemFree`.
+        @external_c(library = "shell32", platform = "windows")
+        ref func SHBrowseForFolderW(ptr BROWSEINFOW dialog) -> u64;
+
+        // The array needs room for `MAX_PATH` characters.
+        @external_c(library = "shell32", platform = "windows")
+        ref func SHGetPathFromIDListW(u64 item, u16[] destination) -> i32;
+
+        // A `WM_DROPFILES` has the handle for the next functions in its `wParam`.
+        @external_c(library = "shell32", platform = "windows")
+        ref func DragAcceptFiles(u64 window, i32 accept);
+
+        // The index 0xFFFFFFFF gives the number of files. Without a destination, the result is the length of the path.
+        @external_c(library = "shell32", platform = "windows")
+        ref func DragQueryFileW(u64 drop, u32 index, u16[] destination, u32 size) -> u32;
+
+        @external_c(library = "shell32", platform = "windows")
+        ref func DragFinish(u64 drop);
+    }
+}

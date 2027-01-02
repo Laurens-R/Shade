@@ -1,0 +1,165 @@
+import "appkit.shade";
+import "libsystem.shade";
+
+/*
+    The common dialogs of macOS: a message with buttons, and the choice of a file or folder.
+
+    These are functions in Shade that use `NSAlert`, `NSOpenPanel` and `NSSavePanel` of AppKit, because these are classes and not functions of C.
+
+    - Each one waits until the user closes the dialog.
+    - They can only be used by the first thread of the program, as everything of AppKit.
+    - Extensions have no dot: `{ "png", "jpg" }`. Null allows every file.
+*/
+module vendor {
+    module macos {
+        private func send_message(u64 object, string selector) -> u64 {
+            return objc_msgSend(object, sel_registerName(selector));
+        }
+
+        private func send_message(u64 object, string selector, u64 value) -> u64 {
+            return objc_msgSend(object, sel_registerName(selector), value);
+        }
+
+        private func send_bool(u64 object, string selector, bool value) {
+            objc_msgSend_with_bool(object, sel_registerName(selector), value);
+        }
+
+        private func make_ns_string(string text) -> u64 {
+            return objc_msgSend_with_text(objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), text == null ? "" : text);
+        }
+
+        private func get_path(u64 url) -> string {
+            return string(objc_msgSend_text(send_message(url, "path"), sel_registerName("UTF8String")));
+        }
+
+        // A program without a bundle cannot show a window until it has another policy.
+        private func prepare_application() {
+            dlopen(APPKIT_PATH, RTLD_LAZY);
+            u64 application = send_message(objc_getClass("NSApplication"), "sharedApplication");
+
+            if (objc_msgSend_i64(application, sel_registerName("activationPolicy")) == NSApplicationActivationPolicyProhibited) {
+                objc_msgSend_with_i64(application, sel_registerName("setActivationPolicy:"), NSApplicationActivationPolicyAccessory);
+            }
+        }
+
+        private func run_dialog(u64 dialog) -> i64 {
+            send_bool(send_message(objc_getClass("NSApplication"), "sharedApplication"), "activateIgnoringOtherApps:", true);
+
+            return objc_msgSend_i64(dialog, sel_registerName("runModal"));
+        }
+
+        private func make_alert(string title, string text, const string[] buttons, u64 style) -> u64 {
+            prepare_application();
+            u64 alert = objc_autorelease(send_message(objc_getClass("NSAlert"), "new"));
+            send_message(alert, "setMessageText:", make_ns_string(title));
+            send_message(alert, "setInformativeText:", make_ns_string(text));
+            send_message(alert, "setAlertStyle:", style);
+
+            if (buttons !== null) {
+                foreach (string button in buttons) {
+                    send_message(alert, "addButtonWithTitle:", make_ns_string(button));
+                }
+            }
+
+            return alert;
+        }
+
+        // `class_name` is `NSOpenPanel` or `NSSavePanel`.
+        private func make_panel(string class_name, string folder, const string[] extensions) -> u64 {
+            prepare_application();
+            u64 panel = send_message(objc_getClass(class_name), class_name == "NSOpenPanel" ? "openPanel" : "savePanel");
+
+            if (folder != null) {
+                send_message(panel, "setDirectoryURL:", send_message(objc_getClass("NSURL"), "fileURLWithPath:", make_ns_string(folder)));
+            }
+
+            if (extensions !== null) {
+                u64 types = send_message(objc_getClass("NSMutableArray"), "array");
+
+                foreach (string extension in extensions) {
+                    u64 file_type = send_message(objc_getClass("UTType"), "typeWithFilenameExtension:", make_ns_string(extension));
+
+                    // an array cannot contain `nil`
+                    if (file_type != 0) {
+                        send_message(types, "addObject:", file_type);
+                    }
+                }
+
+                send_message(panel, "setAllowedContentTypes:", types);
+            }
+
+            return panel;
+        }
+
+        private func make_open_panel(string folder, const string[] extensions, bool allows_folders, bool allows_several) -> u64 {
+            u64 panel = make_panel("NSOpenPanel", folder, extensions);
+            send_bool(panel, "setCanChooseFiles:", !allows_folders);
+            send_bool(panel, "setCanChooseDirectories:", allows_folders);
+            send_bool(panel, "setCanCreateDirectories:", allows_folders);
+            send_bool(panel, "setAllowsMultipleSelection:", allows_several);
+
+            return panel;
+        }
+
+        // The path that the user has chosen, or null.
+        private func run_panel(u64 panel) -> string {
+            return run_dialog(panel) == NSModalResponseOK ? get_path(send_message(panel, "URL")) : null;
+        }
+
+        // Gives the index of the button. The first one is at the right, and is chosen with Return. Without buttons, there is only an OK.
+        func show_message(string title, string text, const string[] buttons := null, u64 style = NSAlertStyleInformational) -> i32 {
+            u64 pool = objc_autoreleasePoolPush();
+            i64 response = run_dialog(make_alert(title, text, buttons, style));
+            objc_autoreleasePoolPop(pool);
+
+            return i32(response - NSAlertFirstButtonReturn);
+        }
+
+        // Gives null if the user cancels the dialog, as the next functions do.
+        func choose_file(const string[] extensions := null, string folder = null) -> string {
+            u64 pool = objc_autoreleasePoolPush();
+            string path = run_panel(make_open_panel(folder, extensions, false, false));
+            objc_autoreleasePoolPop(pool);
+
+            return path;
+        }
+
+        func choose_files(const string[] extensions := null, string folder = null) -> owned string[] {
+            u64 pool = objc_autoreleasePoolPush();
+            u64 panel = make_open_panel(folder, extensions, false, true);
+            owned string[] paths := null;
+
+            if (run_dialog(panel) == NSModalResponseOK) {
+                u64 urls = send_message(panel, "URLs");
+                paths := string[send_message(urls, "count")];
+
+                for (u64 i = 0; i < lengthof(paths); ++i) {
+                    paths[i] = get_path(send_message(urls, "objectAtIndex:", i));
+                }
+            }
+
+            objc_autoreleasePoolPop(pool);
+
+            return paths;
+        }
+
+        func choose_folder(string folder = null) -> string {
+            u64 pool = objc_autoreleasePoolPush();
+            string path = run_panel(make_open_panel(folder, null, true, false));
+            objc_autoreleasePoolPop(pool);
+
+            return path;
+        }
+
+        // The name is what the user sees first. macOS asks whether a file that exists can be replaced. This function does not write anything.
+        func choose_save_path(string name = "", const string[] extensions := null, string folder = null) -> string {
+            u64 pool = objc_autoreleasePoolPush();
+            u64 panel = make_panel("NSSavePanel", folder, extensions);
+            send_message(panel, "setNameFieldStringValue:", make_ns_string(name));
+            string path = run_panel(panel);
+            objc_autoreleasePoolPop(pool);
+
+            return path;
+        }
+    }
+}

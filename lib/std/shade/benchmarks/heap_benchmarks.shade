@@ -1,0 +1,185 @@
+import "$lib/std/benchmark.shade";
+import "$lib/std/sorting.shade";
+import "../heap.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module collections {
+        module heap_benchmarks {
+            // The last size of the numbers, 8 MB, does not fit in the fastest caches of most processors.
+            private const u64[4] number_sizes = { 10, 1000, 100000, 1000000 };
+            private const u64[3] other_sizes = { 10, 1000, 100000 };
+
+            private struct event {
+                u64 time;
+                u64 number;
+            }
+
+            private struct earliest_first {
+                @macro
+                func is_before(const ref event a, const ref event b) -> bool {
+                    return a.time < b.time;
+                }
+            }
+
+            // Numbers of 32 bits without an order, so that there is room to count on from them.
+            @macro
+            private func scatter(const u64 number) -> u64 {
+                return number * 0x9E3779B97F4A7C15 >> 32;
+            }
+
+            private func create_array(const u64 count) -> owned u64[] {
+                owned u64[] numbers := u64[count];
+
+                for (u64 number = 0; number < count; ++number) {
+                    numbers[number] = scatter(number);
+                }
+
+                return numbers;
+            }
+
+            private func create_names(const u64 count) -> owned string[] {
+                owned string[] names := string[count];
+
+                for (u64 number = 0; number < count; ++number) {
+                    names[number] = "the name of " + scatter(number);
+                }
+
+                return names;
+            }
+
+            private func create_numbers(const u64 count) -> heap<u64> {
+                heap<u64> numbers = heap<u64>();
+
+                for (u64 number = 0; number < count; ++number) {
+                    numbers.add(scatter(number));
+                }
+
+                return numbers;
+            }
+
+            func measure_numbers() {
+                benchmark::start_table("Numbers: median time by number of elements", number_sizes);
+
+                benchmark::run_sizes("add to a new heap", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("add", () {
+                        heap<u64> numbers <- create_numbers(count);
+                        benchmark::keep(numbers.get_first());
+                    }, count);
+                });
+
+                // every new element goes to the start
+                benchmark::run_sizes("add to a new heap, largest one first", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("add", () {
+                        heap<u64> numbers = heap<u64>();
+
+                        for (u64 number = count; number > 0; --number) {
+                            numbers.add(number);
+                        }
+
+                        benchmark::keep(numbers.get_first());
+                    }, count);
+                });
+
+                benchmark::run_sizes("new heap from an array", number_sizes, (u64 count) -> benchmark::measurement {
+                    owned u64[] start <- create_array(count);
+
+                    return benchmark::measure("array", () {
+                        heap<u64> numbers = heap<u64>(start);
+                        benchmark::keep(numbers.get_first());
+                    }, count);
+                });
+
+                // The new element is always larger than the removed one, as for events in the order of their time. The heap therefore never gets an easier order.
+                benchmark::run_sizes("remove_first and add", number_sizes, (u64 count) -> benchmark::measurement {
+                    heap<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("remove and add", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            const u64 first = numbers.get_first();
+                            numbers.remove_first();
+                            numbers.add(first + scatter(number));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("new heap from an array, remove all", number_sizes, (u64 count) -> benchmark::measurement {
+                    owned u64[] start <- create_array(count);
+
+                    return benchmark::measure("remove all", () {
+                        heap<u64> numbers = heap<u64>(start);
+
+                        while (numbers.get_size() > 0) {
+                            benchmark::keep(numbers.get_first());
+                            numbers.remove_first();
+                        }
+                    }, count);
+                });
+
+                // the same result, if nothing has to be added in between
+                benchmark::run_sizes("fill an array, quicksort", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("quicksort", () {
+                        owned u64[] numbers <- create_array(count);
+                        std::sorting::quicksort(numbers);
+
+                        for (u64 index = 0; index < count; ++index) {
+                            benchmark::keep(numbers[index]);
+                        }
+                    }, count);
+                });
+            }
+
+            func measure_other_types() {
+                benchmark::start_table("Add all, remove all: median time by number of elements", other_sizes);
+
+                benchmark::run_sizes("number", other_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("number", () {
+                        heap<u64> numbers <- create_numbers(count);
+
+                        while (numbers.get_size() > 0) {
+                            benchmark::keep(numbers.get_first());
+                            numbers.remove_first();
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("struct of 16 bytes with its own order", other_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("struct", () {
+                        heap<event, earliest_first> events = heap<event, earliest_first>();
+
+                        for (u64 number = 0; number < count; ++number) {
+                            events.add({ time = scatter(number), number = number });
+                        }
+
+                        while (events.get_size() > 0) {
+                            benchmark::keep(events.get_first().number);
+                            events.remove_first();
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("text", other_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+
+                    return benchmark::measure("text", () {
+                        heap<string> texts = heap<string>();
+
+                        foreach (const ref string name in names) {
+                            texts.add(name);
+                        }
+
+                        while (texts.get_size() > 0) {
+                            benchmark::keep(texts.get_first());
+                            texts.remove_first();
+                        }
+                    }, count);
+                });
+            }
+        }
+    }
+}
+
+func main() {
+    std::collections::heap_benchmarks::measure_numbers();
+    std::collections::heap_benchmarks::measure_other_types();
+}

@@ -1,0 +1,29 @@
+import "list.shade";
+
+module std {
+    module collections {
+        struct stack<T> {
+            private list<T> data;
+
+            @macro
+            func push(const ref T item) {
+                data.add(item);
+            }
+
+            @macro
+            func peek() -> ref T {
+                return data.last();
+            }
+
+            @macro
+            func pop() -> bool {
+                return data.remove_last();
+            }
+
+            @macro
+            func clear() {
+                data.clear();
+            }
+        }
+    }
+}

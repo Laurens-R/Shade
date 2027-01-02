@@ -1,0 +1,417 @@
+module std {
+    module collections {
+        private const u64 smallest_tree_capacity = 16;
+
+        // The sides of a node. The keys on the left are smaller, and those on the right are larger.
+        private const u64 left_side = 0;
+        private const u64 right_side = 1;
+
+        private struct tree_node<TKey> {
+            TKey key;
+            // Each is an index in `nodes`, or 0 if there is none.
+            u64 parent;
+            u64[2] children;
+            bool is_red;
+        }
+
+        /*
+            Contains a value for each key, with the keys in order. A key is a number, char, enum or string, and is compared with `<`.
+            A `dictionary` finds a key faster. Use this one if the order matters. The methods take the key by value, because a reference makes numbers slower.
+
+            Three rules keep every path from the root to the end short, at most twice as long as the shortest one:
+            - The root is black.
+            - A red node has no red child.
+            - Every path from a node down to the end has the same number of black nodes.
+        */
+        struct red_black_tree<TKey, TValue> {
+            // The nodes without gaps, so that they are close together in memory and need no allocation of their own.
+            // The first one has no key. It is the black end of every path, so that a child or parent that is not there needs no check.
+            private owned tree_node<TKey>[] nodes;
+            // The value of the key with the same index in `nodes`.
+            private owned TValue[] values;
+            private u64 root;
+            private u64 size;
+
+            constructor() {
+                clear();
+            }
+
+            private func grow() {
+                const u64 capacity = lengthof(nodes) * 2;
+                owned tree_node<TKey>[] new_nodes := tree_node<TKey>[capacity];
+                owned TValue[] new_values := TValue[capacity];
+
+                for (u64 index = 0; index <= size; ++index) {
+                    new_nodes[index] <- nodes[index];
+                    new_values[index] <- values[index];
+                }
+
+                nodes <- new_nodes;
+                values <- new_values;
+            }
+
+            // The node of the key, or 0 if it is not there.
+            private func find(const TKey key) -> u64 {
+                u64 node = root;
+
+                while (node != 0) {
+                    if (key < nodes[node].key) {
+                        node = nodes[node].children[left_side];
+                    } else if (nodes[node].key < key) {
+                        node = nodes[node].children[right_side];
+                    } else {
+                        return node;
+                    }
+                }
+
+                return 0;
+            }
+
+            // The last node on this side of a node, which can be the node itself.
+            private func find_end(u64 node, const u64 side) -> u64 {
+                while (nodes[node].children[side] != 0) {
+                    node = nodes[node].children[side];
+                }
+
+                return node;
+            }
+
+            // The node with the nearest key on this side of a key, which does not have to be there. 0 if there is none.
+            private func find_nearest(const TKey key, const u64 side) -> u64 {
+                u64 node = root;
+                u64 nearest = 0;
+
+                while (node != 0) {
+                    const bool is_on_side = side == right_side ? key < nodes[node].key : nodes[node].key < key;
+
+                    if (is_on_side) {
+                        nearest = node;
+                        node = nodes[node].children[1 - side];
+                    } else {
+                        node = nodes[node].children[side];
+                    }
+                }
+
+                return nearest;
+            }
+
+            // On which side of its parent a node is.
+            private func get_side(const u64 node) -> u64 {
+                return nodes[nodes[node].parent].children[right_side] == node ? right_side : left_side;
+            }
+
+            // Puts another node, or 0, in the place that a node has below its parent.
+            private func replace_node(const u64 node, const u64 replacement) {
+                const u64 parent = nodes[node].parent;
+
+                if (parent == 0) {
+                    root = replacement;
+                } else {
+                    nodes[parent].children[get_side(node)] = replacement;
+                }
+
+                // also if the replacement is 0, because `balance_after_remove` starts there
+                nodes[replacement].parent = parent;
+            }
+
+            // Moves a node down to this side. Its child on the other side takes its place, which keeps the order of the keys.
+            private func rotate(const u64 node, const u64 side) {
+                const u64 child = nodes[node].children[1 - side];
+                const u64 middle = nodes[child].children[side];
+
+                replace_node(node, child);
+                nodes[child].children[side] = node;
+                nodes[node].parent = child;
+                nodes[node].children[1 - side] = middle;
+
+                if (middle != 0) {
+                    nodes[middle].parent = node;
+                }
+            }
+
+            // The new node is red, so only the rule about a red child of a red node can be broken.
+            private func balance_after_add(u64 node) {
+                while (nodes[nodes[node].parent].is_red) {
+                    u64 parent = nodes[node].parent;
+                    const u64 grandparent = nodes[parent].parent;
+                    const u64 side = get_side(parent);
+                    const u64 uncle = nodes[grandparent].children[1 - side];
+
+                    if (nodes[uncle].is_red) {
+                        nodes[parent].is_red = false;
+                        nodes[uncle].is_red = false;
+                        nodes[grandparent].is_red = true;
+                        node = grandparent;
+                        continue;
+                    }
+
+                    if (get_side(node) != side) {
+                        rotate(parent, side);
+                        parent = node;
+                    }
+
+                    nodes[parent].is_red = false;
+                    nodes[grandparent].is_red = true;
+                    rotate(grandparent, 1 - side);
+                    break;
+                }
+
+                nodes[root].is_red = false;
+            }
+
+            // The paths through this node, which can be 0, have one black node less than the others.
+            private func balance_after_remove(u64 node) {
+                while (node != root && !nodes[node].is_red) {
+                    const u64 parent = nodes[node].parent;
+                    const u64 side = get_side(node);
+                    u64 sibling = nodes[parent].children[1 - side];
+
+                    if (nodes[sibling].is_red) {
+                        nodes[sibling].is_red = false;
+                        nodes[parent].is_red = true;
+                        rotate(parent, side);
+                        sibling = nodes[parent].children[1 - side];
+                    }
+
+                    const u64 near = nodes[sibling].children[side];
+                    const u64 far = nodes[sibling].children[1 - side];
+
+                    if (!nodes[near].is_red && !nodes[far].is_red) {
+                        nodes[sibling].is_red = true;
+                        node = parent;
+                        continue;
+                    }
+
+                    if (!nodes[far].is_red) {
+                        nodes[near].is_red = false;
+                        nodes[sibling].is_red = true;
+                        rotate(sibling, 1 - side);
+                        sibling = near;
+                    }
+
+                    nodes[sibling].is_red = nodes[parent].is_red;
+                    nodes[parent].is_red = false;
+                    nodes[nodes[sibling].children[1 - side]].is_red = false;
+                    rotate(parent, side);
+                    node = root;
+                }
+
+                nodes[node].is_red = false;
+            }
+
+            // Fills the gap of a node that is no longer used with the last one.
+            private func close_gap(const u64 gap) {
+                const u64 last = size;
+                size--;
+
+                if (gap == last) {
+                    // the tree must not keep a key and value that it no longer contains
+                    nodes[gap] <- tree_node<TKey>();
+                    values[gap] <- TValue();
+                    return;
+                }
+
+                replace_node(last, gap);
+
+                for (u64 side = left_side; side <= right_side; ++side) {
+                    const u64 child = nodes[last].children[side];
+
+                    if (child != 0) {
+                        nodes[child].parent = gap;
+                    }
+                }
+
+                nodes[gap] <- nodes[last];
+                values[gap] <- values[last];
+            }
+
+            @macro
+            func get_size() -> u64 {
+                return size;
+            }
+
+            // Stores a copy of the value, in place of the one that the key already has.
+            func set(const TKey key, const ref TValue value) {
+                u64 parent = 0;
+                u64 side = left_side;
+                u64 node = root;
+
+                while (node != 0) {
+                    if (key < nodes[node].key) {
+                        side = left_side;
+                    } else if (nodes[node].key < key) {
+                        side = right_side;
+                    } else {
+                        values[node] = value;
+                        return;
+                    }
+
+                    parent = node;
+                    node = nodes[node].children[side];
+                }
+
+                // first, because it can be a value of this tree, which moves if the tree grows
+                TValue new_value = value;
+
+                if (size + 1 == lengthof(nodes)) {
+                    grow();
+                }
+
+                size++;
+                nodes[size].key = key;
+                nodes[size].parent = parent;
+                nodes[size].is_red = true;
+                values[size] <- new_value;
+
+                if (parent == 0) {
+                    root = size;
+                } else {
+                    nodes[parent].children[side] = size;
+                }
+
+                balance_after_add(size);
+            }
+
+            // The value itself, and not a copy. Null if the key is not there. It can only be used until a key is added or removed.
+            func get(const TKey key) -> ref TValue {
+                const u64 node = find(key);
+
+                if (node == 0) {
+                    return null;
+                }
+
+                return values[node];
+            }
+
+            func has(const TKey key) -> bool {
+                return find(key) != 0;
+            }
+
+            // False if the key is not there.
+            func remove(const TKey key) -> bool {
+                u64 node = find(key);
+
+                if (node == 0) {
+                    return false;
+                }
+
+                if (nodes[node].children[left_side] != 0 && nodes[node].children[right_side] != 0) {
+                    // the next key comes here, because its own node has at most one child and is easy to take out
+                    const u64 next = find_end(nodes[node].children[right_side], left_side);
+                    nodes[node].key <- nodes[next].key;
+                    values[node] <- values[next];
+                    node = next;
+                }
+
+                const u64 left = nodes[node].children[left_side];
+                const u64 child = left != 0 ? left : nodes[node].children[right_side];
+                replace_node(node, child);
+
+                if (!nodes[node].is_red) {
+                    balance_after_remove(child);
+                }
+
+                close_gap(node);
+
+                return true;
+            }
+
+            private func get_key(const u64 node) -> const ref TKey {
+                if (node == 0) {
+                    return null;
+                }
+
+                return nodes[node].key;
+            }
+
+            // The next four give the key itself, and not a copy. It can only be used until a key is added or removed.
+
+            // Null if the tree is empty.
+            func get_smallest_key() -> const ref TKey {
+                return get_key(find_end(root, left_side));
+            }
+
+            // Null if the tree is empty.
+            func get_largest_key() -> const ref TKey {
+                return get_key(find_end(root, right_side));
+            }
+
+            // The smallest key that is larger than this one, which does not have to be there. Null if there is none.
+            func get_key_after(const TKey key) -> const ref TKey {
+                return get_key(find_nearest(key, right_side));
+            }
+
+            // The largest key that is smaller than this one, which does not have to be there. Null if there is none.
+            func get_key_before(const TKey key) -> const ref TKey {
+                return get_key(find_nearest(key, left_side));
+            }
+
+            // A new array with a copy of each key, with the smallest one first.
+            func keys() -> owned TKey[] {
+                owned TKey[] copies := TKey[size];
+                u64 node = find_end(root, left_side);
+
+                for (u64 index = 0; index < size; ++index) {
+                    copies[index] = nodes[node].key;
+
+                    if (nodes[node].children[right_side] != 0) {
+                        node = find_end(nodes[node].children[right_side], left_side);
+                        continue;
+                    }
+
+                    // everything below a node on the right side of its parent is done, and so is that parent
+                    while (nodes[node].parent != 0 && get_side(node) == right_side) {
+                        node = nodes[node].parent;
+                    }
+
+                    node = nodes[node].parent;
+                }
+
+                return copies;
+            }
+
+            // Also releases the memory that the tree has used.
+            func clear() {
+                nodes := tree_node<TKey>[smallest_tree_capacity];
+                values := TValue[smallest_tree_capacity];
+                root = 0;
+                size = 0;
+            }
+
+            // The number of black nodes on every path down from this node, with the end. 0 if the nodes below it break a rule.
+            private func get_black_height(const u64 node) -> u64 {
+                if (node == 0) {
+                    return 1;
+                }
+
+                const u64 left = nodes[node].children[left_side];
+                const u64 right = nodes[node].children[right_side];
+
+                if (left != 0 && (nodes[left].parent != node || !(nodes[left].key < nodes[node].key))) {
+                    return 0;
+                }
+
+                if (right != 0 && (nodes[right].parent != node || !(nodes[node].key < nodes[right].key))) {
+                    return 0;
+                }
+
+                if (nodes[node].is_red && (nodes[left].is_red || nodes[right].is_red)) {
+                    return 0;
+                }
+
+                const u64 height = get_black_height(left);
+
+                if (height == 0 || get_black_height(right) != height) {
+                    return 0;
+                }
+
+                return nodes[node].is_red ? height : height + 1;
+            }
+
+            // Whether the tree follows its own rules, which is always the case. Visits every key, so it is only meant for tests.
+            func is_valid() -> bool {
+                return !nodes[0].is_red && !nodes[root].is_red && get_black_height(root) != 0;
+            }
+        }
+    }
+}

@@ -1,0 +1,73 @@
+import "$lib/std/testing.shade";
+import "../advapi32.shade";
+import "../kernel32.shade";
+import "../wide_text.shade";
+import "expect_functions.shade";
+
+module vendor {
+    module win32 {
+        module advapi32_tests {
+            @test
+            func every_function_exists() {
+                win32_tests::expect_functions("advapi32", {
+                    "RegOpenKeyExW", "RegCreateKeyExW", "RegCloseKey", "RegQueryValueExW", "RegGetValueW", "RegSetValueExW", "RegDeleteValueW",
+                    "RegDeleteKeyW", "RegDeleteTreeW", "RegEnumKeyExW", "RegEnumValueW", "GetUserNameW", "OpenProcessToken", "GetTokenInformation"
+                });
+            }
+
+            @test
+            func values_in_the_registry() {
+                string path = "Software\\shade_test_" + GetCurrentProcessId();
+                u64 key;
+                u32 disposition;
+
+                if (!test::expect_equal(RegCreateKeyExW(HKEY_CURRENT_USER, to_wide(path), 0, null, REG_OPTION_VOLATILE, KEY_ALL_ACCESS, null, key, disposition), 0)) {
+                    return;
+                }
+
+                test::expect_equal(disposition, REG_CREATED_NEW_KEY);
+
+                u32[1] number = { 1234 };
+                owned u16[] text <- to_wide("héllo");
+                test::expect_equal(RegSetValueExW(key, to_wide("number"), 0, REG_DWORD, ptr(number), 4), 0);
+                test::expect_equal(RegSetValueExW(key, to_wide("text"), 0, REG_SZ, ptr(text), u32(lengthof(text) * 2)), 0);
+
+                u32 kind;
+                u32 size = 4;
+                number[0] = 0;
+                test::expect_equal(RegQueryValueExW(key, to_wide("number"), null, kind, ptr(number), size), 0);
+                test::expect_equal(kind, REG_DWORD);
+                test::expect_equal(number[0], 1234);
+
+                u16[32] result;
+                size = 64;
+                test::expect_equal(RegGetValueW(HKEY_CURRENT_USER, to_wide(path), to_wide("text"), RRF_RT_REG_SZ, kind, ptr(result), size), 0);
+                test::expect_equal(from_wide(ptr(result)), "héllo");
+                test::expect_equal(size, 12);
+
+                size = 32;
+                test::expect_equal(RegEnumValueW(key, 2, result, size, null, null, null, null), i32(ERROR_NO_MORE_ITEMS));
+                test::expect_equal(RegDeleteValueW(key, to_wide("number")), 0);
+                test::expect_equal(RegQueryValueExW(key, to_wide("number"), null, null, null, null), i32(ERROR_FILE_NOT_FOUND));
+                test::expect_equal(RegCloseKey(key), 0);
+                test::expect_equal(RegDeleteKeyW(HKEY_CURRENT_USER, to_wide(path)), 0);
+                test::expect_equal(RegOpenKeyExW(HKEY_CURRENT_USER, to_wide(path), 0, KEY_READ, key), i32(ERROR_FILE_NOT_FOUND));
+            }
+
+            @test
+            func user_of_the_process() {
+                u16[257] name;
+                u32 size = 257;
+                test::expect(GetUserNameW(name, size) != 0);
+                test::expect_equal(size, u32(lstrlenW(ptr(name))) + 1);
+
+                u64 token;
+                u32[1] elevation;
+                test::expect(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, token) != 0);
+                test::expect(GetTokenInformation(token, TokenElevation, ptr(elevation), 4, size) != 0);
+                test::expect_equal(size, 4);
+                CloseHandle(token);
+            }
+        }
+    }
+}

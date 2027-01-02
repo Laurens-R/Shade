@@ -1,0 +1,87 @@
+import "$lib/std/testing.shade";
+import "../dialogs.shade";
+
+module vendor {
+    module macos {
+        // `performSelector:withObject:afterDelay:inModes:`
+        @external_c(library = "libobjc", platform = "macos", name = "objc_msgSend")
+        private ref func objc_msgSend_after_delay(u64 object, u64 selector, u64 called_selector, u64 argument, f64 delay, u64 modes) -> u64;
+
+        module dialogs_tests {
+            private func read_ns_string(u64 text) -> string {
+                return string(objc_msgSend_text(text, sel_registerName("UTF8String")));
+            }
+
+            private func is_set(u64 object, string selector) -> bool {
+                return objc_msgSend_bool(object, sel_registerName(selector));
+            }
+
+            // Calls the method while the next dialog is open, so that the test does not wait for a user.
+            private func call_in_dialog(u64 object, string selector) {
+                u64 modes = send_message(objc_getClass("NSArray"), "arrayWithObject:", make_ns_string("NSModalPanelRunLoopMode"));
+                objc_msgSend_after_delay(object, sel_registerName("performSelector:withObject:afterDelay:inModes:"), sel_registerName(selector), 0, 0.0, modes);
+            }
+
+            @test
+            func contents_of_a_message() {
+                u64 pool = objc_autoreleasePoolPush();
+                u64 alert = make_alert("Title", "Text é", { "Yes", "No" }, NSAlertStyleCritical);
+                test::expect_equal(read_ns_string(send_message(alert, "messageText")), "Title");
+                test::expect_equal(read_ns_string(send_message(alert, "informativeText")), "Text é");
+                test::expect_equal(send_message(alert, "alertStyle"), NSAlertStyleCritical);
+
+                u64 buttons = send_message(alert, "buttons");
+                test::expect_equal(send_message(buttons, "count"), 2);
+                test::expect_equal(read_ns_string(send_message(send_message(buttons, "objectAtIndex:", 1), "title")), "No");
+                objc_autoreleasePoolPop(pool);
+            }
+
+            @test
+            func button_of_a_message() {
+                u64 pool = objc_autoreleasePoolPush();
+                u64 alert = make_alert("Title", "Text", { "Yes", "No" }, NSAlertStyleInformational);
+                call_in_dialog(send_message(send_message(alert, "buttons"), "objectAtIndex:", 1), "performClick:");
+                test::expect_equal(run_dialog(alert), NSAlertSecondButtonReturn);
+                objc_autoreleasePoolPop(pool);
+            }
+
+            @test
+            func properties_of_a_dialog_for_files() {
+                u64 pool = objc_autoreleasePoolPush();
+                u64 panel = make_open_panel("/usr", { "png", "txt" }, false, true);
+                test::expect(is_set(panel, "canChooseFiles"));
+                test::expect(!is_set(panel, "canChooseDirectories"));
+                test::expect(is_set(panel, "allowsMultipleSelection"));
+                test::expect_equal(get_path(send_message(panel, "directoryURL")), "/usr");
+
+                u64 types = send_message(panel, "allowedContentTypes");
+                test::expect_equal(send_message(types, "count"), 2);
+                test::expect_equal(read_ns_string(send_message(send_message(types, "objectAtIndex:", 0), "identifier")), "public.png");
+                objc_autoreleasePoolPop(pool);
+            }
+
+            @test
+            func properties_of_a_dialog_for_a_folder() {
+                u64 pool = objc_autoreleasePoolPush();
+                u64 panel = make_open_panel(null, null, true, false);
+                test::expect(!is_set(panel, "canChooseFiles"));
+                test::expect(is_set(panel, "canChooseDirectories"));
+                test::expect(!is_set(panel, "allowsMultipleSelection"));
+                objc_autoreleasePoolPop(pool);
+            }
+
+            @test
+            func cancelled_dialogs_for_a_file() {
+                u64 pool = objc_autoreleasePoolPush();
+                u64 open_panel = make_open_panel(null, null, false, false);
+                call_in_dialog(open_panel, "cancel:");
+                test::expect_equal(run_panel(open_panel), null);
+
+                u64 save_panel = make_panel("NSSavePanel", "/tmp", { "txt" });
+                call_in_dialog(save_panel, "cancel:");
+                test::expect_equal(run_panel(save_panel), null);
+                objc_autoreleasePoolPop(pool);
+            }
+        }
+    }
+}

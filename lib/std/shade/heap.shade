@@ -1,0 +1,179 @@
+module std {
+    module collections {
+        private const u64 smallest_heap_capacity = 16;
+
+        // The two usual orders. Another one is a struct with the same method, which must be false if the two are equal.
+        // An order is a type and not a function, so that comparing needs no call.
+        struct smallest_first<T> {
+            @macro
+            func is_before(const ref T a, const ref T b) -> bool {
+                return a < b;
+            }
+        }
+
+        struct largest_first<T> {
+            @macro
+            func is_before(const ref T a, const ref T b) -> bool {
+                return b < a;
+            }
+        }
+
+        // Gives its elements one by one in the order of `TOrder`, and can get new ones in between. Equal elements have no fixed order.
+        struct heap<T, TOrder> {
+            // The elements below `index` are at `index * 2 + 1` and `index * 2 + 2`. No element comes before the one above it, so the first one is at the start.
+            private owned T[] items;
+            private u64 size;
+            private TOrder order;
+
+            constructor() {
+                clear();
+            }
+
+            // Starts with a copy of each element, which is faster than adding them one by one.
+            constructor(const T[] elements) {
+                const u64 count = lengthof(elements);
+                items := T[count < smallest_heap_capacity ? smallest_heap_capacity : count];
+                size = count;
+
+                for (u64 index = 0; index < count; ++index) {
+                    items[index] = elements[index];
+                }
+
+                for (u64 index = count / 2; index > 0; --index) {
+                    sink(index - 1);
+                }
+            }
+
+            private func grow() {
+                owned T[] new_items := T[lengthof(items) * 2];
+
+                for (u64 index = 0; index < size; ++index) {
+                    new_items[index] <- items[index];
+                }
+
+                items <- new_items;
+            }
+
+            // Moves an element down, until no element below it comes before it.
+            private func sink(u64 index) {
+                T item <- items[index];
+
+                while (index * 2 + 1 < size) {
+                    u64 below = index * 2 + 1;
+
+                    if (below + 1 < size && order.is_before(items[below + 1], items[below])) {
+                        below++;
+                    }
+
+                    if (!order.is_before(items[below], item)) {
+                        break;
+                    }
+
+                    items[index] <- items[below];
+                    index = below;
+                }
+
+                items[index] <- item;
+            }
+
+            @macro
+            func get_size() -> u64 {
+                return size;
+            }
+
+            // Stores a copy of the element.
+            func add(const ref T element) {
+                // first, because it can be an element of this heap, which moves if the heap grows
+                T item = element;
+
+                if (size == lengthof(items)) {
+                    grow();
+                }
+
+                u64 index = size;
+                size++;
+
+                while (index > 0) {
+                    const u64 above = (index - 1) / 2;
+
+                    if (!order.is_before(item, items[above])) {
+                        break;
+                    }
+
+                    items[index] <- items[above];
+                    index = above;
+                }
+
+                items[index] <- item;
+            }
+
+            // The element itself, and not a copy. Null if the heap is empty. It can only be used until an element is added or removed.
+            func get_first() -> const ref T {
+                if (size == 0) {
+                    return null;
+                }
+
+                return items[0];
+            }
+
+            // False if the heap is empty.
+            func remove_first() -> bool {
+                if (size == 0) {
+                    return false;
+                }
+
+                size--;
+
+                if (size == 0) {
+                    // the heap must not keep an element that it no longer contains
+                    items[0] <- T();
+                    return true;
+                }
+
+                items[0] <- items[size];
+                sink(0);
+
+                return true;
+            }
+
+            // Also releases the memory that the heap has used for its elements.
+            func clear() {
+                items := T[smallest_heap_capacity];
+                size = 0;
+            }
+        }
+
+        // The smallest element comes first. For numbers, characters, enums and texts, because it compares with `<`.
+        struct heap<T> {
+            private heap<T, smallest_first<T>> items;
+
+            constructor() {
+            }
+
+            constructor(const T[] elements) {
+                items = heap<T, smallest_first<T>>(elements);
+            }
+
+            @macro
+            func get_size() -> u64 {
+                return items.get_size();
+            }
+
+            func add(const ref T element) {
+                items.add(element);
+            }
+
+            func get_first() -> const ref T {
+                return items.get_first();
+            }
+
+            func remove_first() -> bool {
+                return items.remove_first();
+            }
+
+            func clear() {
+                items.clear();
+            }
+        }
+    }
+}

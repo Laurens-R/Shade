@@ -1,0 +1,586 @@
+import "gdi32.shade";
+
+/*
+    Bindings for `user32` on Windows: windows, messages, input and the clipboard. The same rules hold as for `kernel32.shade`.
+
+    The function of a window class cannot be written in Shade yet. Use the one of Windows, and handle the messages in the loop:
+
+        window_class.lpfnWndProc = GetProcAddress(GetModuleHandleW(to_wide("user32.dll")), "DefWindowProcW");
+
+    - `GetMessageW` and `PeekMessageW` only give what is in the queue, such as the keyboard, the mouse, `WM_PAINT` and `WM_TIMER`. Windows sends
+      others directly to that function, such as `WM_SIZE` and `WM_CLOSE`. Ask for the state instead, with `GetClientRect` and `IsWindow`.
+    - `DefWindowProcW` destroys the window if the user closes it.
+    - The name of a resource, such as `IDC_ARROW`, is a `u64`, because Windows uses a number for its own ones.
+*/
+module vendor {
+    module win32 {
+        // Window classes
+
+        const u32 CS_VREDRAW = 0x0001;
+        const u32 CS_HREDRAW = 0x0002;
+        const u32 CS_DBLCLKS = 0x0008;
+        const u32 CS_OWNDC = 0x0020;
+
+        const u64 IDC_ARROW = 32512;
+        const u64 IDC_IBEAM = 32513;
+        const u64 IDC_WAIT = 32514;
+        const u64 IDC_CROSS = 32515;
+        const u64 IDC_SIZENWSE = 32642;
+        const u64 IDC_SIZENESW = 32643;
+        const u64 IDC_SIZEWE = 32644;
+        const u64 IDC_SIZENS = 32645;
+        const u64 IDC_SIZEALL = 32646;
+        const u64 IDC_NO = 32648;
+        const u64 IDC_HAND = 32649;
+
+        const u64 IDI_APPLICATION = 32512;
+        const u64 IDI_ERROR = 32513;
+        const u64 IDI_QUESTION = 32514;
+        const u64 IDI_WARNING = 32515;
+        const u64 IDI_INFORMATION = 32516;
+
+        // As `hbrBackground`, add 1 to a color: `COLOR_WINDOW + 1`.
+        const u64 COLOR_WINDOW = 5;
+        const u64 COLOR_BTNFACE = 15;
+
+        // `cbSize` is its own size.
+        struct WNDCLASSEXW {
+            u32 cbSize;
+            u32 style;
+            u64 lpfnWndProc;
+            i32 cbClsExtra;
+            i32 cbWndExtra;
+            u64 hInstance;
+            u64 hIcon;
+            u64 hCursor;
+            u64 hbrBackground;
+            ptr u16 lpszMenuName;
+            ptr u16 lpszClassName;
+            u64 hIconSm;
+        }
+
+        @external_c(library = "user32", platform = "windows")
+        ref func RegisterClassExW(const ptr WNDCLASSEXW window_class) -> u16;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func UnregisterClassW(const u16[] name, u64 instance) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func LoadCursorW(u64 instance, u64 name) -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func LoadIconW(u64 instance, u64 name) -> u64;
+
+        // Windows
+
+        const u32 WS_OVERLAPPED = 0x00000000;
+        const u32 WS_MAXIMIZEBOX = 0x00010000;
+        const u32 WS_MINIMIZEBOX = 0x00020000;
+        const u32 WS_THICKFRAME = 0x00040000;
+        const u32 WS_SYSMENU = 0x00080000;
+        const u32 WS_HSCROLL = 0x00100000;
+        const u32 WS_VSCROLL = 0x00200000;
+        const u32 WS_BORDER = 0x00800000;
+        const u32 WS_CAPTION = 0x00C00000;
+        const u32 WS_MAXIMIZE = 0x01000000;
+        const u32 WS_CLIPCHILDREN = 0x02000000;
+        const u32 WS_CLIPSIBLINGS = 0x04000000;
+        const u32 WS_DISABLED = 0x08000000;
+        const u32 WS_VISIBLE = 0x10000000;
+        const u32 WS_MINIMIZE = 0x20000000;
+        const u32 WS_CHILD = 0x40000000;
+        const u32 WS_POPUP = 0x80000000;
+        const u32 WS_OVERLAPPEDWINDOW = 0x00CF0000;
+
+        const u32 WS_EX_TOPMOST = 0x00000008;
+        const u32 WS_EX_ACCEPTFILES = 0x00000010;
+        const u32 WS_EX_TRANSPARENT = 0x00000020;
+        const u32 WS_EX_TOOLWINDOW = 0x00000080;
+        const u32 WS_EX_CLIENTEDGE = 0x00000200;
+        const u32 WS_EX_APPWINDOW = 0x00040000;
+        const u32 WS_EX_LAYERED = 0x00080000;
+
+        const i32 CW_USEDEFAULT = -0x80000000;
+        // A window with this parent is never visible, and only receives messages.
+        const u64 HWND_MESSAGE = 0xFFFFFFFFFFFFFFFD;
+
+        const i32 SW_HIDE = 0;
+        const i32 SW_SHOWNORMAL = 1;
+        const i32 SW_SHOWMINIMIZED = 2;
+        const i32 SW_SHOWMAXIMIZED = 3;
+        const i32 SW_SHOWNOACTIVATE = 4;
+        const i32 SW_SHOW = 5;
+        const i32 SW_MINIMIZE = 6;
+        const i32 SW_RESTORE = 9;
+        const i32 SW_SHOWDEFAULT = 10;
+
+        const u64 HWND_TOP = 0;
+        const u64 HWND_BOTTOM = 1;
+        const u64 HWND_TOPMOST = 0xFFFFFFFFFFFFFFFF;
+        const u64 HWND_NOTOPMOST = 0xFFFFFFFFFFFFFFFE;
+
+        const u32 SWP_NOSIZE = 0x0001;
+        const u32 SWP_NOMOVE = 0x0002;
+        const u32 SWP_NOZORDER = 0x0004;
+        const u32 SWP_NOACTIVATE = 0x0010;
+        const u32 SWP_FRAMECHANGED = 0x0020;
+        const u32 SWP_SHOWWINDOW = 0x0040;
+        const u32 SWP_HIDEWINDOW = 0x0080;
+
+        const i32 GWLP_HINSTANCE = -6;
+        const i32 GWLP_ID = -12;
+        const i32 GWL_STYLE = -16;
+        const i32 GWL_EXSTYLE = -20;
+        const i32 GWLP_USERDATA = -21;
+
+        const i64 DPI_AWARENESS_CONTEXT_UNAWARE = -1;
+        const i64 DPI_AWARENESS_CONTEXT_SYSTEM_AWARE = -2;
+        const i64 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE = -3;
+        const i64 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
+
+        // `length` is its own size.
+        struct WINDOWPLACEMENT {
+            u32 length;
+            u32 flags;
+            u32 showCmd;
+            POINT ptMinPosition;
+            POINT ptMaxPosition;
+            RECT rcNormalPosition;
+        }
+
+        @external_c(library = "user32", platform = "windows")
+        ref func CreateWindowExW(u32 extended_style, const u16[] class_name, const u16[] title, u32 style, i32 x, i32 y, i32 width, i32 height, u64 parent, u64 menu, u64 instance, u64 parameter) -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func DestroyWindow(u64 window) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func IsWindow(u64 window) -> i32;
+
+        // Gives whether the window was visible before.
+        @external_c(library = "user32", platform = "windows")
+        ref func ShowWindow(u64 window, i32 command) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func UpdateWindow(u64 window) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func EnableWindow(u64 window, i32 enable) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func IsWindowVisible(u64 window) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func IsIconic(u64 window) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func IsZoomed(u64 window) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SetWindowTextW(u64 window, const u16[] text) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetWindowTextW(u64 window, u16[] destination, i32 size) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetWindowTextLengthW(u64 window) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetClassNameW(u64 window, u16[] destination, i32 size) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetWindowRect(u64 window, ptr RECT result) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetClientRect(u64 window, ptr RECT result) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func ClientToScreen(u64 window, ptr POINT point) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func ScreenToClient(u64 window, ptr POINT point) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func MoveWindow(u64 window, i32 x, i32 y, i32 width, i32 height, i32 repaint) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SetWindowPos(u64 window, u64 insert_after, i32 x, i32 y, i32 width, i32 height, u32 flags) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetWindowPlacement(u64 window, ptr WINDOWPLACEMENT result) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SetWindowPlacement(u64 window, const ptr WINDOWPLACEMENT placement) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetWindowLongPtrW(u64 window, i32 index) -> i64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SetWindowLongPtrW(u64 window, i32 index, i64 value) -> i64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func AdjustWindowRectEx(ptr RECT rect, u32 style, i32 has_menu, u32 extended_style) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func AdjustWindowRectExForDpi(ptr RECT rect, u32 style, i32 has_menu, u32 extended_style, u32 dpi) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetDpiForWindow(u64 window) -> u32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetDpiForSystem() -> u32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SetProcessDpiAwarenessContext(i64 context) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetParent(u64 window) -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SetParent(u64 window, u64 parent) -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetDesktopWindow() -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetForegroundWindow() -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SetForegroundWindow(u64 window) -> i32;
+
+        // One of the names can be null.
+        @external_c(library = "user32", platform = "windows")
+        ref func FindWindowW(const u16[] class_name, const u16[] title) -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetWindowThreadProcessId(u64 window, ptr u32 process) -> u32;
+
+        // Messages
+
+        const u32 WM_NULL = 0x0000;
+        const u32 WM_CREATE = 0x0001;
+        const u32 WM_DESTROY = 0x0002;
+        const u32 WM_MOVE = 0x0003;
+        const u32 WM_SIZE = 0x0005;
+        const u32 WM_SETFOCUS = 0x0007;
+        const u32 WM_KILLFOCUS = 0x0008;
+        const u32 WM_PAINT = 0x000F;
+        const u32 WM_CLOSE = 0x0010;
+        const u32 WM_QUIT = 0x0012;
+        const u32 WM_KEYDOWN = 0x0100;
+        const u32 WM_KEYUP = 0x0101;
+        const u32 WM_CHAR = 0x0102;
+        const u32 WM_SYSKEYDOWN = 0x0104;
+        const u32 WM_SYSKEYUP = 0x0105;
+        const u32 WM_COMMAND = 0x0111;
+        const u32 WM_SYSCOMMAND = 0x0112;
+        const u32 WM_TIMER = 0x0113;
+        const u32 WM_MOUSEMOVE = 0x0200;
+        const u32 WM_LBUTTONDOWN = 0x0201;
+        const u32 WM_LBUTTONUP = 0x0202;
+        const u32 WM_LBUTTONDBLCLK = 0x0203;
+        const u32 WM_RBUTTONDOWN = 0x0204;
+        const u32 WM_RBUTTONUP = 0x0205;
+        const u32 WM_MBUTTONDOWN = 0x0207;
+        const u32 WM_MBUTTONUP = 0x0208;
+        const u32 WM_MOUSEWHEEL = 0x020A;
+        const u32 WM_XBUTTONDOWN = 0x020B;
+        const u32 WM_XBUTTONUP = 0x020C;
+        const u32 WM_MOUSEHWHEEL = 0x020E;
+        const u32 WM_DROPFILES = 0x0233;
+        const u32 WM_MOUSELEAVE = 0x02A3;
+        const u32 WM_DPICHANGED = 0x02E0;
+        const u32 WM_USER = 0x0400;
+        const u32 WM_APP = 0x8000;
+
+        const u32 PM_NOREMOVE = 0;
+        const u32 PM_REMOVE = 1;
+        const u32 QS_ALLINPUT = 0x04FF;
+
+        struct MSG {
+            u64 hwnd;
+            u32 message;
+            u64 wParam;
+            i64 lParam;
+            u32 time;
+            POINT pt;
+        }
+
+        // Gives 0 for `WM_QUIT`, and -1 if it fails.
+        @external_c(library = "user32", platform = "windows")
+        ref func GetMessageW(ptr MSG message, u64 window, u32 first, u32 last) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func PeekMessageW(ptr MSG message, u64 window, u32 first, u32 last, u32 remove) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func TranslateMessage(const ptr MSG message) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func DispatchMessageW(const ptr MSG message) -> i64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func DefWindowProcW(u64 window, u32 message, u64 w_parameter, i64 l_parameter) -> i64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SendMessageW(u64 window, u32 message, u64 w_parameter, i64 l_parameter) -> i64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func PostMessageW(u64 window, u32 message, u64 w_parameter, i64 l_parameter) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func PostQuitMessage(i32 exit_code);
+
+        // Waits for a message or one of the handles.
+        @external_c(library = "user32", platform = "windows")
+        ref func MsgWaitForMultipleObjects(u32 count, const u64[] handles, i32 wait_for_all, u32 milliseconds, u32 wake_mask) -> u32;
+
+        // The function must be 0. The queue then gets a `WM_TIMER`.
+        @external_c(library = "user32", platform = "windows")
+        ref func SetTimer(u64 window, u64 number, u32 milliseconds, u64 function) -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func KillTimer(u64 window, u64 number) -> i32;
+
+        // Drawing
+
+        const u32 DT_CENTER = 0x0001;
+        const u32 DT_RIGHT = 0x0002;
+        const u32 DT_VCENTER = 0x0004;
+        const u32 DT_WORDBREAK = 0x0010;
+        const u32 DT_SINGLELINE = 0x0020;
+        const u32 DT_CALCRECT = 0x0400;
+        const u32 DT_NOPREFIX = 0x0800;
+
+        struct PAINTSTRUCT {
+            u64 hdc;
+            i32 fErase;
+            RECT rcPaint;
+            private i32 fRestore;
+            private i32 fIncUpdate;
+            private u8[32] rgbReserved;
+        }
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetDC(u64 window) -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func ReleaseDC(u64 window, u64 context) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func BeginPaint(u64 window, ptr PAINTSTRUCT paint) -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func EndPaint(u64 window, const ptr PAINTSTRUCT paint) -> i32;
+
+        // The whole window if the rectangle is null, also for the next function.
+        @external_c(library = "user32", platform = "windows")
+        ref func InvalidateRect(u64 window, const ptr RECT rect, i32 erase) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func ValidateRect(u64 window, const ptr RECT rect) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func FillRect(u64 context, const ptr RECT rect, u64 brush) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func DrawTextW(u64 context, const u16[] text, i32 length, ptr RECT rect, u32 format) -> i32;
+
+        // Keyboard and mouse. The key of a letter or digit is its character, such as 65 for A.
+
+        const i32 VK_LBUTTON = 0x01;
+        const i32 VK_RBUTTON = 0x02;
+        const i32 VK_MBUTTON = 0x04;
+        const i32 VK_BACK = 0x08;
+        const i32 VK_TAB = 0x09;
+        const i32 VK_RETURN = 0x0D;
+        const i32 VK_SHIFT = 0x10;
+        const i32 VK_CONTROL = 0x11;
+        const i32 VK_MENU = 0x12;
+        const i32 VK_CAPITAL = 0x14;
+        const i32 VK_ESCAPE = 0x1B;
+        const i32 VK_SPACE = 0x20;
+        const i32 VK_PRIOR = 0x21;
+        const i32 VK_NEXT = 0x22;
+        const i32 VK_END = 0x23;
+        const i32 VK_HOME = 0x24;
+        const i32 VK_LEFT = 0x25;
+        const i32 VK_UP = 0x26;
+        const i32 VK_RIGHT = 0x27;
+        const i32 VK_DOWN = 0x28;
+        const i32 VK_INSERT = 0x2D;
+        const i32 VK_DELETE = 0x2E;
+        const i32 VK_LWIN = 0x5B;
+        const i32 VK_RWIN = 0x5C;
+        const i32 VK_F1 = 0x70;
+        const i32 VK_F12 = 0x7B;
+
+        const u32 TME_LEAVE = 0x2;
+
+        // `cbSize` is its own size.
+        struct TRACKMOUSEEVENT {
+            u32 cbSize;
+            u32 dwFlags;
+            u64 hwndTrack;
+            u32 dwHoverTime;
+        }
+
+        // The result is negative if the key is down.
+        @external_c(library = "user32", platform = "windows")
+        ref func GetKeyState(i32 key) -> i16;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetAsyncKeyState(i32 key) -> i16;
+
+        // The array needs room for 256 bytes.
+        @external_c(library = "user32", platform = "windows")
+        ref func GetKeyboardState(u8[] destination) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetFocus() -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SetFocus(u64 window) -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetCapture() -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SetCapture(u64 window) -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func ReleaseCapture() -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetCursorPos(ptr POINT result) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SetCursorPos(i32 x, i32 y) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SetCursor(u64 cursor) -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func ShowCursor(i32 show) -> i32;
+
+        // Gives a `WM_MOUSELEAVE` once.
+        @external_c(library = "user32", platform = "windows")
+        ref func TrackMouseEvent(ptr TRACKMOUSEEVENT event) -> i32;
+
+        // Questions to the user
+
+        const u32 MB_OK = 0x00;
+        const u32 MB_OKCANCEL = 0x01;
+        const u32 MB_YESNOCANCEL = 0x03;
+        const u32 MB_YESNO = 0x04;
+        const u32 MB_ICONERROR = 0x10;
+        const u32 MB_ICONQUESTION = 0x20;
+        const u32 MB_ICONWARNING = 0x30;
+        const u32 MB_ICONINFORMATION = 0x40;
+
+        const i32 IDOK = 1;
+        const i32 IDCANCEL = 2;
+        const i32 IDYES = 6;
+        const i32 IDNO = 7;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func MessageBoxW(u64 window, const u16[] text, const u16[] title, u32 kind) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func MessageBeep(u32 kind) -> i32;
+
+        // Menus
+
+        const u32 MF_STRING = 0x0000;
+        const u32 MF_GRAYED = 0x0001;
+        const u32 MF_CHECKED = 0x0008;
+        const u32 MF_POPUP = 0x0010;
+        const u32 MF_SEPARATOR = 0x0800;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func CreateMenu() -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func CreatePopupMenu() -> u64;
+
+        // The item is the number for `WM_COMMAND`, or the other menu for `MF_POPUP`.
+        @external_c(library = "user32", platform = "windows")
+        ref func AppendMenuW(u64 menu, u32 flags, u64 item, const u16[] text) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetMenuItemCount(u64 menu) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SetMenu(u64 window, u64 menu) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func DestroyMenu(u64 menu) -> i32;
+
+        // Clipboard
+
+        const u32 CF_TEXT = 1;
+        const u32 CF_BITMAP = 2;
+        const u32 CF_DIB = 8;
+        const u32 CF_UNICODETEXT = 13;
+        const u32 CF_HDROP = 15;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func OpenClipboard(u64 window) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func CloseClipboard() -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func EmptyClipboard() -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func IsClipboardFormatAvailable(u32 format) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetClipboardData(u32 format) -> u64;
+
+        // The data is from `GlobalAlloc` with `GMEM_MOVEABLE`, and belongs to Windows if this succeeds.
+        @external_c(library = "user32", platform = "windows")
+        ref func SetClipboardData(u32 format, u64 data) -> u64;
+
+        // Screens
+
+        const i32 SM_CXSCREEN = 0;
+        const i32 SM_CYSCREEN = 1;
+        const i32 SM_XVIRTUALSCREEN = 76;
+        const i32 SM_YVIRTUALSCREEN = 77;
+        const i32 SM_CXVIRTUALSCREEN = 78;
+        const i32 SM_CYVIRTUALSCREEN = 79;
+        const i32 SM_CMONITORS = 80;
+
+        const u32 MONITOR_DEFAULTTONULL = 0;
+        const u32 MONITOR_DEFAULTTOPRIMARY = 1;
+        const u32 MONITOR_DEFAULTTONEAREST = 2;
+        const u32 MONITORINFOF_PRIMARY = 1;
+
+        const u32 SPI_GETWORKAREA = 0x0030;
+
+        // `cbSize` is its own size.
+        struct MONITORINFO {
+            u32 cbSize;
+            RECT rcMonitor;
+            RECT rcWork;
+            u32 dwFlags;
+        }
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetSystemMetrics(i32 index) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func SystemParametersInfoW(u32 action, u32 parameter, ptr u8 value, u32 flags) -> i32;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func MonitorFromWindow(u64 window, u32 flags) -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func MonitorFromPoint(POINT point, u32 flags) -> u64;
+
+        @external_c(library = "user32", platform = "windows")
+        ref func GetMonitorInfoW(u64 monitor, ptr MONITORINFO result) -> i32;
+    }
+}

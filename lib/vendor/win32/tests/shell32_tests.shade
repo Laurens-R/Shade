@@ -1,0 +1,63 @@
+import "$lib/std/testing.shade";
+import "../kernel32.shade";
+import "../ole32.shade";
+import "../shell32.shade";
+import "../wide_text.shade";
+import "expect_functions.shade";
+
+module vendor {
+    module win32 {
+        module shell32_tests {
+            @test
+            func every_function_exists() {
+                win32_tests::expect_functions("shell32", {
+                    "SHGetKnownFolderPath", "ShellExecuteW", "CommandLineToArgvW", "SHBrowseForFolderW", "SHGetPathFromIDListW", "DragAcceptFiles",
+                    "DragQueryFileW", "DragFinish"
+                });
+            }
+
+            // `SHBrowseForFolderW` and `ShellExecuteW` wait for a user or start another program, so they are not called.
+            @test
+            func sizes_of_structs() {
+                test::expect_equal(sizeof(BROWSEINFOW), 64);
+            }
+
+            private func expect_folder(const ref GUID folder) {
+                u64 address;
+                test::expect_equal(SHGetKnownFolderPath(folder, 0, 0, address), S_OK);
+
+                if (address != 0) {
+                    string path = from_wide(ptr(address));
+                    test::expect(GetFileAttributesW(to_wide(path)) != INVALID_FILE_ATTRIBUTES, "The folder `" + path + "` does not exist.");
+                }
+
+                CoTaskMemFree(address);
+            }
+
+            @test
+            func folders_of_the_user() {
+                expect_folder(FOLDERID_Desktop);
+                expect_folder(FOLDERID_Documents);
+                expect_folder(FOLDERID_Downloads);
+                expect_folder(FOLDERID_Profile);
+                expect_folder(FOLDERID_RoamingAppData);
+                expect_folder(FOLDERID_LocalAppData);
+            }
+
+            @test
+            func arguments_of_a_command_line() {
+                i32 count;
+                owned u16[] command_line <- to_wide("a.exe \"b c\" d");
+                u64 address = CommandLineToArgvW(ptr(command_line), count);
+                test::expect_equal(count, 3);
+
+                if (test::expect(address != 0)) {
+                    ptr ptr u16 arguments := ptr(address);
+                    test::expect_equal(from_wide(arguments[1]), "b c");
+                    test::expect_equal(from_wide(arguments[2]), "d");
+                    LocalFree(address);
+                }
+            }
+        }
+    }
+}

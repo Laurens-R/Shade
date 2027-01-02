@@ -1,0 +1,41 @@
+import "$lib/std/testing.shade";
+import "../ole32.shade";
+import "../wide_text.shade";
+import "expect_functions.shade";
+
+module vendor {
+    module win32 {
+        module ole32_tests {
+            @test
+            func every_function_exists() {
+                win32_tests::expect_functions("ole32", {
+                    "CoInitializeEx", "CoUninitialize", "CoTaskMemAlloc", "CoTaskMemFree", "CoCreateGuid", "StringFromGUID2", "CLSIDFromString"
+                });
+            }
+
+            @test
+            func guids() {
+                test::expect_equal(sizeof(GUID), 16);
+
+                GUID guid;
+                u16[39] text;
+                test::expect_equal(CLSIDFromString(to_wide("{00021401-0000-0000-C000-000000000046}"), guid), S_OK);
+                test::expect_equal(guid.Data1, 0x00021401);
+                test::expect_equal(guid.Data4[0], 0xC0);
+                test::expect_equal(guid.Data4[7], 0x46);
+                test::expect_equal(StringFromGUID2(guid, text, 39), 39);
+                test::expect_equal(from_wide(ptr(text)), "{00021401-0000-0000-C000-000000000046}");
+                test::expect_equal(CoCreateGuid(guid), S_OK);
+            }
+
+            @test
+            func starting_com() {
+                test::expect(CoInitializeEx(0, COINIT_APARTMENTTHREADED) >= 0);
+                u64 address = CoTaskMemAlloc(16);
+                test::expect(address != 0);
+                CoTaskMemFree(address);
+                CoUninitialize();
+            }
+        }
+    }
+}

@@ -1,0 +1,230 @@
+/*
+    Bindings for `gdi32` on Windows: drawing in a window or a bitmap. The same rules hold as for `kernel32.shade`.
+
+    - Every object, such as a brush, font or device context, is a handle with the type `u64`.
+    - A color is `0x00BBGGRR`, so with red in the lowest byte.
+*/
+module vendor {
+    module win32 {
+        struct POINT {
+            i32 x;
+            i32 y;
+        }
+
+        struct SIZE {
+            i32 cx;
+            i32 cy;
+        }
+
+        struct RECT {
+            i32 left;
+            i32 top;
+            i32 right;
+            i32 bottom;
+        }
+
+        // Objects
+
+        const i32 WHITE_BRUSH = 0;
+        const i32 LTGRAY_BRUSH = 1;
+        const i32 GRAY_BRUSH = 2;
+        const i32 DKGRAY_BRUSH = 3;
+        const i32 BLACK_BRUSH = 4;
+        const i32 NULL_BRUSH = 5;
+        const i32 WHITE_PEN = 6;
+        const i32 BLACK_PEN = 7;
+        const i32 NULL_PEN = 8;
+        const i32 SYSTEM_FONT = 13;
+        const i32 DEFAULT_GUI_FONT = 17;
+        const i32 DC_BRUSH = 18;
+        const i32 DC_PEN = 19;
+
+        const i32 PS_SOLID = 0;
+        const i32 PS_DASH = 1;
+        const i32 PS_DOT = 2;
+        const i32 PS_NULL = 5;
+
+        const i32 HORZRES = 8;
+        const i32 VERTRES = 10;
+        const i32 BITSPIXEL = 12;
+        const i32 LOGPIXELSX = 88;
+        const i32 LOGPIXELSY = 90;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func CreateCompatibleDC(u64 context) -> u64;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func DeleteDC(u64 context) -> i32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func GetDeviceCaps(u64 context, i32 index) -> i32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func GetStockObject(i32 index) -> u64;
+
+        // Gives the previous object, which must be selected again before the new one is deleted.
+        @external_c(library = "gdi32", platform = "windows")
+        ref func SelectObject(u64 context, u64 object) -> u64;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func DeleteObject(u64 object) -> i32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func CreateSolidBrush(u32 color) -> u64;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func CreatePen(i32 style, i32 width, u32 color) -> u64;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func GdiFlush() -> i32;
+
+        // Shapes
+
+        const u32 CLR_INVALID = 0xFFFFFFFF;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func SetPixel(u64 context, i32 x, i32 y, u32 color) -> u32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func GetPixel(u64 context, i32 x, i32 y) -> u32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func MoveToEx(u64 context, i32 x, i32 y, ptr POINT previous) -> i32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func LineTo(u64 context, i32 x, i32 y) -> i32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func Rectangle(u64 context, i32 left, i32 top, i32 right, i32 bottom) -> i32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func Ellipse(u64 context, i32 left, i32 top, i32 right, i32 bottom) -> i32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func Polygon(u64 context, const POINT[] points, i32 count) -> i32;
+
+        // Texts
+
+        const i32 TRANSPARENT = 1;
+        const i32 OPAQUE = 2;
+
+        const i32 FW_NORMAL = 400;
+        const i32 FW_BOLD = 700;
+        const u32 DEFAULT_CHARSET = 1;
+        const u32 ANTIALIASED_QUALITY = 4;
+        const u32 CLEARTYPE_QUALITY = 5;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func CreateFontW(i32 height, i32 width, i32 escapement, i32 orientation, i32 weight, u32 italic, u32 underline, u32 strike_out, u32 character_set, u32 output_precision, u32 clip_precision, u32 quality, u32 pitch_and_family, const u16[] name) -> u64;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func SetTextColor(u64 context, u32 color) -> u32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func SetBkColor(u64 context, u32 color) -> u32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func SetBkMode(u64 context, i32 mode) -> i32;
+
+        // The length does not count the 0 at the end, also for the next function.
+        @external_c(library = "gdi32", platform = "windows")
+        ref func TextOutW(u64 context, i32 x, i32 y, const u16[] text, i32 length) -> i32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func GetTextExtentPoint32W(u64 context, const u16[] text, i32 length, ptr SIZE result) -> i32;
+
+        // Bitmaps
+
+        const u32 SRCCOPY = 0x00CC0020;
+        const u32 SRCPAINT = 0x00EE0086;
+        const u32 SRCAND = 0x008800C6;
+        const u32 BLACKNESS = 0x00000042;
+        const u32 WHITENESS = 0x00FF0062;
+
+        const u32 BI_RGB = 0;
+        const u32 BI_BITFIELDS = 3;
+        const u32 DIB_RGB_COLORS = 0;
+
+        // `biSize` is its own size. With a negative `biHeight`, the first row is the top one.
+        struct BITMAPINFOHEADER {
+            u32 biSize;
+            i32 biWidth;
+            i32 biHeight;
+            u16 biPlanes;
+            u16 biBitCount;
+            u32 biCompression;
+            u32 biSizeImage;
+            i32 biXPelsPerMeter;
+            i32 biYPelsPerMeter;
+            u32 biClrUsed;
+            u32 biClrImportant;
+        }
+
+        struct BITMAPINFO {
+            BITMAPINFOHEADER bmiHeader;
+            u32[1] bmiColors;
+        }
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func CreateCompatibleBitmap(u64 context, i32 width, i32 height) -> u64;
+
+        // Stores the address of the pixels in `bits`. They belong to the bitmap.
+        @external_c(library = "gdi32", platform = "windows")
+        ref func CreateDIBSection(u64 context, const ptr BITMAPINFO info, u32 usage, ptr u64 bits, u64 section, u32 offset) -> u64;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func BitBlt(u64 context, i32 x, i32 y, i32 width, i32 height, u64 source, i32 source_x, i32 source_y, u32 operation) -> i32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func StretchBlt(u64 context, i32 x, i32 y, i32 width, i32 height, u64 source, i32 source_x, i32 source_y, i32 source_width, i32 source_height, u32 operation) -> i32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func StretchDIBits(u64 context, i32 x, i32 y, i32 width, i32 height, i32 source_x, i32 source_y, i32 source_width, i32 source_height, const ptr u8 bits, const ptr BITMAPINFO info, u32 usage, u32 operation) -> i32;
+
+        // Pixel formats, for OpenGL
+
+        const u32 PFD_DOUBLEBUFFER = 0x01;
+        const u32 PFD_DRAW_TO_WINDOW = 0x04;
+        const u32 PFD_SUPPORT_OPENGL = 0x20;
+        const u8 PFD_TYPE_RGBA = 0;
+
+        // `nSize` is its own size, and `nVersion` is 1.
+        struct PIXELFORMATDESCRIPTOR {
+            u16 nSize;
+            u16 nVersion;
+            u32 dwFlags;
+            u8 iPixelType;
+            u8 cColorBits;
+            u8 cRedBits;
+            u8 cRedShift;
+            u8 cGreenBits;
+            u8 cGreenShift;
+            u8 cBlueBits;
+            u8 cBlueShift;
+            u8 cAlphaBits;
+            u8 cAlphaShift;
+            u8 cAccumBits;
+            u8 cAccumRedBits;
+            u8 cAccumGreenBits;
+            u8 cAccumBlueBits;
+            u8 cAccumAlphaBits;
+            u8 cDepthBits;
+            u8 cStencilBits;
+            u8 cAuxBuffers;
+            u8 iLayerType;
+            u8 bReserved;
+            u32 dwLayerMask;
+            u32 dwVisibleMask;
+            u32 dwDamageMask;
+        }
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func ChoosePixelFormat(u64 context, const ptr PIXELFORMATDESCRIPTOR descriptor) -> i32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func SetPixelFormat(u64 context, i32 format, const ptr PIXELFORMATDESCRIPTOR descriptor) -> i32;
+
+        @external_c(library = "gdi32", platform = "windows")
+        ref func SwapBuffers(u64 context) -> i32;
+    }
+}

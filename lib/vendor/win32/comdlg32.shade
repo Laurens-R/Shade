@@ -1,0 +1,73 @@
+/*
+    Bindings for `comdlg32` on Windows: the dialogs to choose a file or a color. The same rules hold as for `kernel32.shade`.
+
+    Each function gives 0 if the user cancels the dialog, or if it fails. `CommDlgExtendedError` is only 0 in the first case.
+    The dialog to choose a folder is `SHBrowseForFolderW` of `shell32.shade`, and a message is `MessageBoxW` of `user32.shade`.
+*/
+module vendor {
+    module win32 {
+        const u32 OFN_OVERWRITEPROMPT = 0x00000002;
+        const u32 OFN_HIDEREADONLY = 0x00000004;
+        const u32 OFN_NOCHANGEDIR = 0x00000008;
+        const u32 OFN_ALLOWMULTISELECT = 0x00000200;
+        const u32 OFN_PATHMUSTEXIST = 0x00000800;
+        const u32 OFN_FILEMUSTEXIST = 0x00001000;
+        const u32 OFN_EXPLORER = 0x00080000;
+
+        const u32 CC_RGBINIT = 0x1;
+        const u32 CC_FULLOPEN = 0x2;
+
+        // `lStructSize` is its own size. `lpstrFile` is an array for the path, that starts with a 0 or the first path to show, and `nMaxFile` its length.
+        // `lpstrFilter` has pairs of texts with a 0 after each one, and another 0 at the end: `Texts\0*.txt\0\0`.
+        struct OPENFILENAMEW {
+            u32 lStructSize;
+            u64 hwndOwner;
+            u64 hInstance;
+            ptr u16 lpstrFilter;
+            ptr u16 lpstrCustomFilter;
+            u32 nMaxCustFilter;
+            u32 nFilterIndex;
+            ptr u16 lpstrFile;
+            u32 nMaxFile;
+            ptr u16 lpstrFileTitle;
+            u32 nMaxFileTitle;
+            ptr u16 lpstrInitialDir;
+            ptr u16 lpstrTitle;
+            u32 Flags;
+            u16 nFileOffset;
+            u16 nFileExtension;
+            ptr u16 lpstrDefExt;
+            i64 lCustData;
+            u64 lpfnHook;
+            ptr u16 lpTemplateName;
+            private u64 pvReserved;
+            private u32 dwReserved;
+            u32 FlagsEx;
+        }
+
+        // `lStructSize` is its own size. `lpCustColors` is an array with 16 colors, and is required.
+        struct CHOOSECOLORW {
+            u32 lStructSize;
+            u64 hwndOwner;
+            u64 hInstance;
+            u32 rgbResult;
+            ptr u32 lpCustColors;
+            u32 Flags;
+            i64 lCustData;
+            u64 lpfnHook;
+            ptr u16 lpTemplateName;
+        }
+
+        @external_c(library = "comdlg32", platform = "windows")
+        ref func GetOpenFileNameW(ptr OPENFILENAMEW dialog) -> i32;
+
+        @external_c(library = "comdlg32", platform = "windows")
+        ref func GetSaveFileNameW(ptr OPENFILENAMEW dialog) -> i32;
+
+        @external_c(library = "comdlg32", platform = "windows")
+        ref func ChooseColorW(ptr CHOOSECOLORW dialog) -> i32;
+
+        @external_c(library = "comdlg32", platform = "windows")
+        ref func CommDlgExtendedError() -> u32;
+    }
+}

@@ -1,0 +1,79 @@
+import "$lib/std/heap.shade";
+
+module std {
+    module collections {
+        private struct queued_value<TValue, TPriority> {
+            TValue value;
+            TPriority priority;
+            // How many values were added before this one.
+            u64 number;
+        }
+
+        private struct highest_priority_first<TValue, TPriority> {
+            @macro
+            func is_before(const ref queued_value<TValue, TPriority> a, const ref queued_value<TValue, TPriority> b) -> bool {
+                if (b.priority < a.priority) {
+                    return true;
+                }
+
+                if (a.priority < b.priority) {
+                    return false;
+                }
+
+                return a.number < b.number;
+            }
+        }
+
+        // Gives the value with the highest priority first. Values with the same priority keep the order in which they were added.
+        // A priority is compared with `<`, so it is a number, char, enum or string.
+        struct priority_queue<TValue, TPriority> {
+            private heap<queued_value<TValue, TPriority>, highest_priority_first<TValue, TPriority>> values;
+            private u64 added_count;
+
+            @macro
+            func get_size() -> u64 {
+                return values.get_size();
+            }
+
+            // Stores a copy of the value.
+            func add(const ref TValue value, const TPriority priority) {
+                queued_value<TValue, TPriority> added = { value = value, priority = priority, number = added_count };
+                values.add(added);
+                added_count++;
+            }
+
+            // The value itself, and not a copy. Null if the queue is empty. It can only be used until a value is added or removed.
+            func get_first() -> const ref TValue {
+                const ref queued_value<TValue, TPriority> first := values.get_first();
+
+                if (first :== null) {
+                    return null;
+                }
+
+                return first.value;
+            }
+
+            // The priority of the first value. Null if the queue is empty.
+            func get_first_priority() -> const ref TPriority {
+                const ref queued_value<TValue, TPriority> first := values.get_first();
+
+                if (first :== null) {
+                    return null;
+                }
+
+                return first.priority;
+            }
+
+            // False if the queue is empty.
+            func remove_first() -> bool {
+                return values.remove_first();
+            }
+
+            // Also releases the memory that the queue has used for its values.
+            func clear() {
+                values.clear();
+                added_count = 0;
+            }
+        }
+    }
+}

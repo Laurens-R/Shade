@@ -1,0 +1,103 @@
+import "kernel32.shade";
+
+/*
+    Bindings for `advapi32` on Windows: the registry, and the user of the process. The same rules hold as for `kernel32.shade`.
+
+    The functions that start with `Reg` give the error itself, and do not store it for `GetLastError`. A size is always in bytes.
+*/
+module vendor {
+    module win32 {
+        // Registry
+
+        const u64 HKEY_CLASSES_ROOT = 0xFFFFFFFF80000000;
+        const u64 HKEY_CURRENT_USER = 0xFFFFFFFF80000001;
+        const u64 HKEY_LOCAL_MACHINE = 0xFFFFFFFF80000002;
+        const u64 HKEY_USERS = 0xFFFFFFFF80000003;
+
+        const u32 KEY_QUERY_VALUE = 0x0001;
+        const u32 KEY_SET_VALUE = 0x0002;
+        const u32 KEY_CREATE_SUB_KEY = 0x0004;
+        const u32 KEY_ENUMERATE_SUB_KEYS = 0x0008;
+        const u32 KEY_WOW64_64KEY = 0x0100;
+        const u32 KEY_WOW64_32KEY = 0x0200;
+        const u32 KEY_WRITE = 0x20006;
+        const u32 KEY_READ = 0x20019;
+        const u32 KEY_ALL_ACCESS = 0xF003F;
+
+        const u32 REG_NONE = 0;
+        const u32 REG_SZ = 1;
+        const u32 REG_EXPAND_SZ = 2;
+        const u32 REG_BINARY = 3;
+        const u32 REG_DWORD = 4;
+        const u32 REG_MULTI_SZ = 7;
+        const u32 REG_QWORD = 11;
+
+        const u32 REG_OPTION_NON_VOLATILE = 0;
+        const u32 REG_OPTION_VOLATILE = 1;
+        const u32 REG_CREATED_NEW_KEY = 1;
+        const u32 REG_OPENED_EXISTING_KEY = 2;
+
+        const u32 RRF_RT_REG_SZ = 0x02;
+        const u32 RRF_RT_REG_EXPAND_SZ = 0x04;
+        const u32 RRF_RT_REG_BINARY = 0x08;
+        const u32 RRF_RT_REG_DWORD = 0x10;
+        const u32 RRF_RT_REG_MULTI_SZ = 0x20;
+        const u32 RRF_RT_REG_QWORD = 0x40;
+        const u32 RRF_RT_ANY = 0xFFFF;
+
+        @external_c(library = "advapi32", platform = "windows")
+        ref func RegOpenKeyExW(u64 key, const u16[] path, u32 options, u32 access, ptr u64 result) -> i32;
+
+        // The class can be null, and `reserved` must be 0.
+        @external_c(library = "advapi32", platform = "windows")
+        ref func RegCreateKeyExW(u64 key, const u16[] path, u32 reserved, u16[] class_name, u32 options, u32 access, const ptr SECURITY_ATTRIBUTES security, ptr u64 result, ptr u32 disposition) -> i32;
+
+        @external_c(library = "advapi32", platform = "windows")
+        ref func RegCloseKey(u64 key) -> i32;
+
+        // `reserved` must be null. Without data, only the size is stored.
+        @external_c(library = "advapi32", platform = "windows")
+        ref func RegQueryValueExW(u64 key, const u16[] name, ptr u32 reserved, ptr u32 kind, ptr u8 data, ptr u32 size) -> i32;
+
+        // Unlike `RegQueryValueExW`, a text always ends with a 0.
+        @external_c(library = "advapi32", platform = "windows")
+        ref func RegGetValueW(u64 key, const u16[] path, const u16[] name, u32 flags, ptr u32 kind, ptr u8 data, ptr u32 size) -> i32;
+
+        // `reserved` must be 0. The size of a text includes the 0 at the end.
+        @external_c(library = "advapi32", platform = "windows")
+        ref func RegSetValueExW(u64 key, const u16[] name, u32 reserved, u32 kind, const ptr u8 data, u32 size) -> i32;
+
+        @external_c(library = "advapi32", platform = "windows")
+        ref func RegDeleteValueW(u64 key, const u16[] name) -> i32;
+
+        // Only for a key without keys in it.
+        @external_c(library = "advapi32", platform = "windows")
+        ref func RegDeleteKeyW(u64 key, const u16[] path) -> i32;
+
+        @external_c(library = "advapi32", platform = "windows")
+        ref func RegDeleteTreeW(u64 key, const u16[] path) -> i32;
+
+        // The size of the name is in characters, for this and the next function.
+        @external_c(library = "advapi32", platform = "windows")
+        ref func RegEnumKeyExW(u64 key, u32 index, u16[] name, ptr u32 name_size, ptr u32 reserved, u16[] class_name, ptr u32 class_size, ptr FILETIME last_write) -> i32;
+
+        @external_c(library = "advapi32", platform = "windows")
+        ref func RegEnumValueW(u64 key, u32 index, u16[] name, ptr u32 name_size, ptr u32 reserved, ptr u32 kind, ptr u8 data, ptr u32 size) -> i32;
+
+        // User
+
+        const u32 TOKEN_QUERY = 0x0008;
+        // The result is a `u32`, which is not 0 for a process with the rights of an administrator.
+        const i32 TokenElevation = 20;
+
+        // The size is in characters, with the 0 at the end.
+        @external_c(library = "advapi32", platform = "windows")
+        ref func GetUserNameW(u16[] destination, ptr u32 size) -> i32;
+
+        @external_c(library = "advapi32", platform = "windows")
+        ref func OpenProcessToken(u64 process, u32 access, ptr u64 token) -> i32;
+
+        @external_c(library = "advapi32", platform = "windows")
+        ref func GetTokenInformation(u64 token, i32 kind, ptr u8 result, u32 size, ptr u32 needed_size) -> i32;
+    }
+}

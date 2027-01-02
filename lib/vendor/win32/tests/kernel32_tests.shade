@@ -1,0 +1,322 @@
+import "$lib/std/testing.shade";
+import "../../c/cstd.shade";
+import "../kernel32.shade";
+import "../wide_text.shade";
+import "expect_functions.shade";
+
+module vendor {
+    module win32 {
+        module kernel32_tests {
+            @test
+            func every_function_exists() {
+                win32_tests::expect_functions("kernel32", {
+                    "GetLastError", "SetLastError", "FormatMessageW", "MultiByteToWideChar", "WideCharToMultiByte", "lstrlenW", "CloseHandle",
+                    "CreateFileW", "ReadFile", "WriteFile", "SetFilePointerEx", "SetEndOfFile", "FlushFileBuffers", "GetFileSizeEx", "GetFileType",
+                    "GetFileInformationByHandle", "GetFileTime", "SetFileTime", "DeleteFileW", "CopyFileW", "MoveFileExW", "GetFileAttributesW",
+                    "SetFileAttributesW", "GetFullPathNameW", "GetTempPathW", "GetTempFileNameW", "CreateDirectoryW", "RemoveDirectoryW",
+                    "GetCurrentDirectoryW", "SetCurrentDirectoryW", "FindFirstFileW", "FindNextFileW", "FindClose", "GetDiskFreeSpaceExW",
+                    "GetDriveTypeW", "GetLogicalDrives", "GetStdHandle", "SetStdHandle", "AllocConsole", "FreeConsole", "GetConsoleWindow",
+                    "GetConsoleMode", "SetConsoleMode", "GetConsoleCP", "SetConsoleCP", "GetConsoleOutputCP", "SetConsoleOutputCP",
+                    "SetConsoleTitleW", "GetConsoleScreenBufferInfo", "SetConsoleCursorPosition", "SetConsoleTextAttribute", "WriteConsoleW",
+                    "ReadConsoleW", "CreateProcessW", "OpenProcess", "TerminateProcess", "GetExitCodeProcess", "ExitProcess", "GetCurrentProcess",
+                    "GetCurrentProcessId", "QueryFullProcessImageNameW", "GetCommandLineW", "GetEnvironmentVariableW", "SetEnvironmentVariableW",
+                    "ExpandEnvironmentStringsW", "CreatePipe", "SetHandleInformation", "DuplicateHandle", "WaitForSingleObject",
+                    "WaitForMultipleObjects", "LoadLibraryW", "LoadLibraryExW", "FreeLibrary", "GetModuleHandleW", "GetModuleFileNameW",
+                    "GetProcAddress", "VirtualAlloc", "VirtualFree", "VirtualProtect", "VirtualQuery", "GetProcessHeap", "HeapAlloc", "HeapReAlloc",
+                    "HeapSize", "HeapFree", "GlobalAlloc", "GlobalLock", "GlobalUnlock", "GlobalSize", "GlobalFree", "LocalFree",
+                    "GlobalMemoryStatusEx", "CreateFileMappingW", "OpenFileMappingW", "MapViewOfFile", "FlushViewOfFile", "UnmapViewOfFile", "Sleep",
+                    "SwitchToThread", "GetCurrentThread", "GetCurrentThreadId", "CreateEventW", "SetEvent", "ResetEvent", "CreateMutexW",
+                    "ReleaseMutex", "CreateSemaphoreW", "ReleaseSemaphore", "AcquireSRWLockExclusive", "TryAcquireSRWLockExclusive",
+                    "ReleaseSRWLockExclusive", "AcquireSRWLockShared", "TryAcquireSRWLockShared", "ReleaseSRWLockShared", "SleepConditionVariableSRW",
+                    "WakeConditionVariable", "WakeAllConditionVariable", "InitializeCriticalSection", "EnterCriticalSection",
+                    "TryEnterCriticalSection", "LeaveCriticalSection", "DeleteCriticalSection", "GetTickCount64", "QueryPerformanceCounter",
+                    "QueryPerformanceFrequency", "GetSystemTime", "GetLocalTime", "GetSystemTimeAsFileTime", "GetSystemTimePreciseAsFileTime",
+                    "FileTimeToSystemTime", "SystemTimeToFileTime", "GetTimeZoneInformation", "GetSystemInfo", "GetNativeSystemInfo",
+                    "GetComputerNameW", "GetUserDefaultLocaleName", "IsDebuggerPresent", "OutputDebugStringW"
+                });
+            }
+
+            // Makes an empty file, and gives its path.
+            private func make_file() -> string {
+                u16[MAX_PATH] folder;
+                u16[MAX_PATH] path;
+                GetTempPathW(u32(MAX_PATH), folder);
+                GetTempFileNameW(folder, to_wide("shd"), 0, path);
+
+                return from_wide(ptr(path));
+            }
+
+            @test
+            func sizes_of_structs() {
+                test::expect_equal(sizeof(FILETIME), 8);
+                test::expect_equal(sizeof(SECURITY_ATTRIBUTES), 24);
+                test::expect_equal(sizeof(OVERLAPPED), 32);
+                test::expect_equal(sizeof(WIN32_FIND_DATAW), 592);
+                test::expect_equal(sizeof(BY_HANDLE_FILE_INFORMATION), 52);
+                test::expect_equal(sizeof(CONSOLE_SCREEN_BUFFER_INFO), 22);
+                test::expect_equal(sizeof(STARTUPINFOW), 104);
+                test::expect_equal(sizeof(PROCESS_INFORMATION), 24);
+                test::expect_equal(sizeof(MEMORY_BASIC_INFORMATION), 48);
+                test::expect_equal(sizeof(MEMORYSTATUSEX), 64);
+                test::expect_equal(sizeof(SRWLOCK), 8);
+                test::expect_equal(sizeof(CONDITION_VARIABLE), 8);
+                test::expect_equal(sizeof(CRITICAL_SECTION), 40);
+                test::expect_equal(sizeof(SYSTEMTIME), 16);
+                test::expect_equal(sizeof(TIME_ZONE_INFORMATION), 172);
+                test::expect_equal(sizeof(SYSTEM_INFO), 48);
+            }
+
+            @test
+            func texts() {
+                owned u16[] text <- to_wide("hé");
+                test::expect_equal(lengthof(text), 3);
+                test::expect_equal(text[1], 0xE9);
+                test::expect_equal(text[2], 0);
+                test::expect_equal(lstrlenW(ptr(text)), 2);
+                test::expect_equal(from_wide(ptr(text)), "hé");
+                test::expect_equal(lengthof(to_wide("")), 1);
+                test::expect_equal(from_wide(null), null);
+                test::expect(to_wide(null) :== null);
+            }
+
+            @test
+            func errors() {
+                SetLastError(ERROR_ACCESS_DENIED);
+                test::expect_equal(GetLastError(), ERROR_ACCESS_DENIED);
+
+                u16[256] text;
+                test::expect(FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, 0, ERROR_ACCESS_DENIED, 0, text, 256, 0) > 0);
+            }
+
+            @test
+            func reading_and_writing_a_file() {
+                string path = make_file();
+                u64 file = CreateFileW(to_wide(path), GENERIC_READ | GENERIC_WRITE, 0, null, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+
+                if (!test::expect(file != INVALID_HANDLE_VALUE)) {
+                    return;
+                }
+
+                u32 count;
+                test::expect(WriteFile(file, ptr("hello"), 5, count, null) != 0);
+                test::expect_equal(count, 5);
+
+                i64 size;
+                test::expect(GetFileSizeEx(file, size) != 0);
+                test::expect_equal(size, 5);
+                test::expect_equal(GetFileType(file), FILE_TYPE_DISK);
+
+                BY_HANDLE_FILE_INFORMATION information;
+                test::expect(GetFileInformationByHandle(file, information) != 0);
+                test::expect_equal(information.nFileSizeLow, 5);
+                test::expect_equal(information.nNumberOfLinks, 1);
+
+                i64 position;
+                u8[16] buffer;
+                test::expect(SetFilePointerEx(file, 1, position, FILE_BEGIN) != 0);
+                test::expect_equal(position, 1);
+                test::expect(ReadFile(file, ptr(buffer), 15, count, null) != 0);
+                test::expect_equal(count, 4);
+                test::expect_equal(c::memcmp(ptr(buffer), ptr("ello"), 4), 0);
+                test::expect(CloseHandle(file) != 0);
+
+                test::expect(DeleteFileW(to_wide(path)) != 0);
+                test::expect_equal(GetFileAttributesW(to_wide(path)), INVALID_FILE_ATTRIBUTES);
+                test::expect_equal(GetLastError(), ERROR_FILE_NOT_FOUND);
+            }
+
+            @test
+            func files_in_a_folder() {
+                string folder = make_file();
+                DeleteFileW(to_wide(folder));
+                test::expect(CreateDirectoryW(to_wide(folder), null) != 0);
+                test::expect_equal(GetFileAttributesW(to_wide(folder)) & FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_DIRECTORY);
+
+                string path = folder + "\\a.txt";
+                CloseHandle(CreateFileW(to_wide(path), GENERIC_WRITE, 0, null, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0));
+
+                WIN32_FIND_DATAW found;
+                u64 search = FindFirstFileW(to_wide(folder + "\\*.txt"), found);
+                test::expect(search != INVALID_HANDLE_VALUE);
+                test::expect_equal(from_wide(ptr(found.cFileName)), "a.txt");
+                test::expect_equal(FindNextFileW(search, found), 0);
+                test::expect_equal(GetLastError(), ERROR_NO_MORE_FILES);
+                test::expect(FindClose(search) != 0);
+
+                test::expect(MoveFileExW(to_wide(path), to_wide(folder + "\\b.txt"), MOVEFILE_REPLACE_EXISTING) != 0);
+                test::expect(DeleteFileW(to_wide(folder + "\\b.txt")) != 0);
+                test::expect(RemoveDirectoryW(to_wide(folder)) != 0);
+            }
+
+            @test
+            func output_and_exit_code_of_a_process() {
+                SECURITY_ATTRIBUTES security;
+                security.nLength = u32(sizeof(SECURITY_ATTRIBUTES));
+                security.bInheritHandle = 1;
+
+                u64 read_handle;
+                u64 write_handle;
+                test::expect(CreatePipe(read_handle, write_handle, security, 0) != 0);
+                test::expect(SetHandleInformation(read_handle, HANDLE_FLAG_INHERIT, 0) != 0);
+
+                STARTUPINFOW startup;
+                startup.cb = u32(sizeof(STARTUPINFOW));
+                startup.dwFlags = STARTF_USESTDHANDLES;
+                startup.hStdOutput = write_handle;
+                startup.hStdError = write_handle;
+                PROCESS_INFORMATION process;
+                owned u16[] command_line <- to_wide("cmd.exe /c echo hello& exit 7");
+
+                if (test::expect(CreateProcessW(null, command_line, null, null, 1, CREATE_NO_WINDOW, null, null, startup, process) != 0)) {
+                    test::expect_equal(WaitForSingleObject(process.hProcess, 30000), WAIT_OBJECT_0);
+
+                    u32 exit_code;
+                    test::expect(GetExitCodeProcess(process.hProcess, exit_code) != 0);
+                    test::expect_equal(exit_code, 7);
+                    CloseHandle(process.hThread);
+                    CloseHandle(process.hProcess);
+
+                    u8[16] buffer;
+                    u32 count;
+                    test::expect(ReadFile(read_handle, ptr(buffer), 15, count, null) != 0);
+                    test::expect_equal(c::memcmp(ptr(buffer), ptr("hello"), 5), 0);
+                }
+
+                CloseHandle(write_handle);
+                CloseHandle(read_handle);
+            }
+
+            @test
+            func environment() {
+                u16[16] value;
+                test::expect(SetEnvironmentVariableW(to_wide("SHADE_WIN32_TEST"), to_wide("abc")) != 0);
+                test::expect_equal(GetEnvironmentVariableW(to_wide("SHADE_WIN32_TEST"), value, 16), 3);
+                test::expect_equal(from_wide(ptr(value)), "abc");
+                test::expect(SetEnvironmentVariableW(to_wide("SHADE_WIN32_TEST"), null) != 0);
+                test::expect_equal(GetEnvironmentVariableW(to_wide("SHADE_WIN32_TEST"), value, 16), 0);
+                test::expect_equal(GetLastError(), ERROR_ENVVAR_NOT_FOUND);
+            }
+
+            @test
+            func memory() {
+                SYSTEM_INFO system;
+                GetSystemInfo(system);
+                test::expect(system.dwNumberOfProcessors > 0);
+
+                u64 size = u64(system.dwPageSize);
+                u64 address = VirtualAlloc(0, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+
+                if (test::expect(address != 0)) {
+                    ptr i32 numbers := ptr(address);
+                    numbers[3] = 5;
+
+                    u32 previous;
+                    test::expect(VirtualProtect(address, size, PAGE_READONLY, previous) != 0);
+                    test::expect_equal(previous, PAGE_READWRITE);
+                    test::expect_equal(numbers[3], 5);
+
+                    MEMORY_BASIC_INFORMATION information;
+                    test::expect_equal(VirtualQuery(address, information, sizeof(MEMORY_BASIC_INFORMATION)), sizeof(MEMORY_BASIC_INFORMATION));
+                    test::expect_equal(information.RegionSize, size);
+                    test::expect_equal(information.State, MEM_COMMIT);
+                    test::expect_equal(information.Protect, PAGE_READONLY);
+                    test::expect(VirtualFree(address, 0, MEM_RELEASE) != 0);
+                }
+
+                u64 block = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, 40);
+                test::expect_equal(HeapSize(GetProcessHeap(), 0, block), 40);
+                test::expect(HeapFree(GetProcessHeap(), 0, block) != 0);
+
+                MEMORYSTATUSEX status;
+                status.dwLength = u32(sizeof(MEMORYSTATUSEX));
+                test::expect(GlobalMemoryStatusEx(status) != 0);
+                test::expect(status.ullTotalPhys > status.ullAvailPhys);
+            }
+
+            @test
+            func shared_memory() {
+                u64 mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, null, PAGE_READWRITE, 0, 4096, null);
+                test::expect(mapping != 0);
+                u64 first_address = MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, 0);
+                u64 second_address = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
+
+                if (test::expect(first_address != 0 && second_address != 0)) {
+                    ptr i32 first := ptr(first_address);
+                    ptr i32 second := ptr(second_address);
+                    first[2] = 7;
+                    test::expect_equal(second[2], 7);
+                }
+
+                UnmapViewOfFile(first_address);
+                UnmapViewOfFile(second_address);
+                test::expect(CloseHandle(mapping) != 0);
+            }
+
+            @test
+            func locks_and_events() {
+                SRWLOCK lock;
+                AcquireSRWLockExclusive(lock);
+                test::expect_equal(TryAcquireSRWLockShared(lock), 0);
+
+                CONDITION_VARIABLE condition;
+                test::expect_equal(SleepConditionVariableSRW(condition, lock, 1, 0), 0);
+                ReleaseSRWLockExclusive(lock);
+
+                CRITICAL_SECTION section;
+                InitializeCriticalSection(section);
+                test::expect(TryEnterCriticalSection(section) != 0);
+                LeaveCriticalSection(section);
+                DeleteCriticalSection(section);
+
+                u64[2] handles = { CreateEventW(null, 1, 0, null), CreateSemaphoreW(null, 0, 2, null) };
+                test::expect_equal(WaitForSingleObject(handles[0], 0), WAIT_TIMEOUT);
+                test::expect(ReleaseSemaphore(handles[1], 1, null) != 0);
+                test::expect_equal(WaitForMultipleObjects(2, handles, 0, 0), WAIT_OBJECT_0 + 1);
+                test::expect(SetEvent(handles[0]) != 0);
+                test::expect_equal(WaitForSingleObject(handles[0], 0), WAIT_OBJECT_0);
+                CloseHandle(handles[0]);
+                CloseHandle(handles[1]);
+            }
+
+            @test
+            func clocks() {
+                i64 frequency;
+                i64 start;
+                i64 end;
+                test::expect(QueryPerformanceFrequency(frequency) != 0);
+                QueryPerformanceCounter(start);
+                Sleep(20);
+                QueryPerformanceCounter(end);
+                test::expect((end - start) * 1000 / frequency >= 10);
+
+                SYSTEMTIME time = { wYear = 2000, wMonth = 2, wDayOfWeek = 0, wDay = 29, wHour = 12, wMinute = 30, wSecond = 15, wMilliseconds = 500 };
+                FILETIME file_time;
+                SYSTEMTIME result;
+                test::expect(SystemTimeToFileTime(time, file_time) != 0);
+                test::expect(FileTimeToSystemTime(file_time, result) != 0);
+                test::expect_equal(result.wDay, 29);
+                test::expect_equal(result.wMilliseconds, 500);
+                test::expect_equal(result.wDayOfWeek, 2);
+            }
+
+            @test
+            func process_and_library() {
+                test::expect_equal(get_own_exit_code(), STILL_ACTIVE);
+                test::expect(lstrlenW(GetCommandLineW()) > 0);
+
+                u16[MAX_PATH] path;
+                test::expect(GetModuleFileNameW(0, path, u32(MAX_PATH)) > 0);
+                test::expect(GetModuleHandleW(null) != 0);
+                test::expect_equal(GetProcAddress(GetModuleHandleW(to_wide("kernel32.dll")), "function_that_does_not_exist"), 0);
+                test::expect_equal(GetLastError(), ERROR_PROC_NOT_FOUND);
+            }
+
+            private func get_own_exit_code() -> u32 {
+                u32 exit_code;
+                GetExitCodeProcess(GetCurrentProcess(), exit_code);
+
+                return exit_code;
+            }
+        }
+    }
+}

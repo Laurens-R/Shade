@@ -1,0 +1,109 @@
+module std {
+    module collections {
+        struct ringbuffer<T> {
+            private owned T[] data;
+            private u64 total_size;
+            private u64 begin;
+            private u64 end;
+            private u64 cursor;
+
+            constructor(const u64 size) {
+                this.total_size = size;
+                this.begin = 0;
+                this.end = 0;
+                this.cursor = 0;
+                data = T[size];
+            }
+
+            func size() -> u64 {
+                if(begin == end) {
+                    return 0;
+                }
+
+                if(begin < end) {
+                    return end - begin;
+                }
+
+                return (total_size - begin) + end;
+            }
+
+            @macro
+            private func get_actual_index(u64 user_index) -> u64 {
+                return (begin + user_index) % total_size;
+            }
+
+            func get(u64 index) -> ref T {
+                u64 data_size = size();
+
+                if(data_size == 0) {
+                    return null;
+                }
+
+                u64 requested_index = get_actual_index(index);
+
+                if(begin < end) {
+                    return data[requested_index];
+                }
+
+                if(requested_index > end) {
+                    return null;
+                }
+
+                return data[requested_index];
+            }
+
+            @macro
+            func first() -> ref T {
+                return begin != end ? data[begin] : null;
+            }
+
+            @macro
+            func last() -> ref T {
+                return begin != end ? data[end] : null;
+            }
+
+            func set(u64 index, const ref T item) -> bool{
+                u64 data_size = size();
+
+                if(data_size == 0) {
+                    return false;
+                }
+
+                u64 requested_index = get_actual_index(index);
+
+                if(begin < end) {
+                    data[requested_index] = item;
+                    return true;
+                }
+
+                if(requested_index > end) {
+                    return false;
+                }
+
+                data[requested_index] = item;
+                return true;
+            }
+
+            func add(const ref T item) {
+                u64 next_index = (end + 1) % total_size;
+                if(next_index == begin) {
+                    begin = (begin + 1) % total_size;
+                }
+                data[next_index] = item;
+            }
+
+            func remove_last() {
+                if(begin == end) {
+                    return;
+                }
+
+                u64 previous_index = end > 0 ? end - 1 : total_size - 1;
+                end = previous_index;
+                if(begin == previous_index) {
+                    u64 previous_index_begin = begin > 0 ? begin - 1 : total_size - 1;
+                    begin = previous_index_begin;
+                }
+            }
+        }
+    }
+}

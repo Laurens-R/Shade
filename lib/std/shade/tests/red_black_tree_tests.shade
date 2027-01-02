@@ -1,0 +1,308 @@
+import "$lib/std/testing.shade";
+import "../red_black_tree.shade";
+
+module std {
+    module collections {
+        // A null text as a key is not tested here, because that is a runtime error, which would end the other tests.
+        module red_black_tree_tests {
+            private enum direction { north, east, south = 10 }
+
+            private struct person {
+                string name;
+                i32 age;
+            }
+
+            // Each key with its value.
+            private func describe<TKey, TValue>(ref red_black_tree<TKey, TValue> values) -> string {
+                string text = "";
+
+                foreach (TKey key in values.keys()) {
+                    text += "" + key + "=" + values.get(key) + " ";
+                }
+
+                return text;
+            }
+
+            // These keys in this order, each with ten times itself as the value.
+            private func create_numbers(const i32[] keys) -> red_black_tree<i32, i32> {
+                red_black_tree<i32, i32> numbers = red_black_tree<i32, i32>();
+
+                foreach (i32 key in keys) {
+                    numbers.set(key, key * 10);
+                }
+
+                return numbers;
+            }
+
+            @test
+            func new_tree_is_empty() {
+                red_black_tree<i32, i32> numbers = red_black_tree<i32, i32>();
+                test::expect_equal(numbers.get_size(), 0);
+                test::expect_equal(lengthof(numbers.keys()), 0);
+                test::expect(!numbers.has(0));
+                test::expect(numbers.get(0) :== null);
+                test::expect(!numbers.remove(0));
+                test::expect(numbers.get_smallest_key() :== null);
+                test::expect(numbers.get_largest_key() :== null);
+                test::expect(numbers.get_key_after(0) :== null);
+                test::expect(numbers.get_key_before(0) :== null);
+                test::expect(numbers.is_valid());
+            }
+
+            @test
+            func keys_are_in_order() {
+                red_black_tree<i32, i32> numbers = create_numbers({ 5, 1, 4, -2, 3 });
+                test::expect_equal(numbers.get_size(), 5);
+                test::expect_equal(describe(numbers), "-2=-20 1=10 3=30 4=40 5=50 ");
+                test::expect(numbers.has(4));
+                test::expect(!numbers.has(2));
+                test::expect(numbers.get(2) :== null);
+                test::expect(numbers.is_valid());
+            }
+
+            @test
+            func set_replaces_a_value() {
+                red_black_tree<i32, i32> numbers = create_numbers({ 2, 1, 3 });
+                numbers.set(1, 5);
+                test::expect_equal(numbers.get_size(), 3);
+                test::expect_equal(describe(numbers), "1=5 2=20 3=30 ");
+            }
+
+            @test
+            func change_a_value_through_get() {
+                red_black_tree<i32, i32> numbers = create_numbers({ 1, 2 });
+                numbers.get(2) += 5;
+                test::expect_equal(describe(numbers), "1=10 2=25 ");
+
+                red_black_tree<string, person> people = red_black_tree<string, person>();
+                person anna = { name = "anna", age = 41 };
+                people.set("a", anna);
+                people.get("a").age++;
+                test::expect_equal(people.get("a").age, 42);
+                // the tree has a copy
+                test::expect_equal(anna.age, 41);
+            }
+
+            @test
+            func remove_a_key() {
+                red_black_tree<i32, i32> numbers = create_numbers({ 4, 2, 6, 1, 3, 5, 7 });
+                // the root, which has two children
+                test::expect(numbers.remove(4));
+                test::expect(!numbers.remove(4));
+                test::expect(!numbers.has(4));
+                test::expect_equal(numbers.get_size(), 6);
+                test::expect_equal(describe(numbers), "1=10 2=20 3=30 5=50 6=60 7=70 ");
+                test::expect(numbers.remove(1));
+                test::expect(numbers.remove(7));
+                test::expect_equal(describe(numbers), "2=20 3=30 5=50 6=60 ");
+                test::expect(numbers.is_valid());
+                numbers.set(4, 41);
+                test::expect_equal(describe(numbers), "2=20 3=30 4=41 5=50 6=60 ");
+            }
+
+            @test
+            func remove_the_last_key() {
+                red_black_tree<i32, i32> numbers = create_numbers({ 1 });
+                test::expect(numbers.remove(1));
+                test::expect_equal(numbers.get_size(), 0);
+                test::expect(numbers.get_smallest_key() :== null);
+                test::expect(numbers.is_valid());
+                numbers.set(2, 20);
+                test::expect_equal(describe(numbers), "2=20 ");
+            }
+
+            @test
+            func smallest_and_largest_key() {
+                red_black_tree<i32, i32> numbers = create_numbers({ 5, 9, 0, 7 });
+                test::expect_equal(numbers.get_smallest_key(), 0);
+                test::expect_equal(numbers.get_largest_key(), 9);
+            }
+
+            @test
+            func nearest_keys() {
+                red_black_tree<i32, i32> numbers = create_numbers({ 10, 20, 30, 40, 50 });
+                test::expect_equal(numbers.get_key_after(20), 30);
+                test::expect_equal(numbers.get_key_before(20), 10);
+                // a key that is not there
+                test::expect_equal(numbers.get_key_after(25), 30);
+                test::expect_equal(numbers.get_key_before(25), 20);
+                test::expect_equal(numbers.get_key_after(-5), 10);
+                test::expect_equal(numbers.get_key_before(99), 50);
+                test::expect(numbers.get_key_after(50) :== null);
+                test::expect(numbers.get_key_before(10) :== null);
+            }
+
+            // The value moves when the tree grows, which must happen after it was copied.
+            @test
+            func set_a_value_of_the_tree() {
+                red_black_tree<i32, string> names = red_black_tree<i32, string>();
+                names.set(0, "anna");
+
+                for (i32 key = 1; key <= 100; ++key) {
+                    names.set(key, names.get(key - 1));
+                }
+
+                for (i32 key = 0; key <= 100; ++key) {
+                    if (!test::expect_equal(names.get(key), "anna")) {
+                        return;
+                    }
+                }
+            }
+
+            @test
+            func every_kind_of_key() {
+                red_black_tree<string, i32> ages = red_black_tree<string, i32>();
+                ages.set("carol", 38);
+                ages.set("anna", 41);
+                ages.set("", 1);
+                ages.set("bob", 35);
+                string start = "an";
+                test::expect_equal(ages.get(start + "na"), 41);
+                test::expect_equal(describe(ages), "=1 anna=41 bob=35 carol=38 ");
+
+                red_black_tree<char, i32> characters = red_black_tree<char, i32>();
+                characters.set('b', 2);
+                characters.set('a', 1);
+                test::expect_equal(describe(characters), "a=1 b=2 ");
+
+                red_black_tree<direction, string> names = red_black_tree<direction, string>();
+                names.set(direction::south, "down");
+                names.set(direction::north, "up");
+                test::expect_equal(names.get_smallest_key(), direction::north);
+                test::expect_equal(names.get(direction::south), "down");
+                test::expect(!names.has(direction::east));
+
+                red_black_tree<f64, i32> fractions = red_black_tree<f64, i32>();
+                f64 zero = 0.0;
+                fractions.set(0.5, 3);
+                fractions.set(zero, 1);
+                fractions.set(-zero, 2);
+                test::expect_equal(fractions.get_size(), 2);
+                test::expect_equal(fractions.get(0.0), 2);
+            }
+
+            @test
+            func clear_the_tree() {
+                red_black_tree<i32, i32> numbers = create_numbers({ 3, 1, 2 });
+                numbers.clear();
+                test::expect_equal(numbers.get_size(), 0);
+                test::expect(!numbers.has(1));
+                numbers.set(1, 5);
+                test::expect_equal(describe(numbers), "1=5 ");
+            }
+
+            // Without balancing, these keys would make one long path.
+            @test
+            func keys_that_are_added_in_order() {
+                red_black_tree<i32, i32> larger = red_black_tree<i32, i32>();
+                red_black_tree<i32, i32> smaller = red_black_tree<i32, i32>();
+
+                for (i32 key = 0; key < 1000; ++key) {
+                    larger.set(key, key);
+                    smaller.set(-key, key);
+
+                    if (!test::expect(larger.is_valid()) || !test::expect(smaller.is_valid())) {
+                        return;
+                    }
+                }
+
+                test::expect_equal(larger.get_largest_key(), 999);
+                test::expect_equal(smaller.get_smallest_key(), -999);
+            }
+
+            // Every size up to 40, and every key of it as the first one that is removed. After that, the others are removed in a mixed order.
+            @test
+            func remove_every_key_first() {
+                // a prime number, so that the steps below visit every key
+                const i32 prime = 41;
+
+                for (i32 count = 1; count < prime; ++count) {
+                    for (i32 first = 1; first <= count; ++first) {
+                        red_black_tree<i32, i32> numbers = red_black_tree<i32, i32>();
+
+                        for (i32 step = 1; step < prime; ++step) {
+                            const i32 key = step * 7 % prime;
+
+                            if (key <= count) {
+                                numbers.set(key, key * 10);
+                            }
+                        }
+
+                        test::expect(numbers.remove(first));
+
+                        if (!test::expect(numbers.is_valid())) {
+                            return;
+                        }
+
+                        for (i32 step = 1; step < prime; ++step) {
+                            const i32 key = step * 11 % prime;
+
+                            if (!test::expect_equal(numbers.remove(key), key <= count && key != first) || !test::expect(numbers.is_valid())) {
+                                return;
+                            }
+                        }
+
+                        if (!test::expect_equal(numbers.get_size(), 0)) {
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // Compares the tree with an array that has the value of each key, or 0 if it is not there.
+            @test
+            func many_changes() {
+                const u64 key_count = 300;
+                red_black_tree<u64, i32> numbers = red_black_tree<u64, i32>();
+                owned i32[] expected := i32[key_count];
+                u64 size = 0;
+                u64 state = 1;
+
+                for (i32 step = 1; step <= 10000; ++step) {
+                    // the numbers of Park and Miller, which are the same in every run
+                    state = state * 48271 % 2147483647;
+                    const u64 key = state / 16 % key_count;
+
+                    if (state % 2 == 0) {
+                        size += expected[key] == 0 ? 1 : 0;
+                        numbers.set(key, step);
+                        expected[key] = step;
+                    } else {
+                        if (!test::expect_equal(numbers.remove(key), expected[key] != 0)) {
+                            return;
+                        }
+
+                        size -= expected[key] != 0 ? 1 : 0;
+                        expected[key] = 0;
+                    }
+
+                    if (!test::expect_equal(numbers.get_size(), size) || !test::expect(numbers.is_valid())) {
+                        return;
+                    }
+
+                    // everything, but not after each step, because that takes long
+                    if (step % 50 == 0) {
+                        owned u64[] keys <- numbers.keys();
+                        u64 index = 0;
+
+                        for (u64 other = 0; other < key_count; ++other) {
+                            ref i32 found := numbers.get(other);
+
+                            if (!test::expect_equal(found !== null, expected[other] != 0)) {
+                                return;
+                            }
+
+                            if (found !== null) {
+                                if (!test::expect_equal(found, expected[other]) || !test::expect_equal(keys[index], other)) {
+                                    return;
+                                }
+
+                                index++;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,36 @@
+import "$lib/std/testing.shade";
+import "../comdlg32.shade";
+import "expect_functions.shade";
+
+module vendor {
+    module win32 {
+        module comdlg32_tests {
+            @test
+            func every_function_exists() {
+                win32_tests::expect_functions("comdlg32", {
+                    "GetOpenFileNameW", "GetSaveFileNameW", "ChooseColorW", "CommDlgExtendedError"
+                });
+            }
+
+            // The dialogs wait for a user, so only a wrong size is tested, which fails before a dialog opens.
+            @test
+            func sizes_of_structs() {
+                test::expect_equal(sizeof(OPENFILENAMEW), 152);
+                test::expect_equal(sizeof(CHOOSECOLORW), 72);
+            }
+
+            @test
+            func dialog_with_a_wrong_size() {
+                // CDERR_STRUCTSIZE
+                const u32 wrong_size = 1;
+                OPENFILENAMEW file_dialog;
+                test::expect_equal(GetOpenFileNameW(file_dialog), 0);
+                test::expect_equal(CommDlgExtendedError(), wrong_size);
+
+                CHOOSECOLORW color_dialog;
+                test::expect_equal(ChooseColorW(color_dialog), 0);
+                test::expect_equal(CommDlgExtendedError(), wrong_size);
+            }
+        }
+    }
+}

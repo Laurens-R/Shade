@@ -1,0 +1,220 @@
+import "$lib/std/benchmark.shade";
+import "$lib/std/dictionary.shade";
+import "../red_black_tree.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module collections {
+        module red_black_tree_benchmarks {
+            // The last size of the numbers, 28 MB, does not fit in the cache of most processors.
+            private const u64[4] number_sizes = { 10, 1000, 100000, 500000 };
+            private const u64[3] text_sizes = { 10, 1000, 100000 };
+
+            // Jumps through the numbers, so that the keys have no order and the memory is not read in order.
+            @macro
+            private func scatter(const u64 number) -> u64 {
+                return number * 0x9E3779B97F4A7C15;
+            }
+
+            private func create_numbers(const u64 count) -> red_black_tree<u64, u64> {
+                red_black_tree<u64, u64> numbers = red_black_tree<u64, u64>();
+
+                for (u64 number = 0; number < count; ++number) {
+                    numbers.set(scatter(number), number);
+                }
+
+                return numbers;
+            }
+
+            private func create_dictionary(const u64 count) -> dictionary<u64, u64> {
+                dictionary<u64, u64> numbers = dictionary<u64, u64>();
+
+                for (u64 number = 0; number < count; ++number) {
+                    numbers.set(scatter(number), number);
+                }
+
+                return numbers;
+            }
+
+            private func create_names(const u64 count) -> owned string[] {
+                owned string[] names := string[count];
+
+                for (u64 number = 0; number < count; ++number) {
+                    names[number] = "the name of " + scatter(number);
+                }
+
+                return names;
+            }
+
+            private func create_texts(const string[] names) -> red_black_tree<string, u64> {
+                red_black_tree<string, u64> texts = red_black_tree<string, u64>();
+
+                for (u64 number = 0; number < lengthof(names); ++number) {
+                    texts.set(names[number], number);
+                }
+
+                return texts;
+            }
+
+            func measure_numbers() {
+                benchmark::start_table("Numbers as keys: median time by number of keys", number_sizes);
+
+                benchmark::run_sizes("dictionary, get, found", number_sizes, (u64 count) -> benchmark::measurement {
+                    dictionary<u64, u64> numbers <- create_dictionary(count);
+
+                    return benchmark::measure("dictionary", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(numbers.get(scatter(number)));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("get, found", number_sizes, (u64 count) -> benchmark::measurement {
+                    red_black_tree<u64, u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("get", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(numbers.get(scatter(number)));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("get, not found", number_sizes, (u64 count) -> benchmark::measurement {
+                    red_black_tree<u64, u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("get", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(numbers.get(scatter(number + count)) :== null);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("set, replace a value", number_sizes, (u64 count) -> benchmark::measurement {
+                    red_black_tree<u64, u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("replace", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers.set(scatter(number), number);
+                        }
+                    }, count);
+                });
+
+                // together, because each run must find a tree with the same keys
+                benchmark::run_sizes("remove and set", number_sizes, (u64 count) -> benchmark::measurement {
+                    red_black_tree<u64, u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("remove and set", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers.remove(scatter(number));
+                            numbers.set(scatter(number), number);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("dictionary, set in a new one", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("dictionary", () {
+                        dictionary<u64, u64> numbers <- create_dictionary(count);
+                        benchmark::keep(numbers.get_size());
+                    }, count);
+                });
+
+                benchmark::run_sizes("set in a new tree", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("set", () {
+                        red_black_tree<u64, u64> numbers <- create_numbers(count);
+                        benchmark::keep(numbers.get_size());
+                    }, count);
+                });
+
+                benchmark::run_sizes("set in a new tree, keys in order", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("set", () {
+                        red_black_tree<u64, u64> numbers = red_black_tree<u64, u64>();
+
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers.set(number, number);
+                        }
+
+                        benchmark::keep(numbers.get_size());
+                    }, count);
+                });
+            }
+
+            // What a dictionary cannot do.
+            func measure_order() {
+                benchmark::start_table("Numbers in order: median time by number of keys", number_sizes);
+
+                benchmark::run_sizes("keys, for each key", number_sizes, (u64 count) -> benchmark::measurement {
+                    red_black_tree<u64, u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("keys", () {
+                        foreach (u64 key in numbers.keys()) {
+                            benchmark::keep(key);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("get_key_after, every key in order", number_sizes, (u64 count) -> benchmark::measurement {
+                    red_black_tree<u64, u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("get_key_after", () {
+                        u64 key = numbers.get_smallest_key();
+
+                        for (u64 number = 1; number < count; ++number) {
+                            key = numbers.get_key_after(key);
+                            benchmark::keep(key);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("get_key_after, scattered", number_sizes, (u64 count) -> benchmark::measurement {
+                    red_black_tree<u64, u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("get_key_after", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(numbers.get_key_after(scatter(number)) :== null);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("get_smallest_key", number_sizes, (u64 count) -> benchmark::measurement {
+                    red_black_tree<u64, u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("get_smallest_key", () {
+                        for (u64 number = 0; number < 1000; ++number) {
+                            benchmark::keep(numbers.get_smallest_key());
+                        }
+                    }, 1000);
+                });
+            }
+
+            func measure_texts() {
+                benchmark::start_table("Texts as keys: median time by number of keys", text_sizes);
+
+                benchmark::run_sizes("get, found", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+                    red_black_tree<string, u64> texts <- create_texts(names);
+
+                    return benchmark::measure("get", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(texts.get(names[number]));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("set in a new tree", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+
+                    return benchmark::measure("set", () {
+                        red_black_tree<string, u64> texts <- create_texts(names);
+                        benchmark::keep(texts.get_size());
+                    }, count);
+                });
+            }
+        }
+    }
+}
+
+func main() {
+    std::collections::red_black_tree_benchmarks::measure_numbers();
+    std::collections::red_black_tree_benchmarks::measure_order();
+    std::collections::red_black_tree_benchmarks::measure_texts();
+}

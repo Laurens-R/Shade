@@ -1,0 +1,244 @@
+module std {
+    module collections {
+        private const u64 linked_block_size = 64;
+        private const u64 smallest_linked_block_count = 4;
+
+        private struct linked_node<T> {
+            T value;
+            u64 next;
+            u64 previous;
+            bool is_used;
+        }
+
+        /*
+            Contains elements in the order in which they were placed. Adding and removing takes the same time at every place, and never moves another element: a reference to an element can be used until that element is removed.
+
+            Each element has a position, which stays the same until the element is removed. A new element can get the position of a removed one. The position 0 is never an element:
+
+            for (u64 position = names.get_first_position(); position != 0; position = names.get_next(position)) { }
+        */
+        struct double_linked_list<T> {
+            // The nodes refer to each other with a position, which counts through all blocks. They are close together in memory and need no allocation of their own.
+            // A block stays in its place when the list grows, so the nodes do too. The blocks that are not made yet are null.
+            // The first node has no element: it comes before the first one and after the last one, so the ends of the list are no special case.
+            private owned linked_node<T>[][] blocks;
+            // The number of nodes that have been used, also those without an element now.
+            private u64 used_count;
+            // The first node that can be used again, or 0. Its `next` is the one after it.
+            private u64 first_free;
+            private u64 size;
+
+            constructor() {
+                clear();
+            }
+
+            @macro
+            private func get_node(const u64 position) -> ref linked_node<T> {
+                return blocks[position / linked_block_size][position % linked_block_size];
+            }
+
+            // Every block is full.
+            private func add_block() {
+                const u64 block_count = used_count / linked_block_size;
+
+                if (block_count == lengthof(blocks)) {
+                    owned linked_node<T>[][] new_blocks := linked_node<T>[block_count * 2][];
+
+                    for (u64 index = 0; index < block_count; ++index) {
+                        new_blocks[index] <- blocks[index];
+                    }
+
+                    blocks <- new_blocks;
+                }
+
+                blocks[block_count] := linked_node<T>[linked_block_size];
+            }
+
+            // The position of a node without an element.
+            private func take_free_node() -> u64 {
+                if (first_free != 0) {
+                    const u64 position = first_free;
+                    first_free = get_node(position).next;
+
+                    return position;
+                }
+
+                if (used_count % linked_block_size == 0) {
+                    add_block();
+                }
+
+                used_count++;
+
+                return used_count - 1;
+            }
+
+            // Also for the node without an element, which makes it the first one.
+            private func place_after(const u64 previous, const ref T element) -> u64 {
+                const u64 position = take_free_node();
+                const u64 next = get_node(previous).next;
+                ref linked_node<T> node := get_node(position);
+
+                node.value = element;
+                node.next = next;
+                node.previous = previous;
+                node.is_used = true;
+                get_node(previous).next = position;
+                get_node(next).previous = position;
+                size++;
+
+                return position;
+            }
+
+            @macro
+            func get_size() -> u64 {
+                return size;
+            }
+
+            // Whether there is an element at this position.
+            func has(const u64 position) -> bool {
+                return position < used_count && get_node(position).is_used;
+            }
+
+            // A loop calls `get` and `get_next` for each element. These and `get_previous` therefore find the node once, and not in `has` as well. Sharing the check in another method is slower.
+
+            // The element itself, and not a copy. Null if there is none at this position. It can be used until this element is removed.
+            @macro
+            func get(const u64 position) -> ref T {
+                if (position >= used_count) {
+                    return null;
+                }
+
+                ref linked_node<T> node := get_node(position);
+
+                if (!node.is_used) {
+                    return null;
+                }
+
+                return node.value;
+            }
+
+            // Null if the list is empty.
+            func get_first() -> ref T {
+                return get(get_node(0).next);
+            }
+
+            // Null if the list is empty.
+            func get_last() -> ref T {
+                return get(get_node(0).previous);
+            }
+
+            // 0 if the list is empty.
+            func get_first_position() -> u64 {
+                return get_node(0).next;
+            }
+
+            // 0 if the list is empty.
+            func get_last_position() -> u64 {
+                return get_node(0).previous;
+            }
+
+            // The position of the element after this one, or 0 if there is none.
+            @macro
+            func get_next(const u64 position) -> u64 {
+                if (position >= used_count) {
+                    return 0;
+                }
+
+                const ref linked_node<T> node := get_node(position);
+
+                return node.is_used ? node.next : 0;
+            }
+
+            // The position of the element before this one, or 0 if there is none.
+            @macro
+            func get_previous(const u64 position) -> u64 {
+                if (position >= used_count) {
+                    return 0;
+                }
+
+                const ref linked_node<T> node := get_node(position);
+
+                return node.is_used ? node.previous : 0;
+            }
+
+            // Every function that adds stores a copy of the element, and gives its position.
+            func add_first(const ref T element) -> u64 {
+                return place_after(0, element);
+            }
+
+            func add_last(const ref T element) -> u64 {
+                return place_after(get_node(0).previous, element);
+            }
+
+            // Gives 0 and adds nothing if there is no element at this position.
+            func insert_before(const u64 position, const ref T element) -> u64 {
+                if (!has(position)) {
+                    return 0;
+                }
+
+                return place_after(get_node(position).previous, element);
+            }
+
+            // Gives 0 and adds nothing if there is no element at this position.
+            func insert_after(const u64 position, const ref T element) -> u64 {
+                if (!has(position)) {
+                    return 0;
+                }
+
+                return place_after(position, element);
+            }
+
+            // False if there is no element at this position. To remove during a loop, call `get_next` first.
+            func remove(const u64 position) -> bool {
+                if (!has(position)) {
+                    return false;
+                }
+
+                ref linked_node<T> node := get_node(position);
+                get_node(node.previous).next = node.next;
+                get_node(node.next).previous = node.previous;
+
+                // the list must not keep an element that it no longer contains
+                node.value <- T();
+                node.is_used = false;
+                node.next = first_free;
+                first_free = position;
+                size--;
+
+                return true;
+            }
+
+            // False if the list is empty.
+            func remove_first() -> bool {
+                return remove(get_node(0).next);
+            }
+
+            // False if the list is empty.
+            func remove_last() -> bool {
+                return remove(get_node(0).previous);
+            }
+
+            // A new array with a copy of each element, from the first to the last.
+            func to_array() -> owned T[] {
+                owned T[] copies := T[size];
+                u64 position = get_node(0).next;
+
+                for (u64 index = 0; index < size; ++index) {
+                    copies[index] = get_node(position).value;
+                    position = get_node(position).next;
+                }
+
+                return copies;
+            }
+
+            // Also releases the memory that the list has used for its elements.
+            func clear() {
+                blocks := linked_node<T>[smallest_linked_block_count][];
+                blocks[0] := linked_node<T>[linked_block_size];
+                used_count = 1;
+                first_free = 0;
+                size = 0;
+            }
+        }
+    }
+}

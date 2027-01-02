@@ -1,0 +1,129 @@
+import "$lib/std/benchmark.shade";
+import "../priority_queue.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module collections {
+        module priority_queue_benchmarks {
+            // The last size of the numbers, 24 MB, does not fit in the cache of most processors.
+            private const u64[4] number_sizes = { 10, 1000, 100000, 1000000 };
+            private const u64[3] text_sizes = { 10, 1000, 100000 };
+
+            // Numbers of 32 bits without an order, so that there is room to count on from them.
+            @macro
+            private func scatter(const u64 number) -> i64 {
+                return i64(number * 0x9E3779B97F4A7C15 >> 32);
+            }
+
+            // The priority is the remainder after dividing by `priority_count`.
+            private func create_numbers(const u64 count, const i64 priority_count) -> priority_queue<u64, i64> {
+                priority_queue<u64, i64> numbers = priority_queue<u64, i64>();
+
+                for (u64 number = 0; number < count; ++number) {
+                    numbers.add(number, scatter(number) % priority_count);
+                }
+
+                return numbers;
+            }
+
+            private func create_names(const u64 count) -> owned string[] {
+                owned string[] names := string[count];
+
+                for (u64 number = 0; number < count; ++number) {
+                    names[number] = "the name of " + number;
+                }
+
+                return names;
+            }
+
+            private func measure_emptying(u64 count, i64 priority_count) -> benchmark::measurement {
+                return benchmark::measure("add and remove", () {
+                    priority_queue<u64, i64> numbers <- create_numbers(count, priority_count);
+
+                    while (numbers.get_size() > 0) {
+                        benchmark::keep(numbers.get_first());
+                        numbers.remove_first();
+                    }
+                }, count);
+            }
+
+            func measure_numbers() {
+                // more than there are numbers, so that few are the same
+                const i64 many_priorities = 4294967296;
+
+                benchmark::start_table("Numbers: median time by number of values", number_sizes);
+
+                benchmark::run_sizes("add to a new queue", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("add", () {
+                        priority_queue<u64, i64> numbers <- create_numbers(count, many_priorities);
+                        benchmark::keep(numbers.get_first());
+                    }, count);
+                });
+
+                // The new priority is always lower than the removed one, so that the queue never gets an easier order.
+                benchmark::run_sizes("remove_first and add", number_sizes, (u64 count) -> benchmark::measurement {
+                    priority_queue<u64, i64> numbers <- create_numbers(count, many_priorities);
+
+                    return benchmark::measure("remove and add", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            const i64 priority = numbers.get_first_priority();
+                            numbers.remove_first();
+                            numbers.add(number, priority - scatter(number));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("add all, remove all", number_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_emptying(count, many_priorities);
+                });
+
+                // mostly the order in which they were added
+                benchmark::run_sizes("add all, remove all, 3 priorities", number_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_emptying(count, 3);
+                });
+
+                // what the queue adds to a heap: the priority next to the value, and the order of equal ones
+                benchmark::run_sizes("heap, add all, remove all", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("heap", () {
+                        heap<i64, largest_first<i64>> numbers = heap<i64, largest_first<i64>>();
+
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers.add(scatter(number));
+                        }
+
+                        while (numbers.get_size() > 0) {
+                            benchmark::keep(numbers.get_first());
+                            numbers.remove_first();
+                        }
+                    }, count);
+                });
+            }
+
+            func measure_texts() {
+                benchmark::start_table("Texts: median time by number of values", text_sizes);
+
+                benchmark::run_sizes("add all, remove all", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+
+                    return benchmark::measure("text", () {
+                        priority_queue<string, i64> texts = priority_queue<string, i64>();
+
+                        for (u64 number = 0; number < count; ++number) {
+                            texts.add(names[number], scatter(number));
+                        }
+
+                        while (texts.get_size() > 0) {
+                            benchmark::keep(texts.get_first());
+                            texts.remove_first();
+                        }
+                    }, count);
+                });
+            }
+        }
+    }
+}
+
+func main() {
+    std::collections::priority_queue_benchmarks::measure_numbers();
+    std::collections::priority_queue_benchmarks::measure_texts();
+}

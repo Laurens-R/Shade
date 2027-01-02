@@ -1,0 +1,100 @@
+import "$lib/std/testing.shade";
+import "../../c/cstd.shade";
+import "../ws2_32.shade";
+import "expect_functions.shade";
+
+module vendor {
+    module win32 {
+        module ws2_32_tests {
+            @test
+            func every_function_exists() {
+                win32_tests::expect_functions("ws2_32", {
+                    "WSAStartup", "WSACleanup", "WSAGetLastError", "htons", "htonl", "ntohs", "ntohl", "socket", "closesocket", "ioctlsocket", "bind",
+                    "listen", "accept", "connect", "shutdown", "send", "recv", "sendto", "recvfrom", "getsockname", "getpeername", "setsockopt",
+                    "getsockopt", "WSAPoll", "getaddrinfo", "freeaddrinfo", "getnameinfo", "inet_pton", "inet_ntop"
+                });
+            }
+
+            private WSADATA library_data;
+            private i32 library_error = WSAStartup(0x0202, library_data);
+
+            @test
+            func sizes_of_structs() {
+                test::expect_equal(sizeof(WSADATA), 408);
+                test::expect_equal(sizeof(sockaddr), 16);
+                test::expect_equal(sizeof(sockaddr_in), 16);
+                test::expect_equal(sizeof(sockaddr_in6), 28);
+                test::expect_equal(sizeof(sockaddr_storage), 128);
+                test::expect_equal(sizeof(addrinfo), 48);
+                test::expect_equal(sizeof(WSAPOLLFD), 16);
+            }
+
+            @test
+            func start_of_the_library() {
+                test::expect_equal(library_error, 0);
+                test::expect_equal(library_data.wVersion, 0x0202);
+            }
+
+            @test
+            func connection_over_the_network() {
+                // the system chooses a free port
+                u64 server = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+                test::expect(server != INVALID_SOCKET);
+                i32 size = i32(sizeof(sockaddr_in));
+                sockaddr_in[1] address;
+                address[0].sin_family = u16(AF_INET);
+                address[0].sin_addr = htonl(INADDR_LOOPBACK);
+                test::expect_equal(bind(server, ptr(address), size), 0);
+                test::expect_equal(listen(server, SOMAXCONN), 0);
+                test::expect_equal(getsockname(server, ptr(address), size), 0);
+                test::expect(ntohs(address[0].sin_port) != 0);
+
+                u64 client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+
+                // `accept` would wait forever without a connection
+                if (test::expect_equal(connect(client, ptr(address), size), 0)) {
+                    u64 connection = accept(server, null, null);
+                    test::expect(connection != INVALID_SOCKET);
+                    test::expect_equal(send(client, ptr("hello"), 5, 0), 5);
+
+                    WSAPOLLFD[1] waiting = { { fd = connection, events = POLLIN, revents = 0 } };
+                    test::expect_equal(WSAPoll(waiting, 1, 5000), 1);
+
+                    u8[16] buffer;
+                    test::expect_equal(recv(connection, ptr(buffer), 15, 0), 5);
+                    test::expect_equal(c::memcmp(ptr(buffer), ptr("hello"), 5), 0);
+
+                    u32 not_waiting = 1;
+                    test::expect_equal(ioctlsocket(connection, FIONBIO, not_waiting), 0);
+                    test::expect_equal(recv(connection, ptr(buffer), 15, 0), SOCKET_ERROR);
+                    test::expect_equal(WSAGetLastError(), WSAEWOULDBLOCK);
+                    closesocket(connection);
+                }
+
+                closesocket(client);
+                closesocket(server);
+            }
+
+            @test
+            func addresses_of_the_network() {
+                u8[4] bytes;
+                u8[64] text;
+                test::expect_equal(inet_pton(AF_INET, "127.0.0.1", ptr(bytes)), 1);
+                test::expect_equal(bytes[0], 127);
+                test::expect_equal(string(inet_ntop(AF_INET, ptr(bytes), text, 64)), "127.0.0.1");
+
+                addrinfo hints;
+                hints.ai_family = AF_INET6;
+                hints.ai_socktype = SOCK_STREAM;
+                hints.ai_flags = AI_NUMERICHOST | AI_NUMERICSERV;
+                ptr addrinfo list := null;
+
+                if (test::expect_equal(getaddrinfo("::1", "80", hints, list), 0)) {
+                    test::expect_equal(list.ai_family, AF_INET6);
+                    test::expect_equal(list.ai_addrlen, sizeof(sockaddr_in6));
+                    freeaddrinfo(list);
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,33 @@
+import "kernel32.shade";
+
+// The conversions between a `string` and the texts in UTF-16 of Windows.
+module vendor {
+    module win32 {
+        // The array ends with a 0. It is null if the text is null.
+        func to_wide(string text) -> owned u16[] {
+            if (text == null) {
+                return null;
+            }
+
+            i32 size = MultiByteToWideChar(CP_UTF8, 0, text, -1, null, 0);
+            owned u16[] result := u16[size];
+            MultiByteToWideChar(CP_UTF8, 0, text, -1, result, size);
+
+            return result;
+        }
+
+        // The text must end with a 0. Pass `ptr(items)` for an array.
+        func from_wide(const ptr u16 text) -> string {
+            if (text :== null) {
+                return null;
+            }
+
+            i32 size = WideCharToMultiByte(CP_UTF8, 0, text, -1, null, 0, null, null);
+            owned u8[] bytes := u8[size];
+            WideCharToMultiByte(CP_UTF8, 0, text, -1, bytes, size, null, null);
+            const ptr u8 address := ptr(bytes);
+
+            return string(address);
+        }
+    }
+}

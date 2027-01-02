@@ -1,0 +1,88 @@
+import "$lib/std/testing.shade";
+import "../gdi32.shade";
+import "../wide_text.shade";
+import "expect_functions.shade";
+
+module vendor {
+    module win32 {
+        module gdi32_tests {
+            @test
+            func every_function_exists() {
+                win32_tests::expect_functions("gdi32", {
+                    "CreateCompatibleDC", "DeleteDC", "GetDeviceCaps", "GetStockObject", "SelectObject", "DeleteObject", "CreateSolidBrush",
+                    "CreatePen", "GdiFlush", "SetPixel", "GetPixel", "MoveToEx", "LineTo", "Rectangle", "Ellipse", "Polygon", "CreateFontW",
+                    "SetTextColor", "SetBkColor", "SetBkMode", "TextOutW", "GetTextExtentPoint32W", "CreateCompatibleBitmap", "CreateDIBSection",
+                    "BitBlt", "StretchBlt", "StretchDIBits", "ChoosePixelFormat", "SetPixelFormat", "SwapBuffers"
+                });
+            }
+
+            @test
+            func sizes_of_structs() {
+                test::expect_equal(sizeof(POINT), 8);
+                test::expect_equal(sizeof(SIZE), 8);
+                test::expect_equal(sizeof(RECT), 16);
+                test::expect_equal(sizeof(BITMAPINFOHEADER), 40);
+                test::expect_equal(sizeof(BITMAPINFO), 44);
+                test::expect_equal(sizeof(PIXELFORMATDESCRIPTOR), 40);
+            }
+
+            @test
+            func drawing_in_a_bitmap() {
+                BITMAPINFO information;
+                information.bmiHeader.biSize = u32(sizeof(BITMAPINFOHEADER));
+                information.bmiHeader.biWidth = 64;
+                information.bmiHeader.biHeight = -32;
+                information.bmiHeader.biPlanes = 1;
+                information.bmiHeader.biBitCount = 32;
+                information.bmiHeader.biCompression = BI_RGB;
+
+                u64 context = CreateCompatibleDC(0);
+                u64 bits;
+                u64 bitmap = CreateDIBSection(context, information, DIB_RGB_COLORS, bits, 0, 0);
+
+                if (!test::expect(bitmap != 0 && bits != 0)) {
+                    return;
+                }
+
+                u64 previous_bitmap = SelectObject(context, bitmap);
+                u64 brush = CreateSolidBrush(0x000000FF);
+                u64 previous_brush = SelectObject(context, brush);
+                test::expect(Rectangle(context, 0, 0, 64, 32) != 0);
+                test::expect_equal(GetPixel(context, 10, 10), 0x000000FF);
+                test::expect_equal(SetPixel(context, 1, 0, 0x00FF0000), 0x00FF0000);
+                test::expect(GdiFlush() != 0);
+
+                // in memory, blue is the lowest byte
+                ptr u32 pixels := ptr(bits);
+                test::expect_equal(pixels[10 * 64 + 10] & 0xFFFFFF, 0xFF0000);
+                test::expect_equal(pixels[1] & 0xFFFFFF, 0x0000FF);
+
+                POINT previous;
+                test::expect(MoveToEx(context, 3, 4, null) != 0);
+                test::expect(MoveToEx(context, 0, 0, previous) != 0);
+                test::expect_equal(previous.y, 4);
+
+                SIZE size;
+                owned u16[] text <- to_wide("hello");
+                test::expect(GetTextExtentPoint32W(context, text, 5, size) != 0);
+                test::expect(size.cx > 0 && size.cy > 0);
+                test::expect_equal(SetBkMode(context, TRANSPARENT), OPAQUE);
+                test::expect(TextOutW(context, 0, 0, text, 5) != 0);
+
+                SelectObject(context, previous_brush);
+                SelectObject(context, previous_bitmap);
+                test::expect(DeleteObject(brush) != 0);
+                test::expect(DeleteObject(bitmap) != 0);
+                test::expect(DeleteDC(context) != 0);
+            }
+
+            @test
+            func font() {
+                u64 font = CreateFontW(-16, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, to_wide("Segoe UI"));
+                test::expect(font != 0);
+                test::expect(DeleteObject(font) != 0);
+                test::expect(GetStockObject(DEFAULT_GUI_FONT) != 0);
+            }
+        }
+    }
+}

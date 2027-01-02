@@ -1,0 +1,130 @@
+import "$lib/std/testing.shade";
+import "../kernel32.shade";
+import "../user32.shade";
+import "../wide_text.shade";
+import "expect_functions.shade";
+
+module vendor {
+    module win32 {
+        module user32_tests {
+            @test
+            func every_function_exists() {
+                win32_tests::expect_functions("user32", {
+                    "RegisterClassExW", "UnregisterClassW", "LoadCursorW", "LoadIconW", "CreateWindowExW", "DestroyWindow", "IsWindow", "ShowWindow",
+                    "UpdateWindow", "EnableWindow", "IsWindowVisible", "IsIconic", "IsZoomed", "SetWindowTextW", "GetWindowTextW",
+                    "GetWindowTextLengthW", "GetClassNameW", "GetWindowRect", "GetClientRect", "ClientToScreen", "ScreenToClient", "MoveWindow",
+                    "SetWindowPos", "GetWindowPlacement", "SetWindowPlacement", "GetWindowLongPtrW", "SetWindowLongPtrW", "AdjustWindowRectEx",
+                    "AdjustWindowRectExForDpi", "GetDpiForWindow", "GetDpiForSystem", "SetProcessDpiAwarenessContext", "GetParent", "SetParent",
+                    "GetDesktopWindow", "GetForegroundWindow", "SetForegroundWindow", "FindWindowW", "GetWindowThreadProcessId", "GetMessageW",
+                    "PeekMessageW", "TranslateMessage", "DispatchMessageW", "DefWindowProcW", "SendMessageW", "PostMessageW", "PostQuitMessage",
+                    "MsgWaitForMultipleObjects", "SetTimer", "KillTimer", "GetDC", "ReleaseDC", "BeginPaint", "EndPaint", "InvalidateRect",
+                    "ValidateRect", "FillRect", "DrawTextW", "GetKeyState", "GetAsyncKeyState", "GetKeyboardState", "GetFocus", "SetFocus",
+                    "GetCapture", "SetCapture", "ReleaseCapture", "GetCursorPos", "SetCursorPos", "SetCursor", "ShowCursor", "TrackMouseEvent",
+                    "MessageBoxW", "MessageBeep", "CreateMenu", "CreatePopupMenu", "AppendMenuW", "GetMenuItemCount", "SetMenu", "DestroyMenu",
+                    "OpenClipboard", "CloseClipboard", "EmptyClipboard", "IsClipboardFormatAvailable", "GetClipboardData", "SetClipboardData",
+                    "GetSystemMetrics", "SystemParametersInfoW", "MonitorFromWindow", "MonitorFromPoint", "GetMonitorInfoW"
+                });
+            }
+
+            @test
+            func sizes_of_structs() {
+                test::expect_equal(sizeof(WNDCLASSEXW), 80);
+                test::expect_equal(sizeof(WINDOWPLACEMENT), 44);
+                test::expect_equal(sizeof(MSG), 48);
+                test::expect_equal(sizeof(PAINTSTRUCT), 72);
+                test::expect_equal(sizeof(TRACKMOUSEEVENT), 24);
+                test::expect_equal(sizeof(MONITORINFO), 40);
+            }
+
+            // The window is never shown.
+            @test
+            func window_and_its_messages() {
+                owned u16[] name <- to_wide("shade_test_window");
+                WNDCLASSEXW window_class;
+                window_class.cbSize = u32(sizeof(WNDCLASSEXW));
+                window_class.lpfnWndProc = GetProcAddress(GetModuleHandleW(to_wide("user32.dll")), "DefWindowProcW");
+                window_class.hInstance = GetModuleHandleW(null);
+                window_class.hCursor = LoadCursorW(0, IDC_ARROW);
+                window_class.hbrBackground = COLOR_WINDOW + 1;
+                window_class.lpszClassName := ptr(name);
+                test::expect(window_class.hCursor != 0);
+                test::expect(RegisterClassExW(window_class) != 0);
+
+                u64 window = CreateWindowExW(0, name, to_wide("Title é"), WS_OVERLAPPEDWINDOW, 10, 20, 300, 200, 0, 0, window_class.hInstance, 0);
+
+                if (test::expect(window != 0)) {
+                    u16[64] text;
+                    test::expect_equal(GetWindowTextLengthW(window), 7);
+                    test::expect_equal(GetWindowTextW(window, text, 64), 7);
+                    test::expect_equal(from_wide(ptr(text)), "Title é");
+                    test::expect_equal(GetClassNameW(window, text, 64), 17);
+                    test::expect_equal(IsWindowVisible(window), 0);
+
+                    RECT rect;
+                    test::expect(GetWindowRect(window, rect) != 0);
+                    test::expect_equal(rect.right - rect.left, 300);
+                    test::expect_equal(rect.bottom - rect.top, 200);
+
+                    SetWindowLongPtrW(window, GWLP_USERDATA, 42);
+                    test::expect_equal(GetWindowLongPtrW(window, GWLP_USERDATA), 42);
+
+                    u32 process;
+                    test::expect_equal(GetWindowThreadProcessId(window, process), GetCurrentThreadId());
+                    test::expect_equal(process, GetCurrentProcessId());
+
+                    MSG message;
+                    test::expect(PostMessageW(window, WM_APP + 1, 5, -6) != 0);
+                    test::expect(PeekMessageW(message, window, WM_APP, WM_APP + 1, PM_REMOVE) != 0);
+                    test::expect_equal(message.hwnd, window);
+                    test::expect_equal(message.message, WM_APP + 1);
+                    test::expect_equal(message.wParam, 5);
+                    test::expect_equal(message.lParam, -6);
+
+                    // what happens if the user closes the window
+                    SendMessageW(window, WM_CLOSE, 0, 0);
+                    test::expect_equal(IsWindow(window), 0);
+                }
+
+                test::expect(UnregisterClassW(name, window_class.hInstance) != 0);
+            }
+
+            @test
+            func end_of_the_messages() {
+                MSG message;
+                PostQuitMessage(3);
+                test::expect_equal(GetMessageW(message, 0, 0, 0), 0);
+                test::expect_equal(message.message, WM_QUIT);
+                test::expect_equal(message.wParam, 3);
+            }
+
+            @test
+            func size_with_a_frame() {
+                RECT rect = { left = 0, top = 0, right = 300, bottom = 200 };
+                test::expect(AdjustWindowRectEx(rect, WS_OVERLAPPEDWINDOW, 0, 0) != 0);
+                test::expect(rect.top < 0 && rect.right - rect.left > 300);
+            }
+
+            @test
+            func screen() {
+                // a `POINT` is passed by value
+                u64 monitor = MonitorFromPoint({ x = 0, y = 0 }, MONITOR_DEFAULTTOPRIMARY);
+                MONITORINFO information;
+                information.cbSize = u32(sizeof(MONITORINFO));
+
+                if (test::expect(GetMonitorInfoW(monitor, information) != 0)) {
+                    test::expect_equal(information.dwFlags & MONITORINFOF_PRIMARY, MONITORINFOF_PRIMARY);
+                    test::expect_equal(information.rcMonitor.right, GetSystemMetrics(SM_CXSCREEN));
+                }
+            }
+
+            @test
+            func menus() {
+                u64 menu = CreatePopupMenu();
+                test::expect(AppendMenuW(menu, MF_STRING, 1, to_wide("Open")) != 0);
+                test::expect(AppendMenuW(menu, MF_SEPARATOR, 0, null) != 0);
+                test::expect_equal(GetMenuItemCount(menu), 2);
+                test::expect(DestroyMenu(menu) != 0);
+            }
+        }
+    }
+}

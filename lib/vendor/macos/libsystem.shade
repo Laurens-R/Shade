@@ -1,0 +1,1146 @@
+/*
+    Bindings for `libSystem` on macOS: files, processes, memory, threads, time and the network.
+
+    - Everything has its name in C. Only a struct with the same name as a function gets `_t` after it, such as `stat_t` for `stat`.
+    - What also exists on Windows, such as `malloc` and `errno`, is in `vendor/c/cstd.shade`.
+    - A `long` is an `i64`, because that is its size on macOS.
+    - A `void *` parameter is a `ptr u8`. Pass `ptr(items)` for an array of any type. This is also the way to pass a struct
+      to a parameter with another type, such as a `sockaddr_in` for a `ptr sockaddr`:
+
+          sockaddr_in[1] address;
+          bind(descriptor, ptr(address), u32(sizeof(sockaddr_in)));
+
+    - An address of which C does not tell what is in it, such as the handle of a library, is a `u64`. It is 0 if C gives null.
+    - Functions that need the address of a function, such as `pthread_create` and `qsort`, cannot be declared in Shade yet.
+*/
+module vendor {
+    module macos {
+        // Errors that have another number on Windows. The others and `errno_address` are in `cstd.shade`.
+        const i32 EAGAIN = 35;
+        const i32 EINPROGRESS = 36;
+        const i32 EADDRINUSE = 48;
+        const i32 EADDRNOTAVAIL = 49;
+        const i32 ECONNRESET = 54;
+        const i32 ENOTCONN = 57;
+        const i32 ETIMEDOUT = 60;
+        const i32 ECONNREFUSED = 61;
+
+        /*
+            Files
+        */
+
+        const i32 STDIN_FILENO = 0;
+        const i32 STDOUT_FILENO = 1;
+        const i32 STDERR_FILENO = 2;
+
+        const i32 O_RDONLY = 0x0000;
+        const i32 O_WRONLY = 0x0001;
+        const i32 O_RDWR = 0x0002;
+        const i32 O_NONBLOCK = 0x0004;
+        const i32 O_APPEND = 0x0008;
+        const i32 O_SHLOCK = 0x0010;
+        const i32 O_EXLOCK = 0x0020;
+        const i32 O_NOFOLLOW = 0x0100;
+        const i32 O_CREAT = 0x0200;
+        const i32 O_TRUNC = 0x0400;
+        const i32 O_EXCL = 0x0800;
+        const i32 O_EVTONLY = 0x8000;
+        const i32 O_DIRECTORY = 0x100000;
+        const i32 O_SYMLINK = 0x200000;
+        const i32 O_CLOEXEC = 0x1000000;
+
+        // The type of a file is `st_mode & S_IFMT`.
+        const u16 S_IFMT = 0xF000;
+        const u16 S_IFIFO = 0x1000;
+        const u16 S_IFCHR = 0x2000;
+        const u16 S_IFDIR = 0x4000;
+        const u16 S_IFBLK = 0x6000;
+        const u16 S_IFREG = 0x8000;
+        const u16 S_IFLNK = 0xA000;
+        const u16 S_IFSOCK = 0xC000;
+
+        const u16 S_IRWXU = 0x1C0;
+        const u16 S_IRUSR = 0x100;
+        const u16 S_IWUSR = 0x080;
+        const u16 S_IXUSR = 0x040;
+        const u16 S_IRWXG = 0x038;
+        const u16 S_IRGRP = 0x020;
+        const u16 S_IWGRP = 0x010;
+        const u16 S_IXGRP = 0x008;
+        const u16 S_IRWXO = 0x007;
+        const u16 S_IROTH = 0x004;
+        const u16 S_IWOTH = 0x002;
+        const u16 S_IXOTH = 0x001;
+
+        const i32 F_OK = 0;
+        const i32 X_OK = 1;
+        const i32 W_OK = 2;
+        const i32 R_OK = 4;
+
+        const i32 F_DUPFD = 0;
+        const i32 F_GETFD = 1;
+        const i32 F_SETFD = 2;
+        const i32 F_GETFL = 3;
+        const i32 F_SETFL = 4;
+        const i32 F_NOCACHE = 48;
+        const i32 F_GETPATH = 50;
+        const i32 F_FULLFSYNC = 51;
+        const i32 F_DUPFD_CLOEXEC = 67;
+        const i32 FD_CLOEXEC = 1;
+
+        const i32 LOCK_SH = 1;
+        const i32 LOCK_EX = 2;
+        const i32 LOCK_NB = 4;
+        const i32 LOCK_UN = 8;
+
+        const u64 PATH_MAX = 1024;
+
+        struct timespec {
+            i64 tv_sec;
+            i64 tv_nsec;
+        }
+
+        struct stat_t {
+            i32 st_dev;
+            u16 st_mode;
+            u16 st_nlink;
+            u64 st_ino;
+            u32 st_uid;
+            u32 st_gid;
+            i32 st_rdev;
+            timespec st_atimespec;
+            timespec st_mtimespec;
+            timespec st_ctimespec;
+            timespec st_birthtimespec;
+            i64 st_size;
+            i64 st_blocks;
+            i32 st_blksize;
+            u32 st_flags;
+            u32 st_gen;
+            private i32 st_lspare;
+            private i64[2] st_qspare;
+        }
+
+        // With `O_CREAT`, the rights of the new file follow as an argument, such as `S_IRUSR | S_IWUSR`.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func open(string path, i32 flags, ...) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func close(i32 descriptor) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func read(i32 descriptor, ptr u8 destination, u64 size) -> i64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func write(i32 descriptor, const ptr u8 source, u64 size) -> i64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pread(i32 descriptor, ptr u8 destination, u64 size, i64 offset) -> i64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pwrite(i32 descriptor, const ptr u8 source, u64 size, i64 offset) -> i64;
+
+        // The origin is `SEEK_SET`, `SEEK_CUR` or `SEEK_END` of `cstd.shade`.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func lseek(i32 descriptor, i64 offset, i32 origin) -> i64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func truncate(string path, i64 size) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func ftruncate(i32 descriptor, i64 size) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func fsync(i32 descriptor) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func dup(i32 descriptor) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func dup2(i32 descriptor, i32 new_descriptor) -> i32;
+
+        // Stores two descriptors: the first one is for reading, and the second one for writing.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pipe(i32[] descriptors) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func fcntl(i32 descriptor, i32 command, ...) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func flock(i32 descriptor, i32 operation) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func stat(string path, ptr stat_t result) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func lstat(string path, ptr stat_t result) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func fstat(i32 descriptor, ptr stat_t result) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func access(string path, i32 mode) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func chmod(string path, u16 mode) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func fchmod(i32 descriptor, u16 mode) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func chown(string path, u32 user, u32 group) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func umask(u16 mask) -> u16;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func link(string path, string new_path) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func symlink(string target, string path) -> i32;
+
+        // Does not write a null character after the path.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func readlink(string path, u8[] destination, u64 size) -> i64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func unlink(string path) -> i32;
+
+        // The path must end with `XXXXXX`, which is replaced in the array.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func mkstemp(u8[] path) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func mkdtemp(u8[] path) -> ptr u8;
+
+        const u32 COPYFILE_ACL = 0x1;
+        const u32 COPYFILE_STAT = 0x2;
+        const u32 COPYFILE_XATTR = 0x4;
+        const u32 COPYFILE_DATA = 0x8;
+        const u32 COPYFILE_ALL = 0xF;
+        const u32 COPYFILE_EXCL = 0x20000;
+        const u32 COPYFILE_MOVE = 0x100000;
+        const u32 COPYFILE_UNLINK = 0x200000;
+
+        // The state can be 0.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func copyfile(string path, string new_path, u64 state, u32 flags) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func clonefile(string path, string new_path, u32 flags) -> i32;
+
+        /*
+            Folders
+        */
+
+        // Only used through a `ptr`, because C does not tell what is in it.
+        struct DIR { }
+
+        const u8 DT_UNKNOWN = 0;
+        const u8 DT_FIFO = 1;
+        const u8 DT_CHR = 2;
+        const u8 DT_DIR = 4;
+        const u8 DT_BLK = 6;
+        const u8 DT_REG = 8;
+        const u8 DT_LNK = 10;
+        const u8 DT_SOCK = 12;
+
+        // `readdir` only gives the part of `d_name` that is used, so do not copy the value at its address.
+        struct dirent {
+            u64 d_ino;
+            u64 d_seekoff;
+            u16 d_reclen;
+            u16 d_namlen;
+            u8 d_type;
+            u8[1024] d_name;
+        }
+
+        struct statfs_t {
+            u32 f_bsize;
+            i32 f_iosize;
+            u64 f_blocks;
+            u64 f_bfree;
+            u64 f_bavail;
+            u64 f_files;
+            u64 f_ffree;
+            i32[2] f_fsid;
+            u32 f_owner;
+            u32 f_type;
+            u32 f_flags;
+            u32 f_fssubtype;
+            u8[16] f_fstypename;
+            u8[1024] f_mntonname;
+            u8[1024] f_mntfromname;
+            u32 f_flags_ext;
+            private u32[7] f_reserved;
+        }
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func opendir(string path) -> ptr DIR;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func readdir(ptr DIR directory) -> ptr dirent;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func rewinddir(ptr DIR directory);
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func closedir(ptr DIR directory) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func mkdir(string path, u16 mode) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func rmdir(string path) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func chdir(string path) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getcwd(u8[] destination, u64 size) -> ptr u8;
+
+        // The array needs room for `PATH_MAX` bytes.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func realpath(string path, u8[] destination) -> ptr u8;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func statfs(string path, ptr statfs_t result) -> i32;
+
+        /*
+            Terminal
+        */
+
+        const u64 BRKINT = 0x2;
+        const u64 INPCK = 0x10;
+        const u64 ISTRIP = 0x20;
+        const u64 ICRNL = 0x100;
+        const u64 IXON = 0x200;
+        const u64 OPOST = 0x1;
+        const u64 ECHO = 0x8;
+        const u64 ISIG = 0x80;
+        const u64 ICANON = 0x100;
+        const u64 IEXTEN = 0x400;
+
+        // Places in `c_cc`.
+        const i32 VMIN = 16;
+        const i32 VTIME = 17;
+
+        const i32 TCSANOW = 0;
+        const i32 TCSADRAIN = 1;
+        const i32 TCSAFLUSH = 2;
+
+        const u64 TIOCGWINSZ = 0x40087468;
+
+        struct termios {
+            u64 c_iflag;
+            u64 c_oflag;
+            u64 c_cflag;
+            u64 c_lflag;
+            u8[20] c_cc;
+            u64 c_ispeed;
+            u64 c_ospeed;
+        }
+
+        // The argument for `TIOCGWINSZ` is a variable with the type `ptr winsize`.
+        struct winsize {
+            u16 ws_row;
+            u16 ws_col;
+            u16 ws_xpixel;
+            u16 ws_ypixel;
+        }
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func isatty(i32 descriptor) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func ttyname(i32 descriptor) -> ptr u8;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func tcgetattr(i32 descriptor, ptr termios result) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func tcsetattr(i32 descriptor, i32 actions, const ptr termios settings) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func cfmakeraw(ptr termios settings);
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func ioctl(i32 descriptor, u64 request, ...) -> i32;
+
+        /*
+            Processes
+        */
+
+        const i32 WNOHANG = 1;
+        const i32 WUNTRACED = 2;
+
+        const i32 SIGHUP = 1;
+        const i32 SIGINT = 2;
+        const i32 SIGQUIT = 3;
+        const i32 SIGILL = 4;
+        const i32 SIGTRAP = 5;
+        const i32 SIGABRT = 6;
+        const i32 SIGFPE = 8;
+        const i32 SIGKILL = 9;
+        const i32 SIGBUS = 10;
+        const i32 SIGSEGV = 11;
+        const i32 SIGPIPE = 13;
+        const i32 SIGALRM = 14;
+        const i32 SIGTERM = 15;
+        const i32 SIGSTOP = 17;
+        const i32 SIGTSTP = 18;
+        const i32 SIGCONT = 19;
+        const i32 SIGCHLD = 20;
+        const i32 SIGWINCH = 28;
+        const i32 SIGUSR1 = 30;
+        const i32 SIGUSR2 = 31;
+
+        const u64 SIG_DFL = 0;
+        const u64 SIG_IGN = 1;
+        const u64 SIG_ERR = 0xFFFFFFFFFFFFFFFF;
+
+        const i16 POSIX_SPAWN_SETPGROUP = 0x0002;
+        const i16 POSIX_SPAWN_SETSIGDEF = 0x0004;
+        const i16 POSIX_SPAWN_SETSIGMASK = 0x0008;
+        const i16 POSIX_SPAWN_SETEXEC = 0x0040;
+        const i16 POSIX_SPAWN_START_SUSPENDED = 0x0080;
+        const i16 POSIX_SPAWN_SETSID = 0x0400;
+        const i16 POSIX_SPAWN_CLOEXEC_DEFAULT = 0x4000;
+
+        const i32 RUSAGE_SELF = 0;
+        const i32 RUSAGE_CHILDREN = -1;
+
+        const i32 RLIMIT_STACK = 3;
+        const i32 RLIMIT_CORE = 4;
+        const i32 RLIMIT_AS = 5;
+        const i32 RLIMIT_NOFILE = 8;
+
+        struct timeval {
+            i64 tv_sec;
+            i32 tv_usec;
+        }
+
+        struct rusage {
+            timeval ru_utime;
+            timeval ru_stime;
+            i64 ru_maxrss;
+            i64 ru_ixrss;
+            i64 ru_idrss;
+            i64 ru_isrss;
+            i64 ru_minflt;
+            i64 ru_majflt;
+            i64 ru_nswap;
+            i64 ru_inblock;
+            i64 ru_oublock;
+            i64 ru_msgsnd;
+            i64 ru_msgrcv;
+            i64 ru_nsignals;
+            i64 ru_nvcsw;
+            i64 ru_nivcsw;
+        }
+
+        struct rlimit {
+            u64 rlim_cur;
+            u64 rlim_max;
+        }
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getpid() -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getppid() -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func fork() -> i32;
+
+        // The list of arguments starts with the name of the program, and ends with a null.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func execv(string path, const ptr ptr u8 arguments) -> i32;
+
+        // Also searches the folders in `PATH`.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func execvp(string file, const ptr ptr u8 arguments) -> i32;
+
+        // Gives the error itself, and does not store it in `errno`. This is true for all functions that start with `posix_spawn`.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func posix_spawn(ptr i32 process, string path, const ptr u64 actions, const ptr u64 attributes, const ptr ptr u8 arguments, const ptr ptr u8 environment) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func posix_spawnp(ptr i32 process, string file, const ptr u64 actions, const ptr u64 attributes, const ptr ptr u8 arguments, const ptr ptr u8 environment) -> i32;
+
+        // The actions and attributes are each a `u64` of the caller.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func posix_spawn_file_actions_init(ptr u64 actions) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func posix_spawn_file_actions_destroy(ptr u64 actions) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func posix_spawn_file_actions_addclose(ptr u64 actions, i32 descriptor) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func posix_spawn_file_actions_adddup2(ptr u64 actions, i32 descriptor, i32 new_descriptor) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func posix_spawn_file_actions_addopen(ptr u64 actions, i32 descriptor, string path, i32 flags, u16 mode) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func posix_spawnattr_init(ptr u64 attributes) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func posix_spawnattr_destroy(ptr u64 attributes) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func posix_spawnattr_setflags(ptr u64 attributes, i16 flags) -> i32;
+
+        // If `status & 127` is 0, the process ended by itself with the exit code `(status >> 8) & 255`. Otherwise, it is the signal that ended it.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func waitpid(i32 process, ptr i32 status, i32 options) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func kill(i32 process, i32 signal_number) -> i32;
+
+        // Only `SIG_DFL` and `SIG_IGN` are possible as the handler. Use `EVFILT_SIGNAL` of `kevent` to receive a signal.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func signal(i32 signal_number, u64 handler) -> u64;
+
+        // Ends the process directly, without the functions of `atexit`.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func _exit(i32 status);
+
+        // The list of `name=value` is the value at the result: `_NSGetEnviron()[0]`.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func _NSGetEnviron() -> ptr ptr ptr u8;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func _NSGetExecutablePath(u8[] destination, ptr u32 size) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func setenv(string name, string value, i32 overwrite) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func unsetenv(string name) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getrusage(i32 who, ptr rusage result) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getrlimit(i32 resource, ptr rlimit result) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func setrlimit(i32 resource, const ptr rlimit limit) -> i32;
+
+        /*
+            User and system
+        */
+
+        const i32 _SC_OPEN_MAX = 5;
+        const i32 _SC_PAGESIZE = 29;
+        const i32 _SC_NPROCESSORS_CONF = 57;
+        const i32 _SC_NPROCESSORS_ONLN = 58;
+        const i32 _SC_PHYS_PAGES = 200;
+
+        struct passwd {
+            ptr u8 pw_name;
+            ptr u8 pw_passwd;
+            u32 pw_uid;
+            u32 pw_gid;
+            i64 pw_change;
+            ptr u8 pw_class;
+            ptr u8 pw_gecos;
+            ptr u8 pw_dir;
+            ptr u8 pw_shell;
+            i64 pw_expire;
+        }
+
+        struct utsname {
+            u8[256] sysname;
+            u8[256] nodename;
+            u8[256] release;
+            u8[256] version;
+            u8[256] machine;
+        }
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getuid() -> u32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func geteuid() -> u32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getgid() -> u32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getegid() -> u32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getpwuid(u32 user) -> ptr passwd;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getpwnam(string name) -> ptr passwd;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func gethostname(u8[] destination, u64 size) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func uname(ptr utsname result) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func sysconf(i32 name) -> i64;
+
+        // `value` can be null to ask only for the size. `new_value` is null if nothing must change.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func sysctlbyname(string name, ptr u8 value, ptr u64 size, const ptr u8 new_value, u64 new_size) -> i32;
+
+        /*
+            Memory
+
+            An address of new memory is a `u64`, as it is for `malloc`.
+        */
+
+        const i32 PROT_NONE = 0;
+        const i32 PROT_READ = 1;
+        const i32 PROT_WRITE = 2;
+        const i32 PROT_EXEC = 4;
+
+        const i32 MAP_SHARED = 0x0001;
+        const i32 MAP_PRIVATE = 0x0002;
+        const i32 MAP_FIXED = 0x0010;
+        const i32 MAP_JIT = 0x0800;
+        const i32 MAP_ANON = 0x1000;
+        const u64 MAP_FAILED = 0xFFFFFFFFFFFFFFFF;
+
+        const i32 MS_ASYNC = 0x0001;
+        const i32 MS_INVALIDATE = 0x0002;
+        const i32 MS_SYNC = 0x0010;
+
+        const i32 MADV_NORMAL = 0;
+        const i32 MADV_RANDOM = 1;
+        const i32 MADV_SEQUENTIAL = 2;
+        const i32 MADV_WILLNEED = 3;
+        const i32 MADV_DONTNEED = 4;
+        const i32 MADV_FREE = 5;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func mmap(u64 address, u64 size, i32 protection, i32 flags, i32 descriptor, i64 offset) -> u64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func munmap(u64 address, u64 size) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func mprotect(u64 address, u64 size, i32 protection) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func msync(u64 address, u64 size, i32 flags) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func madvise(u64 address, u64 size, i32 advice) -> i32;
+
+        // With `O_CREAT`, the rights follow as an argument.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func shm_open(string name, i32 flags, ...) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func shm_unlink(string name) -> i32;
+
+        /*
+            Libraries
+        */
+
+        const i32 RTLD_LAZY = 0x1;
+        const i32 RTLD_NOW = 0x2;
+        const i32 RTLD_LOCAL = 0x4;
+        const i32 RTLD_GLOBAL = 0x8;
+        const i32 RTLD_NOLOAD = 0x10;
+        const u64 RTLD_DEFAULT = 0xFFFFFFFFFFFFFFFE;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func dlopen(string path, i32 mode) -> u64;
+
+        // Shade cannot call the address, but C can.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func dlsym(u64 library, string name) -> u64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func dlclose(u64 library) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func dlerror() -> ptr u8;
+
+        /*
+            Time
+        */
+
+        const i32 CLOCK_REALTIME = 0;
+        const i32 CLOCK_MONOTONIC_RAW = 4;
+        const i32 CLOCK_MONOTONIC = 6;
+        const i32 CLOCK_UPTIME_RAW = 8;
+        const i32 CLOCK_PROCESS_CPUTIME_ID = 12;
+        const i32 CLOCK_THREAD_CPUTIME_ID = 16;
+
+        // A time of `mach_absolute_time` is `numer / denom` nanoseconds.
+        struct mach_timebase_info_data_t {
+            u32 numer;
+            u32 denom;
+        }
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func clock_gettime(i32 clock, ptr timespec result) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func clock_getres(i32 clock, ptr timespec result) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func clock_gettime_nsec_np(i32 clock) -> u64;
+
+        // The time zone is no longer used, so pass null.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func gettimeofday(ptr timeval result, ptr u8 time_zone) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func nanosleep(const ptr timespec duration, ptr timespec remaining) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func usleep(u32 microseconds) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func sleep(u32 seconds) -> u32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func mach_absolute_time() -> u64;
+
+        // Also counts the time in which the computer sleeps.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func mach_continuous_time() -> u64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func mach_timebase_info(ptr mach_timebase_info_data_t result) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func mach_wait_until(u64 deadline) -> i32;
+
+        /*
+            Threads
+
+            The address of a lock must stay the same as long as it is used, so never copy or move one.
+            Every function that starts with `pthread` gives the error itself, and does not store it in `errno`.
+        */
+
+        struct pthread_mutex_t {
+            private i64[8] opaque;
+        }
+
+        struct pthread_cond_t {
+            private i64[6] opaque;
+        }
+
+        struct pthread_rwlock_t {
+            private i64[25] opaque;
+        }
+
+        // Its zero value is a lock that is free.
+        struct os_unfair_lock {
+            private u32 opaque;
+        }
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_self() -> u64;
+
+        // The thread 0 is the current one.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_threadid_np(u64 thread, ptr u64 result) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_main_np() -> i32;
+
+        // Only for the current thread.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_setname_np(string name) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_getname_np(u64 thread, u8[] destination, u64 size) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func sched_yield() -> i32;
+
+        // The attributes can be null.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_mutex_init(ptr pthread_mutex_t mutex, const ptr u8 attributes) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_mutex_destroy(ptr pthread_mutex_t mutex) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_mutex_lock(ptr pthread_mutex_t mutex) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_mutex_trylock(ptr pthread_mutex_t mutex) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_mutex_unlock(ptr pthread_mutex_t mutex) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_cond_init(ptr pthread_cond_t condition, const ptr u8 attributes) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_cond_destroy(ptr pthread_cond_t condition) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_cond_wait(ptr pthread_cond_t condition, ptr pthread_mutex_t mutex) -> i32;
+
+        // The moment is one of `CLOCK_REALTIME`, and not a duration.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_cond_timedwait(ptr pthread_cond_t condition, ptr pthread_mutex_t mutex, const ptr timespec moment) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_cond_signal(ptr pthread_cond_t condition) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_cond_broadcast(ptr pthread_cond_t condition) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_rwlock_init(ptr pthread_rwlock_t lock, const ptr u8 attributes) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_rwlock_destroy(ptr pthread_rwlock_t lock) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_rwlock_rdlock(ptr pthread_rwlock_t lock) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_rwlock_wrlock(ptr pthread_rwlock_t lock) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_rwlock_trywrlock(ptr pthread_rwlock_t lock) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func pthread_rwlock_unlock(ptr pthread_rwlock_t lock) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func os_unfair_lock_lock(ptr os_unfair_lock lock);
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func os_unfair_lock_trylock(ptr os_unfair_lock lock) -> bool;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func os_unfair_lock_unlock(ptr os_unfair_lock lock);
+
+        // A semaphore with a name, for several processes.
+        const u64 SEM_FAILED = 0xFFFFFFFFFFFFFFFF;
+
+        // With `O_CREAT`, the rights and the first value follow as arguments.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func sem_open(string name, i32 flags, ...) -> u64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func sem_wait(u64 semaphore) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func sem_trywait(u64 semaphore) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func sem_post(u64 semaphore) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func sem_close(u64 semaphore) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func sem_unlink(string name) -> i32;
+
+        const u64 DISPATCH_TIME_NOW = 0;
+        const u64 DISPATCH_TIME_FOREVER = 0xFFFFFFFFFFFFFFFF;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func dispatch_semaphore_create(i64 value) -> u64;
+
+        // Gives 0, or another value if the time has passed.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func dispatch_semaphore_wait(u64 semaphore, u64 time) -> i64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func dispatch_semaphore_signal(u64 semaphore) -> i64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func dispatch_time(u64 time, i64 nanoseconds) -> u64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func dispatch_release(u64 object);
+
+        /*
+            Waiting for events
+        */
+
+        const i16 POLLIN = 0x0001;
+        const i16 POLLPRI = 0x0002;
+        const i16 POLLOUT = 0x0004;
+        const i16 POLLERR = 0x0008;
+        const i16 POLLHUP = 0x0010;
+        const i16 POLLNVAL = 0x0020;
+
+        const i16 EVFILT_READ = -1;
+        const i16 EVFILT_WRITE = -2;
+        const i16 EVFILT_VNODE = -4;
+        const i16 EVFILT_PROC = -5;
+        const i16 EVFILT_SIGNAL = -6;
+        const i16 EVFILT_TIMER = -7;
+        const i16 EVFILT_USER = -10;
+
+        const u16 EV_ADD = 0x0001;
+        const u16 EV_DELETE = 0x0002;
+        const u16 EV_ENABLE = 0x0004;
+        const u16 EV_DISABLE = 0x0008;
+        const u16 EV_ONESHOT = 0x0010;
+        const u16 EV_CLEAR = 0x0020;
+        const u16 EV_ERROR = 0x4000;
+        const u16 EV_EOF = 0x8000;
+
+        const u32 NOTE_DELETE = 0x00000001;
+        const u32 NOTE_WRITE = 0x00000002;
+        const u32 NOTE_EXTEND = 0x00000004;
+        const u32 NOTE_ATTRIB = 0x00000008;
+        const u32 NOTE_RENAME = 0x00000020;
+        const u32 NOTE_EXIT = 0x80000000;
+        const u32 NOTE_SECONDS = 0x00000001;
+        const u32 NOTE_USECONDS = 0x00000002;
+        const u32 NOTE_NSECONDS = 0x00000004;
+        const u32 NOTE_TRIGGER = 0x01000000;
+
+        struct pollfd {
+            i32 fd;
+            i16 events;
+            i16 revents;
+        }
+
+        struct kevent_t {
+            u64 ident;
+            i16 filter;
+            u16 flags;
+            u32 fflags;
+            i64 data;
+            u64 udata;
+        }
+
+        // A negative time in milliseconds waits without an end.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func poll(pollfd[] descriptors, u32 count, i32 timeout) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func kqueue() -> i32;
+
+        // The timeout can be null, to wait without an end.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func kevent(i32 queue, const kevent_t[] changes, i32 change_count, kevent_t[] events, i32 event_count, const ptr timespec timeout) -> i32;
+
+        /*
+            Network
+
+            Ports and addresses are in the order of the network. Use `htons` and `htonl`.
+        */
+
+        const i32 AF_UNSPEC = 0;
+        const i32 AF_UNIX = 1;
+        const i32 AF_INET = 2;
+        const i32 AF_INET6 = 30;
+
+        const i32 SOCK_STREAM = 1;
+        const i32 SOCK_DGRAM = 2;
+
+        const i32 IPPROTO_IP = 0;
+        const i32 IPPROTO_TCP = 6;
+        const i32 IPPROTO_UDP = 17;
+        const i32 IPPROTO_IPV6 = 41;
+
+        const u32 INADDR_ANY = 0x00000000;
+        const u32 INADDR_LOOPBACK = 0x7F000001;
+        const u32 INADDR_BROADCAST = 0xFFFFFFFF;
+
+        const i32 SOL_SOCKET = 0xFFFF;
+        const i32 SO_REUSEADDR = 0x0004;
+        const i32 SO_KEEPALIVE = 0x0008;
+        const i32 SO_BROADCAST = 0x0020;
+        const i32 SO_REUSEPORT = 0x0200;
+        const i32 SO_SNDBUF = 0x1001;
+        const i32 SO_RCVBUF = 0x1002;
+        const i32 SO_SNDTIMEO = 0x1005;
+        const i32 SO_RCVTIMEO = 0x1006;
+        const i32 SO_ERROR = 0x1007;
+        const i32 SO_NOSIGPIPE = 0x1022;
+        const i32 TCP_NODELAY = 1;
+        const i32 IPV6_V6ONLY = 27;
+
+        const i32 SOMAXCONN = 128;
+
+        const i32 MSG_OOB = 0x01;
+        const i32 MSG_PEEK = 0x02;
+        const i32 MSG_WAITALL = 0x40;
+        const i32 MSG_DONTWAIT = 0x80;
+
+        const i32 SHUT_RD = 0;
+        const i32 SHUT_WR = 1;
+        const i32 SHUT_RDWR = 2;
+
+        const i32 AI_PASSIVE = 0x0001;
+        const i32 AI_CANONNAME = 0x0002;
+        const i32 AI_NUMERICHOST = 0x0004;
+        const i32 AI_NUMERICSERV = 0x1000;
+
+        const i32 NI_NUMERICHOST = 0x0002;
+        const i32 NI_NUMERICSERV = 0x0008;
+
+        struct sockaddr {
+            u8 sa_len;
+            u8 sa_family;
+            u8[14] sa_data;
+        }
+
+        struct sockaddr_in {
+            u8 sin_len;
+            u8 sin_family;
+            u16 sin_port;
+            u32 sin_addr;
+            private u8[8] sin_zero;
+        }
+
+        struct sockaddr_in6 {
+            u8 sin6_len;
+            u8 sin6_family;
+            u16 sin6_port;
+            u32 sin6_flowinfo;
+            u8[16] sin6_addr;
+            u32 sin6_scope_id;
+        }
+
+        struct sockaddr_un {
+            u8 sun_len;
+            u8 sun_family;
+            u8[104] sun_path;
+        }
+
+        // Large enough for every kind of address.
+        struct sockaddr_storage {
+            u8 ss_len;
+            u8 ss_family;
+            private u8[6] ss_pad1;
+            private i64[15] ss_pad2;
+        }
+
+        struct addrinfo {
+            i32 ai_flags;
+            i32 ai_family;
+            i32 ai_socktype;
+            i32 ai_protocol;
+            u32 ai_addrlen;
+            ptr u8 ai_canonname;
+            ptr sockaddr ai_addr;
+            ptr addrinfo ai_next;
+        }
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func htons(u16 value) -> u16;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func htonl(u32 value) -> u32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func ntohs(u16 value) -> u16;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func ntohl(u32 value) -> u32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func socket(i32 family, i32 kind, i32 protocol) -> i32;
+
+        // Stores two sockets that are connected to each other.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func socketpair(i32 family, i32 kind, i32 protocol, i32[] descriptors) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func bind(i32 descriptor, const ptr sockaddr address, u32 size) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func listen(i32 descriptor, i32 queue_length) -> i32;
+
+        // The address and its size can both be null.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func accept(i32 descriptor, ptr sockaddr address, ptr u32 size) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func connect(i32 descriptor, const ptr sockaddr address, u32 size) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func shutdown(i32 descriptor, i32 direction) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func send(i32 descriptor, const ptr u8 source, u64 size, i32 flags) -> i64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func recv(i32 descriptor, ptr u8 destination, u64 size, i32 flags) -> i64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func sendto(i32 descriptor, const ptr u8 source, u64 size, i32 flags, const ptr sockaddr address, u32 address_size) -> i64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func recvfrom(i32 descriptor, ptr u8 destination, u64 size, i32 flags, ptr sockaddr address, ptr u32 address_size) -> i64;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getsockname(i32 descriptor, ptr sockaddr address, ptr u32 size) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getpeername(i32 descriptor, ptr sockaddr address, ptr u32 size) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func setsockopt(i32 descriptor, i32 level, i32 option, const ptr u8 value, u32 size) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getsockopt(i32 descriptor, i32 level, i32 option, ptr u8 value, ptr u32 size) -> i32;
+
+        // Gives an error for `gai_strerror`, and not one of `errno`. Release the list with `freeaddrinfo`.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getaddrinfo(string host, string service, const ptr addrinfo hints, ptr ptr addrinfo result) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func freeaddrinfo(ptr addrinfo list);
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func gai_strerror(i32 error) -> const ptr u8;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getnameinfo(const ptr sockaddr address, u32 address_size, u8[] host, u32 host_size, u8[] service, u32 service_size, i32 flags) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func inet_pton(i32 family, string text, ptr u8 address) -> i32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func inet_ntop(i32 family, const ptr u8 address, u8[] destination, u32 size) -> const ptr u8;
+
+        /*
+            Random values
+        */
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func arc4random() -> u32;
+
+        // Gives a value that is less than the limit.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func arc4random_uniform(u32 limit) -> u32;
+
+        @external_c(library = "libSystem", platform = "macos")
+        ref func arc4random_buf(ptr u8 destination, u64 size);
+
+        // At most 256 bytes.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func getentropy(ptr u8 destination, u64 size) -> i32;
+
+        // The array needs room for 16 bytes.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func uuid_generate_random(u8[] result);
+
+        // Gives 0 if the text is a UUID.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func uuid_parse(string text, u8[] result) -> i32;
+
+        // The array for the text needs room for 37 bytes.
+        @external_c(library = "libSystem", platform = "macos")
+        ref func uuid_unparse_lower(const u8[] uuid, u8[] text);
+    }
+}

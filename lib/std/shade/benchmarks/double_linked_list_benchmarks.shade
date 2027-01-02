@@ -1,0 +1,251 @@
+import "$lib/std/benchmark.shade";
+import "$lib/std/list.shade";
+import "../double_linked_list.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module collections {
+        module double_linked_list_benchmarks {
+            // The last size of the numbers, 32 MB, does not fit in the cache of most processors.
+            private const u64[4] number_sizes = { 10, 1000, 100000, 1000000 };
+            private const u64[3] text_sizes = { 10, 1000, 100000 };
+
+            // The other way to make a linked list, which `double_linked_list` is compared with: each node has its own memory.
+            private struct allocated_node {
+                u64 value;
+                ref allocated_node previous;
+                owned ref allocated_node next;
+            }
+
+            private struct allocated_list {
+                owned ref allocated_node first;
+                ref allocated_node last;
+
+                func add_last(const u64 value) {
+                    owned ref allocated_node node := new allocated_node();
+                    ref allocated_node added := node;
+                    added.value = value;
+                    added.previous := last;
+
+                    if (last :== null) {
+                        first <- node;
+                    } else {
+                        last.next <- node;
+                    }
+
+                    last := added;
+                }
+            }
+
+            private func create_allocated(const u64 count) -> allocated_list {
+                allocated_list numbers;
+
+                for (u64 number = 0; number < count; ++number) {
+                    numbers.add_last(number);
+                }
+
+                return numbers;
+            }
+
+            private func create_list(const u64 count) -> list<u64> {
+                list<u64> numbers = list<u64>();
+
+                for (u64 number = 0; number < count; ++number) {
+                    numbers.add(number);
+                }
+
+                return numbers;
+            }
+
+            // The positions are 1 to `count`, in this order.
+            private func create_numbers(const u64 count) -> double_linked_list<u64> {
+                double_linked_list<u64> numbers = double_linked_list<u64>();
+
+                for (u64 number = 0; number < count; ++number) {
+                    numbers.add_last(number);
+                }
+
+                return numbers;
+            }
+
+            // Each number is after an arbitrary other one, so that the memory is not read in order.
+            private func create_scattered(const u64 count) -> double_linked_list<u64> {
+                double_linked_list<u64> numbers = double_linked_list<u64>();
+                numbers.add_last(0);
+
+                for (u64 number = 1; number < count; ++number) {
+                    numbers.insert_after((number * 0x9E3779B97F4A7C15 >> 32) % number + 1, number);
+                }
+
+                return numbers;
+            }
+
+            private func create_names(const u64 count) -> owned string[] {
+                owned string[] names := string[count];
+
+                for (u64 number = 0; number < count; ++number) {
+                    names[number] = "the name of " + number;
+                }
+
+                return names;
+            }
+
+            private func create_texts(const string[] names) -> double_linked_list<string> {
+                double_linked_list<string> texts = double_linked_list<string>();
+
+                foreach (const ref string name in names) {
+                    texts.add_last(name);
+                }
+
+                return texts;
+            }
+
+            func measure_reading() {
+                benchmark::start_table("Numbers, reading all of them: median time by number of elements", number_sizes);
+
+                benchmark::run_sizes("list, in order", number_sizes, (u64 count) -> benchmark::measurement {
+                    list<u64> numbers <- create_list(count);
+
+                    return benchmark::measure("list", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            benchmark::keep(numbers.get(index));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("one allocation for each node, in order", number_sizes, (u64 count) -> benchmark::measurement {
+                    allocated_list numbers <- create_allocated(count);
+
+                    return benchmark::measure("allocated", () {
+                        ref allocated_node node := numbers.first;
+
+                        while (node !== null) {
+                            benchmark::keep(node.value);
+                            node := node.next;
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("linked list, in order", number_sizes, (u64 count) -> benchmark::measurement {
+                    double_linked_list<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("in order", () {
+                        for (u64 position = numbers.get_first_position(); position != 0; position = numbers.get_next(position)) {
+                            benchmark::keep(numbers.get(position));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("linked list, backwards", number_sizes, (u64 count) -> benchmark::measurement {
+                    double_linked_list<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("backwards", () {
+                        for (u64 position = numbers.get_last_position(); position != 0; position = numbers.get_previous(position)) {
+                            benchmark::keep(numbers.get(position));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("linked list, scattered in memory", number_sizes, (u64 count) -> benchmark::measurement {
+                    double_linked_list<u64> numbers <- create_scattered(count);
+
+                    return benchmark::measure("scattered", () {
+                        for (u64 position = numbers.get_first_position(); position != 0; position = numbers.get_next(position)) {
+                            benchmark::keep(numbers.get(position));
+                        }
+                    }, count);
+                });
+            }
+
+            func measure_changing() {
+                benchmark::start_table("Numbers, adding and removing: median time by number of elements", number_sizes);
+
+                benchmark::run_sizes("list, add to a new one", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("list", () {
+                        list<u64> numbers <- create_list(count);
+                        benchmark::keep(numbers.get_size());
+                    }, count);
+                });
+
+                // with releasing them, as in the next row
+                benchmark::run_sizes("one allocation for each node, new", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("allocated", () {
+                        allocated_list numbers <- create_allocated(count);
+                        benchmark::keep(numbers.last.value);
+                    }, count);
+                });
+
+                benchmark::run_sizes("add_last to a new linked list", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("add_last", () {
+                        double_linked_list<u64> numbers <- create_numbers(count);
+                        benchmark::keep(numbers.get_size());
+                    }, count);
+                });
+
+                // together, because each run must find a list with the same size
+                benchmark::run_sizes("remove_first and add_last", number_sizes, (u64 count) -> benchmark::measurement {
+                    double_linked_list<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("remove and add", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers.remove_first();
+                            numbers.add_last(number);
+                        }
+                    }, count);
+                });
+
+                // after every element once
+                benchmark::run_sizes("insert_after and remove", number_sizes, (u64 count) -> benchmark::measurement {
+                    double_linked_list<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("insert and remove", () {
+                        for (u64 position = 1; position <= count; ++position) {
+                            numbers.remove(numbers.insert_after(position, position));
+                        }
+                    }, count);
+                });
+            }
+
+            func measure_texts() {
+                benchmark::start_table("Texts: median time by number of elements", text_sizes);
+
+                benchmark::run_sizes("in order", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+                    double_linked_list<string> texts <- create_texts(names);
+
+                    return benchmark::measure("in order", () {
+                        for (u64 position = texts.get_first_position(); position != 0; position = texts.get_next(position)) {
+                            benchmark::keep(texts.get(position));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("add_last to a new linked list", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+
+                    return benchmark::measure("add_last", () {
+                        double_linked_list<string> texts <- create_texts(names);
+                        benchmark::keep(texts.get_size());
+                    }, count);
+                });
+
+                benchmark::run_sizes("insert_after and remove", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+                    double_linked_list<string> texts <- create_texts(names);
+
+                    return benchmark::measure("insert and remove", () {
+                        for (u64 position = 1; position <= count; ++position) {
+                            texts.remove(texts.insert_after(position, names[position - 1]));
+                        }
+                    }, count);
+                });
+            }
+        }
+    }
+}
+
+func main() {
+    std::collections::double_linked_list_benchmarks::measure_reading();
+    std::collections::double_linked_list_benchmarks::measure_changing();
+    std::collections::double_linked_list_benchmarks::measure_texts();
+}

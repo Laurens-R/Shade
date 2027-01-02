@@ -1,0 +1,46 @@
+/*
+    Bindings for `ole32` on Windows: starting COM, its memory, and the numbers that it uses. The same rules hold as for `kernel32.shade`.
+
+    The methods of a COM object are addresses of functions, which Shade cannot call yet.
+*/
+module vendor {
+    module win32 {
+        const u32 COINIT_MULTITHREADED = 0x0;
+        const u32 COINIT_APARTMENTTHREADED = 0x2;
+        const u32 COINIT_DISABLE_OLE1DDE = 0x4;
+
+        // Every negative `HRESULT` is an error.
+        const i32 S_OK = 0;
+        const i32 S_FALSE = 1;
+
+        struct GUID {
+            u32 Data1;
+            u16 Data2;
+            u16 Data3;
+            u8[8] Data4;
+        }
+
+        // The first parameter must be 0.
+        @external_c(library = "ole32", platform = "windows")
+        ref func CoInitializeEx(u64 reserved, u32 flags) -> i32;
+
+        @external_c(library = "ole32", platform = "windows")
+        ref func CoUninitialize();
+
+        @external_c(library = "ole32", platform = "windows")
+        ref func CoTaskMemAlloc(u64 size) -> u64;
+
+        @external_c(library = "ole32", platform = "windows")
+        ref func CoTaskMemFree(u64 address);
+
+        @external_c(library = "ole32", platform = "windows")
+        ref func CoCreateGuid(ptr GUID result) -> i32;
+
+        // The array needs room for 39 characters. The text is between braces.
+        @external_c(library = "ole32", platform = "windows")
+        ref func StringFromGUID2(const ptr GUID guid, u16[] destination, i32 size) -> i32;
+
+        @external_c(library = "ole32", platform = "windows")
+        ref func CLSIDFromString(const u16[] text, ptr GUID result) -> i32;
+    }
+}

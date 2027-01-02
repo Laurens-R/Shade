@@ -1,0 +1,185 @@
+import "$lib/std/testing.shade";
+import "../../c/cstd.shade";
+import "../appkit.shade";
+import "../libobjc.shade";
+import "../libsystem.shade";
+
+module vendor {
+    module macos {
+        module libobjc_tests {
+            private u64 foundation = dlopen(FOUNDATION_PATH, RTLD_LAZY);
+            private u64 pool = objc_autoreleasePoolPush();
+
+            private func select(string name) -> u64 {
+                return sel_registerName(name);
+            }
+
+            private func make_text(string text) -> u64 {
+                return objc_msgSend_with_text(objc_getClass("NSString"), select("stringWithUTF8String:"), text);
+            }
+
+            private func read_text(u64 text) -> string {
+                return string(objc_msgSend_text(text, select("UTF8String")));
+            }
+
+            // A wrong name would otherwise only be noticed when a program calls the function.
+            @test
+            func every_function_exists() {
+                owned string[] names := {
+                    "objc_getClass", "objc_getMetaClass", "objc_getProtocol", "class_getName", "class_getSuperclass", "class_isMetaClass", "class_getInstanceSize",
+                    "class_respondsToSelector", "class_conformsToProtocol", "class_getInstanceMethod", "class_getClassMethod", "class_getMethodImplementation",
+                    "class_copyMethodList", "objc_allocateClassPair", "objc_registerClassPair", "objc_disposeClassPair", "class_addMethod", "class_addProtocol",
+                    "class_addIvar", "sel_registerName", "sel_getName", "method_getName", "method_getImplementation", "method_getTypeEncoding",
+                    "method_getNumberOfArguments", "object_getClass", "object_getClassName", "objc_retain", "objc_release", "objc_autorelease",
+                    "objc_autoreleasePoolPush", "objc_autoreleasePoolPop", "objc_msgSend"
+                };
+
+                foreach (string name in names) {
+                    test::expect(dlsym(RTLD_DEFAULT, name) != 0, "The function `" + name + "` does not exist.");
+                }
+            }
+
+            @test
+            func sizes_of_structs() {
+                test::expect_equal(sizeof(CGPoint), 16);
+                test::expect_equal(sizeof(CGSize), 16);
+                test::expect_equal(sizeof(CGRect), 32);
+                test::expect_equal(sizeof(NSRange), 16);
+            }
+
+            @test
+            func classes() {
+                test::expect(foundation != 0);
+                u64 class_address = objc_getClass("NSMutableString");
+                test::expect_equal(string(class_getName(class_address)), "NSMutableString");
+                test::expect_equal(class_getSuperclass(class_address), objc_getClass("NSString"));
+                test::expect_equal(objc_getClass("class_that_does_not_exist"), 0);
+                test::expect(class_isMetaClass(objc_getMetaClass("NSString")));
+                test::expect(!class_isMetaClass(class_address));
+                test::expect(class_getInstanceSize(objc_getClass("NSObject")) >= 8);
+                test::expect(class_respondsToSelector(class_address, select("length")));
+                test::expect(!class_respondsToSelector(class_address, select("method_that_does_not_exist")));
+                test::expect(class_conformsToProtocol(objc_getClass("NSString"), objc_getProtocol("NSCopying")));
+            }
+
+            @test
+            func methods() {
+                u64 method = class_getInstanceMethod(objc_getClass("NSObject"), select("isEqual:"));
+                test::expect(method != 0);
+                test::expect_equal(string(sel_getName(method_getName(method))), "isEqual:");
+                test::expect_equal(method_getNumberOfArguments(method), 3);
+                test::expect(method_getImplementation(method) != 0);
+
+                u32 count;
+                u64 address = class_copyMethodList(objc_getClass("NSObject"), count);
+                test::expect(count > 0);
+                ptr u64 list := ptr(address);
+                test::expect(method_getName(list[0]) != 0);
+                c::free(ptr(address));
+            }
+
+            @test
+            func new_class_with_a_method_of_another_one() {
+                u64 parent = objc_getClass("NSObject");
+                u64 class_address = objc_allocateClassPair(parent, "shade_test_class", 0);
+
+                if (!test::expect(class_address != 0)) {
+                    return;
+                }
+
+                u64 method = class_getInstanceMethod(parent, select("hash"));
+                test::expect(class_addMethod(class_address, select("shadeHash"), method_getImplementation(method), string(method_getTypeEncoding(method))));
+                test::expect(class_addIvar(class_address, "number", 8, 3, "q"));
+                objc_registerClassPair(class_address);
+
+                u64 object = objc_msgSend(class_address, select("new"));
+                test::expect_equal(string(object_getClassName(object)), "shade_test_class");
+                test::expect_equal(objc_msgSend(object, select("shadeHash")), objc_msgSend(object, select("hash")));
+                objc_release(object);
+                objc_disposeClassPair(class_address);
+            }
+
+            @test
+            func texts() {
+                u64 text = make_text("héllo");
+                test::expect_equal(objc_msgSend(text, select("length")), 5);
+                test::expect_equal(read_text(text), "héllo");
+                test::expect_equal(read_text(objc_msgSend(text, select("uppercaseString"))), "HÉLLO");
+                test::expect_equal(read_text(objc_msgSend(text, select("stringByAppendingString:"), make_text("!"))), "héllo!");
+                test::expect(objc_msgSend_bool(text, select("isEqualToString:"), make_text("héllo")));
+                test::expect(!objc_msgSend_bool(text, select("isEqualToString:"), make_text("hello")));
+                test::expect_equal(objc_msgSend_i64(make_text("a"), select("compare:"), make_text("b")), -1);
+            }
+
+            @test
+            func numbers() {
+                u64 class_address = objc_getClass("NSNumber");
+                test::expect_equal(objc_msgSend_i64(objc_msgSend_with_i64(class_address, select("numberWithLongLong:"), -5), select("longLongValue")), -5);
+                test::expect_equal(objc_msgSend_f64(objc_msgSend_with_f64(class_address, select("numberWithDouble:"), 1.5), select("doubleValue")), 1.5);
+                test::expect(objc_msgSend_bool(objc_msgSend_with_bool(class_address, select("numberWithBool:"), true), select("boolValue")));
+                test::expect(!objc_msgSend_bool(objc_msgSend_with_bool(class_address, select("numberWithBool:"), false), select("boolValue")));
+            }
+
+            @test
+            func structs() {
+                u64 class_address = objc_getClass("NSValue");
+                CGRect rect = { origin = { x = 1.5, y = 2.5 }, size = { width = 3.5, height = 4.5 } };
+                CGRect rect_result = objc_msgSend_CGRect(objc_msgSend(class_address, select("valueWithRect:"), rect), select("rectValue"));
+                test::expect_equal(rect_result.origin.x, 1.5);
+                test::expect_equal(rect_result.origin.y, 2.5);
+                test::expect_equal(rect_result.size.width, 3.5);
+                test::expect_equal(rect_result.size.height, 4.5);
+
+                CGPoint point = objc_msgSend_CGPoint(objc_msgSend(class_address, select("valueWithPoint:"), rect.origin), select("pointValue"));
+                test::expect_equal(point.x, 1.5);
+                test::expect_equal(point.y, 2.5);
+
+                CGSize size = objc_msgSend_CGSize(objc_msgSend(class_address, select("valueWithSize:"), rect.size), select("sizeValue"));
+                test::expect_equal(size.width, 3.5);
+                test::expect_equal(size.height, 4.5);
+
+                NSRange range = objc_msgSend_NSRange(make_text("hello"), select("rangeOfString:"), make_text("ll"));
+                test::expect_equal(range.location, 2);
+                test::expect_equal(range.length, 2);
+                test::expect_equal(read_text(objc_msgSend(make_text("hello"), select("substringWithRange:"), range)), "ll");
+            }
+
+            @test
+            func counting_references() {
+                u64 object = objc_msgSend(objc_getClass("NSObject"), select("new"));
+                test::expect_equal(objc_msgSend(object, select("retainCount")), 1);
+                test::expect_equal(objc_retain(object), object);
+                test::expect_equal(objc_msgSend(object, select("retainCount")), 2);
+
+                u64 inner_pool = objc_autoreleasePoolPush();
+                objc_autorelease(object);
+                test::expect_equal(objc_msgSend(object, select("retainCount")), 2);
+                objc_autoreleasePoolPop(inner_pool);
+                test::expect_equal(objc_msgSend(object, select("retainCount")), 1);
+                objc_release(object);
+            }
+
+            // Only what works without a screen.
+            @test
+            func color_of_appkit() {
+                test::expect(dlopen(APPKIT_PATH, RTLD_LAZY) != 0);
+                test::expect(objc_getClass("NSWindow") != 0);
+
+                u64 color = objc_msgSend_with_f64(objc_getClass("NSColor"), select("colorWithSRGBRed:green:blue:alpha:"), 0.25, 0.5, 0.75, 1.0);
+                test::expect_equal(objc_msgSend_f64(color, select("redComponent")), 0.25);
+                test::expect_equal(objc_msgSend_f64(color, select("greenComponent")), 0.5);
+                test::expect_equal(objc_msgSend_f64(color, select("blueComponent")), 0.75);
+                test::expect_equal(objc_msgSend_f64(color, select("alphaComponent")), 1.0);
+            }
+
+            @test
+            func methods_of_appkit() {
+                dlopen(APPKIT_PATH, RTLD_LAZY);
+                u64 selector = select("initWithContentRect:styleMask:backing:defer:");
+                test::expect(class_respondsToSelector(objc_getClass("NSWindow"), selector));
+                test::expect_equal(method_getNumberOfArguments(class_getInstanceMethod(objc_getClass("NSWindow"), selector)), 6);
+                test::expect(class_respondsToSelector(objc_getClass("NSApplication"), select("nextEventMatchingMask:untilDate:inMode:dequeue:")));
+            }
+        }
+    }
+}
