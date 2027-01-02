@@ -35,14 +35,13 @@ The age of carol is not known.
 | `set(const TKey key, const ref TValue value)` | Stores a copy of the value. If the key is already there, its value is replaced. |
 | `get(const TKey key) -> ref TValue` | The value in the dictionary itself, not a copy. Null if the key is not there. |
 | `has(const TKey key) -> bool` | whether the key is there |
-| `remove(const TKey key) -> result` | Removes the key and its value. An error if the key is not there. |
+| `remove(const TKey key) -> bool` | Removes the key and its value. False if the key is not there. |
 | `keys() -> owned TKey[]` | a new array with a copy of each key, and exactly that length |
 | `get_size() -> u64` | the number of keys |
 | `clear()` | removes every key and value, and releases the memory that the dictionary has used for them |
 
 - `dictionary<TKey, TValue>()` makes an empty dictionary.
 - Test the result of `get` with `:== null` or `!== null`, which compare the address and not the value. Using a value that is null is a runtime error.
-- `remove` returns a [result](results.md). If the key is not there, its code is `std::collections::errors::key_does_not_exists`, which is 5002.
 - To use a value only if it is there, call `get` once and keep the `ref`. Calling `has` first searches twice:
 
 ```shade

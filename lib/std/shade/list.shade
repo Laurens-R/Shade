@@ -1,11 +1,5 @@
-import "result.shade";
-
 module std {
     module collections {
-        module errors {
-            const u32 index_out_of_bounds = 5001; 
-        }
-
         const u64 default_list_size = 16;
 
         struct list<T> {
@@ -70,13 +64,14 @@ module std {
                 return data[index];
             }
 
-            func set(const u64 index, const ref T element) -> std::result {
+            // False if there is no element at this index.
+            func set(const u64 index, const ref T element) -> bool {
                 if(index >= cursor) {
-                    return result(errors::index_out_of_bounds);
+                    return false;
                 }
 
                 data[index] = element;
-                return result_ok;
+                return true;
             }
 
             func add(const ref T element) {
@@ -88,9 +83,10 @@ module std {
                 cursor++;
             }
 
-            func remove(u64 index, bool optimize = false) -> std::result {
+            // False if there is no element at this index. The last element takes its place, so this changes the order.
+            func remove(u64 index, bool optimize = false) -> bool {
                 if (index >= cursor) {
-                    return result(errors::index_out_of_bounds);
+                    return false;
                 }
 
                 if(index == cursor - 1) {
@@ -98,7 +94,7 @@ module std {
                     if(optimize) {
                         check_and_shrink();
                     }
-                    return result_ok;
+                    return true;
                 }
 
                 data[index] <- data[cursor - 1];
@@ -108,7 +104,7 @@ module std {
                     check_and_shrink();
                 }
 
-                return result_ok;
+                return true;
             }
 
             func clear() {

@@ -88,7 +88,7 @@ module std {
             @test
             func set_replaces_an_element() {
                 list<i32> numbers = create_numbers(3);
-                test::expect(numbers.set(1, 20).is_ok());
+                test::expect(numbers.set(1, 20));
                 test::expect_equal(numbers.get(0), 1);
                 test::expect_equal(numbers.get(1), 20);
                 test::expect_equal(numbers.get(2), 3);
@@ -98,9 +98,7 @@ module std {
             @test
             func set_out_of_bounds() {
                 list<i32> numbers = create_numbers(2);
-                std::result changed = numbers.set(2, 20);
-                test::expect(!changed.is_ok());
-                test::expect_equal(changed.error_code, errors::index_out_of_bounds);
+                test::expect(!numbers.set(2, 20));
                 test::expect_equal(numbers.get_size(), 2);
             }
 
@@ -108,7 +106,7 @@ module std {
             @test
             func remove_an_element() {
                 list<i32> numbers = create_numbers(4);
-                test::expect(numbers.remove(1).is_ok());
+                test::expect(numbers.remove(1));
                 test::expect_equal(numbers.get_size(), 3);
                 test::expect_equal(numbers.get(0), 1);
                 test::expect_equal(numbers.get(1), 4);
@@ -119,10 +117,10 @@ module std {
             @test
             func remove_the_last_element() {
                 list<i32> numbers = create_numbers(2);
-                test::expect(numbers.remove(1).is_ok());
+                test::expect(numbers.remove(1));
                 test::expect_equal(numbers.get_size(), 1);
                 test::expect_equal(numbers.get(0), 1);
-                test::expect(numbers.remove(0).is_ok());
+                test::expect(numbers.remove(0));
                 test::expect_equal(numbers.get_size(), 0);
                 numbers.add(7);
                 test::expect_equal(numbers.get(0), 7);
@@ -131,11 +129,11 @@ module std {
             @test
             func remove_out_of_bounds() {
                 list<i32> numbers = create_numbers(2);
-                test::expect_equal(numbers.remove(2).error_code, errors::index_out_of_bounds);
+                test::expect(!numbers.remove(2));
                 test::expect_equal(numbers.get_size(), 2);
 
                 list<i32> empty = list<i32>();
-                test::expect_equal(empty.remove(0).error_code, errors::index_out_of_bounds);
+                test::expect(!empty.remove(0));
             }
 
             @test

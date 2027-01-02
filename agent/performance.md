@@ -402,7 +402,7 @@ Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/ben
 | get, found | 7.9 | 11.4 | 14.2 | 33.9 |
 | get, not found | 8.4 | 13.0 | 17.4 | 44.0 |
 | set, replace a value | 7.9 | 10.8 | 13.8 | 33.8 |
-| remove and set | 37.8 | 52.0 | 58.7 | 127.9 |
+| remove and set | 30.1 | 40.5 | 51.7 | 127.1 |
 | set in a new dictionary | 24.3 | 24.6 | 41.2 | 62.1 |
 
 | Texts as keys | 10 | 1,000 | 100,000 |
@@ -412,7 +412,40 @@ Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/ben
 | set in a new dictionary | 56.6 | 75.5 | 92.9 |
 
 - `get` first returned a `std::result`, as in the framework, and took 30.0 with 1,000 numbers. The user chose a `ref` that is null for a missing key. A struct with a `string` takes about 11 more to return than one without, also if the text is null.
+- `remove` first returned a `std::result`. Measured just before it became a `bool`, `remove and set` took 38.0, 54.2, 59.9 and 150.9. The other rows did not change, except that `has` with 1,000,000 keys varies between 30 and 40.
 - Moving the hash table of `set` to `key_table.shade` did not change `has` and `add` by more than the difference between two measurements. `remove` and `add` together became about 12% slower (1,000 numbers: 29.5 / 30.6 before, 34.4 / 35.7 after). Making the methods of the table a `@macro` did not help.
+
+## `std::collections::list`
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/list_benchmarks.shade`. Median in ns for each operation. The rows with `set` and `remove` were measured once, after these returned a `bool`. For the other rows, a second run gave the same within 10%.
+
+| `u64` | 10 | 1,000 | 100,000 | 10,000,000 |
+|---|---|---|---|---|
+| array, in order | 1.9 | 1.9 | 1.9 | 1.9 |
+| get, in order | 1.9 | 1.9 | 1.9 | 1.9 |
+| array, scattered | 1.9 | 1.9 | 1.9 | 12.3 |
+| get, scattered | 2.0 | 1.9 | 2.0 | 11.8 |
+| array, replace | 0.8 | 0.6 | 0.6 | 0.6 |
+| set | 1.2 | 1.0 | 1.3 | 1.2 |
+| fill a new array | 3.6 | 0.7 | 0.6 | 0.7 |
+| add to a new list with enough room | 6.9 | 2.4 | 2.4 | 2.5 |
+| add to a new list | 6.9 | 3.8 | 3.9 | 4.5 |
+| remove and add | 5.7 | 4.7 | 4.7 | 4.7 |
+| add all, remove all | 5.4 | 5.2 | 5.4 | 5.4 |
+| add all, remove all with `optimize` | 7.3 | 9.9 | 10.2 | 11.3 |
+
+| `string` | 10 | 1,000 | 100,000 |
+|---|---|---|---|
+| array, in order | 7.9 | 7.4 | 7.4 |
+| get, in order | 8.2 | 7.5 | 7.5 |
+| set | 5.1 | 4.7 | 4.7 |
+| add to a new list with enough room | 25.3 | 12.2 | 12.0 |
+| add to a new list | 25.4 | 24.5 | 29.3 |
+| remove and add | 11.8 | 11.4 | 11.6 |
+
+- `get` cannot be distinguished from reading an array. About 1.9 of both is the loop and `keep`.
+- `set` and `remove` first returned a `std::result`, which contains a `string`. With 1,000 numbers, `set` then took 14.6, and `remove` and `add` together 18.3. Without any result, `set` takes as long as with a `bool`.
+- Growing costs 1.4 to 2.1 for each number, and 12 to 17 for each text. Giving the number of elements to the constructor avoids it.
 
 ## Vectors, matrices and quaternions
 

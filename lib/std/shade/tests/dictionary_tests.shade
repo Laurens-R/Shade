@@ -46,7 +46,7 @@ module std {
                 test::expect_equal(lengthof(numbers.keys()), 0);
                 test::expect(!numbers.has(0));
                 test::expect(numbers.get(0) :== null);
-                test::expect(!numbers.remove(0).is_ok());
+                test::expect(!numbers.remove(0));
             }
 
             @test
@@ -74,9 +74,7 @@ module std {
             func key_that_does_not_exist() {
                 dictionary<i32, i32> numbers = create_numbers(3);
                 test::expect(numbers.get(4) :== null);
-                result removed = numbers.remove(4);
-                test::expect_equal(removed.error_code, errors::key_does_not_exists);
-                test::expect_equal(removed.error_text, "The key does not exist in the dictionary.");
+                test::expect(!numbers.remove(4));
                 // looking for a key does not add it
                 test::expect_equal(numbers.get_size(), 3);
             }
@@ -131,13 +129,13 @@ module std {
             @test
             func remove_a_key() {
                 dictionary<i32, i32> numbers = create_numbers(4);
-                test::expect(numbers.remove(2).is_ok());
-                test::expect(!numbers.remove(2).is_ok());
+                test::expect(numbers.remove(2));
+                test::expect(!numbers.remove(2));
                 test::expect_equal(numbers.get_size(), 3);
                 test::expect(!numbers.has(2));
                 // the last key takes the place, together with its value
                 test::expect_equal(describe(numbers), "1=10 4=40 3=30 ");
-                test::expect(numbers.remove(3).is_ok());
+                test::expect(numbers.remove(3));
                 test::expect_equal(describe(numbers), "1=10 4=40 ");
                 numbers.set(2, 21);
                 test::expect_equal(describe(numbers), "1=10 4=40 2=21 ");
@@ -148,7 +146,7 @@ module std {
                 dictionary<i32, i32> numbers = create_numbers(100);
 
                 for (i32 number = 1; number <= 100; ++number) {
-                    test::expect(numbers.remove(number).is_ok());
+                    test::expect(numbers.remove(number));
                 }
 
                 test::expect_equal(numbers.get_size(), 0);
@@ -257,7 +255,7 @@ module std {
                         expected[key] = step;
                         expected_size += is_there ? 0 : 1;
                     } else {
-                        test::expect_equal(numbers.remove(key).is_ok(), is_there);
+                        test::expect_equal(numbers.remove(key), is_there);
                         expected[key] = 0;
                         expected_size -= is_there ? 1 : 0;
                     }

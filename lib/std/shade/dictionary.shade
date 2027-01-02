@@ -1,12 +1,7 @@
 import "$lib/std/key_table.shade";
-import "$lib/std/result.shade";
 
 module std {
     module collections {
-        module errors {
-            const u32 key_does_not_exists = 5002;
-        }
-
         // Contains a value for each key. A key is a number, bool, char, enum or string.
         // The methods take the key by value, because a reference makes numbers slower.
         struct dictionary<TKey, TValue> {
@@ -58,12 +53,12 @@ module std {
                 return table.find(key) != 0;
             }
 
-            // The last key takes the place of this one, so this changes the order.
-            func remove(const TKey key) -> result {
+            // False if the key is not there. The last key takes its place, so this changes the order.
+            func remove(const TKey key) -> bool {
                 const u64 position = table.remove(key);
 
                 if (position == 0) {
-                    return result(errors::key_does_not_exists, "The key does not exist in the dictionary.");
+                    return false;
                 }
 
                 const u64 index = position - 1;
@@ -76,7 +71,7 @@ module std {
                     values[index] <- values[last];
                 }
 
-                return result_ok;
+                return true;
             }
 
             // A new array with a copy of each key.
