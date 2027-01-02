@@ -1,0 +1,272 @@
+import "$lib/std/benchmark.shade";
+import "../list.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module collections {
+        module list_benchmarks {
+            // The last size of the numbers, 80 MB, does not fit in the cache of most processors.
+            private const u64[4] number_sizes = { 10, 1000, 100000, 10000000 };
+            private const u64[3] text_sizes = { 10, 1000, 100000 };
+
+            // The distance between two indexes that are used after each other, so that the memory is not read in order.
+            // It has no divisor in common with a power of 10, so each index is used once.
+            private func get_step(const u64 count) -> u64 {
+                return count * 618 / 1000 | 1;
+            }
+
+            @macro
+            private func get_next(const u64 index, const u64 step, const u64 count) -> u64 {
+                const u64 next = index + step;
+
+                return next >= count ? next - count : next;
+            }
+
+            private func create_numbers(const u64 count, const u64 capacity) -> list<u64> {
+                list<u64> numbers = list<u64>(capacity);
+
+                for (u64 number = 0; number < count; ++number) {
+                    numbers.add(number);
+                }
+
+                return numbers;
+            }
+
+            private func create_number_array(const u64 count) -> owned u64[] {
+                owned u64[] numbers := u64[count];
+
+                for (u64 number = 0; number < count; ++number) {
+                    numbers[number] = number;
+                }
+
+                return numbers;
+            }
+
+            private func create_names(const u64 count) -> owned string[] {
+                owned string[] names := string[count];
+
+                for (u64 number = 0; number < count; ++number) {
+                    names[number] = "the name of " + number;
+                }
+
+                return names;
+            }
+
+            private func create_texts(const string[] names, const u64 capacity) -> list<string> {
+                list<string> texts = list<string>(capacity);
+
+                foreach (const ref string name in names) {
+                    texts.add(name);
+                }
+
+                return texts;
+            }
+
+            func measure_reading() {
+                benchmark::start_table("Numbers, reading and replacing: median time by number of elements", number_sizes);
+
+                // what a list is compared with
+                benchmark::run_sizes("array, in order", number_sizes, (u64 count) -> benchmark::measurement {
+                    owned u64[] numbers <- create_number_array(count);
+
+                    return benchmark::measure("array", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            benchmark::keep(numbers[index]);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("get, in order", number_sizes, (u64 count) -> benchmark::measurement {
+                    list<u64> numbers <- create_numbers(count, count);
+
+                    return benchmark::measure("get", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            benchmark::keep(numbers.get(index));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("array, scattered", number_sizes, (u64 count) -> benchmark::measurement {
+                    owned u64[] numbers <- create_number_array(count);
+                    const u64 step = get_step(count);
+
+                    return benchmark::measure("array", () {
+                        u64 index = 0;
+
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(numbers[index]);
+                            index = get_next(index, step, count);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("get, scattered", number_sizes, (u64 count) -> benchmark::measurement {
+                    list<u64> numbers <- create_numbers(count, count);
+                    const u64 step = get_step(count);
+
+                    return benchmark::measure("get", () {
+                        u64 index = 0;
+
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(numbers.get(index));
+                            index = get_next(index, step, count);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("array, replace", number_sizes, (u64 count) -> benchmark::measurement {
+                    owned u64[] numbers <- create_number_array(count);
+
+                    return benchmark::measure("replace", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            numbers[index] = index;
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("set", number_sizes, (u64 count) -> benchmark::measurement {
+                    list<u64> numbers <- create_numbers(count, count);
+
+                    return benchmark::measure("set", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            numbers.set(index, index);
+                        }
+                    }, count);
+                });
+            }
+
+            func measure_changing() {
+                benchmark::start_table("Numbers, adding and removing: median time by number of elements", number_sizes);
+
+                benchmark::run_sizes("fill a new array", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("fill", () {
+                        owned u64[] numbers <- create_number_array(count);
+                        benchmark::keep(numbers[count - 1]);
+                    }, count);
+                });
+
+                benchmark::run_sizes("add to a new list with enough room", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("add", () {
+                        list<u64> numbers <- create_numbers(count, count);
+                        benchmark::keep(numbers.get(count - 1));
+                    }, count);
+                });
+
+                // the difference with the row above is growing
+                benchmark::run_sizes("add to a new list", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("add", () {
+                        list<u64> numbers <- create_numbers(count, 0);
+                        benchmark::keep(numbers.get(count - 1));
+                    }, count);
+                });
+
+                // together, because each run must find a list with the same size
+                benchmark::run_sizes("remove and add", number_sizes, (u64 count) -> benchmark::measurement {
+                    list<u64> numbers <- create_numbers(count, count);
+
+                    return benchmark::measure("remove and add", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            numbers.remove(index);
+                            numbers.add(index);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("add all, remove all", number_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_emptying(count, false);
+                });
+
+                // the list shrinks while it becomes empty, and grows again in the next run
+                benchmark::run_sizes("add all, remove all with `optimize`", number_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_emptying(count, true);
+                });
+            }
+
+            private func measure_emptying(u64 count, bool optimize) -> benchmark::measurement {
+                list<u64> numbers = list<u64>();
+
+                return benchmark::measure("add and remove", () {
+                    for (u64 number = 0; number < count; ++number) {
+                        numbers.add(number);
+                    }
+
+                    for (u64 left = count; left > 0; --left) {
+                        numbers.remove(left - 1, optimize);
+                    }
+                }, count);
+            }
+
+            func measure_texts() {
+                benchmark::start_table("Texts: median time by number of elements", text_sizes);
+
+                benchmark::run_sizes("array, in order", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+
+                    return benchmark::measure("array", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            benchmark::keep(names[index]);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("get, in order", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+                    list<string> texts <- create_texts(names, count);
+
+                    return benchmark::measure("get", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            benchmark::keep(texts.get(index));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("set", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+                    list<string> texts <- create_texts(names, count);
+
+                    return benchmark::measure("set", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            texts.set(index, names[index]);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("add to a new list with enough room", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+
+                    return benchmark::measure("add", () {
+                        list<string> texts <- create_texts(names, count);
+                        benchmark::keep(texts.get(count - 1));
+                    }, count);
+                });
+
+                benchmark::run_sizes("add to a new list", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+
+                    return benchmark::measure("add", () {
+                        list<string> texts <- create_texts(names, 0);
+                        benchmark::keep(texts.get(count - 1));
+                    }, count);
+                });
+
+                benchmark::run_sizes("remove and add", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+                    list<string> texts <- create_texts(names, count);
+
+                    return benchmark::measure("remove and add", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            texts.remove(index);
+                            texts.add(names[index]);
+                        }
+                    }, count);
+                });
+            }
+        }
+    }
+}
+
+func main() {
+    std::collections::list_benchmarks::measure_reading();
+    std::collections::list_benchmarks::measure_changing();
+    std::collections::list_benchmarks::measure_texts();
+}
