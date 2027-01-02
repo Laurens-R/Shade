@@ -78,6 +78,42 @@ func test() -> i32 {
 })", 145938);
 }
 
+TEST(move_programs, structs_that_move_directly) {
+    //in the last value, each digit is a place that keeps its value or gets its default value
+    expect_result(R"(
+struct point { i64 x; i64 y = 7; }
+struct large { i64 a; i64 b; i64 c; i64 d; i64 e = 2; }
+struct entry { point p; large l; }
+point first = { x = 1, y = 2 };
+point second = { x = 3, y = 4 };
+func swap(ref entry a, ref entry b) { point p <- a.p; a.p <- b.p; b.p <- p; large l <- a.l; a.l <- b.l; b.l <- l; }
+func move(point[] items, u64 target, u64 source) { items[target] <- items[source]; }
+func test() -> i32 {
+    first <- second;
+    if (first.x != 3 || first.y != 4 || second.x != 0 || second.y != 7) { return 1; }
+    first <- first;
+    if (first.x != 3 || first.y != 4) { return 2; }
+
+    point[3] items = { { x = 1, y = 1 }, { x = 2, y = 2 }, { x = 3, y = 3 } };
+    move(items, 1, 1);
+    if (items[1].x != 2 || items[1].y != 2) { return 3; }
+    move(items, 0, 2);
+    if (items[0].x != 3 || items[0].y != 3 || items[2].x != 0 || items[2].y != 7) { return 4; }
+
+    entry a = { p = { x = 5, y = 6 }, l = { a = 1, b = 2, c = 3, d = 4, e = 5 } };
+    entry b = { p = { x = 8, y = 9 }, l = { a = 6, b = 7, c = 8, d = 9, e = 1 } };
+    swap(a, b);
+    if (a.p.x != 8 || b.p.y != 6 || a.l.a != 6 || a.l.e != 1 || b.l.c != 3 || b.l.e != 5) { return 5; }
+    swap(a, a);
+    if (a.p.x != 8 || a.p.y != 9 || a.l.d != 9 || a.l.e != 1) { return 6; }
+
+    point local = { x = 4, y = 4 };
+    local <- local;
+    local <- items[1];
+    return i32(local.x * 1000 + local.y * 100 + items[1].x * 10 + items[1].y);
+})", 2207);
+}
+
 TEST(move_programs, local_variables) {
     expect_order("func test() { file a = file(1); file b = file(2); file c <- a; add(9); }", 912);
     expect_order("func test() { owned ref file a := new file(1); owned ref file b := new file(2); owned ref file c <- a; add(9); }", 912);

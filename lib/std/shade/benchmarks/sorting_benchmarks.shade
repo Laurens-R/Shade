@@ -1,0 +1,320 @@
+import "$lib/std/benchmark.shade";
+import "$lib/std/random.shade";
+import "../sorting.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module sorting {
+        module sorting_benchmarks {
+            private const u64[4] number_sizes = { 10, 1000, 100000, 1000000 };
+            private const u64[3] text_sizes = { 10, 1000, 100000 };
+            private const u64[3] struct_sizes = { 10, 1000, 100000 };
+            private const u64[5] complete_sizes = { 10, 100, 1000, 10000, 100000 };
+
+            // Without a `<`, so they always need a function.
+            private struct small_entry {
+                i64 key;
+                i64 value;
+            }
+
+            // 64 bytes, which is one line of the cache on most processors. Moving it is a larger part of the time.
+            private struct large_entry {
+                i64 key;
+                i64[7] values;
+            }
+
+            private func by_key(const ref small_entry a, const ref small_entry b) -> bool {
+                return a.key < b.key;
+            }
+
+            private func create_random(const u64 count) -> owned i64[] {
+                owned i64[] items := i64[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    items[index] = std::random::fast::rnd(-1000000000, 1000000000, i64(index + 1));
+                }
+
+                return items;
+            }
+
+            private func create_texts(const u64 count) -> owned string[] {
+                owned i64[] numbers <- create_random(count);
+                owned string[] items := string[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    items[index] = "the name of " + numbers[index];
+                }
+
+                return items;
+            }
+
+            private func create_small_entries(const u64 count) -> owned small_entry[] {
+                owned i64[] numbers <- create_random(count);
+                owned small_entry[] items := small_entry[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    items[index].key = numbers[index];
+                    items[index].value = i64(index);
+                }
+
+                return items;
+            }
+
+            private func create_large_entries(const u64 count) -> owned large_entry[] {
+                owned i64[] numbers <- create_random(count);
+                owned large_entry[] items := large_entry[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    items[index].key = numbers[index];
+                    items[index].values[0] = i64(index);
+                }
+
+                return items;
+            }
+
+            // Each run sorts a new copy, because the array is sorted after the first one. The time is divided by `operations`.
+            private func measure_copies<T>(const T[] items, ref func(T[]) sort, const u64 operations) -> benchmark::measurement {
+                const u64 count = lengthof(items);
+                owned T[] copy := T[count];
+
+                return benchmark::measure("sort", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        copy[index] = items[index];
+                    }
+
+                    sort(copy);
+                }, operations);
+            }
+
+            // The time for each element.
+            private func measure_sorting<T>(const T[] items, ref func(T[]) sort) -> benchmark::measurement {
+                return measure_copies<T>(items, sort, lengthof(items));
+            }
+
+            // The time for the complete array.
+            private func measure_complete<T>(const T[] items, ref func(T[]) sort) -> benchmark::measurement {
+                return measure_copies<T>(items, sort, 1);
+            }
+
+            // Nothing changes, so this needs no copy.
+            private func measure_checking<T>(const T[] items, ref func(const T[]) -> bool check) -> benchmark::measurement {
+                return benchmark::measure("check", () {
+                    benchmark::keep(check(items));
+                }, lengthof(items));
+            }
+
+            // How long a program waits for one sort of random elements, with making the copy. The other tables have the time for each element.
+            func measure_complete_sorts() {
+                benchmark::start_table("Complete sort, i64 (8 bytes): median time by number of elements", complete_sizes);
+
+                benchmark::run_sizes("quicksort", complete_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_complete<i64>(create_random(count), (i64[] items) { quicksort(items); });
+                });
+
+                benchmark::run_sizes("quicksort with a lambda", complete_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_complete<i64>(create_random(count), (i64[] items) { quicksort(items, (const ref i64 a, const ref i64 b) -> bool { return a < b; }); });
+                });
+
+                benchmark::run_sizes("mergesort", complete_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_complete<i64>(create_random(count), (i64[] items) { mergesort(items); });
+                });
+
+                benchmark::run_sizes("mergesort with a lambda", complete_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_complete<i64>(create_random(count), (i64[] items) { mergesort(items, (const ref i64 a, const ref i64 b) -> bool { return a < b; }); });
+                });
+
+                benchmark::start_table("Complete sort, structs of 16 bytes: median time by number of elements", complete_sizes);
+
+                benchmark::run_sizes("quicksort with a lambda", complete_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_complete<small_entry>(create_small_entries(count), (small_entry[] items) { quicksort(items, (const ref small_entry a, const ref small_entry b) -> bool { return a.key < b.key; }); });
+                });
+
+                benchmark::run_sizes("mergesort with a lambda", complete_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_complete<small_entry>(create_small_entries(count), (small_entry[] items) { mergesort(items, (const ref small_entry a, const ref small_entry b) -> bool { return a.key < b.key; }); });
+                });
+
+                benchmark::start_table("Complete sort, structs of 64 bytes: median time by number of elements", complete_sizes);
+
+                benchmark::run_sizes("quicksort with a lambda", complete_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_complete<large_entry>(create_large_entries(count), (large_entry[] items) { quicksort(items, (const ref large_entry a, const ref large_entry b) -> bool { return a.key < b.key; }); });
+                });
+
+                benchmark::run_sizes("mergesort with a lambda", complete_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_complete<large_entry>(create_large_entries(count), (large_entry[] items) { mergesort(items, (const ref large_entry a, const ref large_entry b) -> bool { return a.key < b.key; }); });
+                });
+
+                benchmark::start_table("Complete sort, texts: median time by number of elements", complete_sizes);
+
+                benchmark::run_sizes("quicksort", complete_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_complete<string>(create_texts(count), (string[] items) { quicksort(items); });
+                });
+
+                benchmark::run_sizes("mergesort", complete_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_complete<string>(create_texts(count), (string[] items) { mergesort(items); });
+                });
+            }
+
+            func measure_numbers() {
+                benchmark::start_table("i64: median time for each element, by number of elements", number_sizes);
+
+                // a part of all other rows
+                benchmark::run_sizes("only copying", number_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<i64>(create_random(count), (i64[] items) { });
+                });
+
+                benchmark::run_sizes("quicksort, random", number_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<i64>(create_random(count), (i64[] items) { quicksort(items); });
+                });
+
+                benchmark::run_sizes("quicksort with a function, random", number_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<i64>(create_random(count), (i64[] items) {
+                        quicksort(items, (const ref i64 a, const ref i64 b) -> bool { return a < b; });
+                    });
+                });
+
+                benchmark::run_sizes("mergesort, random", number_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<i64>(create_random(count), (i64[] items) { mergesort(items); });
+                });
+
+                benchmark::run_sizes("mergesort with a function, random", number_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<i64>(create_random(count), (i64[] items) {
+                        mergesort(items, (const ref i64 a, const ref i64 b) -> bool { return a < b; });
+                    });
+                });
+
+                // what quicksort changes to if it cannot divide the elements well
+                benchmark::run_sizes("heap, random", number_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<i64>(create_random(count), (i64[] items) {
+                        const with_operator<i64> order;
+                        sort_with_heap(items, 0, lengthof(items), order);
+                    });
+                });
+
+                benchmark::run_sizes("quicksort, sorted already", number_sizes, (u64 count) -> benchmark::measurement {
+                    owned i64[] items <- create_random(count);
+                    quicksort(items);
+
+                    return measure_sorting<i64>(items, (i64[] copy) { quicksort(copy); });
+                });
+
+                benchmark::run_sizes("mergesort, sorted already", number_sizes, (u64 count) -> benchmark::measurement {
+                    owned i64[] items <- create_random(count);
+                    quicksort(items);
+
+                    return measure_sorting<i64>(items, (i64[] copy) { mergesort(copy); });
+                });
+
+                benchmark::run_sizes("quicksort, backwards", number_sizes, (u64 count) -> benchmark::measurement {
+                    owned i64[] items <- create_random(count);
+                    quicksort(items, (const ref i64 a, const ref i64 b) -> bool { return a > b; });
+
+                    return measure_sorting<i64>(items, (i64[] copy) { quicksort(copy); });
+                });
+
+                benchmark::run_sizes("quicksort, 9 different numbers", number_sizes, (u64 count) -> benchmark::measurement {
+                    owned i64[] items <- create_random(count);
+
+                    for (u64 index = 0; index < count; ++index) {
+                        items[index] = items[index] % 5;    // from -4 to 4
+                    }
+
+                    return measure_sorting<i64>(items, (i64[] copy) { quicksort(copy); });
+                });
+            }
+
+            // The array is sorted, because checking ends at the first wrong element.
+            func measure_is_sorted() {
+                benchmark::start_table("is_sorted, i64: median time for each element, by number of elements", number_sizes);
+
+                benchmark::run_sizes("is_sorted", number_sizes, (u64 count) -> benchmark::measurement {
+                    owned i64[] items <- create_random(count);
+                    quicksort(items);
+
+                    return measure_checking<i64>(items, (const i64[] sorted) -> bool { return is_sorted(sorted); });
+                });
+
+                benchmark::run_sizes("is_sorted with a function", number_sizes, (u64 count) -> benchmark::measurement {
+                    owned i64[] items <- create_random(count);
+                    quicksort(items);
+
+                    return measure_checking<i64>(items, (const i64[] sorted) -> bool {
+                        return is_sorted(sorted, (const ref i64 a, const ref i64 b) -> bool { return a < b; });
+                    });
+                });
+            }
+
+            func measure_structs() {
+                benchmark::start_table("Structs of 16 bytes, with a function: median time for each element, by number of elements", struct_sizes);
+
+                benchmark::run_sizes("only copying", struct_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<small_entry>(create_small_entries(count), (small_entry[] items) { });
+                });
+
+                benchmark::run_sizes("quicksort with a lambda", struct_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<small_entry>(create_small_entries(count), (small_entry[] items) {
+                        quicksort(items, (const ref small_entry a, const ref small_entry b) -> bool { return a.key < b.key; });
+                    });
+                });
+
+                benchmark::run_sizes("quicksort with a named function", struct_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<small_entry>(create_small_entries(count), (small_entry[] items) { quicksort(items, by_key); });
+                });
+
+                benchmark::run_sizes("mergesort with a lambda", struct_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<small_entry>(create_small_entries(count), (small_entry[] items) {
+                        mergesort(items, (const ref small_entry a, const ref small_entry b) -> bool { return a.key < b.key; });
+                    });
+                });
+
+                benchmark::start_table("Structs of 64 bytes, with a function: median time for each element, by number of elements", struct_sizes);
+
+                benchmark::run_sizes("only copying", struct_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<large_entry>(create_large_entries(count), (large_entry[] items) { });
+                });
+
+                benchmark::run_sizes("quicksort with a lambda", struct_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<large_entry>(create_large_entries(count), (large_entry[] items) {
+                        quicksort(items, (const ref large_entry a, const ref large_entry b) -> bool { return a.key < b.key; });
+                    });
+                });
+
+                benchmark::run_sizes("mergesort with a lambda", struct_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<large_entry>(create_large_entries(count), (large_entry[] items) {
+                        mergesort(items, (const ref large_entry a, const ref large_entry b) -> bool { return a.key < b.key; });
+                    });
+                });
+            }
+
+            func measure_texts() {
+                benchmark::start_table("Texts: median time for each element, by number of elements", text_sizes);
+
+                benchmark::run_sizes("only copying", text_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<string>(create_texts(count), (string[] items) { });
+                });
+
+                benchmark::run_sizes("quicksort, random", text_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<string>(create_texts(count), (string[] items) { quicksort(items); });
+                });
+
+                benchmark::run_sizes("mergesort, random", text_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<string>(create_texts(count), (string[] items) { mergesort(items); });
+                });
+
+                // the longest text last, which `<` cannot do
+                benchmark::run_sizes("quicksort by length, with a lambda", text_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_sorting<string>(create_texts(count), (string[] items) {
+                        quicksort(items, (const ref string a, const ref string b) -> bool { return lengthof(a) < lengthof(b); });
+                    });
+                });
+            }
+        }
+    }
+}
+
+func main() {
+    std::sorting::sorting_benchmarks::measure_complete_sorts();
+    std::sorting::sorting_benchmarks::measure_numbers();
+    std::sorting::sorting_benchmarks::measure_is_sorted();
+    std::sorting::sorting_benchmarks::measure_structs();
+    std::sorting::sorting_benchmarks::measure_texts();
+}

@@ -1,0 +1,271 @@
+module std {
+    /*
+        Sorts an array in its own place, with the smallest element first. The elements move and are never copied.
+
+        - Without a function, the elements are compared with `<`. That works for numbers, characters, enums and texts, which are compared byte by byte.
+        - With a function, it tells whether `a` comes before `b`. It must be false if the two are equal.
+        - The order of NaN is not defined, because every comparison with it is false.
+    */
+    module sorting {
+        // Up to this number of elements, moving them one by one is faster than dividing them.
+        private const u64 small_size = 16;
+
+        // The two ways to compare. Both are a type, so that `<` needs no call for each comparison.
+        private struct with_operator<T> {
+            @macro
+            func is_before(const ref T a, const ref T b) -> bool {
+                return a < b;
+            }
+        }
+
+        private struct with_function<T> {
+            ref func(const ref T, const ref T) -> bool code;
+
+            @macro
+            func is_before(const ref T a, const ref T b) -> bool {
+                return code(a, b);
+            }
+        }
+
+        // The fastest one. Equal elements can change places. Needs no extra memory, and is never slow for a special order.
+        func quicksort<T>(T[] items) {
+            const with_operator<T> order;
+            quicksort_part(items, 0, lengthof(items), get_largest_depth(lengthof(items)), order);
+        }
+
+        func quicksort<T>(T[] items, ref func(const ref T, const ref T) -> bool is_before) {
+            const with_function<T> order = { code := is_before };
+            quicksort_part(items, 0, lengthof(items), get_largest_depth(lengthof(items)), order);
+        }
+
+        // Equal elements keep their order, such as persons with the same age that were sorted by name before. Uses memory for half of the elements.
+        func mergesort<T>(T[] items) {
+            const with_operator<T> order;
+            owned T[] room := T[lengthof(items) / 2];
+            mergesort_part(items, 0, lengthof(items), room, order);
+        }
+
+        func mergesort<T>(T[] items, ref func(const ref T, const ref T) -> bool is_before) {
+            const with_function<T> order = { code := is_before };
+            owned T[] room := T[lengthof(items) / 2];
+            mergesort_part(items, 0, lengthof(items), room, order);
+        }
+
+        func is_sorted<T>(const T[] items) -> bool {
+            const with_operator<T> order;
+
+            return is_sorted_by(items, order);
+        }
+
+        func is_sorted<T>(const T[] items, ref func(const ref T, const ref T) -> bool is_before) -> bool {
+            const with_function<T> order = { code := is_before };
+
+            return is_sorted_by(items, order);
+        }
+
+        private func is_sorted_by<T, TOrder>(const T[] items, const ref TOrder order) -> bool {
+            for (u64 index = 1; index < lengthof(items); ++index) {
+                if (order.is_before(items[index], items[index - 1])) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        @macro
+        private func swap<T>(T[] items, const u64 a, const u64 b) {
+            T item <- items[a];
+            items[a] <- items[b];
+            items[b] <- item;
+        }
+
+        /*
+            Every part below is from `start` up to `end`, without `end` itself.
+        */
+
+        // Also used by the others for small parts. Keeps the order of equal elements.
+        private func sort_small<T, TOrder>(T[] items, const u64 start, const u64 end, const ref TOrder order) {
+            for (u64 index = start + 1; index < end; ++index) {
+                if (order.is_before(items[index], items[index - 1])) {
+                    T item <- items[index];
+                    u64 place = index;
+
+                    while (place > start && order.is_before(item, items[place - 1])) {
+                        items[place] <- items[place - 1];
+                        place--;
+                    }
+
+                    items[place] <- item;
+                }
+            }
+        }
+
+        // Twice as deep as when each part is divided in two equal ones.
+        private func get_largest_depth(u64 count) -> u64 {
+            u64 depth = 0;
+
+            while (count > 1) {
+                count >>= 1;
+                depth += 2;
+            }
+
+            return depth;
+        }
+
+        private func quicksort_part<T, TOrder>(T[] items, u64 start, u64 end, u64 depth, const ref TOrder order) {
+            while (end - start > small_size) {
+                // the parts are far from equal, which would take a time that grows with the square of the size
+                if (depth == 0) {
+                    sort_with_heap(items, start, end, order);
+                    return;
+                }
+
+                depth--;
+                const u64 middle = divide(items, start, end, order);
+
+                // only the smallest part needs a call, so that few calls are inside each other
+                if (middle - start < end - middle) {
+                    quicksort_part(items, start, middle, depth, order);
+                    start = middle + 1;
+                } else {
+                    quicksort_part(items, middle + 1, end, depth, order);
+                    end = middle;
+                }
+            }
+
+            sort_small(items, start, end, order);
+        }
+
+        // Puts one element in its final place, with the smaller ones before it and the larger ones after it. Gives that place.
+        private func divide<T, TOrder>(T[] items, const u64 start, const u64 end, const ref TOrder order) -> u64 {
+            const u64 half = start + (end - start) / 2;
+            u64 left = start + 1;
+            u64 right = end - 1;
+
+            // the middle one of three goes to the start, where it stays until the others are divided
+            if (order.is_before(items[half], items[start])) {
+                swap(items, half, start);
+            }
+
+            if (order.is_before(items[right], items[half])) {
+                swap(items, right, half);
+
+                if (order.is_before(items[half], items[start])) {
+                    swap(items, half, start);
+                }
+            }
+
+            swap(items, start, half);
+
+            while (true) {
+                while (left <= right && order.is_before(items[left], items[start])) {
+                    left++;
+                }
+
+                while (left <= right && order.is_before(items[start], items[right])) {
+                    right--;
+                }
+
+                if (left >= right) {
+                    break;
+                }
+
+                // equal elements are swapped too, so that an array with many of them is still divided in equal parts
+                swap(items, left, right);
+                left++;
+                right--;
+            }
+
+            if (right != start) {
+                swap(items, start, right);
+            }
+
+            return right;
+        }
+
+        // Slower than `quicksort`, but never much slower than it usually is.
+        private func sort_with_heap<T, TOrder>(T[] items, const u64 start, const u64 end, const ref TOrder order) {
+            const u64 count = end - start;
+
+            for (u64 index = count / 2; index > 0; --index) {
+                sink(items, start, index - 1, count, order);
+            }
+
+            for (u64 last = count - 1; last > 0; --last) {
+                swap(items, start, start + last);
+                sink(items, start, 0, last, order);
+            }
+        }
+
+        // Moves an element down in the heap, until both elements below it are not larger.
+        private func sink<T, TOrder>(T[] items, const u64 start, u64 index, const u64 count, const ref TOrder order) {
+            T item <- items[start + index];
+
+            while (index * 2 + 1 < count) {
+                u64 below = index * 2 + 1;
+
+                if (below + 1 < count && order.is_before(items[start + below], items[start + below + 1])) {
+                    below++;
+                }
+
+                if (!order.is_before(item, items[start + below])) {
+                    break;
+                }
+
+                items[start + index] <- items[start + below];
+                index = below;
+            }
+
+            items[start + index] <- item;
+        }
+
+        private func mergesort_part<T, TOrder>(T[] items, const u64 start, const u64 end, T[] room, const ref TOrder order) {
+            if (end - start <= small_size) {
+                sort_small(items, start, end, order);
+                return;
+            }
+
+            const u64 middle = start + (end - start) / 2;
+            mergesort_part(items, start, middle, room, order);
+            mergesort_part(items, middle, end, room, order);
+
+            // the two parts can be in the right order already
+            if (order.is_before(items[middle], items[middle - 1])) {
+                merge(items, start, middle, end, room, order);
+            }
+        }
+
+        private func merge<T, TOrder>(T[] items, const u64 start, const u64 middle, const u64 end, T[] room, const ref TOrder order) {
+            const u64 count = middle - start;
+
+            for (u64 index = 0; index < count; ++index) {
+                room[index] <- items[start + index];
+            }
+
+            u64 left = 0;
+            u64 right = middle;
+            u64 target = start;
+
+            while (left < count && right < end) {
+                // only if it is smaller, so that the left one of two equal elements stays the first one
+                if (order.is_before(items[right], room[left])) {
+                    items[target] <- items[right];
+                    right++;
+                } else {
+                    items[target] <- room[left];
+                    left++;
+                }
+
+                target++;
+            }
+
+            // what is left of the right part is in its place already
+            while (left < count) {
+                items[target] <- room[left];
+                left++;
+                target++;
+            }
+        }
+    }
+}

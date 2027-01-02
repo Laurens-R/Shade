@@ -443,9 +443,177 @@ Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/ben
 | add to a new list | 25.4 | 24.5 | 29.3 |
 | remove and add | 11.8 | 11.4 | 11.6 |
 
+One `insert`, measured once. Removing the last element again is a part of it, and moves nothing:
+
+| | 10 | 1,000 | 100,000 | 10,000,000 |
+|---|---|---|---|---|
+| `u64`, at the end | 5.4 ns | 5.5 ns | 5.5 ns | 5.5 ns |
+| `u64`, in the middle | 11.6 ns | 711 ns | 71.8 us | 7.36 ms |
+| `u64`, at the start | 19.1 ns | 1.43 us | 144 us | 14.5 ms |
+| `string`, at the end | 8.9 ns | 8.9 ns | 8.9 ns | |
+| `string`, in the middle | 34.2 ns | 2.33 us | 233 us | |
+| `string`, at the start | 61.1 ns | 4.62 us | 469 us | |
+
+- `insert` takes about 1.4 for each number that it moves, and 4.7 for each text.
 - `get` cannot be distinguished from reading an array. About 1.9 of both is the loop and `keep`.
 - `set` and `remove` first returned a `std::result`, which contains a `string`. With 1,000 numbers, `set` then took 14.6, and `remove` and `add` together 18.3. Without any result, `set` takes as long as with a `bool`.
 - Growing costs 1.4 to 2.1 for each number, and 12 to 17 for each text. Giving the number of elements to the constructor avoids it.
+
+## `std::sorting`
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/sorting_benchmarks.shade`. Median in ns for each element, with making the copy that is sorted. The rows that were measured twice differed by at most 11%.
+
+| `i64` | 10 | 1,000 | 100,000 | 1,000,000 |
+|---|---|---|---|---|
+| only copying | 1.3 | 1.1 | 1.1 | 1.1 |
+| `quicksort`, random | 6.8 | 20.7 | 70.5 | 84.6 |
+| `quicksort` with a function, random | 13.1 | 47.4 | 98.8 | 116.9 |
+| `mergesort`, random | 9.0 | 35.8 | 87.6 | 108.0 |
+| `mergesort` with a function, random | 15.4 | 58.1 | 113.5 | 139.9 |
+| heap, random | 11.4 | 38.5 | 79.6 | 122.3 |
+| `quicksort`, sorted already | 3.2 | 9.1 | 15.7 | 18.5 |
+| `mergesort`, sorted already | 5.9 | 3.0 | 3.0 | 3.1 |
+| `quicksort`, backwards | 8.7 | 9.1 | 15.3 | 18.0 |
+| `quicksort`, 9 different numbers | 7.0 | 13.2 | 30.6 | 35.7 |
+| `is_sorted`, without a copy | 1.4 | 1.2 | 1.2 | 1.2 |
+| `is_sorted` with a function, without a copy | 2.6 | 2.4 | 2.6 | 2.5 |
+
+| With a function | 10 | 1,000 | 100,000 |
+|---|---|---|---|
+| struct of 16 bytes: only copying | 3.7 | 3.4 | 3.3 |
+| struct of 16 bytes: `quicksort`, lambda | 50.9 | 132.4 | 208.3 |
+| struct of 16 bytes: `quicksort`, named function | 50.3 | 131.6 | 207.9 |
+| struct of 16 bytes: `mergesort`, lambda | 53.0 | 186.9 | 320.1 |
+| struct of 64 bytes: only copying | 3.0 | 2.7 | 3.1 |
+| struct of 64 bytes: `quicksort`, lambda | 29.4 | 87.1 | 145.9 |
+| struct of 64 bytes: `mergesort`, lambda | 32.5 | 115.7 | 203.5 |
+
+| `string` | 10 | 1,000 | 100,000 |
+|---|---|---|---|
+| only copying | 5.2 | 4.3 | 4.5 |
+| `quicksort`, random | 53.7 | 147.0 | 280.5 |
+| `mergesort`, random | 61.1 | 180.4 | 361.2 |
+| `quicksort` by length, lambda | 24.6 | 61.9 | 116.3 |
+
+The time for one complete sort of random elements, with making the copy, measured once:
+
+| | 10 | 100 | 1,000 | 10,000 | 100,000 |
+|---|---|---|---|---|---|
+| `i64`: `quicksort` | 65 ns | 1.20 us | 19.6 us | 555 us | 6.98 ms |
+| `i64`: `quicksort`, lambda | 131 ns | 2.79 us | 46.6 us | 769 us | 9.60 ms |
+| `i64`: `mergesort` | 91 ns | 1.43 us | 33.6 us | 669 us | 8.68 ms |
+| `i64`: `mergesort`, lambda | 149 ns | 2.77 us | 58.7 us | 904 us | 11.3 ms |
+| struct of 16 bytes: `quicksort`, lambda | 480 ns | 8.94 us | 125 us | 1.59 ms | 19.8 ms |
+| struct of 16 bytes: `mergesort`, lambda | 511 ns | 11.3 us | 185 us | 2.44 ms | 30.2 ms |
+| struct of 64 bytes: `quicksort`, lambda | 273 ns | 5.54 us | 82.1 us | 1.12 ms | 13.8 ms |
+| struct of 64 bytes: `mergesort`, lambda | 306 ns | 6.39 us | 110 us | 1.50 ms | 19.5 ms |
+| `string`: `quicksort` | 513 ns | 8.29 us | 138 us | 1.97 ms | 26.2 ms |
+| `string`: `mergesort` | 582 ns | 10.5 us | 171 us | 2.46 ms | 33.2 ms |
+
+- Each run sorts the same elements, so up to about 1,000 of them the processor probably learns the branches. Those times look better than for new elements: `quicksort` of 10,000 numbers takes 28 times as long as of 1,000, and the number of comparisons only explains about 13 times.
+- "Heap" is what `quicksort` changes to if it cannot divide the elements well.
+- A struct of 16 bytes takes about 1.5 times as long as one of 64 bytes, and nearly three times as long as an `i64` with a function. The cause is in how it is moved, see [Moving small structs](#moving-small-structs).
+
+## Moving small structs
+
+Measured on 2027-01-02 on the Mac (ARM64, release), 1,000 elements, in ns for each element. These are the times from before the improvements, which are built since the same day, see [the result](#result-of-moving-small-structs).
+
+There are two causes, which add up:
+
+1. `a[i] <- b[j]` goes through a temporary place, so it is two copies and a clear. `move_assignment_emitter` only leaves that place out for a type that contains a `T[n]`, through `moved_array_replacer`. The struct of 64 bytes in the benchmark has an `i64[7]`, and the one of 16 bytes has no array. So that difference is not about the size.
+2. Every copy and clear is a call to `memmove` or `memset`, also for 16 bytes.
+
+| | 16 bytes | 32 bytes | 64 bytes |
+|---|---|---|---|
+| `a[i] <- b[i]`, only fields | 7.9 | 9.7 | 5.7 |
+| `a[i] <- b[i]`, one `i64[n]` | 5.9 | 7.0 | 4.0 |
+| `quicksort` with a lambda, only fields | 125 | 141 | 101 |
+| `quicksort` with a lambda, one `i64[n]` | 100 | 110 | 84 |
+| one copy, `memmove` | 3.3 | 3.9 | 2.6 |
+| one copy, loads and stores of 16 bytes | 0.9 | 1.5 | 2.9 |
+
+With 128 bytes, `memmove` takes 3.4, and loads and stores 6.0. Loading 16 bytes directly after they were written as two `i64` or four `f32` causes no extra delay: 1.7 and 2.2, with the writing.
+
+An estimate of both improvements together, with a copy of `sorting.shade` that moves the two fields of a struct of 16 bytes by hand:
+
+| | 1,000 | 100,000 |
+|---|---|---|
+| `quicksort` with a lambda | 126 → 49 | 200 → 99 |
+| `mergesort` with a lambda | 177 → 64 | 302 → 120 |
+
+`std::collections::list` has the same two causes. Measured twice with 1,000 elements. "By hand" is a copy of `list.shade` that moves and copies the two fields itself:
+
+| | `u64` | 16 bytes | 16 bytes, one `i64[2]` | 32 bytes | 64 bytes | 16 bytes by hand |
+|---|---|---|---|---|---|---|
+| add to a new list, which grows | 4.0 | 13.5 | 11.3 | 16.4 | 12.1 | 5.5 |
+| `set` | 1.2 | 3.6 | 3.6 | 4.2 | 2.9 | 1.4 |
+| `insert` at the start, for each element that moves | 2.0 | 8.0 | 5.9 | 9.8 | 5.5 | 2.5 |
+| `remove` and `add` | 4.8 | 14.3 | 12.2 | 16.5 | 11.0 | 6.4 |
+
+### Result of moving small structs
+
+Measured on 2027-01-02 in the same way. "Copying" is after [copying and clearing memory](../docs/compiler/code-generation/backend.md#copying-and-clearing-memory) without a call, and "moving" also has [moving directly](../docs/compiler/code-generation/objects-and-ownership.md#moving-directly). All structs only have fields:
+
+| 1,000 elements | 16 bytes: before | copying | moving | 64 bytes: before | copying | moving |
+|---|---|---|---|---|---|---|
+| `a[i] = b[i]` | 3.3 | 0.9 | 0.9 | 2.6 | 2.6 | 2.6 |
+| `a[i] <- b[i]` | 7.9 | 1.2 | 1.2 | 5.7 | 5.6 | 3.9 |
+| `quicksort` with a lambda | 125 | 50 | 50 | 101 | 101 | 85 |
+| `list`: add to a new list | 13.5 | 4.3 | 4.2 | 12.1 | 12.3 | 11.0 |
+| `list`: `set` | 3.6 | 1.2 | 1.2 | 2.9 | 2.8 | 2.8 |
+| `list`: `insert` at the start | 8.0 | 1.5 | 1.2 | 5.5 | 5.4 | 3.9 |
+| `list`: `remove` and `add` | 14.3 | 4.8 | 5.1 | 11.0 | 11.1 | 9.5 |
+
+- With 100,000 elements of 16 bytes, `quicksort` went from 200 to 98, and `mergesort` from 302 to 120. That is as fast as for an `i64` with a function.
+- With 32 bytes, `quicksort` went from 141 to 53, and `insert` from 9.8 to 1.5.
+- A struct with only fields now takes as long as one of the same size with a `T[n]`.
+- The times in [`std::sorting`](#stdsorting) for structs are from before this.
+
+### Why a function makes sorting slower
+
+Measured twice on 2027-01-02 (ARM64, release) with a copy of `sorting.shade`. `quicksort`, random, in ns for each element:
+
+| | 1,000 | 100,000 |
+|---|---|---|
+| `i64`, without a function | 17 | 72 |
+| `i64`, a direct `call` that the optimizer can't replace | 52 | 101 |
+| `i64`, named function | 50 | 98 |
+| `i64`, lambda | 51 | 98 |
+| struct of 16 bytes, lambda | 51 | 97 |
+| struct of 16 bytes, own struct with an `is_before` that is a `@macro` | 21 | 69 |
+
+- The cause is that there is a call for each comparison. It makes no difference that the call goes through a function value: a direct call takes as long.
+- With 1,000 elements there are 11.5 comparisons for each element, and with 100,000 there are 18.9.
+- The optimizer can't replace the call, because `quicksort_part` is the same function for every lambda. It reads the address of the lambda from the memory of `with_function`.
+
+**The times for 1,000 elements are misleading.** Each round sorts the same numbers, and the processor learns the branches, mostly without a function. With 500 different arrays, `quicksort` of 1,000 `i64` takes 43 without a function and 59 with a lambda: 1.4 times, and not 2.5 times.
+
+### What could make calls cheaper
+
+Measured twice on 2027-01-02 (ARM64, release) with a changed copy of the project, outside the repository. Nothing of this is built. In ns for each element:
+
+| | now | leaf functions | and registers |
+|---|---|---|---|
+| `quicksort`, lambda, 1,000 (different arrays) | 58 | 56 | 55 |
+| `quicksort`, lambda, 100,000 | 99 | 96 | 95 |
+| `mergesort`, lambda, 1,000 (the same array) | 59 | 58 | 54 |
+| loop that calls a lambda | 1.53 | 1.24 | 1.20 |
+| `quicksort` without a function, 1,000 (different arrays) | 42 | 42 | 44 |
+| `quicksort` without a function, 100,000 | 73 | 74 | 76 |
+| `fibonacci(20)`, for each call | 1.72 | 1.75 | 1.74 |
+
+- **Leaf functions**: a function without calls and without slots gets no check of the stack. Also no frame for a function that only calls `leave`, which gives nothing measurable.
+- **Registers**: `asmjit` does not choose the registers that survive a call. `build_liveness` only records the registers that a call destroys for the values that the call uses itself, `bin_pack` then prefers these registers, and a parameter keeps the register in which it arrives. Changing this needs a change in `vendor/asmjit`, and makes code without calls 3 to 5% slower.
+- Counting a use in a loop as more important for the choice of registers gives nothing measurable.
+
+## Small structs in registers
+
+Built on 2027-01-02, as [designed](../docs/compiler/optimizer.md#copies-of-structs). The [results](../docs/compiler/optimizer.md#measuring-copies-of-structs) are in the design. Measured on ARM64, release. "Without" is a copy of the project outside the repository, with the divider switched off.
+
+- More results of `matrix4f`, in ns: `transpose` 3.6 to 1.4, `inverse` 10.2 to 8.1, translation 3.6 to 1.8, scaling 3.4 to 1.6, orthographic 4.3 to 2.5.
+- Worse: a struct with many fields of one byte of which few are used. The design accepts that.
+- A struct that is only copied stays as it is, because 64 bytes in parts of 8 were slower in the experiment (`insert` in a list: 3.9 to 4.5).
+- The repeated program `lambdas` is about 9% slower with the optimizer than without. That was already so before this change, and the cause is not known.
 
 ## Vectors, matrices and quaternions
 

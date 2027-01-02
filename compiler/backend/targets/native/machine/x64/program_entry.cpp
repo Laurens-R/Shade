@@ -88,10 +88,8 @@ namespace shade {
 
         compiler.bind(end);
 
-        if (state.uses_simd) {
-            //`leave` can come from a function that still has a value in an upper half
-            compiler.vzeroupper();
-        }
+        //`leave` can come from a function that still has a value in an upper half
+        compiler.vzeroupper();
 
         compiler.mov(rax, state_address);
         compiler.mov(r10, ptr(rsp, static_cast<int32_t>(frame.previous_offset)));

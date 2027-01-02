@@ -36,7 +36,7 @@
 #include "../texts/text_emitter.hpp"
 #include "../type_translator.hpp"
 #include "array_copy_emitter.hpp"
-#include "moved_array_replacer.hpp"
+#include "moved_value_replacer.hpp"
 #include "value_assignment_emitter.hpp"
 #include "zero_value_replacer.hpp"
 
@@ -267,7 +267,7 @@ namespace shade {
         }
 
         if (moves_array(assignment, type)) {
-            moved_array_replacer(p_context, variable, position, place_emitter::is_in_variable(target)).emit(assignment.get_child_node(1), type, address, !is_first_value);
+            moved_value_replacer(p_context, variable, position, place_emitter::is_in_variable(target)).emit(assignment.get_child_node(1), type, address, !is_first_value);
             p_context.flags.set(variable, true);
             return;
         }
@@ -351,7 +351,7 @@ namespace shade {
 
         //nothing has moved a variable before its declaration
         if (moves_array(*assignment, type)) {
-            moved_array_replacer(p_context, {}, position, true).emit(assignment->get_child_node(1), type, address, true);
+            moved_value_replacer(p_context, {}, position, true).emit(assignment->get_child_node(1), type, address, true);
             return;
         }
 

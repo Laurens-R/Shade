@@ -110,7 +110,7 @@ TEST(simd_elements, constant) {
                 const auto result = generated.create(simd_type);
                 generated.code.simd.constant(result, bytes);
                 generated.store_result(0, result);
-            }, true);
+            });
 
             EXPECT_EQ(get_bytes(code.run({}, size / 8)), bytes);
         }
@@ -149,7 +149,7 @@ TEST(simd_elements, splat_a_constant) {
                 const auto result = generated.create(simd_type);
                 generated.code.simd.splat(element, result, shade::machine_constant{bits});
                 generated.store_result(0, result);
-            }, true);
+            });
 
             const size_t count = shade::get_bit_count(simd_type) / 8 / element_size;
             EXPECT_EQ(get_bytes(code.run({}, get_word_count(simd_type))), collect(get_bytes({bits}), std::vector<uint8_t>(count), element_size));
@@ -178,7 +178,7 @@ TEST(simd_elements, extract_and_insert) {
                     generated.store_result(1 + word_count, value);
                     generated.code.simd.insert(element, value, value, index, number);
                     generated.store_result(1 + word_count * 2, value);
-                }, true);
+                });
 
                 const auto words = get_words(word_count);
                 const auto elements = get_elements<type>(words, simd_type);
@@ -233,7 +233,7 @@ TEST(simd_elements, shuffle) {
                     generated.store_result(word_count * 4, right);
                     simd.shuffle(element, left, left, left, positions);
                     generated.store_result(word_count * 5, left);
-                }, true);
+                });
 
                 const auto arguments = get_words(word_count * 2);
                 const auto bytes = get_bytes(arguments);
@@ -273,7 +273,7 @@ TEST(simd_elements, shuffle_with_more_values_than_registers) {
             for (size_t index = 0; index < value_count; index++) {
                 generated.store_result(index * word_count, values[index]);
             }
-        }, true);
+        });
 
         const auto arguments = get_words(value_count * word_count);
         std::vector<std::vector<uint8_t>> expected;

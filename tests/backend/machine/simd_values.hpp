@@ -183,7 +183,7 @@ void expect_operation(const std::string &name, const simd_operation &add_operati
             generated.store_result(word_count * 3, left);
             //an operation does not change its operands
             generated.store_result(word_count * 4, right);
-        }, true);
+        });
 
         for (size_t start = 0; start < values.size() * values.size(); start += element_count) {
             std::vector<type> left;

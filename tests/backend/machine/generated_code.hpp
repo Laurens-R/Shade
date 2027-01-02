@@ -32,7 +32,7 @@ class generated_code {
         shade::machine_register results;
 
         /// The body adds the operations of the function.
-        explicit generated_code(const std::function<void(generated_code &)> &add_body, const bool uses_simd = false) : code(execution, uses_simd) {
+        explicit generated_code(const std::function<void(generated_code &)> &add_body) : code(execution) {
             const auto function = code.functions.create_function({.parameters = {shade::machine_type::i64, shade::machine_type::i64}});
             const auto parameters = code.functions.begin_function(function);
             arguments = parameters[0];

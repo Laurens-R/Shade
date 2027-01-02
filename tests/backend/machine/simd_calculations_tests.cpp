@@ -108,7 +108,7 @@ namespace {
                     generated.store_result(word_count, value);
                     //still the same number
                     generated.store_result(word_count * 2, count);
-                }, true);
+                });
 
                 const auto values = get_integers<type>();
 
@@ -311,7 +311,7 @@ TEST(simd_calculations, select) {
                         generated.store_result(word_count * (index + 1), registers[index]);
                     }
                 }
-            }, true);
+            });
 
             //the bits of the mask do not have to be equal for a complete element
             const auto arguments = get_words(word_count * 3);
@@ -338,7 +338,7 @@ TEST(simd_calculations, any_and_all) {
             generated.store_result(0, result);
             generated.code.simd.all(result, value);
             generated.store_result(1, result);
-        }, true);
+        });
 
         std::vector<uint64_t> none(bit_count / 64);
         std::vector<uint64_t> every(bit_count / 64, ~uint64_t{0});
@@ -373,7 +373,7 @@ TEST(simd_calculations, sum) {
                 generated.code.simd.sum(get_simd_element<type>(), result, value);
                 generated.store_result(0, result);
                 generated.store_result(1, value);
-            }, true);
+            });
 
             for (size_t start = 0; start < values.size(); start++) {
                 std::vector<type> elements;
@@ -412,7 +412,7 @@ TEST(simd_calculations, integers_to_floats) {
             generated.store_result(word_count, result);
             generated.code.simd.unsigned_to_float(value, value);
             generated.store_result(word_count * 2, value);
-        }, true);
+        });
 
         for (size_t start = 0; start < values.size(); start++) {
             std::vector<uint32_t> elements;

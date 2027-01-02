@@ -8,6 +8,8 @@
 
 namespace shade {
     processor_features processor_features::detect() {
-        return {.supports_simd = asmjit::CpuInfo::host().features().x86().has_avx2()};
+        const auto &features = asmjit::CpuInfo::host().features().x86();
+
+        return {.supports_code = features.has_avx(), .supports_simd = features.has_avx2()};
     }
 } // shade

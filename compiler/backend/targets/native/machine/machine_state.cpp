@@ -11,7 +11,7 @@
 #include "simd_preparation.hpp"
 
 namespace shade {
-    machine_state::machine_state(execution_state &execution, const bool uses_simd) : execution(execution), uses_simd(uses_simd) {
+    machine_state::machine_state(execution_state &execution) : execution(execution) {
         holder.init(memory->runtime.environment(), memory->runtime.cpu_features());
         holder.set_error_handler(this);
         holder.attach(&compiler);

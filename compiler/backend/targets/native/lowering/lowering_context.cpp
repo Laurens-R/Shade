@@ -84,10 +84,16 @@ namespace shade {
         return function.positions[get_index(instruction.position)];
     }
 
-    machine_register lowering_context::create_constant(const machine_type type, const uint64_t bits) {
+    machine_register lowering_context::create_temporary(const machine_type type) {
         const auto value = p_free_registers.take(code, type);
-        code.values.constant(value, bits);
         p_temporary_registers.push_back(value);
+
+        return value;
+    }
+
+    machine_register lowering_context::create_constant(const machine_type type, const uint64_t bits) {
+        const auto value = create_temporary(type);
+        code.values.constant(value, bits);
 
         return value;
     }

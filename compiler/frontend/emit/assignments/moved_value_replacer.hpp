@@ -2,8 +2,8 @@
 // Created by Laurens Ruijtenberg on 24/12/2026.
 //
 
-#ifndef SHADE_MOVED_ARRAY_REPLACER_HPP
-#define SHADE_MOVED_ARRAY_REPLACER_HPP
+#ifndef SHADE_MOVED_VALUE_REPLACER_HPP
+#define SHADE_MOVED_VALUE_REPLACER_HPP
 
 #include <shared/bytecode/bytecode_number.hpp>
 
@@ -16,9 +16,10 @@ namespace shade {
     struct ast_node;
     struct type_expression;
 
-    /// Emits a `<-` for a type that contains a fixed array, at any depth. If the value is moved from a variable, field or element, there is never a complete copy of it on the stack.
-    /// See /docs/compiler/code-generation/objects-and-ownership.md#replacing-a-value.
-    class moved_array_replacer {
+    /// Emits a `<-` for a struct or fixed array that exists already. Not for a type that needs a release without containing a fixed array: see `value_replacer`.
+    /// An array that is moved from a variable, field or element is never copied completely to the stack.
+    /// See /docs/compiler/code-generation/objects-and-ownership.md#moving-directly.
+    class moved_value_replacer {
         private:
             /// Where the value comes from.
             struct moved_source {
@@ -47,7 +48,7 @@ namespace shade {
             /// Whether the release of the old value could also free the object that contains the new one, or the one that contains the target. The new value is then moved completely before anything is released.
             [[nodiscard]] bool can_lose_value(const ast_node &value, const type_expression &type) const;
 
-            /// Whether nobody can see in which order the parts are moved.
+            /// Whether nobody can see in which order the parts are moved, so that they need no temporary place.
             [[nodiscard]] bool is_moved_at_once(const type_expression &type, const moved_source &source, const moved_part &part) const;
 
             /// Whether the parts of this value can only be replaced together, because it has a constructor, a destructor or a default value itself.
@@ -68,11 +69,11 @@ namespace shade {
 
         public:
             /// The variable is the one that gets the value, if it can have a flag. The last argument is that of `place_emitter::is_in_variable` for the target.
-            moved_array_replacer(function_context &context, const variable_identity &variable, const source_position &position, bool is_target_in_variable);
+            moved_value_replacer(function_context &context, const variable_identity &variable, const source_position &position, bool is_target_in_variable);
 
             /// The value is the one after the `<-`, and the address that of the target. Does not change the flag of the target.
             void emit(const ast_node &value, const type_expression &type, register_number address, bool has_old_value);
     };
 } // shade
 
-#endif //SHADE_MOVED_ARRAY_REPLACER_HPP
+#endif //SHADE_MOVED_VALUE_REPLACER_HPP

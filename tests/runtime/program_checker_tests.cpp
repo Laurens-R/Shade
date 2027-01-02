@@ -193,15 +193,26 @@ TEST(program_checker, constant_data_is_utf_8) {
 TEST(program_checker, simd_needs_a_processor_that_supports_it) {
     built_function without;
     without.builder.block_ends.return_values();
-    EXPECT_TRUE(program_checker::find_errors(without.program, {.supports_simd = false}).empty());
+    EXPECT_TRUE(program_checker::find_errors(without.program, {.supports_code = true, .supports_simd = false}).empty());
 
     //the type of the largest and of the smallest value, which both need it
     for (const auto type : {bytecode_type::f32x4, bytecode_type::i8x32}) {
         built_function test({.parameters = {type}});
         test.builder.block_ends.return_values();
-        EXPECT_TRUE(program_checker::find_errors(test.program, {.supports_simd = true}).empty());
+        EXPECT_TRUE(program_checker::find_errors(test.program, {.supports_code = true, .supports_simd = true}).empty());
 
         const std::vector<load_error> expected = {{.kind = load_error_kind::processor_is_not_supported, .text = "The program uses SIMD, which needs a processor with AVX2.", .path = ""}};
-        EXPECT_EQ(program_checker::find_errors(test.program, {.supports_simd = false}), expected);
+        EXPECT_EQ(program_checker::find_errors(test.program, {.supports_code = true, .supports_simd = false}), expected);
+    }
+}
+
+TEST(program_checker, every_program_needs_a_supported_processor) {
+    const std::vector<load_error> expected = {{.kind = load_error_kind::processor_is_not_supported, .text = "Shade needs a processor with AVX.", .path = ""}};
+
+    //a program with a SIMD type does not give a second error
+    for (const auto type : {bytecode_type::i64, bytecode_type::f32x4}) {
+        built_function test({.parameters = {type}});
+        test.builder.block_ends.return_values();
+        EXPECT_EQ(program_checker::find_errors(test.program, {.supports_code = false, .supports_simd = false}), expected);
     }
 }

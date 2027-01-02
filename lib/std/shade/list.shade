@@ -64,7 +64,7 @@ module std {
                 return data[index];
             }
 
-            // False if there is no element at this index.
+            @macro
             func set(const u64 index, const ref T element) -> bool {
                 if(index >= cursor) {
                     return false;
@@ -80,6 +80,29 @@ module std {
                 }
 
                 data[cursor] = element;
+                cursor++;
+            }
+
+            // Keeps the order: all elements from this index move one place, so this is slow for a large list. After the last element, it is the same as `add`.
+            func insert(const u64 index, const ref T element) {
+                if(index >= cursor) {
+                    add(element);
+                    return;
+                }
+
+                // first, because it can be one of the elements that are moved
+                T new_element = element;
+
+                if(cursor == (size)) {
+                    grow();
+                }
+
+                // from the end, so that no element is overwritten before it has moved
+                for(u64 i = cursor; i > index; --i) {
+                    data[i] <- data[i - 1];
+                }
+
+                data[index] <- new_element;
                 cursor++;
             }
 

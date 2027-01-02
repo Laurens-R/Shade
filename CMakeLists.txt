@@ -426,8 +426,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/emit/expressions/logical_emitter.hpp
         compiler/frontend/emit/assignments/move_assignment_emitter.cpp
         compiler/frontend/emit/assignments/move_assignment_emitter.hpp
-        compiler/frontend/emit/assignments/moved_array_replacer.cpp
-        compiler/frontend/emit/assignments/moved_array_replacer.hpp
+        compiler/frontend/emit/assignments/moved_value_replacer.cpp
+        compiler/frontend/emit/assignments/moved_value_replacer.hpp
         compiler/frontend/emit/assignments/reference_assignment_emitter.cpp
         compiler/frontend/emit/assignments/reference_assignment_emitter.hpp
         compiler/frontend/emit/assignments/value_replacer.cpp
@@ -679,8 +679,16 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/optimize/values/simd_simplifier.hpp
         compiler/frontend/optimize/values/value_simplifier.cpp
         compiler/frontend/optimize/values/value_simplifier.hpp
+        compiler/frontend/optimize/variables/copied_parts.cpp
+        compiler/frontend/optimize/variables/copied_parts.hpp
+        compiler/frontend/optimize/variables/copy_divider.cpp
+        compiler/frontend/optimize/variables/copy_divider.hpp
+        compiler/frontend/optimize/variables/divided_slot.cpp
+        compiler/frontend/optimize/variables/divided_slot.hpp
         compiler/frontend/optimize/variables/joined_parts.cpp
         compiler/frontend/optimize/variables/joined_parts.hpp
+        compiler/frontend/optimize/variables/slot_places.cpp
+        compiler/frontend/optimize/variables/slot_places.hpp
         compiler/frontend/optimize/variables/slot_remover.cpp
         compiler/frontend/optimize/variables/slot_remover.hpp
         compiler/frontend/optimize/variables/slot_uses.cpp
@@ -850,6 +858,8 @@ SET( LIB_SHADE_BACKEND
         compiler/backend/targets/native/lowering/lowering_context.hpp
         compiler/backend/targets/native/lowering/memory_lowering.cpp
         compiler/backend/targets/native/lowering/memory_lowering.hpp
+        compiler/backend/targets/native/lowering/memory_parts.cpp
+        compiler/backend/targets/native/lowering/memory_parts.hpp
         compiler/backend/targets/native/lowering/parameter_passing.cpp
         compiler/backend/targets/native/lowering/parameter_passing.hpp
         compiler/backend/targets/native/lowering/program_lowering_context.hpp
@@ -1189,7 +1199,11 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/optimize/values/select_simplifier_tests.cpp
         tests/optimize/values/simd_simplifier_tests.cpp
         tests/optimize/values/simplified_value.hpp
+        tests/optimize/variables/copied_parts_tests.cpp
+        tests/optimize/variables/copy_divider_tests.cpp
+        tests/optimize/variables/divided_slot_tests.cpp
         tests/optimize/variables/joined_parts_tests.cpp
+        tests/optimize/variables/slot_places_tests.cpp
         tests/optimize/variables/slot_remover_tests.cpp
         tests/optimize/variables/slot_uses_tests.cpp
         tests/emit/alias_emitter_tests.cpp
@@ -1267,6 +1281,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/compiled_source.hpp
         tests/programs/control_flow_programs_tests.cpp
         tests/programs/conversion_programs_tests.cpp
+        tests/programs/copied_struct_programs_tests.cpp
         tests/programs/external_function_value_programs_tests.cpp
         tests/programs/float_programs_tests.cpp
         tests/programs/import_programs_tests.cpp
@@ -1323,6 +1338,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/backend/lowering/known_values_tests.cpp
         tests/backend/lowering/largest_function_tests.cpp
         tests/backend/lowering/memory_lowering_tests.cpp
+        tests/backend/lowering/memory_parts_tests.cpp
         tests/backend/lowering/parameter_passing_tests.cpp
         tests/backend/lowering/register_uses_tests.cpp
         tests/backend/lowering/runtime_call_lowering_tests.cpp
@@ -1394,7 +1410,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/emit/release_emitter_tests.cpp
         tests/emit/constructor_fields_tests.cpp
         tests/emit/move_assignment_emitter_tests.cpp
-        tests/emit/moved_array_replacer_tests.cpp
+        tests/emit/moved_value_replacer_tests.cpp
         tests/emit/moved_value_emitter_tests.cpp
         tests/emit/value_replacer_tests.cpp
         tests/emit/zero_value_replacer_tests.cpp

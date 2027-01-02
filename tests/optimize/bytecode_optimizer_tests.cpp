@@ -281,22 +281,67 @@ TEST(bytecode_optimizer, overwritten_store_after_the_other_passes) {
 )");
 }
 
-//the slot of `first` disappears with its writes, because only the copy that is removed reads it
+//the slot of `first` disappears with its copy, because only the one that is removed reads it. Structs that are only copied are not divided.
 TEST(bytecode_optimizer, slot_that_is_only_read_by_an_overwritten_copy) {
-    EXPECT_EQ(optimize("struct pair { i64 a; i64 b; } @preserve func test(i64 n) -> pair { pair first = { a = n, b = 1 }; pair second = { a = 2, b = n }; pair result = first; result = second; return result; }", "test"), R"(
+    EXPECT_EQ(optimize("struct pair { i64 a; i64 b; } @preserve func test(pair a, pair b) -> pair { pair first = a; pair second = b; pair result = first; result = second; return result; }", "test"), R"(
   slot 0: size 16, alignment 8
   slot 1: size 16, alignment 8
 
-  block 0 (%0: address, %1: i64):
-    %2 = slot_address 0
-    %3 = constant i64 2
-    store i64 %2, 0, %3
-    %4 = offset_address %2, 8
-    store i64 %4, 0, %1
+  block 0 (%0: address, %1: address, %2: address):
+    %3 = constant i64 16
+    %4 = slot_address 0
+    copy_memory %4, %2, %3
     %5 = slot_address 1
-    %6 = constant i64 16
-    copy_memory %5, %2, %6
-    copy_memory %0, %5, %6
+    copy_memory %5, %4, %3
+    copy_memory %0, %5, %3
+    return
+)");
+}
+
+//read, changed and written back
+TEST(bytecode_optimizer, struct_without_a_slot) {
+    EXPECT_EQ(optimize("struct pair { i64 a; i64 b; } @preserve func test(ref pair target) { pair value = target; value.a += 1; target = value; }", "test"), R"(
+
+  block 0 (%0: address, %1: i64):
+    check_null %0 at 0:1
+    %2 = load i64 %0, 0
+    %3 = load i64 %0, 8
+    %4 = constant i64 1
+    %5 = add i64 %2, %4
+    store i64 %0, 0, %5
+    store i64 %0, 8, %3
+    return
+)");
+}
+
+TEST(bytecode_optimizer, struct_that_is_passed_and_returned) {
+    EXPECT_EQ(optimize("struct pair { i64 a; i64 b; } func turn(pair value) -> pair { return { a = value.b, b = value.a }; } @preserve func test(i64 n) -> i64 { pair value = { a = n, b = 5 }; value = turn(value); return value.a - value.b; }", "test"), R"(
+
+  block 0 (%0: i64):
+    %1 = constant i64 5
+    %2 = subtract i64 %1, %0
+    return %2
+)");
+}
+
+TEST(bytecode_optimizer, struct_with_a_value_on_one_of_two_paths) {
+    EXPECT_EQ(optimize("struct pair { i64 a; i64 b; } @external_host func note(); @preserve func test(ref pair target, bool is_new) { pair value = target; if (is_new) { note(); value = { a = 1, b = 2 }; } target = value; }", "test"), R"(
+
+  block 0 (%0: address, %1: i64, %2: bool):
+    check_null %0 at 0:1
+    %3 = load i64 %0, 0
+    %4 = load i64 %0, 8
+    branch %2, block 1, block 2(%3, %4)
+
+  block 1:
+    call_external 0 at 0:1
+    %5 = constant i64 1
+    %6 = constant i64 2
+    jump block 2(%5, %6)
+
+  block 2 (%7: i64, %8: i64):
+    store i64 %0, 0, %7
+    store i64 %0, 8, %8
     return
 )");
 }

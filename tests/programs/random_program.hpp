@@ -201,11 +201,14 @@ class random_program {
         /// Assigns a few of the places again and again, sometimes with a check, a call or an `if` in between. The places can have different kinds.
         void add_field_statements(const std::vector<variable> &places);
 
-        /// The struct `pixel`, with a constructor that assigns some of its fields, and a function that changes two of them, which can be the same one.
+        /// The struct `pixel`, with a constructor that assigns some of its fields, a function that changes two of them, which can be the same one, and one that gets and gives a copy.
         void add_pixel_definitions();
 
         /// Makes a `pixel` as a variable, as an element of an array or with `new`, or changes two elements.
         void add_pixel();
+
+        /// Makes two variables that are copied from and to each other and an array.
+        void add_copied_pixels(const std::string &value);
 
         void add_function(const function &made);
 

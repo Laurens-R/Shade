@@ -14,9 +14,8 @@
 #include "../function_context.hpp"
 #include "../lifetimes/release_rules.hpp"
 #include "../place_emitter.hpp"
-#include "../temporary_places.hpp"
 #include "../type_translator.hpp"
-#include "moved_array_replacer.hpp"
+#include "moved_value_replacer.hpp"
 #include "value_replacer.hpp"
 
 namespace shade {
@@ -35,24 +34,11 @@ namespace shade {
 
         const source_position position = function_context::get_position(*node.token);
         const auto address = p_context.places.emit_storage(target);
-        first_value_emitter values(p_context);
-        moved_value_emitter moved_values(p_context);
 
-        if (type_translator::get_storage(type) != storage_kind::in_memory) {
-            values.store(address, moved_values.emit_registers(value, type));
-            return;
+        if (type_translator::get_storage(type) == storage_kind::in_memory) {
+            moved_value_replacer(p_context, {}, position, place_emitter::is_in_variable(target)).emit(value, type, address, true);
+        } else {
+            first_value_emitter(p_context).store(address, moved_value_emitter(p_context).emit_registers(value, type));
         }
-
-        if (type.contains_fixed_array()) {
-            moved_array_replacer(p_context, {}, position, place_emitter::is_in_variable(target)).emit(value, type, address, true);
-            return;
-        }
-
-        //a new value can still use the target, and the target can be the variable that is moved
-        temporary_places temporaries(p_context, position);
-        const auto temporary = temporaries.get_new_value(type);
-        moved_values.emit(value, type, temporary);
-        values.copy(type, address, temporary);
-        temporaries.give_back();
     }
 } // shade

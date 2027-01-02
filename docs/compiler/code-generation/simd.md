@@ -21,7 +21,7 @@ This document describes how [SIMD types](../../language/types/simd.md) become by
 | Registers and calls | `asmjit`, as for every function | The alignment of a [`simd256` register](#calls) |
 | Loading | `program_checker` | The [check of the processor](#registers-and-processors), and an [alignment of 16](#memory) |
 
-Two things are different, and both are in the machine layer for x64 only: the [second form](#two-kinds-of-instructions-on-x64) of the instructions for floating point, and `upper_half_pass`.
+Two things are different, and both are in the machine layer for x64 only: the [instructions of AVX](#instructions-of-avx-on-x64) for floating point, which every program uses, and `upper_half_pass`.
 
 ## Types of a register
 
@@ -226,14 +226,21 @@ For `v[2] = x`, the emitter makes a `store` of a number inside the slot of `v`. 
 | `simd128` | one `xmm` register | one `v` register |
 | `simd256` | one `ymm` register | two `v` registers. Most operations are done for both halves. |
 
-On ARM64, all instructions for this belong to those that every processor has. On x64, they need AVX2. `processor_features` tells whether the processor and the operating system support it, with `CpuInfo` of `asmjit`. `program_checker` asks it if a program contains a SIMD type, and gives the load error ``The program uses SIMD, which needs a processor with AVX2.``
+On ARM64, all instructions belong to those that every processor has. On x64, there are two requirements:
 
-### Two kinds of instructions on x64
+| Program | Needs | Load error |
+|---|---|---|
+| every program | AVX | ``Shade needs a processor with AVX.`` |
+| a program that contains a SIMD type | AVX2, for the calculations with integers and with 256 bits | ``The program uses SIMD, which needs a processor with AVX2.`` |
 
-The older instructions for floating-point numbers, which Shade uses now, are slow on many processors while the upper half of a `ymm` register is in use. Each of them also exists in a newer form without that problem, such as `vaddsd` for `addsd`.
+`processor_features` tells for both whether the processor and the operating system support it, with `CpuInfo` of `asmjit`. On ARM64, both are always supported. `program_checker` asks it while loading. Without AVX, only the first error is given.
 
-- A program with a SIMD type, also if that is only `simd128`, uses the newer form for all SIMD and floating-point operations, in every function. A `simd128` is in an `xmm` register, but its instructions are those of AVX, such as `vaddps`, and never those of SSE, such as `addps`. `machine_code` decides this once. A program without one does not change.
-- `float_instruction_set` has the two forms of each instruction next to each other. The code of an operation asks it for the right one, so there is no second version of the operations.
+### Instructions of AVX on x64
+
+The older instructions for floating-point numbers, those of SSE, are slow on many processors while the upper half of a `ymm` register is in use. Each of them also exists in a newer form of AVX without that problem, such as `vaddsd` for `addsd`.
+
+- Every program only uses the newer form, for all SIMD and floating-point operations, also if it has no SIMD type. A `simd128` is in an `xmm` register, but its instructions are `vaddps` and not `addps`. AVX is enough for the floating-point operations, and for the `load` and `store` of a `simd128`. `machine_code` therefore does not have to know whether a program uses SIMD.
+- `float_instruction_set` has the instructions for `f32` and `f64` next to each other, and the code of an operation asks it for the right one.
 - `asmjit` gets `set_avx_enabled` for each function, so that its own copies use the newer form too.
 - Code of C can use the older form. No upper half may therefore be in use at a call or a return, unless it contains an argument or the result. `upper_half_pass` places a `vzeroupper` in front of each other call and return, in every function that uses a `ymm` register. A function without one then never has to do this, also not before it calls C. The pass runs after the registers have been chosen, so that no value is in an upper half then. `enter` does the same when it returns to C++, because `leave` can come from any function.
 - `simd_preparation` prepares `asmjit` for this. For ARM64, it does nothing.
@@ -363,7 +370,7 @@ These were measured on ARM64 on 2027-01-01, in functions with large stack slots 
 Each step is complete with its tests, for both processors, before the next one starts.
 
 1. **Alignment of 16** everywhere. Nothing else changes.
-2. **Machine layer, the uncertain parts:** both types of registers, `load`, `store`, `splat`, adding, parameters, results, values that do not fit in registers, calls in between, and the second form of the x64 instructions. If `asmjit` does not do what is described in [Calls](#calls), the design changes here.
+2. **Machine layer, the uncertain parts:** both types of registers, `load`, `store`, `splat`, adding, parameters, results, values that do not fit in registers, calls in between, and the instructions of AVX on x64. If `asmjit` does not do what is described in [Calls](#calls), the design changes here.
 3. **Machine layer, the rest** of the operations.
 4. **Bytecode and lowering:** the types, the domain, the SIMD data, the verifier, the printer, the file, and the check while loading.
 5. **Parser and type checker** for single values.
@@ -379,7 +386,7 @@ Each step is complete with its tests, for both processors, before the next one s
 | `tests/bytecode` | The types, the text, the file, and each mistake that the verifier finds |
 | `tests/emit` | The bytecode of each row in [From the AST to bytecode](#from-the-ast-to-bytecode), and of a calculation with arrays |
 | `tests/optimize` | A variable of which elements are read, or assigned with a constant index, is in a register. Also if the assignment is in a loop, in one of two branches, a compound operator, or in code that never runs, and for the first and last element of each type. The slot stays for an index that is not a constant, and for a variable with a `ref` to it. `? :` with SIMD values keeps its `branch`. |
-| `tests/runtime` | Alignment of blocks in both builds. The load error, with a `processor_features` that the test itself makes. |
+| `tests/runtime` | Alignment of blocks in both builds. Both load errors, with a `processor_features` that the test itself makes: without AVX, and with AVX but without AVX2, each for a program with and without a SIMD type. |
 | `tests/programs` | Complete programs, in a debug and a release build: each operator and function, loading and storing at every place around the bounds, arrays with 0, 1 and many elements, arrays with different numbers of elements, and a target that is also an operand |
 
 The [benchmarks](../benchmarks.md) compare a loop over numbers with the same loop over `simd128` and `simd256`, and a calculation with arrays.

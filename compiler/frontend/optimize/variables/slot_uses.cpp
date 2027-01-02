@@ -8,7 +8,6 @@
 #include <iterator>
 #include <utility>
 
-#include <shared/bytecode/block_targets.hpp>
 #include <shared/bytecode/opcode.hpp>
 #include <shared/bytecode/simd_shape.hpp>
 
@@ -30,105 +29,24 @@ namespace shade {
         return distance % size == 0 ? std::optional(static_cast<uint32_t>(distance / size)) : std::nullopt;
     }
 
-    slot_uses::slot_uses(const bytecode_function &function, const register_definitions &definitions) : p_function(function), p_definitions(definitions), p_is_removable(function.slots.size(), true), p_first_parts(function.slots.size() + 1, 0) {
-        find_reachable_slots();
+    slot_uses::slot_uses(const bytecode_function &function, const register_definitions &definitions) : p_function(function), p_places(function, definitions), p_is_removable(p_places.find_separate_slots(false)), p_first_parts(function.slots.size() + 1, 0) {
         find_parts();
     }
 
-    std::optional<uint64_t> slot_uses::find_constant(const register_number value) const {
-        const auto *const definition = p_definitions.get(value);
-
-        return definition != nullptr && definition->operation == opcode::constant ? std::optional(definition->fixed_value) : std::nullopt;
-    }
-
-    std::optional<slot_uses::slot_place> slot_uses::find_place(const instruction &instruction) const {
+    std::optional<slot_range> slot_uses::find_place(const instruction &instruction) const {
         if (!uses_memory(instruction.operation)) {
             return std::nullopt;
         }
 
         const auto operands = p_function.get_operands(instruction);
-        const bool is_cleared = instruction.operation == opcode::clear_memory;
-        const auto size = is_cleared ? find_constant(operands[1]) : std::optional<uint64_t>(get_size(instruction.type));
-        uint64_t offset = is_cleared ? 0 : instruction.fixed_value;
-        const auto *definition = p_definitions.get(operands[0]);
 
-        while (definition != nullptr && definition->operation != opcode::slot_address) {
-            const auto address_operands = p_function.get_operands(*definition);
-
-            if (definition->operation == opcode::offset_address) {
-                offset += definition->fixed_value;
-            } else if (definition->operation == opcode::element_address) {
-                const auto index = find_constant(address_operands[1]);
-
-                if (!index) {
-                    return std::nullopt;
-                }
-
-                offset += *index * definition->fixed_value;
-            } else {
-                return std::nullopt;
-            }
-
-            definition = p_definitions.get(address_operands[0]);
+        if (instruction.operation != opcode::clear_memory) {
+            return p_places.find(operands[0], instruction.fixed_value, get_size(instruction.type));
         }
 
-        if (definition == nullptr || !size) {
-            return std::nullopt;
-        }
+        const auto size = p_places.find_constant(operands[1]);
 
-        return slot_place{.slot = definition->reference, .offset = offset, .size = *size};
-    }
-
-    bool slot_uses::is_followed(const instruction &instruction, const size_t operand_index) const {
-        if (operand_index != 0) {
-            return false;
-        }
-
-        switch (instruction.operation) {
-            case opcode::load:
-            case opcode::store:
-            case opcode::offset_address:
-                return true;
-            case opcode::clear_memory:
-            case opcode::element_address:
-                return find_constant(p_function.get_operands(instruction)[1]).has_value();
-            default:
-                return false;
-        }
-    }
-
-    void slot_uses::keep_slot_of(const register_number address) {
-        const auto *const definition = p_definitions.get(p_definitions.get_base_address(address));
-
-        if (definition != nullptr && definition->operation == opcode::slot_address) {
-            p_is_removable[definition->reference] = false;
-        }
-    }
-
-    void slot_uses::find_reachable_slots() {
-        const auto is_address = [this](const register_number value) {
-            return p_function.register_types[get_index(value)] == bytecode_type::address;
-        };
-
-        for (const auto &block : p_function.blocks) {
-            for (const auto &instruction : block.instructions) {
-                const auto operands = p_function.get_operands(instruction);
-
-                for (size_t index = 0; index < operands.size(); ++index) {
-                    if (is_address(operands[index]) && !is_followed(instruction, index)) {
-                        keep_slot_of(operands[index]);
-                    }
-                }
-
-                for (const auto &target : get_targets(p_function, instruction)) {
-                    for (const auto argument : p_function.get_arguments(target)) {
-                        if (is_address(argument)) {
-                            keep_slot_of(argument);
-                        }
-                    }
-                }
-            }
-        }
+        return size ? p_places.find(operands[0], 0, *size) : std::nullopt;
     }
 
     void slot_uses::remove_elements() {
@@ -148,7 +66,7 @@ namespace shade {
     }
 
     void slot_uses::find_parts() {
-        std::vector<slot_place> cleared_places;
+        std::vector<slot_range> cleared_places;
 
         for (const auto &block : p_function.blocks) {
             for (const auto &instruction : block.instructions) {
@@ -159,7 +77,7 @@ namespace shade {
                 }
 
                 //code after a check that always fails can use a place outside the slot
-                if (const auto slot_size = p_function.slots[place->slot].size; place->size > slot_size || place->offset > slot_size - place->size) {
+                if (!p_places.is_inside_slot(*place)) {
                     p_is_removable[place->slot] = false;
                 } else if (instruction.operation == opcode::clear_memory) {
                     cleared_places.push_back(*place);

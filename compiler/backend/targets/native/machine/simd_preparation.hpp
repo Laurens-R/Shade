@@ -8,7 +8,7 @@
 namespace shade {
     struct machine_state;
 
-    /// What a program with SIMD types needs from `asmjit`. See /docs/compiler/code-generation/simd.md#two-kinds-of-instructions-on-x64.
+    /// What the instructions of AVX need from `asmjit`. See /docs/compiler/code-generation/simd.md#instructions-of-avx-on-x64.
     class simd_preparation {
         public:
             /// Must be called once, before the first function.

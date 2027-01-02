@@ -2,7 +2,11 @@
 // Created by Laurens Ruijtenberg on 23/12/2026.
 //
 
+#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -11,6 +15,7 @@
 #include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>
+#include <shared/limits.hpp>
 
 #include "../executed_program.hpp"
 
@@ -18,6 +23,113 @@ using shade::block_number;
 using shade::bytecode_type;
 using shade::function_builder;
 
+namespace {
+    constexpr size_t memory_size = 250;
+
+    /// Every size that needs no call, and a few that do.
+    std::vector<size_t> get_sizes() {
+        std::vector<size_t> sizes;
+
+        for (size_t size = 0; size <= shade::limits::maximum_inline_copy_size + 1; ++size) {
+            sizes.push_back(size);
+        }
+
+        sizes.push_back(64);
+
+        return sizes;
+    }
+
+    /// Bytes that all differ from the ones next to them, and from 0.
+    std::array<uint8_t, memory_size> create_bytes() {
+        std::array<uint8_t, memory_size> bytes{};
+        std::ranges::generate(bytes, [value = 0]() mutable { return static_cast<uint8_t>(value++ % 251 + 1); });
+
+        return bytes;
+    }
+
+    /// A function that gets the two addresses and the size. It uses the size itself, or a constant.
+    void add_copy(executed_program &program, const size_t size, const bool is_constant) {
+        const auto function = program.add_function({.parameters = {bytecode_type::address, bytecode_type::address, bytecode_type::i64}});
+        function_builder builder(program.program, function);
+        const auto get_parameter = [&](const size_t index) { return builder.get_parameter(block_number{0}, index); };
+        builder.memory.copy_memory(get_parameter(0), get_parameter(1), is_constant ? builder.constants.integer(bytecode_type::i64, size) : get_parameter(2));
+        builder.block_ends.return_values();
+    }
+}
+
+TEST(memory_lowering, copy_memory_of_every_size) {
+    constexpr size_t source = 80;
+
+    for (const size_t size : get_sizes()) {
+        for (const bool is_constant : {true, false}) {
+            executed_program program;
+            add_copy(program, size, is_constant);
+            program.generate();
+
+            //before, after and partly over the source, not aligned, and the same place
+            for (const size_t target : {size_t{1}, size_t{144}, source - size / 2, source + size / 2, source - 1, source + 1, source}) {
+                auto bytes = create_bytes();
+                auto expected = bytes;
+                std::memmove(expected.data() + target, expected.data() + source, size);
+                (void) program.run({reinterpret_cast<uint64_t>(bytes.data() + target), reinterpret_cast<uint64_t>(bytes.data() + source), size});
+
+                EXPECT_EQ(bytes, expected) << size << " to " << target << (is_constant ? " constant" : "");
+            }
+        }
+    }
+}
+
+TEST(memory_lowering, clear_memory_of_every_size) {
+    for (const size_t size : get_sizes()) {
+        for (const bool is_constant : {true, false}) {
+            executed_program program;
+            const auto function = program.add_function({.parameters = {bytecode_type::address, bytecode_type::i64}});
+            function_builder builder(program.program, function);
+            builder.memory.clear_memory(builder.get_parameter(block_number{0}, 0), is_constant ? builder.constants.integer(bytecode_type::i64, size) : builder.get_parameter(block_number{0}, 1));
+            builder.block_ends.return_values();
+            program.generate();
+
+            for (const size_t target : {size_t{16}, size_t{33}}) {
+                auto bytes = create_bytes();
+                auto expected = bytes;
+                std::fill_n(expected.begin() + static_cast<ptrdiff_t>(target), size, uint8_t{0});
+                (void) program.run({reinterpret_cast<uint64_t>(bytes.data() + target), size});
+
+                EXPECT_EQ(bytes, expected) << size << " at " << target << (is_constant ? " constant" : "");
+            }
+        }
+    }
+}
+
+TEST(memory_lowering, small_copies_through_slots) {
+    //the second slot can be behind a large one, where an instruction does not reach
+    for (const size_t first_slot_size : {size_t{8}, size_t{300'000}}) {
+        for (const size_t size : get_sizes()) {
+            for (const uint64_t distance : {uint64_t{0}, uint64_t{5}, uint64_t{8}}) {
+                executed_program program;
+                const auto function = program.add_function({.parameters = {bytecode_type::address, bytecode_type::address, bytecode_type::i64}, .results = {bytecode_type::i64}});
+                function_builder builder(program.program, function);
+                auto &constants = builder.constants;
+                const auto byte_count = constants.integer(bytecode_type::i64, size);
+                const auto first = constants.slot_address(builder.add_slot(first_slot_size, 8));
+                builder.memory.store(first, builder.get_parameter(block_number{0}, 2));
+                const auto place = constants.offset_address(constants.slot_address(builder.add_slot(80, 8)), distance);
+                builder.memory.clear_memory(place, byte_count);
+                builder.memory.copy_memory(place, builder.get_parameter(block_number{0}, 1), byte_count);
+                builder.memory.copy_memory(builder.get_parameter(block_number{0}, 0), place, byte_count);
+                //both the value in memory and the one in a register are still needed after the copies
+                builder.block_ends.return_values({builder.integers.add(builder.memory.load(bytecode_type::i64, first), builder.get_parameter(block_number{0}, 2))});
+                program.generate();
+                auto bytes = create_bytes();
+                auto expected = bytes;
+                std::memmove(expected.data() + 100, expected.data() + 3, size);
+
+                EXPECT_EQ(program.run({reinterpret_cast<uint64_t>(bytes.data() + 100), reinterpret_cast<uint64_t>(bytes.data() + 3), 21}), std::vector<uint64_t>{42});
+                EXPECT_EQ(bytes, expected) << size << " at " << distance;
+            }
+        }
+    }
+}
 
 TEST(memory_lowering, copy_memory_with_overlap) {
     executed_program program;

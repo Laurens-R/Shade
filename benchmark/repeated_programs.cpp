@@ -5,7 +5,7 @@
 #include "repeated_programs.hpp"
 
 namespace shade::benchmarks {
-    const std::array<repeated_program, 19> repeated_programs = {{
+    const std::array<repeated_program, 22> repeated_programs = {{
         {"calculations", R"(
             func calculate(i32 count) -> i32 {
                 i32 total = 0;
@@ -308,6 +308,53 @@ namespace shade::benchmarks {
                 return total;
             }
             i64 result = run(200000);
+        )"},
+        {"a sum of small structs by value", R"(
+            struct point { i64 x; i64 y; }
+            func add(point a, point b) -> point { return { x = a.x + b.x, y = a.y + b.y }; }
+            func run(const point[] items, i32 count) -> i64 {
+                point sum;
+                for (i32 round = 0; round < count; ++round) {
+                    for (u64 i = 0; i < lengthof(items); ++i) { sum = add(sum, items[i]); }
+                }
+                return sum.x - sum.y;
+            }
+            owned point[] points := point[256];
+            for (i32 i = 0; i < 256; ++i) { points[i] = { x = i64(i * 7), y = i64(i) }; }
+            i64 result = run(points, 2000);
+        )"},
+        {"small structs that are read, changed and written back", R"(
+            struct point { i64 x; i64 y; }
+            func change(point[] items) {
+                for (u64 i = 0; i < lengthof(items); ++i) {
+                    point item = items[i];
+                    item.x += 1;
+                    item.y += item.x;
+                    items[i] = item;
+                }
+            }
+            func run(point[] items, i32 count) -> i64 {
+                for (i32 round = 0; round < count; ++round) { change(items); }
+                return items[3].x + items[255].y;
+            }
+            owned point[] points := point[256];
+            i64 result = run(points, 4000);
+        )"},
+        {"one of sixteen small fields", R"(
+            struct small { u8 a; u8 b; u8 c; u8 d; u8 e; u8 f; u8 g; u8 h; u8 i; u8 j; u8 k; u8 l; u8 m; u8 n; u8 o; u8 p; }
+            func change(small[] items) {
+                for (u64 i = 0; i < lengthof(items); ++i) {
+                    small item = items[i];
+                    item.a += 1;
+                    items[i] = item;
+                }
+            }
+            func run(small[] items, i32 count) -> i32 {
+                for (i32 round = 0; round < count; ++round) { change(items); }
+                return i32(items[3].a) + i32(items[255].p);
+            }
+            owned small[] items := small[256];
+            i32 result = run(items, 4000);
         )"}
     }};
 } // shade::benchmarks

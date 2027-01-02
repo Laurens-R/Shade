@@ -88,6 +88,8 @@ Three others do that calculation with an array of 256 points of four numbers: wi
 
 Two programs write fields that a constructor then assigns again: an array of colors that gets new values, and objects with many fields that are made with `new`. They show what [overwritten stores](optimizer.md#stores-that-are-overwritten) cost.
 
+Three programs copy small structs: a sum of points that are passed by value, an array of structs that are read, changed and written back, and one with 16 fields of one byte. They show what [copies of structs](optimizer.md#copies-of-structs) cost.
+
 Each program gets a preserved function that returns its result. Without it, nothing would read the result, and the optimizer would remove the calculation.
 
 ### Requirements

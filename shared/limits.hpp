@@ -42,6 +42,9 @@ namespace shade::limits {
     /// A temporary place for replacing a value. A larger one is a block of the memory manager. Asking for a block takes little time compared with copying more than this.
     inline constexpr size_t maximum_temporary_slot_size = 4 * kibibyte;
 
+    /// The number of bytes that a function copies or clears itself. The C library does it for a larger size, which takes less time from 64 bytes. See /docs/compiler/code-generation/backend.md#copying-and-clearing-memory.
+    inline constexpr size_t maximum_inline_copy_size = 32;
+
     //the memory
 
     /// The variables of all modules together. Every computer that Shade supports has more.
@@ -103,6 +106,8 @@ namespace shade::limits {
     inline constexpr size_t maximum_remembered_values = 32;
     /// The number of ranges of bytes that are written again later in the block, which the optimizer remembers at the same time to leave out an earlier write.
     inline constexpr size_t maximum_overwritten_ranges = 32;
+    /// The number of parts in which one copy of a struct is divided, to keep the struct in registers.
+    inline constexpr size_t maximum_copied_parts = 16;
 
     //what the platforms can do, which the limits above must respect
 

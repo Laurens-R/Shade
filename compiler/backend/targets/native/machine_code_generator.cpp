@@ -9,7 +9,6 @@
 #include <utility>
 #include <vector>
 
-#include <shared/bytecode/simd_usage.hpp>
 
 #include "../../backend_exception.hpp"
 #include "lowering/entry_lowering.hpp"
@@ -27,7 +26,7 @@ namespace shade {
 
         auto state = std::make_unique<execution_state>();
         program_memory memory(program);
-        machine_code code(*state, simd_usage::uses_simd(program));
+        machine_code code(*state);
         call_positions positions;
         std::vector<bytecode_position> failure_positions;
         std::vector<machine_function> functions;

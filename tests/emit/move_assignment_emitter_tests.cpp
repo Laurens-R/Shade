@@ -42,23 +42,36 @@ TEST(move_assignment_emitter, reference) {
 }
 
 TEST(move_assignment_emitter, struct_without_a_release) {
-    //the value is complete before the target changes, because both can be the same
+    //both indexes are checked before anything changes, and an element that is moved to itself keeps its value
     expect_code("struct s { i32 x; }\nfunc test(s[2] a) { a[0] <- a[1]; }", "test", R"(  block 0 (%0: address):
     %1 = constant i64 0
     %2 = constant i64 2
     check_bounds %1, %2 at 0:2
     %3 = element_address %0, %1, 4
-    %4 = slot_address 0
-    %5 = constant i64 1
-    %6 = constant i64 2
-    check_bounds %5, %6 at 0:2
-    %7 = element_address %0, %5, 4
+    %4 = constant i64 1
+    %5 = constant i64 2
+    check_bounds %4, %5 at 0:2
+    %6 = element_address %0, %4, 4
+    %7 = not_equal address %3, %6
+    branch %7, block 1, block 2
+
+  block 1:
     %8 = constant i64 4
-    copy_memory %4, %7, %8
+    copy_memory %3, %6, %8
     %9 = constant i64 4
-    clear_memory %7, %9
-    %10 = constant i64 4
-    copy_memory %3, %4, %10
+    clear_memory %6, %9
+    jump block 2
+
+  block 2:
+    return
+)");
+}
+
+TEST(move_assignment_emitter, struct_in_a_local_variable) {
+    //nothing is left behind, and a copy to the same place changes nothing
+    expect_code("struct s { i32 x; i64 y; }\nfunc test(s a, s b) { a <- b; }", "test", R"(  block 0 (%0: address, %1: address):
+    %2 = constant i64 16
+    copy_memory %0, %1, %2
     return
 )");
 }

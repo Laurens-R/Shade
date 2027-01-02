@@ -2,15 +2,15 @@
 // A public function therefore never calls another one: the failure would then have a line of this file.
 module test {
     private func describe(i8 value) -> string {
-        return "" + value;
+        return value;
     }
 
     private func describe(i16 value) -> string {
-        return "" + value;
+        return value;
     }
 
     private func describe(i32 value) -> string {
-        return "" + value;
+        return value;
     }
 
     private func describe(i64 value) -> string {
@@ -18,35 +18,35 @@ module test {
     }
 
     private func describe(u8 value) -> string {
-        return "" + value;
+        return value;
     }
 
     private func describe(u16 value) -> string {
-        return "" + value;
+        return value;
     }
 
     private func describe(u32 value) -> string {
-        return "" + value;
+        return value;
     }
 
     private func describe(u64 value) -> string {
-        return "" + value;
+        return value;
     }
 
     private func describe(f32 value) -> string {
-        return "" + value;
+        return value;
     }
 
     private func describe(f64 value) -> string {
-        return "" + value;
+        return value;
     }
 
     private func describe(bool value) -> string {
-        return "" + value;
+        return value;
     }
 
     private func describe(char value) -> string {
-        return "" + value;
+        return value;
     }
 
     private func describe(string value) -> string {

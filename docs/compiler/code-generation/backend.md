@@ -69,6 +69,7 @@ A `constant` of floating point is not a known value, because no instruction can 
 |---|---|
 | address of a `load` or `store` | the slot or register with the distance, in the same instruction |
 | second operand of `add`, `subtract` and a comparison of integers | the constant in the same instruction |
+| size of `copy_memory` and `clear_memory` | the choice between [instructions and a call](#copying-and-clearing-memory) |
 | any other use | the value is first put in a register |
 
 - What is known follows from the instruction that makes the value, and not from the order in which the code is generated. A block can come before the block that makes a value that it uses.
@@ -109,11 +110,48 @@ Most instructions are one operation of the machine layer. These are not:
 
 | Instruction | Lowered to |
 |---|---|
-| `copy_memory` `clear_memory` | a call to `memmove` or `memset` of the C library |
+| `copy_memory` `clear_memory` | a few loads and stores, or a call, see [Copying and clearing memory](#copying-and-clearing-memory) |
 | `variable_address` `data_address` | a `constant` with the address |
 | `slot_address` `function_address` | `slot_address` `code_address` |
 | `call_external` | a call through memory or by the rules of C, see [External functions](external-functions.md#in-the-backend) |
 | `call_runtime` | a call to an address in the table that the backend receives, see [Objects and ownership](objects-and-ownership.md). The first argument is the memory manager. Each runtime function that a program uses has one adapter with both addresses, as for [host functions](external-functions.md#calling-a-host-function), so they are not repeated at every call. |
+
+### Copying and clearing memory
+
+Most structs are small. A call to the C library takes longer than copying such a struct, and all registers that are still needed must be saved around it. A small size is therefore copied and cleared by the function itself:
+
+| Size | Lowered to |
+|---|---|
+| a constant of 0 | nothing |
+| a constant of at most 32 bytes | loads and stores |
+| a larger constant, or a size that is not known | a call to `memmove` or `memset` of the C library |
+
+The 32 bytes are `maximum_inline_copy_size` in the [limits](limits.md). From 64 bytes, `memmove` was as fast or faster in the measurement.
+
+The bytes are divided into parts of 16, 8, 4, 2 or 1 bytes, which are an `i64` or smaller, or a `simd128` for 16:
+
+1. The size of the first parts is the largest one that fits, and there are as many of them as fit.
+2. If bytes are left, one more part ends at the last byte. It is the smallest part that contains them all, and can overlap the part before it.
+
+| Size | Parts of `copy_memory`, with their distance |
+|---|---|
+| 8 | 8 at 0 |
+| 12 | 8 at 0, 4 at 8 |
+| 13 | 8 at 0, 8 at 5 |
+| 16 | 16 at 0 |
+| 24 | 16 at 0, 8 at 16 |
+| 28 | 16 at 0, 16 at 12 |
+| 32 | 16 at 0, 16 at 16 |
+
+- A copy never needs more than two parts. All loads come before the first store. The result is then right if the source and target overlap, as the [bytecode](bytecode.md#memory) requires, and the last part can overlap the one before it.
+- `clear_memory` uses parts of at most 8 bytes, so at most four. They all store the same register with 0. This needs no SIMD constant.
+- An address that is [known](#known-values) is used with its distance in each load and store, as for a `load` and `store` of the bytecode. This includes a place in a stack slot.
+- A part of 16 bytes can be used in every program, because every [supported processor](simd.md#registers-and-processors) has these registers.
+- The bytecode does not change. The optimizer, the verifier and bytecode files therefore need nothing new, and a debug build becomes faster as well.
+- In a release build, the optimizer first [divides the copies](../optimizer.md#copies-of-structs) of structs that can be in registers. What is left for the backend are copies from memory to memory, and structs that are only copied.
+- The [size of a function](limits.md#size-of-a-function-and-a-program) still counts enough: a `copy_memory` counts as 4, which leaves room for 128 bytes of machine code, and a `clear_memory` as 3.
+
+`memory_parts` divides a size into parts, and knows nothing about instructions. `memory_lowering` makes the code for them.
 
 ### Failed checks
 
@@ -188,6 +226,7 @@ The runtime determines the limit, because that depends on the operating system. 
 | | `instruction_lowering` | Chooses the class for an instruction, and does nothing else |
 | | `constant_lowering`, `memory_lowering`, `integer_lowering`, `float_lowering`, `comparison_lowering`, `conversion_lowering`, `check_lowering`, `call_lowering`, `block_end_lowering` | One for each [domain](code-organisation.md#domains) |
 | | `known_values` | What is [known](#known-values) about each register of the bytecode |
+| | `memory_parts` | The [parts](#copying-and-clearing-memory) in which a small size is copied or cleared |
 | | `register_uses`, `register_pool` | How often each value is used and whether that is in one block, and the registers that can be [used again](#using-a-register-again) |
 | | `select_lowering` | A `select`, and the comparison that it is joined with |
 | | `argument_copier` | The copies for the parameters of a block |
@@ -226,3 +265,11 @@ Each step contains the code for both processors. It is tested on macOS before th
 |---|---|
 | `tests/backend/machine` | The [operations](machine-layer.md#tests), without bytecode |
 | `tests/backend` | Bytecode made with the `function_builder` is run, and the result is compared. One test file for each class with logic. The checks of the stack use a low limit, so that they do not depend on the size of a real stack. |
+
+For [copying and clearing memory](#copying-and-clearing-memory), these always include:
+
+- each size from 0 to 33, and 64, as a constant and as a size that is not known. The bytes directly before and after the target must not change.
+- for each of these sizes, a source and target that overlap in both directions, and that are the same
+- a source and target in a stack slot, at a distance from the start of it, and behind large stack slots
+- an address that is not aligned
+- a value that is still needed after the copy

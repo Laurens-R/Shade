@@ -10,10 +10,6 @@
 
 namespace shade {
     void simd_preparation::prepare_compiler(machine_state &state) {
-        if (!state.uses_simd) {
-            return;
-        }
-
         //`asmjit` stores an error in the state
         static_cast<void>(state.compiler.add_pass<unaligned_copy_pass>());
         static_cast<void>(state.compiler.add_pass<upper_half_pass>());
@@ -22,7 +18,7 @@ namespace shade {
     void simd_preparation::prepare_function(const machine_state &state) {
         auto *const function = state.compiler.func();
 
-        if (state.uses_simd && function != nullptr) {
+        if (function != nullptr) {
             function->frame().set_avx_enabled();
         }
     }

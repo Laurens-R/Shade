@@ -24,7 +24,7 @@ A SIMD value is an ordinary value: it can be a variable, field, element of an ar
 
 ## Supported processors
 
-On x64, a program that contains SIMD types needs a processor with AVX2. Otherwise it [cannot be loaded](../../runtime/host-interface.md#checks-while-loading). Every other program runs on each x64 processor. ARM64 has no such requirement.
+On x64, every program needs a processor with AVX, and a program that contains SIMD types needs AVX2. Otherwise it [cannot be loaded](../../runtime/host-interface.md#checks-while-loading). ARM64 has no such requirement.
 
 ## Creating a value
 
@@ -235,7 +235,7 @@ simd_sum(a);                        // error: use a loop
 |---|---|---|
 | Invalid type of the elements | The argument of `simd128` or `simd256` is not an integer or floating-point type, or has a modifier, as in `simd128<bool>` | compile |
 | Missing type of the elements | `simd128` or `simd256` does not have exactly one generic argument | compile |
-| Processor is not supported | A program with SIMD types is loaded on an x64 processor without AVX2 | while loading |
+| Processor is not supported | A program is loaded on an x64 processor without AVX, or a program with SIMD types on one without AVX2 | while loading |
 | Wrong number of elements | A list for a SIMD value has more or fewer elements than the type | compile |
 | Number for a SIMD value | A number is used where a SIMD type is required, and is not an operand | compile |
 | Different SIMD types | Two operands or values have different SIMD types, or a value has another SIMD type than is required | compile |

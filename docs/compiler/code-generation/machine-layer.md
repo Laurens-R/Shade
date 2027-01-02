@@ -30,7 +30,7 @@ An operation that is the same with `asmjit` on both processors, such as a call, 
 
 CMake adds only the folder of the processor that it builds for. There are therefore no virtual functions, no `#if` for a processor, and no second code path outside these two folders. An operation that is missing for a processor is an error of the linker.
 
-The code uses only instructions that every processor of its kind has: SSE2 for x64, and the base instructions with floating point for ARM64. The only exception is a program with [SIMD types](simd.md#registers-and-processors), which needs AVX2 on x64.
+On ARM64, the code uses only instructions that every processor has: the base instructions with floating point. On x64, every program needs AVX, and one with [SIMD types](simd.md#registers-and-processors) needs AVX2. Both are checked while loading.
 
 ### Which part of asmjit
 

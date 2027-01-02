@@ -27,6 +27,7 @@
 #include "unused/unused_slot_remover.hpp"
 #include "unused/unused_variable_remover.hpp"
 #include "values/value_simplifier.hpp"
+#include "variables/copy_divider.hpp"
 #include "variables/slot_remover.hpp"
 
 namespace shade {
@@ -63,6 +64,9 @@ namespace shade {
 
         p_call_replacer.run(number, get_room());
         check_pass(p_program, function, "call_replacer");
+        update_size(function);
+        copy_divider::run(function, get_room().get_smallest());
+        check_pass(p_program, function, "copy_divider");
         update_size(function);
         slot_remover::run(p_program, function, get_room().get_smallest());
         check_pass(p_program, function, "slot_remover");

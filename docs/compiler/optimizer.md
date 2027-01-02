@@ -112,7 +112,11 @@ The functions are optimized in the order of their calls: a function comes after 
 | `calls` | `call_order` | The order of the functions, and which ones call each other in a circle. `circle_finder` in `shared/utils` finds the circles, because the [code analysis](code-analysis.md#macros-that-call-themselves) needs them too. |
 | | `call_replacer` | Puts a function at the place of its call |
 | | `code_room`, `remaining_macro_call` | How much code can still be added, and a call of a macro that stays |
-| `variables` | `slot_uses` | Whether something else can reach a slot, and its parts |
+| `variables` | `slot_places` | In which slot an address is and at which distance, also for an element with a constant index, and whether something else can reach a slot. `copied_parts` and `slot_uses` use it. |
+| | `divided_slot` | The parts of one slot, without an overlap, and the integers for the bytes between them |
+| | `copied_parts` | Which slots are divisible, and the parts of each copy |
+| | `copy_divider` | Replaces the copies of structs by a `load` and `store` for each part |
+| | `slot_uses` | Which slots can be removed, and their parts |
 | | `joined_parts` | The blocks where a part needs a parameter |
 | | `slot_remover` | Puts the parts of a slot in registers |
 | `values` | `value_simplifier` | Chooses the class for an instruction, and does nothing else |
@@ -226,13 +230,57 @@ The code analysis reports a [macro that calls itself](code-analysis.md#macros-th
 
 ### 2. Variables in registers
 
-A slot is removed if nothing else can reach it: every use of its address is, directly or through `offset_address`, the address of a `load` or `store`, or of a `clear_memory` with a constant size. If the address is stored, passed to a call or given to `copy_memory`, the slot stays. So does a slot with an `element_address`, unless its index is a constant.
+A slot is removed if nothing else can reach it: every use of its address is, directly or through `offset_address`, the address of a `load` or `store`, or of a `clear_memory` with a constant size. If the address is stored, passed to a call or given to a `copy_memory` that is not [divided](#copies-of-structs), the slot stays. So does a slot with an `element_address`, unless its index is a constant.
 
 - The slot is divided into parts, each with one distance and one type. A `ref`, `string` or dynamic array has two parts, and a struct one for each field that is used. If two uses overlap without being the same part, the slot stays. The only exception is an [element of a SIMD value](code-generation/simd.md#elements-in-registers).
 - Each part becomes a register. Where several paths with different values join, the block gets a parameter, but only if the value is still read after that. This matters: the backend never [shares the register](code-generation/backend.md#using-a-register-again) of a block parameter.
 - A part that is read on a path without a `store` gets 0. Its contents were undefined.
 
 The [flag](code-generation/objects-and-ownership.md#flags) of a moved variable is a slot as well. Pass 3 then removes its `branch` if the value is known.
+
+#### Copies of structs
+
+Almost every use of a struct copies it: `point p = items[i]`, a parameter that is passed by value, and a result. The emitter makes one `copy_memory` of it, which would keep the slots of both sides. The values of the fields then go through memory with each copy, and in a loop, each round waits for the one before it.
+
+`copy_divider` therefore runs first. It replaces a `copy_memory` by a `load` and a `store` for each part of the struct, so that the slots can be removed in the same way as all others. This is known as *scalar replacement of aggregates*. For `point p = items[i]; p.x += 1; items[i] = p;`:
+
+| Bytecode | After `copy_divider` | After pass 2 |
+|---|---|---|
+| `copy_memory %p, %item, 16` | `%1 = load i64 %item, 0`<br>`%2 = load i64 %item, 8`<br>`store i64 %p, 0, %1`<br>`store i64 %p, 8, %2` | `%1 = load i64 %item, 0`<br>`%2 = load i64 %item, 8` |
+| `%3 = load i64 %p, 0`<br>`%4 = add i64 %3, 1`<br>`store i64 %p, 0, %4` | the same | `%4 = add i64 %1, 1` |
+| `copy_memory %item, %p, 16` | `%5 = load i64 %p, 0`<br>`%6 = load i64 %p, 8`<br>`store i64 %item, 0, %5`<br>`store i64 %item, 8, %6` | `store i64 %item, 0, %4`<br>`store i64 %item, 8, %2` |
+
+**Which slots.** A slot is *divisible* if it could be removed without its copies: nothing else can reach it, and each `copy_memory` that uses it has a constant size and a place that is completely inside the slot. Everything else is *other memory*: an element of an array, an object, a parameter that is a `ref`, and a slot that stays.
+
+**Which copies.** A `copy_memory` is divided if at least one side is a divisible slot. A copy from other memory to other memory never changes. One of 0 bytes is removed.
+
+**Which parts.** The bytecode does not know the fields of a struct. The parts of a divisible slot are found in this order:
+
+1. Each `load` and `store` in the slot gives a part, with its distance and type. An [element of a SIMD value](code-generation/simd.md#elements-in-registers) is no part of its own if there is a part with the complete value.
+2. If a copy has a divisible slot on both sides, each part inside the copied bytes of one side is also a part of the other side. This is repeated until nothing changes, because copies can follow each other.
+3. What is left of the copied bytes, such as a field that is never used separately, is filled with integers: `i64`, `i32`, `i16` and `i8`, each time the largest one that fits. They become parts of both sides too. These are never SIMD values, because a program with those [needs another processor](code-generation/simd.md#registers-and-processors).
+
+A part that is never read, such as the bytes between two fields, costs nothing in a register: pass 6 removes its `load`. It is still written if the struct is copied to other memory.
+
+**What stays.** A slot is not divisible after all if one of these is true:
+
+| Rule | Reason |
+|---|---|
+| Two parts overlap, or have the same place and another type | The slot would stay in any case. |
+| A `copy_memory` or `clear_memory` starts or ends inside a part | The same |
+| One copy has more than `maximum_copied_parts` parts | Each part needs an instruction and a register. |
+| Both sides of one copy are in the same slot | The parts would have to match themselves at another distance. This is rare, because the index of both elements must be a constant. |
+| No `load` or `store` uses the slot, or a divisible slot that is connected to it by copies | The struct is only copied, as in a swap. One `copy_memory` is then [faster](code-generation/backend.md#copying-and-clearing-memory) than its parts. |
+
+The slot then counts as other memory, and the parts are determined again without it. Each time, at least one slot drops out, so this always ends. A copy between that slot and another one can still be divided for the other one.
+
+**Order.** All `load`s of a copy come before its first `store`, in the order of their distance. Two places of a `copy_memory` [can overlap](code-generation/backend.md#copying-and-clearing-memory), and this gives the same result. They are at the place of the `copy_memory`, so they stay on the same side of each check and call. They cannot fail, as the copy could not.
+
+**Size.** If the function would become larger than the [largest size](#limits), no copy in it is divided. If `slot_remover` then has no room itself, the slots stay, and the program is still right.
+
+**Effect on other passes.** A function without slots can [always be replaced](#1-calls-replaced-by-the-function). Functions are optimized before the ones that call them, so more calls with structs are now replaced, and the room of 64 bytes for slots is needed less often. A parameter that is passed by value to a function that stays a call is still a slot, because the call gets its address.
+
+A debug build does not change: every struct stays in memory there.
 
 ### 3. Known values and branches
 
@@ -345,7 +393,7 @@ constructor() {
 }
 ```
 
-If the fields are in a slot that [pass 2](#2-variables-in-registers) removes, nothing is left of this. In all other memory, such as that of an object made with `new`, an element of an array, or a slot that is used by `copy_memory`, each field is written twice. The same holds for the constructor itself, if one of its calls is not replaced.
+If the fields are in a slot that [pass 2](#2-variables-in-registers) removes, nothing is left of this. In all other memory, such as that of an object made with `new`, an element of an array, or a slot that stays because of a `copy_memory`, each field is written twice. The same holds for the constructor itself, if one of its calls is not replaced.
 
 `overwritten_store_remover` removes a write if every byte of it is certainly written again before something can read it. This is known as *dead store elimination*. For this constructor, the result is:
 
@@ -567,6 +615,34 @@ The repeated programs show whether the larger functions are also faster.
 - The release build of the mixed program of 50,000 lines takes 9% to 12% longer because of the optimizer, which is within the 15%.
 - Most repeated programs run as fast as before. `small functions` is 8% slower and `points with four fields` 5%, because their loop is now in the start function. For the first one, the number of rounds became a constant that does not fit in a comparison of ARM64, so the backend makes it again [in each round](code-generation/backend.md#known-values). The cause for the second one is not known.
 
+### Measuring copies of structs
+
+The [repeated programs](benchmarks.md#repeated-programs) get three programs for this:
+
+- a sum of points that are passed by value and returned
+- an array of structs that are read, changed and written back
+- an array of structs with 16 fields of one byte, of which one changes. This is the worst case.
+
+They are measured with and without `copy_divider`, and so are the sorting program, and the benchmarks of `list`, `vec2f`, `quaternion4f` and `matrix4f` in the standard library. The time from source to a program that can run is measured for the mixed program, with 8, 16 and 32 for `maximum_copied_parts`. It must stay within the 15% above.
+
+The times for each element, in ns on ARM64:
+
+| | without | with |
+|---|---|---|
+| sum of points with two `i64`, by value | 6.3 | 0.63 |
+| a struct with two `i64` that is read, changed and written back | 1.10 | 0.63 |
+| all of 16 `i32` fields change | 7.5 | 2.8 |
+| `mul(a, b)` of `matrix4f` | 6.1 | 4.1 |
+| `matrix4f_look_at` | 20.2 | 8.8 |
+| one of 16 fields of one byte changes | 0.95 | 1.54 |
+
+- The sum and the changed struct are now as fast as with loose variables.
+- Sorting, `list`, `quaternion4f` and the repeated programs that existed before stay the same. Most functions of `vec2f` become up to 10% faster, and `project` and `reject` almost 20%.
+- `maximum_copied_parts` is 16. With 8, a struct of 16 `i32` of which all fields change takes 7.6 and not 2.9. With 32, only structs of 32 fields become faster, by about 15%. These two were measured with an experiment before it was built.
+- The size of a struct needs no limit of its own: 16 fields of 8 bytes go from 8.5 to 3.6.
+- The last row is accepted: it is a rare struct, and the same struct becomes faster if all its fields change, from 4.0 to 2.7.
+- The time from source to a program that can run does not change measurably for the mixed program, with each of the three limits. Storing the bytecode of `large_program.shade` takes almost 3% longer.
+
 ## Order of building
 
 Each step is complete with its tests and a measurement before the next one starts.
@@ -580,6 +656,7 @@ Each step is complete with its tests and a measurement before the next one start
 7. `select`: first the instruction in the bytecode, then `select` and `select_if` in the machine layer for both processors, then the backend, and then `select_simplifier` and `select_maker` with the measurement.
 8. Overwritten stores: first `memory_places`, with `load_reuser` giving the same results as before, and then `overwritten_store_remover` with the measurement.
 9. Functions without a use: first `@preserve`, in the parser, in [`preserved_definitions`](code-generation/code-organisation.md#preserved-definitions), and as a property of the function and the struct. Then the changes to the [description of a struct](code-generation/objects-and-ownership.md#in-the-bytecode), its verifier and the errors of the host interface. Then `exchanged_types` and the new rule in `unused_function_remover`, before pass 1 and after pass 6. Then the C functions, and then `unused_variable_remover`. The measurement is last.
+10. Copies of structs: first the three programs for the measurement, then `copied_parts`, and then `copy_divider` with the measurement.
 
 ## Tests
 
@@ -648,17 +725,34 @@ After a change to the optimizer, also run the 60,000 programs of the test that i
 
 The [verifier](code-generation/bytecode.md#verification) runs after each pass, in the tests and in a debug build of the compiler.
 
+For the [copies of structs](#copies-of-structs), these tests are needed:
+
+- `slot_places`: distances that are added, an unknown index, a place outside the slot, and what makes a slot reachable with and without copies
+- `divided_slot`: parts next to each other, parts that overlap, elements of a SIMD value, and the integers between parts
+- `copied_parts`: a slot with a `load` and a `store`, one that is only used in a part, one with a field that is never used, and one with bytes between its fields. Also a struct in a struct, of which the complete value and one field are copied.
+- `copied_parts`: two and three slots that are connected by copies, with a field that only the last one uses, and a circle of copies in a loop
+- `copied_parts`: a complete SIMD value, one of which an element is used in another slot, and a program without SIMD types that still has none
+- `copied_parts`: each row of the table with what stays. Also that the other slot of such a copy is still divided, and that the one after it is too.
+- `copied_parts`: an address that is stored, passed to a call or given to a block, an unknown index, a size that is not a constant, and a copy that ends outside the slot, in code after a check that always fails
+- `copied_parts`: `maximum_copied_parts`, and one part more
+- `copy_divider`: a copy from and to other memory, between two slots, and of 0 bytes. The order of the `load`s and `store`s, and a copy between two checks.
+- `copy_divider`: the largest function that still fits, and one that does not
+- `bytecode_optimizer`: `slot_that_is_only_read_by_an_overwritten_copy` needs another program, because the copies of its structs are now divided. The rule that it tests stays: use a struct that is only copied.
+- `bytecode_optimizer`: no slot is left for a struct that is read, changed and written back, passed by value to a small function, returned, and given a value on one of two paths
+- `tests/programs`: structs with each type of field and with a `bool`, a `ref`, a `string`, an enum and a `T[n]`, which are copied, moved, compared, and passed by value. Also a swap, a copy to itself, a struct that the host sees after an error between two copies, and NaN with other bits than usual, which must stay the same.
+- `random_programs`: variables of a struct type that are copied, changed, and read from and written to an array
+
 ## Later
 
 These are not part of the first version. Each one needs a measurement that shows its use, and its own design:
 
 - a constant that does not fit in an instruction, which a loop now makes again in each round, in a register before the loop
 - moving calculations and checks out of a loop, and removing the checks of an index that a loop keeps within its bounds
-- dividing a slot that is used by `copy_memory`, so that small structs are in registers as well
+- small structs in registers as the parameters and results of a call that stays, and the captured variables of a lambda
 - equal `load`s in different blocks
 - a `store` that is overwritten in every block that follows, and one in a slot that is not read anymore before the function returns
 - a `store` of the value that the memory already has
-- a `store` that is overwritten after a `load` through an address that is not known, in a slot that [nothing else can reach](#2-variables-in-registers). `memory_places` does not know which slots these are, but `slot_uses` does.
+- a `store` that is overwritten after a `load` through an address that is not known, in a slot that [nothing else can reach](#2-variables-in-registers). `memory_places` does not know which slots these are, but `slot_places` does.
 - pairs of text counts in different blocks or around a call
 - parameters and results of a function that no call needs
 - a division by another constant as a multiplication, which needs a new instruction

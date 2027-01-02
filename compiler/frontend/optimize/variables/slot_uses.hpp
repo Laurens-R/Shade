@@ -12,11 +12,11 @@
 #include <vector>
 
 #include <shared/bytecode/bytecode_function.hpp>
-#include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/instruction.hpp>
 
 #include "../register_definitions.hpp"
+#include "slot_places.hpp"
 
 namespace shade {
     /// A place in a slot that is always read and written as a whole. Only of a SIMD value, an element can also be used separately.
@@ -38,32 +38,16 @@ namespace shade {
     /// Finds the slots that can be removed, because nothing else can reach them, and divides them into parts. See /docs/compiler/optimizer.md#2-variables-in-registers.
     class slot_uses {
         private:
-            /// A place in memory that starts at the offset in the slot.
-            struct slot_place {
-                size_t slot = 0;
-                uint64_t offset = 0;
-                uint64_t size = 0;
-            };
-
             const bytecode_function &p_function;
-            const register_definitions &p_definitions;
+            slot_places p_places;
             std::vector<bool> p_is_removable;
             /// Only of the slots that can be removed, in the order of their slots and offsets.
             std::vector<slot_part> p_parts;
             /// For each slot the index of its first part. The next one has the end of its parts.
             std::vector<size_t> p_first_parts;
 
-            [[nodiscard]] std::optional<uint64_t> find_constant(register_number value) const;
-
             /// The place that a `load`, `store` or `clear_memory` uses, if that is in a slot and completely known.
-            [[nodiscard]] std::optional<slot_place> find_place(const instruction &instruction) const;
-
-            /// Whether the operand is an address that this class can follow. Then it does not make the slot reachable for something else.
-            [[nodiscard]] bool is_followed(const instruction &instruction, size_t operand_index) const;
-
-            void keep_slot_of(register_number address);
-
-            void find_reachable_slots();
+            [[nodiscard]] std::optional<slot_range> find_place(const instruction &instruction) const;
 
             /// An element of a SIMD value is no part of its own if there is a part with the complete value.
             void remove_elements();

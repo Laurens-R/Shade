@@ -56,7 +56,7 @@ namespace {
     }
 }
 
-TEST(moved_array_replacer, code_and_stack_do_not_depend_on_the_number_of_elements) {
+TEST(moved_value_replacer, code_and_stack_do_not_depend_on_the_number_of_elements) {
     for (const std::string_view statement : {"b <- a;", "b <- c ? a : d;", "b <- b;"}) {
         for (const std::string_view type : {"box[N]", "box[10][N]", "box[N][10]", "whole", "file[N]", "owned ref file[N]", "simple[N]", "i32[N]", "item[N]", "made[N]"}) {
             const auto small = get_size(create_source(type, "2", statement), "test");
@@ -67,7 +67,7 @@ TEST(moved_array_replacer, code_and_stack_do_not_depend_on_the_number_of_element
     }
 }
 
-TEST(moved_array_replacer, declaration_of_a_variable_that_a_function_uses) {
+TEST(moved_value_replacer, declaration_of_a_variable_that_a_function_uses) {
     const auto get_declaration_size = [](const std::string_view count) {
         return get_size(std::format("struct file {{ i32 id; destructor() {{ }} }} struct box {{ owned ref file f; }} box[{0}] a; i32[{0}] x; func set() {{ b[0].f := null; y[0] = 1; }} box[{0}] b <- a; i32[{0}] y <- x;", count), "");
     };
@@ -76,7 +76,7 @@ TEST(moved_array_replacer, declaration_of_a_variable_that_a_function_uses) {
     EXPECT_LE(get_declaration_size("100000").slots, 100);
 }
 
-TEST(moved_array_replacer, plain_values_without_a_zero_value) {
+TEST(moved_value_replacer, plain_values_without_a_zero_value) {
     //nothing is left behind in a local variable, so one copy is enough
     expect_code("func test(i32[3] a, i32[3] b) {\na <- b; }", "test", R"(  block 0 (%0: address, %1: address):
     %2 = constant i64 12
@@ -85,7 +85,7 @@ TEST(moved_array_replacer, plain_values_without_a_zero_value) {
 )");
 }
 
-TEST(moved_array_replacer, plain_values) {
+TEST(moved_value_replacer, plain_values) {
     //an array that is moved to itself keeps its value
     expect_code("i32[3] a; i32[3] b; func test() {\na <- b; }", "test", R"(  block 0:
     %0 = variable_address 0
@@ -105,7 +105,28 @@ TEST(moved_array_replacer, plain_values) {
 )");
 }
 
-TEST(moved_array_replacer, elements_without_a_destructor) {
+TEST(moved_value_replacer, structs_without_a_temporary_place) {
+    constexpr std::string_view common = "struct point { i64 x; i64 y = 3; } struct line { point p; point q; } bool c = true; point a; point b; line l; point[3] items; ";
+
+    for (const std::string_view statement : {"a <- b;", "a <- a;", "l.p <- l.q;", "items[0] <- items[1];", "l.q <- items[2];", "a <- c ? b : items[1];"}) {
+        const auto size = get_size(std::format("{} func test() {{ {} }}", common, statement), "test");
+        EXPECT_EQ(size.slots, 0) << statement;
+    }
+
+    //the declaration itself, in the start function
+    EXPECT_EQ(get_size("struct point { i64 x; i64 y = 3; } point a; point d <- a; func test() { d.x = 1; }", "").slots, 0);
+}
+
+TEST(moved_value_replacer, structs_with_a_temporary_place) {
+    constexpr std::string_view common = "struct point { i64 x; } struct made { i64 x; constructor() { x = 5; } } struct file { i64 id; destructor() { } } struct named { string name; } func make() -> point { return { x = 1 }; } "
+                                        "point a; made b; made c; file d; file e; named f; named g; ";
+
+    for (const std::string_view statement : {"a <- make();", "b <- c;", "d <- e;", "f <- g;"}) {
+        EXPECT_GE(get_size(std::format("{} func test() {{ {} }}", common, statement), "test").slots, 8) << statement;
+    }
+}
+
+TEST(moved_value_replacer, elements_without_a_destructor) {
     //nobody can see the order, so everything is released at once
     expect_code("struct point { i32 x; } struct holder { owned ref point p; } holder[3] a; holder[3] b; func test() {\na <- b; }", "test", R"(  block 0:
     %0 = variable_address 0
@@ -128,7 +149,7 @@ TEST(moved_array_replacer, elements_without_a_destructor) {
 )");
 }
 
-TEST(moved_array_replacer, elements_with_a_destructor) {
+TEST(moved_value_replacer, elements_with_a_destructor) {
     //for each element, the last one first: it is moved to a temporary place, and then replaces the old one, which is released
     expect_code("struct file { i32 id; destructor() { } } struct holder { owned ref file f; } holder[3] a; holder[3] b; func test() {\na <- b; }", "test", R"(  block 0:
     %0 = variable_address 0
@@ -175,7 +196,7 @@ TEST(moved_array_replacer, elements_with_a_destructor) {
 )");
 }
 
-TEST(moved_array_replacer, target_that_a_destructor_can_release) {
+TEST(moved_value_replacer, target_that_a_destructor_can_release) {
     const auto has_block = [](const std::string_view destructor, const std::string_view statement) {
         return emitted_source(std::format("struct file {{ i32 id; {} }} struct item {{ owned ref file f; }} struct holder {{ item[1000] list; }} holder a; item[1000] b; func test(ref holder h, item[][1000] rows) {{ {} }}", destructor, statement)).describe_code("test").contains("call_runtime allocate");
     };
@@ -187,7 +208,7 @@ TEST(moved_array_replacer, target_that_a_destructor_can_release) {
     EXPECT_FALSE(has_block("", "rows[0] <- b;"));
 }
 
-TEST(moved_array_replacer, array_in_an_object_that_the_target_can_own) {
+TEST(moved_value_replacer, array_in_an_object_that_the_target_can_own) {
     //the release of an old element could free the array that is moved, so this one is moved completely before
     constexpr std::string_view source = "struct tree {{ i32 id; owned ref trees next; }} struct trees {{ tree[{}] list; }} tree[{}] a; tree[{}] b; func test(ref trees t) {{ {} }}";
     const auto get_slots = [&source](const std::string_view count, const std::string_view statement) {

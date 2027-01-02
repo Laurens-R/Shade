@@ -105,7 +105,9 @@ namespace shade {
     }
 
     void program_checker::check_processor(const processor_features &features) {
-        if (!features.supports_simd && simd_usage::uses_simd(p_program)) {
+        if (!features.supports_code) {
+            p_errors.push_back({.kind = load_error_kind::processor_is_not_supported, .text = "Shade needs a processor with AVX.", .path = ""});
+        } else if (!features.supports_simd && simd_usage::uses_simd(p_program)) {
             p_errors.push_back({.kind = load_error_kind::processor_is_not_supported, .text = "The program uses SIMD, which needs a processor with AVX2.", .path = ""});
         }
     }

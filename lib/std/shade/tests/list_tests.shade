@@ -102,6 +102,136 @@ module std {
                 test::expect_equal(numbers.get_size(), 2);
             }
 
+            private func describe(const ref list<i32> numbers) -> string {
+                string text = "";
+
+                for (u64 index = 0; index < numbers.get_size(); ++index) {
+                    text += numbers.get(index) + " ";
+                }
+
+                return text;
+            }
+
+            @test
+            func insert_moves_the_elements_after_it() {
+                list<i32> numbers = create_numbers(5);
+                numbers.insert(2, 20);
+                test::expect_equal(numbers.get_size(), 6);
+                test::expect_equal(describe(numbers), "1 2 20 3 4 5 ");
+                // before the last element
+                numbers.insert(5, 50);
+                test::expect_equal(describe(numbers), "1 2 20 3 4 50 5 ");
+            }
+
+            @test
+            func insert_at_the_start() {
+                list<i32> numbers = list<i32>();
+
+                for (i32 number = 1; number <= 5; ++number) {
+                    numbers.insert(0, number);
+                }
+
+                test::expect_equal(numbers.get_size(), 5);
+                test::expect_equal(describe(numbers), "5 4 3 2 1 ");
+            }
+
+            @test
+            func insert_after_the_last_element_adds_it() {
+                list<i32> numbers = create_numbers(2);
+                numbers.insert(2, 3);
+                // further than the end
+                numbers.insert(1000, 4);
+                test::expect_equal(numbers.get_size(), 4);
+                test::expect_equal(describe(numbers), "1 2 3 4 ");
+            }
+
+            @test
+            func insert_grows_the_list() {
+                list<i32> numbers = create_numbers(16);
+                test::expect_equal(numbers.get_total_size(), 16);
+                numbers.insert(3, 0);
+                test::expect_equal(numbers.get_total_size(), 32);
+                test::expect_equal(describe(numbers), "1 2 3 0 4 5 6 7 8 9 10 11 12 13 14 15 16 ");
+
+                // the last free place, which needs no growing
+                while (numbers.get_size() < 31) {
+                    numbers.add(7);
+                }
+
+                numbers.insert(0, 8);
+                test::expect_equal(numbers.get_size(), 32);
+                test::expect_equal(numbers.get_total_size(), 32);
+                test::expect_equal(numbers.get(0), 8);
+                test::expect_equal(numbers.get(31), 7);
+            }
+
+            @test
+            func insert_copies_the_element() {
+                list<i32> numbers = create_numbers(2);
+                i32 number = 5;
+                numbers.insert(1, number);
+                number = 6;
+                test::expect_equal(describe(numbers), "1 5 2 ");
+            }
+
+            // The reference is to a place of which the element moves, or that is released when the list grows.
+            @test
+            func insert_an_element_of_the_list() {
+                list<i32> numbers = create_numbers(4);
+                numbers.insert(1, numbers.get(3));
+                test::expect_equal(describe(numbers), "1 4 2 3 4 ");
+
+                list<i32> full = create_numbers(16);
+                full.insert(0, full.get(15));
+                test::expect_equal(describe(full), "16 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 ");
+            }
+
+            @test
+            func insert_strings() {
+                list<string> names = list<string>();
+
+                for (i32 number = 0; number < 16; ++number) {
+                    names.add("name " + number);
+                }
+
+                names.insert(1, "other");
+                names.insert(0, names.get(1));
+                test::expect_equal(names.get_size(), 18);
+                test::expect_equal(names.get(0), "other");
+                test::expect_equal(names.get(1), "name 0");
+                test::expect_equal(names.get(2), "other");
+
+                for (i32 number = 1; number < 16; ++number) {
+                    test::expect_equal(names.get(u64(number) + 2), "name " + number);
+                }
+            }
+
+            // Compares many inserts at different places with an array.
+            @test
+            func many_inserts() {
+                list<i32> numbers = list<i32>();
+                i32[200] expected;
+
+                for (i32 number = 0; number < 200; ++number) {
+                    const i32 place = number * 7 % (number + 1);
+
+                    for (i32 index = number; index > place; --index) {
+                        expected[index] = expected[index - 1];
+                    }
+
+                    expected[place] = number;
+                    numbers.insert(u64(place), number);
+                }
+
+                test::expect_equal(numbers.get_size(), 200);
+
+                for (i32 index = 0; index < 200; ++index) {
+                    if (!test::expect_equal(numbers.get(u64(index)), expected[index])) {
+                        return;
+                    }
+                }
+            }
+
             // The last element takes the place, so that the others do not have to move.
             @test
             func remove_an_element() {

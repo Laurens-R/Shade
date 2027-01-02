@@ -8,6 +8,8 @@ module std {
             // The last size of the numbers, 80 MB, does not fit in the cache of most processors.
             private const u64[4] number_sizes = { 10, 1000, 100000, 10000000 };
             private const u64[3] text_sizes = { 10, 1000, 100000 };
+            // In each run. Few, because one insert in the largest list takes milliseconds.
+            private const u64 inserts = 10;
 
             // The distance between two indexes that are used after each other, so that the memory is not read in order.
             // It has no divisor in common with a power of 10, so each index is used once.
@@ -196,6 +198,61 @@ module std {
                 }, count);
             }
 
+            private func measure_number_inserts(u64 count, u64 index) -> benchmark::measurement {
+                list<u64> numbers <- create_numbers(count, count + 1);
+
+                return benchmark::measure("insert", () {
+                    for (u64 number = 0; number < inserts; ++number) {
+                        numbers.insert(index, number);
+                        // the last one, which moves nothing, so that each insert finds a list with the same size
+                        numbers.remove(count);
+                    }
+                }, inserts);
+            }
+
+            private func measure_text_inserts(u64 count, u64 index) -> benchmark::measurement {
+                owned string[] names <- create_names(count);
+                list<string> texts <- create_texts(names, count + 1);
+
+                return benchmark::measure("insert", () {
+                    for (u64 number = 0; number < inserts; ++number) {
+                        texts.insert(index, names[number]);
+                        texts.remove(count);
+                    }
+                }, inserts);
+            }
+
+            // The time is that of one insert, and not for each element that moves.
+            func measure_inserting() {
+                benchmark::start_table("Numbers, one insert: median time by number of elements", number_sizes);
+
+                benchmark::run_sizes("insert at the end", number_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_number_inserts(count, count);
+                });
+
+                benchmark::run_sizes("insert in the middle", number_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_number_inserts(count, count / 2);
+                });
+
+                benchmark::run_sizes("insert at the start", number_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_number_inserts(count, 0);
+                });
+
+                benchmark::start_table("Texts, one insert: median time by number of elements", text_sizes);
+
+                benchmark::run_sizes("insert at the end", text_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_text_inserts(count, count);
+                });
+
+                benchmark::run_sizes("insert in the middle", text_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_text_inserts(count, count / 2);
+                });
+
+                benchmark::run_sizes("insert at the start", text_sizes, (u64 count) -> benchmark::measurement {
+                    return measure_text_inserts(count, 0);
+                });
+            }
+
             func measure_texts() {
                 benchmark::start_table("Texts: median time by number of elements", text_sizes);
 
@@ -268,5 +325,6 @@ module std {
 func main() {
     std::collections::list_benchmarks::measure_reading();
     std::collections::list_benchmarks::measure_changing();
+    std::collections::list_benchmarks::measure_inserting();
     std::collections::list_benchmarks::measure_texts();
 }

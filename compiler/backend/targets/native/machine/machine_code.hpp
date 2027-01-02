@@ -41,8 +41,8 @@ namespace shade {
             function_operations functions;
             c_call_operations c_calls;
 
-            /// The code contains the address of the execution state, which must exist as long as the code. Only a program that `uses_simd` can have SIMD registers.
-            explicit machine_code(execution_state &execution, bool uses_simd = false);
+            /// The code contains the address of the execution state, which must exist as long as the code.
+            explicit machine_code(execution_state &execution);
             ~machine_code();
 
             //the operations refer to the state of this object

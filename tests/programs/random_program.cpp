@@ -887,12 +887,19 @@ void random_program::add_pixel_definitions() {
     p_source += "func mix_pixels(ref pixel a, ref pixel b, i32 n) {\n";
     add_field_statements(places);
     p_source += "}\n";
+
+    places = create_pixel_fields("p.");
+    places.push_back(number);
+    add_macro_attribute();
+    p_source += "func change_pixel(pixel p, i32 n) -> pixel {\n";
+    add_field_statements(places);
+    p_source += "return p;\n}\n";
 }
 
 void random_program::add_pixel() {
     const auto value = create_value_or_literal(value_kind::i32, 2);
 
-    switch (get_below(5)) {
+    switch (get_below(8)) {
         case 0: {
             const auto name = create_name("x");
             p_source += std::format("pixel {} = pixel({});\n", name, value);
@@ -920,10 +927,37 @@ void random_program::add_pixel() {
             p_source += std::format("pixel[{}] {};\n{}[{}] = pixel({});\nlist_pixel[{}] = {}[{}];\n", array_length, name, name, create_index(), value, create_index(), name, create_index());
             return;
         }
+        case 4:
+        case 5:
+        case 6:
+            add_copied_pixels(value);
+            return;
         default:
             p_source += std::format("mix_pixels(list_pixel[{}], list_pixel[{}], {});\n", create_index(), create_index(), value);
             return;
     }
+}
+
+void random_program::add_copied_pixels(const std::string &value) {
+    const auto first = create_name("x");
+    const auto second = create_name("x");
+    auto places = create_pixel_fields(first + ".");
+    p_source += std::format("pixel {} = list_pixel[{}];\n", first, create_index());
+    add_field_statements(places);
+    p_source += std::format("pixel {} = {};\n", second, has_chance(50) ? first : std::format("change_pixel({}, {})", first, value));
+    places.append_range(create_pixel_fields(second + "."));
+    add_field_statements(places);
+
+    if (has_chance(50)) {
+        p_source += std::format("if ({}) {{ {} = {}; }}\n", create_condition(2), first, has_chance(50) ? second : std::format("change_pixel({}, 3)", second));
+    }
+
+    if (has_chance(30)) {
+        p_source += std::format("{{ pixel saved = {0}; {0} = {1}; {1} = saved; }}\n", first, second);
+    }
+
+    p_source += std::format("list_pixel[{}] = {};\n", create_index(), has_chance(50) ? first : second);
+    p_variables.append_range(places);
 }
 
 void random_program::add_macro_attribute() {

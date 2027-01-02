@@ -167,7 +167,7 @@ runtime.add_enum<color>("color");
 | Enum is different | The integer type is not the same |
 | File cannot be read | `load_file` cannot open or read its file |
 | Invalid bytecode | The program is not correct, or the [bytecode file](../compiler/code-generation/bytecode-file.md#reading) is damaged or made by another build of Shade |
-| Processor is not supported | The program uses [SIMD types](../language/types/simd.md#supported-processors), and the x64 processor does not have AVX2 |
+| Processor is not supported | The x64 processor does not have AVX, or it does not have AVX2 and the program uses [SIMD types](../language/types/simd.md#supported-processors) |
 | No memory left | There is not enough memory for the variables of the modules or for the code |
 
 After an error, the program cannot run.

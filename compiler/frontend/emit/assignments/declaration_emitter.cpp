@@ -19,10 +19,9 @@
 #include "../module_variable_states.hpp"
 #include "../places/variable_emitter.hpp"
 #include "../storage_place.hpp"
-#include "../temporary_places.hpp"
 #include "../texts/text_emitter.hpp"
 #include "../type_translator.hpp"
-#include "moved_array_replacer.hpp"
+#include "moved_value_replacer.hpp"
 #include "value_assignment_emitter.hpp"
 #include "value_replacer.hpp"
 
@@ -37,21 +36,15 @@ namespace shade {
     void declaration_emitter::emit_value(const ast_node &assignment, const type_expression &type, const register_number address, const bool has_old_value) {
         const auto &value = assignment.get_child_node(1);
         const bool is_moved = assignment.value == spelling::variables::move_assignment;
-        const bool needs_temporary = has_old_value && type_translator::get_storage(type) == storage_kind::in_memory;
+        const bool is_visible_in_memory = has_old_value && type_translator::get_storage(type) == storage_kind::in_memory;
         const source_position position = function_context::get_position(*assignment.token);
         first_value_emitter values(p_context);
 
-        if (is_moved && needs_temporary && type.contains_fixed_array()) {
-            moved_array_replacer(p_context, {}, position, true).emit(value, type, address, true);
-        } else if (is_moved && needs_temporary) {
-            temporary_places temporaries(p_context, position);
-            const auto temporary = temporaries.get_new_value(type);
-            moved_value_emitter(p_context).emit(value, type, temporary);
-            values.copy(type, address, temporary);
-            temporaries.give_back();
+        if (is_moved && is_visible_in_memory) {
+            moved_value_replacer(p_context, {}, position, true).emit(value, type, address, true);
         } else if (is_moved) {
             moved_value_emitter(p_context).emit(value, type, address);
-        } else if (needs_temporary && !value.related_type_expression->is_dynamic_array()) {
+        } else if (is_visible_in_memory && !value.related_type_expression->is_dynamic_array()) {
             value_assignment_emitter(p_context).copy_value(value, type, address, position);
         } else {
             values.emit(value, type, address);

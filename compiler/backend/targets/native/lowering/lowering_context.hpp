@@ -81,6 +81,8 @@ namespace shade {
             [[nodiscard]] machine_register get_result(const instruction &instruction, size_t index = 0);
             [[nodiscard]] const bytecode_position &get_position(const instruction &instruction) const;
 
+            /// A register without a value, for the current instruction.
+            [[nodiscard]] machine_register create_temporary(machine_type type);
             /// A register with a value that is known, for the current instruction.
             [[nodiscard]] machine_register create_constant(machine_type type, uint64_t bits);
             /// The label to jump to if the instruction causes the error.

@@ -117,13 +117,13 @@ Where the memory comes from:
 | Use | Memory |
 |---|---|
 | declaration | the variable itself. It cannot be used in its own initial value, so nobody can notice that it is not complete yet. |
-| assignment to something that exists | a temporary place, followed by `copy_memory` to the target |
+| assignment of a new value to something that exists | a temporary place, followed by `copy_memory` to the target |
 | argument | a temporary place, which is then the copy for the function |
 | `return` | the address for the result that the caller gave |
 | everything else, such as `make().x` | a temporary place |
 
 - An assignment needs the temporary place because the value can still use the target: `p = { x = p.y, y = p.x };` swaps the two fields.
-- If the value of an assignment exists already, as in `a = b;`, it is copied directly. `copy_memory` allows that both are the same variable.
+- If the value of an assignment exists already, as in `a = b;`, it is copied directly. `copy_memory` allows that both are the same variable. For `a <- b;`, see [Moving directly](objects-and-ownership.md#moving-directly).
 - A temporary place is a stack slot of its own. The emitter does not use a slot twice. Since part 4, a [large one](objects-and-ownership.md#large-temporary-places) for an assignment is in a block of the memory manager.
 
 ### Zero values

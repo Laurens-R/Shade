@@ -7,6 +7,6 @@
 namespace shade {
     processor_features processor_features::detect() {
         //every processor has the instructions
-        return {.supports_simd = true};
+        return {.supports_code = true, .supports_simd = true};
     }
 } // shade

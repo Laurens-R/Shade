@@ -131,6 +131,31 @@ If their release runs a destructor, the old and new elements are first swapped o
 - The zero value of a struct with a destructor is a normal value, so its destructor also runs when it is released.
 - A variable of a module that is moved in a module-level statement gets its zero value too, because functions can still use it. If its type has no zero value, no function uses it, and it gets a flag instead. That flag is a variable of a module too, because the end function reads it.
 
+### Moving directly
+
+Nobody can see in which order the three parts happen if no other code runs in between. A struct or `T[n]` is then copied directly from `b` to `a`, without a temporary place:
+
+```text
+    if the address of a is not that of b:
+        copy_memory a, b
+        write the zero value to b
+```
+
+This is done if all of these are true:
+
+- `b` is a variable, field or element, and not a new value. For `a <- c ? b : d;`, each side is looked at separately.
+- The type needs no release.
+- Nothing is left behind in `b`, or its zero value needs no constructor. A default value of a field is always a [constant expression](../../language/structs.md#fields), so it cannot use `a`.
+
+Every other move of a struct still uses a temporary place.
+
+- If nothing is left behind, because `b` is a local variable or parameter, there is no comparison: it is a single `copy_memory`, which allows that both are the same.
+- The comparison is needed for `a[i] <- a[j];` with the same index. The value must stay then, and not become the zero value.
+- Two places with the same type are either the same or have no byte in common. Only a `ptr` with a [calculated address](../../language/types/references.md#raw-addresses) can break this. What is in `a` and `b` after such a move is not defined.
+- The addresses of `a` and `b` are calculated in the same order as before, with the same checks. An error in one of them still comes before anything changes.
+- A declaration of a [variable of a module](#variables-of-modules) that a function uses follows the same rule.
+- A type that contains a `T[n]` is also moved directly if it needs a release that runs no destructor, and what is left behind has only bytes of 0. The old value of `a` is then released before the copy. The exception is an old value that can own the object that contains `b`, see [Replacing a value](#replacing-a-value).
+
 ### Flags
 
 Whether a variable has been moved can depend on the path. A variable that needs a release, and is moved somewhere in the function, therefore gets a slot with a `bool`:
@@ -157,7 +182,8 @@ Which variables are moved or captured is found by going through the AST of the f
 | `a <- make();` `a <- b;` | calculate the value, release the old object, store the new address. The object exists already. |
 | `a := null;` | release the old object |
 | `s = t;` for a type that contains strings, if `t` is a variable, field or element | [share the texts](strings.md#strings-inside-other-types) of `t`, release the old value, copy the bytes |
-| `s <- t;` for a type that contains a `T[n]`, if `t` is a variable, field or element | for each element, the last one first: move the new value to a temporary place for one element, and replace the old one as in the next row |
+| `s <- t;` for a type that is [moved directly](#moving-directly) | if `s` is not `t`: release the old value if the type needs it, copy the bytes, write the zero value to `t` |
+| `s <- t;` for every other type that contains a `T[n]`, if `t` is a variable, field or element | for each element, the last one first: move the new value to a temporary place for one element, and replace the old one as in the next row |
 | `s = file(x);` `s <- t;` for every other struct or `T[n]` | make the new value in a temporary place, copy the old value to another one, copy the new value to `s`, release the old value |
 
 - Before an old object is released, null is stored in `a`. A destructor or constructor that uses `a` through another path, for example because it is a variable of a module, therefore sees null, and can never release the same object twice.
@@ -314,7 +340,7 @@ test:
 | `assignments` | `move_assignment_emitter` | `<-` |
 | | `value_replacer` | The order of [Replacing a value](#replacing-a-value), for all assignments |
 | | `array_copy_emitter` | [Copying](#copying-arrays) and swapping the elements of a `T[]` |
-| | `moved_array_replacer` | `<-` for a type that contains a `T[n]`, element by element |
+| | `moved_value_replacer` | `<-` for a struct or `T[n]` that exists already: [directly](#moving-directly), element by element, or through a temporary place. It was `moved_array_replacer`, when it was only used for a type that contains a `T[n]`. |
 | | `zero_value_replacer` | The zero value of a [variable of a module](#variables-of-modules) that a function uses, without a copy of it |
 | `expressions` | `moved_value_emitter` | The value after `<-`, and what is left behind |
 | `compiler/frontend/emit` itself | `array_reference_emitter`, `emitted_array` | The address and the length of an array |
@@ -342,3 +368,12 @@ In `compiler/backend/targets/native/lowering`, `runtime_call_lowering` is added 
 | `tests/programs` | `object`, `destructor`, `move`, `dynamic_array` and `lifetime` programs |
 
 The programs always include: a chain of 1,000,000 nodes, the order of all destructors in a nested struct and array, a move on one of two paths, `break`, `continue` and `return` from nested blocks, a destructor that releases something itself, `exit` and a runtime error in a destructor, and no memory left at each kind of request.
+
+For [moving directly](#moving-directly), the tests always include:
+
+- a struct without an array that is moved between two elements, two fields, two variables of a module, and through a `ref`: one `copy_memory`, and no slot
+- a move to itself, as `a[i] <- a[j];` with the same index, `a <- a;` for a variable of a module, and through two references to the same value
+- a local variable and a parameter as the source: no comparison, and nothing is written to it
+- a field with a default value that is not 0, which the source has after the move
+- what still needs a temporary place: a zero value with a constructor, a struct with a destructor, a struct with a `string`, and the result of a call
+- an index outside the array on each side, after which nothing has changed

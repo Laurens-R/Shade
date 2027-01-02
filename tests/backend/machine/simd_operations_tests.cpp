@@ -3,7 +3,6 @@
 //
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -77,7 +76,7 @@ namespace {
                 const auto result = generated.create(simd_type);
                 generated.code.simd.splat(get_simd_element<type>(), result, generated.argument(0, get_machine_type<type>()));
                 generated.store_result(0, result);
-            }, true);
+            });
 
             for (const auto value : get_values<type>()) {
                 //also the same bits for NaN, because nothing is calculated
@@ -100,7 +99,7 @@ TEST(simd_operations, load_and_store) {
                 generated.code.values.load(value, generated.argument(0, machine_type::i64), offset);
                 generated.code.values.copy(copy, value);
                 generated.code.values.store(generated.argument(1, machine_type::i64), offset, copy);
-            }, true);
+            });
 
             constexpr size_t distance = 32;
             std::vector<uint8_t> source(200'001 + 3 * distance);
@@ -137,7 +136,7 @@ TEST(simd_operations, load_and_store_in_a_slot) {
                     values.slot_address(address, slot);
                     values.load(loaded, address, offset);
                     generated.store_result(word_count, loaded);
-                }, true);
+                });
 
                 const auto words = get_words(word_count);
                 auto expected = words;
@@ -166,7 +165,7 @@ TEST(simd_operations, add_with_nan) {
             generated.code.simd.splat(simd_element::f64, one, generated.argument(1, machine_type::f64));
             generated.code.simd.add(simd_element::f64, one, one, nan);
             generated.store_result(0, one);
-        }, true);
+        });
 
         for (const auto word : code.run({to_argument(std::numeric_limits<double>::quiet_NaN()), to_argument(1.0)}, get_word_count(type))) {
             EXPECT_TRUE(std::isnan(from_result<double>(word)));
@@ -181,7 +180,7 @@ TEST(simd_operations, more_values_than_registers) {
 
     for (const uint32_t call_count : {0U, 1U, 3U}) {
         shade::execution_state execution;
-        shade::machine_code code(execution, true);
+        shade::machine_code code(execution);
         const auto function = code.functions.create_function({.parameters = {machine_type::i64, machine_type::i64}});
         const auto busy128 = code.functions.create_function({.parameters = {machine_type::simd128}, .results = {machine_type::simd128}});
         const auto busy256 = code.functions.create_function({.parameters = {machine_type::simd256}, .results = {machine_type::simd256}});
@@ -283,7 +282,7 @@ namespace {
 
     void expect_call(const call_case &test_case, const call_properties &properties) {
         shade::execution_state execution;
-        shade::machine_code code(execution, true);
+        shade::machine_code code(execution);
         shade::machine_signature signature{.parameters = {machine_type::i64}, .results = {test_case.result}};
         signature.parameters.append_range(test_case.parameters);
         const auto caller = code.functions.create_function({.parameters = {machine_type::i64, machine_type::i64, machine_type::i64}});
@@ -414,7 +413,7 @@ TEST(simd_operations, many_values_of_256_bits) {
         }
 
         generated.store_result(160, address);
-    }, true);
+    });
 
     const auto words = get_words(160);
     auto results = code.run(words, 161);
@@ -426,7 +425,7 @@ TEST(simd_operations, many_values_of_256_bits) {
 TEST(simd_operations, too_many_parameters_or_results) {
     const auto begin_function = [](const shade::machine_signature &signature) {
         shade::execution_state execution;
-        const shade::machine_code code(execution, true);
+        const shade::machine_code code(execution);
         (void) code.functions.begin_function(code.functions.create_function(signature));
     };
 
@@ -436,7 +435,7 @@ TEST(simd_operations, too_many_parameters_or_results) {
 
 TEST(simd_operations, leaves_from_a_deeper_function) {
     shade::execution_state execution;
-    shade::machine_code code(execution, true);
+    shade::machine_code code(execution);
     const auto inner = code.functions.create_function({.parameters = {machine_type::simd256}});
     const auto outer = code.functions.create_function({.parameters = {machine_type::i64}});
 
@@ -461,91 +460,4 @@ TEST(simd_operations, leaves_from_a_deeper_function) {
 
     EXPECT_EQ(execution.reason, words[3]);
     EXPECT_EQ(execution.stored_stack_pointer, 0);
-}
-
-TEST(simd_operations, numbers_give_the_same_in_a_program_with_simd) {
-    //such a program uses other instructions for floating-point numbers on x64
-    static constexpr size_t result_count = 64;
-    const auto add_body = [](const generated_code &generated) {
-        const auto &code = generated.code;
-        size_t index = 0;
-        const auto store = [&](const shade::machine_register value) {
-            generated.store_result(index++, value);
-        };
-
-        for (const auto type : {machine_type::f64, machine_type::f32}) {
-            auto left = generated.argument(0, machine_type::f64);
-            auto right = generated.argument(1, machine_type::f64);
-
-            if (type == machine_type::f32) {
-                const auto smaller_left = generated.create(type);
-                const auto smaller_right = generated.create(type);
-                code.conversions.float_truncate(smaller_left, left);
-                code.conversions.float_truncate(smaller_right, right);
-                left = smaller_left;
-                right = smaller_right;
-                const auto extended = generated.create(machine_type::f64);
-                code.conversions.float_extend(extended, left);
-                store(extended);
-            }
-
-            const auto number = generated.create(type);
-            const auto copy = generated.create(type);
-            code.floats.add(number, left, right);
-            store(number);
-            code.floats.subtract(number, left, right);
-            store(number);
-            code.floats.multiply(number, left, right);
-            store(number);
-            code.floats.divide(number, left, right);
-            store(number);
-            code.floats.negate(number, left);
-            store(number);
-            //the result is the right operand
-            code.values.copy(copy, right);
-            code.floats.subtract(copy, left, copy);
-            store(copy);
-            code.values.constant(copy, type == machine_type::f64 ? std::bit_cast<uint64_t>(0.1) : std::bit_cast<uint32_t>(0.1F));
-            store(copy);
-
-            for (const auto kind : {shade::float_comparison::equal, shade::float_comparison::not_equal, shade::float_comparison::less, shade::float_comparison::less_equal}) {
-                const auto condition = generated.create(machine_type::i8);
-                code.comparisons.compare(kind, condition, left, right);
-                store(condition);
-                code.comparisons.select(condition, {.result = number, .if_true = left, .if_false = copy});
-                store(number);
-                code.comparisons.select_if(kind, left, right, {.result = number, .if_true = left, .if_false = copy});
-                store(number);
-            }
-
-            const auto integer = generated.argument(2, machine_type::i64);
-            code.conversions.signed_to_float(number, integer);
-            store(number);
-            code.conversions.unsigned_to_float(number, integer);
-            store(number);
-
-            for (const auto integer_type : {machine_type::i32, machine_type::i64}) {
-                const auto converted = generated.create(integer_type);
-                code.conversions.float_to_signed(converted, left);
-                store(converted);
-                code.conversions.float_to_unsigned(converted, left);
-                store(converted);
-            }
-        }
-
-        ASSERT_LE(index, result_count);
-    };
-
-    generated_code ordinary(add_body);
-    generated_code with_simd(add_body, true);
-    constexpr double numbers[] = {0.0, -0.0, 1.5, -2.5, 1e300, -1e19, 0x1p63, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::denorm_min()};
-
-    for (const double left : numbers) {
-        for (const double right : {1.5, -3.25, 1e10}) {
-            for (const uint64_t integer : {uint64_t{0}, uint64_t{12'345}, ~uint64_t{0}, (uint64_t{1} << 63) + 1025}) {
-                const std::vector<uint64_t> arguments = {to_argument(left), to_argument(right), integer};
-                EXPECT_EQ(with_simd.run(arguments, result_count), ordinary.run(arguments, result_count)) << std::format("{} {} {}", left, right, integer);
-            }
-        }
-    }
 }

@@ -26,8 +26,6 @@ namespace shade {
         asmjit::CodeHolder holder;
         asmjit::host::Compiler compiler;
         execution_state &execution;
-        /// Then x64 uses the newer form of every floating-point instruction. See /docs/compiler/code-generation/simd.md#two-kinds-of-instructions-on-x64.
-        bool uses_simd;
         asmjit::Label enter;
         asmjit::Label leave;
         /// The registers of `asmjit` from this index on belong to the function that is generated now.
@@ -39,7 +37,7 @@ namespace shade {
         asmjit::Error first_error = asmjit::Error::kOk;
         std::string first_error_message;
 
-        machine_state(execution_state &execution, bool uses_simd);
+        explicit machine_state(execution_state &execution);
 
         /// Only stores the error, because an exception cannot pass through `asmjit`.
         void handle_error(asmjit::Error error, const char *message, asmjit::BaseEmitter *origin) override;
