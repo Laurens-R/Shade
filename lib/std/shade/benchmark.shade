@@ -1,0 +1,225 @@
+import "$lib/std/console.shade";
+import "$lib/std/time.shade";
+
+module benchmark {
+    // An odd number, so that one of them is the median.
+    private const u64 sample_count = 21;
+    private const i64 smallest_sample_time = 5000000;
+    private const u64 name_width = 40;
+    private const u64 time_width = 10;
+
+    private u64 kept_number = 0;
+    private string kept_text = "";
+
+    // Whether a header has been printed.
+    private bool has_table = false;
+
+    // Reads what was kept. Nothing calls it, but without it a release build would remove the variables, and with them the code that is measured.
+    @preserve
+    private func get_kept() -> string {
+        return kept_text + kept_number;
+    }
+
+    // The times are in nanoseconds for one operation.
+    struct measurement {
+        string name;
+        // The median of all samples.
+        f64 nanoseconds;
+        f64 fastest;
+        f64 slowest;
+        // How often the code ran in each sample.
+        u64 runs;
+    }
+
+    // Uses a result, so that the optimizer does not remove the calculation.
+    @macro
+    func keep(const string value) {
+        kept_text = value;
+    }
+
+    @macro
+    func keep<T>(const T value) {
+        kept_number += u64(value);
+    }
+
+    private func measure_sample(ref func() code, const u64 runs) -> i64 {
+        const std::time::instant start = std::time::get_instant();
+
+        for (u64 run = 0; run < runs; ++run) {
+            code();
+        }
+
+        return std::time::elapsed(start).nanoseconds;
+    }
+
+    // Enough runs for the clock. Finding the number also fills the caches.
+    private func find_runs(ref func() code) -> u64 {
+        u64 runs = 1;
+
+        while (measure_sample(code, runs) < smallest_sample_time) {
+            runs *= 2;
+        }
+
+        return runs;
+    }
+
+    private func sort(i64[] samples) {
+        for (u64 index = 1; index < lengthof(samples); ++index) {
+            const i64 sample = samples[index];
+            u64 place = index;
+
+            while (place > 0 && samples[place - 1] > sample) {
+                samples[place] = samples[place - 1];
+                place--;
+            }
+
+            samples[place] = sample;
+        }
+    }
+
+    // Two digits after the point.
+    private func describe_number(const f64 number) -> string {
+        const i64 hundredths = i64(number * 100.0);
+        const i64 digits = hundredths % 100;
+
+        return "" + hundredths / 100 + (digits < 10 ? ".0" : ".") + digits;
+    }
+
+    private func describe_time(const f64 nanoseconds) -> string {
+        if (nanoseconds < 1000.0) {
+            return describe_number(nanoseconds) + " ns";
+        }
+
+        if (nanoseconds < 1000000.0) {
+            return describe_number(nanoseconds / 1000.0) + " us";
+        }
+
+        if (nanoseconds < 1000000000.0) {
+            return describe_number(nanoseconds / 1000000.0) + " ms";
+        }
+
+        return describe_number(nanoseconds / 1000000000.0) + " s";
+    }
+
+    private func repeat(const string text, const u64 count) -> string {
+        string repeated = "";
+
+        for (u64 number = 0; number < count; ++number) {
+            repeated += text;
+        }
+
+        return repeated;
+    }
+
+    // The spaces that a text needs to fill a column. None if it is too long.
+    private func get_padding(const string text, const u64 width) -> string {
+        const u64 length = lengthof(text);
+
+        return repeat(" ", length < width ? width - length : 0);
+    }
+
+    // Names are on the left of their column, and the other cells on the right, so that the digits of the times are below each other.
+    private func describe_row(const string name, const string[] cells) -> string {
+        string row = "| " + name + get_padding(name, name_width) + " |";
+
+        foreach (string cell in cells) {
+            row += " " + get_padding(cell, time_width) + cell + " |";
+        }
+
+        return row;
+    }
+
+    private func describe_row(const ref measurement result) -> string {
+        const string[3] times = { describe_time(result.nanoseconds), describe_time(result.fastest), describe_time(result.slowest) };
+
+        return describe_row(result.name, times);
+    }
+
+    // The colons put the times on the right in Markdown as well.
+    private func describe_header(const string[] columns) -> string {
+        return describe_row("Benchmark", columns)
+            + "\n|" + repeat("-", name_width + 2) + "|" + repeat(repeat("-", time_width + 1) + ":|", lengthof(columns));
+    }
+
+    private func describe_header() -> string {
+        const string[3] columns = { "Median", "Fastest", "Slowest" };
+
+        return describe_header(columns);
+    }
+
+    private func describe_header(const u64[] sizes) -> string {
+        owned string[] columns := string[lengthof(sizes)];
+
+        for (u64 index = 0; index < lengthof(sizes); ++index) {
+            columns[index] = "" + sizes[index];
+        }
+
+        return describe_header(columns);
+    }
+
+    private func print_start(const string title, const string header) {
+        if (has_table) {
+            std::console::print_line("");
+        }
+
+        std::console::print_line(title + "\n\n" + header);
+        has_table = true;
+    }
+
+    // Starts a new table, with a title above it.
+    func start_table(string title) {
+        print_start(title, describe_header());
+    }
+
+    // For `run_sizes`: each size is a column.
+    func start_table(string title, const u64[] sizes) {
+        print_start(title, describe_header(sizes));
+    }
+
+    // `operations` is how often the code does the thing that is measured. The times are divided by it.
+    func measure(string name, ref func() code, u64 operations = 1) -> measurement {
+        const u64 runs = find_runs(code);
+        i64[sample_count] samples;
+
+        for (u64 index = 0; index < sample_count; ++index) {
+            samples[index] = measure_sample(code, runs);
+        }
+
+        sort(samples);
+
+        const f64 divisor = f64(runs) * f64(operations == 0 ? 1 : operations);
+
+        return {
+            name = name,
+            nanoseconds = f64(samples[sample_count / 2]) / divisor,
+            fastest = f64(samples[0]) / divisor,
+            slowest = f64(samples[sample_count - 1]) / divisor,
+            runs = runs
+        };
+    }
+
+    // The same, and prints the result as a row of the table.
+    func run(string name, ref func() code, u64 operations = 1) -> measurement {
+        if (!has_table) {
+            std::console::print_line(describe_header());
+            has_table = true;
+        }
+
+        const measurement result = measure(name, code, operations);
+        std::console::print_line(describe_row(result));
+
+        return result;
+    }
+
+    // Calls the code once for each size, and prints the medians as one row. The code makes what it needs, and returns the result of `measure`.
+    func run_sizes(string name, const u64[] sizes, ref func(u64) -> measurement code) {
+        owned string[] times := string[lengthof(sizes)];
+
+        for (u64 index = 0; index < lengthof(sizes); ++index) {
+            const measurement result = code(sizes[index]);
+            times[index] = describe_time(result.nanoseconds);
+        }
+
+        std::console::print_line(describe_row(name, times));
+    }
+}

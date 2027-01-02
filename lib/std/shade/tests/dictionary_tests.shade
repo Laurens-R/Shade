@@ -1,0 +1,324 @@
+import "$lib/std/testing.shade";
+import "../dictionary.shade";
+
+module std {
+    module collections {
+        // A null text as a key is not tested here, because that is a runtime error, which would end the other tests.
+        module dictionary_tests {
+            private enum direction { north, east, south = 10 }
+
+            private struct person {
+                string name;
+                i32 age;
+            }
+
+            // A `ref` cannot be a value itself.
+            private struct owner {
+                ref person target;
+            }
+
+            // Each key with its value.
+            private func describe<TKey, TValue>(ref dictionary<TKey, TValue> values) -> string {
+                string text = "";
+
+                foreach (TKey key in values.keys()) {
+                    text += "" + key + "=" + values.get(key) + " ";
+                }
+
+                return text;
+            }
+
+            // The keys 1 to `count`, each with ten times itself as the value.
+            private func create_numbers(i32 count) -> dictionary<i32, i32> {
+                dictionary<i32, i32> numbers = dictionary<i32, i32>();
+
+                for (i32 number = 1; number <= count; ++number) {
+                    numbers.set(number, number * 10);
+                }
+
+                return numbers;
+            }
+
+            @test
+            func new_dictionary_is_empty() {
+                dictionary<i32, i32> numbers = dictionary<i32, i32>();
+                test::expect_equal(numbers.get_size(), 0);
+                test::expect_equal(lengthof(numbers.keys()), 0);
+                test::expect(!numbers.has(0));
+                test::expect(numbers.get(0) :== null);
+                test::expect(!numbers.remove(0).is_ok());
+            }
+
+            @test
+            func set_and_get() {
+                dictionary<string, i32> ages = dictionary<string, i32>();
+                ages.set("anna", 41);
+                ages.set("bob", 35);
+                test::expect_equal(ages.get_size(), 2);
+                test::expect(ages.get("anna") !== null);
+                test::expect_equal(ages.get("anna"), 41);
+                test::expect_equal(ages.get("bob"), 35);
+                test::expect(ages.has("anna"));
+                test::expect(!ages.has("carol"));
+            }
+
+            @test
+            func set_replaces_a_value() {
+                dictionary<i32, i32> numbers = create_numbers(3);
+                numbers.set(1, 5);
+                test::expect_equal(numbers.get_size(), 3);
+                test::expect_equal(describe(numbers), "1=5 2=20 3=30 ");
+            }
+
+            @test
+            func key_that_does_not_exist() {
+                dictionary<i32, i32> numbers = create_numbers(3);
+                test::expect(numbers.get(4) :== null);
+                result removed = numbers.remove(4);
+                test::expect_equal(removed.error_code, errors::key_does_not_exists);
+                test::expect_equal(removed.error_text, "The key does not exist in the dictionary.");
+                // looking for a key does not add it
+                test::expect_equal(numbers.get_size(), 3);
+            }
+
+            // 0 is a value, and something else than null.
+            @test
+            func value_that_is_zero() {
+                dictionary<i32, i32> numbers = dictionary<i32, i32>();
+                numbers.set(1, 0);
+                test::expect(numbers.get(1) !== null);
+                test::expect_equal(numbers.get(1), 0);
+            }
+
+            @test
+            func change_a_value_through_get() {
+                dictionary<i32, i32> numbers = create_numbers(3);
+                numbers.get(2) += 5;
+                numbers.get(3) = 7;
+                test::expect_equal(describe(numbers), "1=10 2=25 3=7 ");
+
+                dictionary<string, person> people = dictionary<string, person>();
+                people.set("a", { name = "anna", age = 41 });
+                people.get("a").age++;
+                test::expect_equal(people.get("a").age, 42);
+                test::expect_equal(people.get("a").name, "anna");
+            }
+
+            @test
+            func values_are_copies() {
+                dictionary<i32, person> people = dictionary<i32, person>();
+                person anna = { name = "anna", age = 41 };
+                people.set(1, anna);
+                people.set(2, anna);
+                anna.age = 50;
+                people.get(1).age = 60;
+                test::expect_equal(people.get(1).age, 60);
+                test::expect_equal(people.get(2).age, 41);
+                test::expect_equal(anna.age, 50);
+            }
+
+            @test
+            func reference_in_a_struct() {
+                owned ref person anna := new person();
+                owner value;
+                value.target := anna;
+                dictionary<i32, owner> owners = dictionary<i32, owner>();
+                owners.set(1, value);
+                owners.get(1).target.age = 42;
+                test::expect_equal(anna.age, 42);
+            }
+
+            @test
+            func remove_a_key() {
+                dictionary<i32, i32> numbers = create_numbers(4);
+                test::expect(numbers.remove(2).is_ok());
+                test::expect(!numbers.remove(2).is_ok());
+                test::expect_equal(numbers.get_size(), 3);
+                test::expect(!numbers.has(2));
+                // the last key takes the place, together with its value
+                test::expect_equal(describe(numbers), "1=10 4=40 3=30 ");
+                test::expect(numbers.remove(3).is_ok());
+                test::expect_equal(describe(numbers), "1=10 4=40 ");
+                numbers.set(2, 21);
+                test::expect_equal(describe(numbers), "1=10 4=40 2=21 ");
+            }
+
+            @test
+            func remove_every_key() {
+                dictionary<i32, i32> numbers = create_numbers(100);
+
+                for (i32 number = 1; number <= 100; ++number) {
+                    test::expect(numbers.remove(number).is_ok());
+                }
+
+                test::expect_equal(numbers.get_size(), 0);
+                test::expect(!numbers.has(1));
+                numbers.set(1, 5);
+                test::expect_equal(describe(numbers), "1=5 ");
+            }
+
+            @test
+            func keys_are_a_copy() {
+                dictionary<i32, i32> numbers = create_numbers(3);
+                owned i32[] keys <- numbers.keys();
+                keys[0] = 50;
+                test::expect(numbers.has(1));
+                test::expect(!numbers.has(50));
+
+                foreach (i32 key in numbers.keys()) {
+                    numbers.remove(key);
+                }
+
+                test::expect_equal(numbers.get_size(), 0);
+                test::expect_equal(lengthof(keys), 3);
+            }
+
+            @test
+            func growing_keeps_every_value() {
+                // 12 keys fit before the first time
+                for (i32 count = 11; count <= 14; ++count) {
+                    dictionary<i32, i32> numbers = create_numbers(count);
+                    test::expect_equal(numbers.get_size(), u64(count));
+                    test::expect_equal(numbers.get(1), 10);
+                    test::expect_equal(numbers.get(count), count * 10);
+                    test::expect(!numbers.has(count + 1));
+                }
+
+                dictionary<i32, i32> numbers = create_numbers(10000);
+                test::expect_equal(numbers.get_size(), 10000);
+
+                for (i32 number = 1; number <= 10000; ++number) {
+                    if (!test::expect(numbers.has(number)) || !test::expect_equal(numbers.get(number), number * 10)) {
+                        return;
+                    }
+                }
+            }
+
+            // The values move to other memory if there is no room for the new one, which is then a value that is moved itself.
+            @test
+            func set_a_value_of_the_same_dictionary() {
+                dictionary<i32, string> texts = dictionary<i32, string>();
+                texts.set(0, "text " + 0);
+
+                for (i32 number = 1; number < 100; ++number) {
+                    texts.set(number, texts.get(number - 1));
+                }
+
+                for (i32 number = 0; number < 100; ++number) {
+                    test::expect_equal(texts.get(number), "text 0");
+                }
+
+                texts.set(5, texts.get(5));
+                test::expect_equal(texts.get(5), "text 0");
+            }
+
+            @test
+            func clear_removes_every_key() {
+                dictionary<i32, i32> numbers = create_numbers(100);
+                numbers.clear();
+                test::expect_equal(numbers.get_size(), 0);
+                test::expect(!numbers.has(1));
+
+                // it has to grow again
+                for (i32 number = 1; number <= 50; ++number) {
+                    numbers.set(number, number);
+                }
+
+                test::expect_equal(numbers.get(50), 50);
+                test::expect_equal(numbers.get_size(), 50);
+            }
+
+            @test
+            func moved_dictionary_keeps_its_values() {
+                dictionary<i32, i32> numbers = create_numbers(20);
+                dictionary<i32, i32> moved <- numbers;
+                test::expect_equal(moved.get_size(), 20);
+                test::expect_equal(moved.get(20), 200);
+            }
+
+            // Compares the dictionary with an array that has the same changes. 0 means that the key is not there.
+            @test
+            func many_changes_in_a_mixed_order() {
+                const u64 key_count = 500;
+                dictionary<u64, i32> numbers = dictionary<u64, i32>();
+                owned i32[] expected := i32[key_count];
+                u64 expected_size = 0;
+                u64 random = 12345;
+
+                for (i32 step = 1; step <= 20000; ++step) {
+                    random = random * 6364136223846793005 + 1442695040888963407;
+                    const u64 key = (random >> 33) % key_count;
+                    // in turns mostly setting and mostly removing, so that the dictionary is both full and almost empty
+                    const bool is_setting = ((random >> 20) % 4 != 0) == ((step / 2500) % 2 == 0);
+                    const bool is_there = expected[key] != 0;
+
+                    if (is_setting) {
+                        numbers.set(key, step);
+                        expected[key] = step;
+                        expected_size += is_there ? 0 : 1;
+                    } else {
+                        test::expect_equal(numbers.remove(key).is_ok(), is_there);
+                        expected[key] = 0;
+                        expected_size -= is_there ? 1 : 0;
+                    }
+
+                    if (!test::expect_equal(numbers.get_size(), expected_size)) {
+                        return;
+                    }
+
+                    // everything, but not after each step, because that takes long
+                    if (step % 50 == 0) {
+                        for (u64 other = 0; other < key_count; ++other) {
+                            ref i32 found := numbers.get(other);
+
+                            if (!test::expect_equal(found !== null, expected[other] != 0)) {
+                                return;
+                            }
+
+                            if (found !== null && !test::expect_equal(found, expected[other])) {
+                                return;
+                            }
+                        }
+                    }
+                }
+
+                test::expect_equal(lengthof(numbers.keys()), expected_size);
+            }
+
+            @test
+            func every_kind_of_key() {
+                dictionary<bool, i32> conditions = dictionary<bool, i32>();
+                conditions.set(true, 1);
+                conditions.set(false, 2);
+                test::expect_equal(describe(conditions), "true=1 false=2 ");
+
+                dictionary<char, i32> characters = dictionary<char, i32>();
+                characters.set('a', 1);
+                characters.set('\u{1F600}', 2);
+                test::expect_equal(characters.get('\u{1F600}'), 2);
+
+                dictionary<direction, string> names = dictionary<direction, string>();
+                names.set(direction::south, "down");
+                test::expect_equal(names.get(direction::south), "down");
+                test::expect(!names.has(direction::north));
+
+                dictionary<f64, i32> fractions = dictionary<f64, i32>();
+                f64 zero = 0.0;
+                fractions.set(zero, 1);
+                fractions.set(-zero, 2);
+                fractions.set(0.5, 3);
+                test::expect_equal(fractions.get_size(), 2);
+                test::expect_equal(fractions.get(0.0), 2);
+                test::expect_equal(fractions.get(0.5), 3);
+
+                // the same characters in another text
+                dictionary<string, i32> texts = dictionary<string, i32>();
+                string start = "an";
+                texts.set("anna", 1);
+                texts.set("", 2);
+                test::expect_equal(texts.get(start + "na"), 1);
+                test::expect_equal(texts.get(""), 2);
+            }
+        }
+    }
+}

@@ -1,20 +1,41 @@
+import "$lib/std/key_table.shade";
+
 module std {
     module collections {
+        // Contains each key at most once. A key is a number, bool, char, enum or string.
+        // The methods take the key by value, because a reference makes numbers slower.
         struct set<TKey> {
-            func add(const TKey key) {
+            private key_table<TKey> table;
 
+            @macro
+            func get_size() -> u64 {
+                return table.get_size();
             }
 
-            func remove(const TKey key) {
+            // Adds a copy of the key. False if it is already there.
+            func add(const TKey key) -> bool {
+                const u64 old_size = table.get_size();
 
+                return table.add(key) == old_size;
+            }
+
+            // False if the key is not there. The last key takes its place, so this changes the order.
+            func remove(const TKey key) -> bool {
+                return table.remove(key) != 0;
             }
 
             func has(const TKey key) -> bool {
-                return false;
+                return table.find(key) != 0;
             }
 
-            func keys() -> TKey[] {
-                return null;
+            // A new array with a copy of each key.
+            func keys() -> owned TKey[] {
+                return table.keys();
+            }
+
+            // Also releases the memory that the set has used for its keys.
+            func clear() {
+                table.clear();
             }
         }
     }

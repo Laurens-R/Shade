@@ -1,0 +1,169 @@
+import "$lib/std/benchmark.shade";
+import "../set.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module collections {
+        module set_benchmarks {
+            // The last size of the numbers does not fit in the cache of most processors.
+            private const u64[4] number_sizes = { 10, 1000, 100000, 1000000 };
+            private const u64[3] text_sizes = { 10, 1000, 100000 };
+
+            // Jumps through the numbers, so that the memory is not read in order.
+            @macro
+            private func scatter(const u64 number) -> u64 {
+                return number * 0x9E3779B97F4A7C15;
+            }
+
+            private func create_numbers(const u64 count) -> set<u64> {
+                set<u64> numbers = set<u64>();
+
+                for (u64 number = 0; number < count; ++number) {
+                    numbers.add(scatter(number));
+                }
+
+                return numbers;
+            }
+
+            private func create_names(const string start, const u64 count) -> owned string[] {
+                owned string[] names := string[count];
+
+                for (u64 number = 0; number < count; ++number) {
+                    names[number] = start + number;
+                }
+
+                return names;
+            }
+
+            private func create_texts(const string[] names) -> set<string> {
+                set<string> texts = set<string>();
+
+                foreach (string name in names) {
+                    texts.add(name);
+                }
+
+                return texts;
+            }
+
+            // What a set has to be faster than.
+            private func measure_array(u64 count) -> benchmark::measurement {
+                owned u64[] items := u64[count];
+
+                for (u64 number = 0; number < count; ++number) {
+                    items[number] = scatter(number);
+                }
+
+                // Searching every item of a large array takes too long, so these are at most 100, spread over the array.
+                const u64 searches = count < 100 ? count : 100;
+
+                return benchmark::measure("array", () {
+                    for (u64 search = 0; search < searches; ++search) {
+                        const u64 key = scatter(search * (count / searches));
+                        u64 index = 0;
+
+                        while (index < count && items[index] != key) {
+                            index++;
+                        }
+
+                        benchmark::keep(index);
+                    }
+                }, searches);
+            }
+
+            func measure_numbers() {
+                benchmark::start_table("Numbers: median time by number of keys", number_sizes);
+
+                // the part of the other rows that is not the set
+                benchmark::run_sizes("only the loop", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("loop", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(scatter(number));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("search in an array", number_sizes, measure_array);
+
+                benchmark::run_sizes("has, found", number_sizes, (u64 count) -> benchmark::measurement {
+                    set<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("found", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(numbers.has(scatter(number)));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("has, not found", number_sizes, (u64 count) -> benchmark::measurement {
+                    set<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("not found", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(numbers.has(scatter(number + count)));
+                        }
+                    }, count);
+                });
+
+                // together, because each run must find the same set
+                benchmark::run_sizes("remove and add", number_sizes, (u64 count) -> benchmark::measurement {
+                    set<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("remove and add", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers.remove(scatter(number));
+                            numbers.add(scatter(number));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("add to a new set", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("add", () {
+                        set<u64> numbers <- create_numbers(count);
+                        benchmark::keep(numbers.get_size());
+                    }, count);
+                });
+            }
+
+            func measure_texts() {
+                benchmark::start_table("Texts: median time by number of keys", text_sizes);
+
+                benchmark::run_sizes("has, found", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names("the name of ", count);
+                    set<string> texts <- create_texts(names);
+
+                    return benchmark::measure("found", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(texts.has(names[number]));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("has, not found", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names("the name of ", count);
+                    owned string[] other_names <- create_names("no name of ", count);
+                    set<string> texts <- create_texts(names);
+
+                    return benchmark::measure("not found", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(texts.has(other_names[number]));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("add to a new set", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names("the name of ", count);
+
+                    return benchmark::measure("add", () {
+                        set<string> texts <- create_texts(names);
+                        benchmark::keep(texts.get_size());
+                    }, count);
+                });
+            }
+        }
+    }
+}
+
+func main() {
+    std::collections::set_benchmarks::measure_numbers();
+    std::collections::set_benchmarks::measure_texts();
+}

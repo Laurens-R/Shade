@@ -101,7 +101,8 @@ A code has one meaning in the whole standard library. A program can therefore pa
 | 2000 to 2999 | `std::files` |
 | 3000 to 3999 | `std::filesystem` |
 | 4000 to 4999 | `std::time` |
-| 5000 to 99,999 | other modules of the standard library: each gets the next 1000 |
+| 5000 to 5999 | `std::collections` |
+| 6000 to 99,999 | other modules of the standard library: each gets the next 1000 |
 | from 100,000 | free for programs and other libraries |
 
 A code never changes its meaning, and is not used again if it is removed.

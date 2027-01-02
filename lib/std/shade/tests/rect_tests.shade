@@ -3,7 +3,6 @@ import "../rect.shade";
 
 module std {
     module graphics {
-        // `overlaps` and `overlapping_area` have no tests, because they are not written yet.
         module rect_tests {
             @test
             func new_rect() {
@@ -59,6 +58,106 @@ module std {
                 test::expect(!rect(15, 26, 5, 5).inside_of(outer), "It is past the bottom.");
             }
 
+            func expect_area(const rect area, const i32 x, const i32 y, const i32 width, const i32 height) {
+                test::expect_equal(area.x, x);
+                test::expect_equal(area.y, y);
+                test::expect_equal(area.width, width);
+                test::expect_equal(area.height, height);
+            }
+
+            @test
+            func rect_overlaps_another() {
+                rect outer = rect(10, 10, 20, 20);
+                test::expect(rect(5, 5, 10, 10).overlaps(outer));
+                test::expect(outer.overlaps(rect(5, 5, 10, 10)));
+                test::expect(rect(25, 5, 10, 10).overlaps(outer));
+                test::expect(outer.overlaps(rect(25, 5, 10, 10)));
+                test::expect(rect(5, 25, 10, 10).overlaps(outer));
+                test::expect(outer.overlaps(rect(5, 25, 10, 10)));
+                test::expect(rect(25, 25, 10, 10).overlaps(outer));
+                test::expect(outer.overlaps(rect(25, 25, 10, 10)));
+                // one is inside the other
+                test::expect(rect(15, 15, 5, 5).overlaps(outer));
+                test::expect(outer.overlaps(rect(15, 15, 5, 5)));
+                // a cross, without a corner of one inside the other
+                test::expect(rect(0, 15, 40, 5).overlaps(outer));
+                test::expect(outer.overlaps(rect(0, 15, 40, 5)));
+                test::expect(outer.overlaps(outer));
+            }
+
+            @test
+            func rect_past_one_side_does_not_overlap() {
+                rect outer = rect(10, 10, 20, 20);
+                test::expect(!rect(0, 15, 5, 5).overlaps(outer), "It is past the left side.");
+                test::expect(!outer.overlaps(rect(0, 15, 5, 5)), "It is past the left side.");
+                test::expect(!rect(35, 15, 5, 5).overlaps(outer), "It is past the right side.");
+                test::expect(!outer.overlaps(rect(35, 15, 5, 5)), "It is past the right side.");
+                test::expect(!rect(15, 0, 5, 5).overlaps(outer), "It is past the top.");
+                test::expect(!outer.overlaps(rect(15, 0, 5, 5)), "It is past the top.");
+                test::expect(!rect(15, 35, 5, 5).overlaps(outer), "It is past the bottom.");
+                test::expect(!outer.overlaps(rect(15, 35, 5, 5)), "It is past the bottom.");
+            }
+
+            @test
+            func rect_that_only_touches_does_not_overlap() {
+                rect outer = rect(10, 10, 20, 20);
+                test::expect(!rect(0, 10, 10, 20).overlaps(outer), "It touches the left side.");
+                test::expect(!outer.overlaps(rect(0, 10, 10, 20)), "It touches the left side.");
+                test::expect(!rect(30, 10, 10, 20).overlaps(outer), "It touches the right side.");
+                test::expect(!outer.overlaps(rect(30, 10, 10, 20)), "It touches the right side.");
+                test::expect(!rect(10, 0, 20, 10).overlaps(outer), "It touches the top.");
+                test::expect(!outer.overlaps(rect(10, 0, 20, 10)), "It touches the top.");
+                test::expect(!rect(10, 30, 20, 10).overlaps(outer), "It touches the bottom.");
+                test::expect(!outer.overlaps(rect(10, 30, 20, 10)), "It touches the bottom.");
+                test::expect(!rect(30, 30, 10, 10).overlaps(outer), "It touches a corner.");
+                test::expect(!outer.overlaps(rect(30, 30, 10, 10)), "It touches a corner.");
+            }
+
+            @test
+            func rect_without_an_area_does_not_overlap() {
+                rect outer = rect(10, 10, 20, 20);
+                test::expect(!rect(15, 15, 0, 5).overlaps(outer));
+                test::expect(!outer.overlaps(rect(15, 15, 0, 5)));
+                test::expect(!rect(15, 15, 5, 0).overlaps(outer));
+                test::expect(!outer.overlaps(rect(15, 15, 5, 0)));
+                test::expect(!rect(20, 15, -5, 5).overlaps(outer));
+                test::expect(!outer.overlaps(rect(20, 15, -5, 5)));
+                test::expect(!rect(15, 20, 5, -5).overlaps(outer));
+                test::expect(!outer.overlaps(rect(15, 20, 5, -5)));
+                test::expect(!rect().overlaps(rect()));
+            }
+
+            @test
+            func overlapping_area_of_two_rects() {
+                rect outer = rect(10, 10, 20, 20);
+                expect_area(rect(5, 5, 10, 10).overlapping_area(outer), 10, 10, 5, 5);
+                expect_area(outer.overlapping_area(rect(5, 5, 10, 10)), 10, 10, 5, 5);
+                expect_area(rect(25, 5, 10, 10).overlapping_area(outer), 25, 10, 5, 5);
+                expect_area(rect(5, 25, 10, 10).overlapping_area(outer), 10, 25, 5, 5);
+                expect_area(rect(25, 25, 10, 10).overlapping_area(outer), 25, 25, 5, 5);
+                // one is inside the other
+                expect_area(rect(15, 16, 5, 6).overlapping_area(outer), 15, 16, 5, 6);
+                expect_area(outer.overlapping_area(rect(15, 16, 5, 6)), 15, 16, 5, 6);
+                // a cross
+                expect_area(rect(0, 15, 40, 5).overlapping_area(outer), 10, 15, 20, 5);
+                expect_area(outer.overlapping_area(outer), 10, 10, 20, 20);
+                // below 0
+                expect_area(rect(-10, -20, 15, 30).overlapping_area(rect(-5, -5, 30, 30)), -5, -5, 10, 15);
+            }
+
+            @test
+            func overlapping_area_is_empty_if_two_rects_do_not_overlap() {
+                rect outer = rect(10, 10, 20, 20);
+                expect_area(rect(50, 50, 5, 5).overlapping_area(outer), 0, 0, 0, 0);
+                // only one of the two directions overlaps
+                expect_area(rect(15, 50, 5, 5).overlapping_area(outer), 0, 0, 0, 0);
+                expect_area(rect(50, 15, 5, 5).overlapping_area(outer), 0, 0, 0, 0);
+                // the sides only touch
+                expect_area(rect(30, 10, 10, 20).overlapping_area(outer), 0, 0, 0, 0);
+                // without an area
+                expect_area(rect(15, 15, 0, 5).overlapping_area(outer), 0, 0, 0, 0);
+            }
+
             @test
             func new_rectf() {
                 rectf empty = rectf();
@@ -101,6 +200,106 @@ module std {
                 test::expect(!rectf(2.75, 1.5, 0.5, 0.5).inside_of(outer), "It is past the right side.");
                 test::expect(!rectf(1.5, 0.75, 0.5, 0.5).inside_of(outer), "It is past the top.");
                 test::expect(!rectf(1.5, 2.75, 0.5, 0.5).inside_of(outer), "It is past the bottom.");
+            }
+
+            func expect_area(const rectf area, const f32 x, const f32 y, const f32 width, const f32 height) {
+                test::expect_equal(area.x, x);
+                test::expect_equal(area.y, y);
+                test::expect_equal(area.width, width);
+                test::expect_equal(area.height, height);
+            }
+
+            @test
+            func rectf_overlaps_another() {
+                rectf outer = rectf(1.25, 1.25, 2.5, 2.5);
+                test::expect(rectf(0.625, 0.625, 1.25, 1.25).overlaps(outer));
+                test::expect(outer.overlaps(rectf(0.625, 0.625, 1.25, 1.25)));
+                test::expect(rectf(3.125, 0.625, 1.25, 1.25).overlaps(outer));
+                test::expect(outer.overlaps(rectf(3.125, 0.625, 1.25, 1.25)));
+                test::expect(rectf(0.625, 3.125, 1.25, 1.25).overlaps(outer));
+                test::expect(outer.overlaps(rectf(0.625, 3.125, 1.25, 1.25)));
+                test::expect(rectf(3.125, 3.125, 1.25, 1.25).overlaps(outer));
+                test::expect(outer.overlaps(rectf(3.125, 3.125, 1.25, 1.25)));
+                // one is inside the other
+                test::expect(rectf(1.875, 1.875, 0.625, 0.625).overlaps(outer));
+                test::expect(outer.overlaps(rectf(1.875, 1.875, 0.625, 0.625)));
+                // a cross, without a corner of one inside the other
+                test::expect(rectf(0.0, 1.875, 5.0, 0.625).overlaps(outer));
+                test::expect(outer.overlaps(rectf(0.0, 1.875, 5.0, 0.625)));
+                test::expect(outer.overlaps(outer));
+            }
+
+            @test
+            func rectf_past_one_side_does_not_overlap() {
+                rectf outer = rectf(1.25, 1.25, 2.5, 2.5);
+                test::expect(!rectf(0.0, 1.875, 0.625, 0.625).overlaps(outer), "It is past the left side.");
+                test::expect(!outer.overlaps(rectf(0.0, 1.875, 0.625, 0.625)), "It is past the left side.");
+                test::expect(!rectf(4.375, 1.875, 0.625, 0.625).overlaps(outer), "It is past the right side.");
+                test::expect(!outer.overlaps(rectf(4.375, 1.875, 0.625, 0.625)), "It is past the right side.");
+                test::expect(!rectf(1.875, 0.0, 0.625, 0.625).overlaps(outer), "It is past the top.");
+                test::expect(!outer.overlaps(rectf(1.875, 0.0, 0.625, 0.625)), "It is past the top.");
+                test::expect(!rectf(1.875, 4.375, 0.625, 0.625).overlaps(outer), "It is past the bottom.");
+                test::expect(!outer.overlaps(rectf(1.875, 4.375, 0.625, 0.625)), "It is past the bottom.");
+            }
+
+            @test
+            func rectf_that_only_touches_does_not_overlap() {
+                rectf outer = rectf(1.25, 1.25, 2.5, 2.5);
+                test::expect(!rectf(0.0, 1.25, 1.25, 2.5).overlaps(outer), "It touches the left side.");
+                test::expect(!outer.overlaps(rectf(0.0, 1.25, 1.25, 2.5)), "It touches the left side.");
+                test::expect(!rectf(3.75, 1.25, 1.25, 2.5).overlaps(outer), "It touches the right side.");
+                test::expect(!outer.overlaps(rectf(3.75, 1.25, 1.25, 2.5)), "It touches the right side.");
+                test::expect(!rectf(1.25, 0.0, 2.5, 1.25).overlaps(outer), "It touches the top.");
+                test::expect(!outer.overlaps(rectf(1.25, 0.0, 2.5, 1.25)), "It touches the top.");
+                test::expect(!rectf(1.25, 3.75, 2.5, 1.25).overlaps(outer), "It touches the bottom.");
+                test::expect(!outer.overlaps(rectf(1.25, 3.75, 2.5, 1.25)), "It touches the bottom.");
+                test::expect(!rectf(3.75, 3.75, 1.25, 1.25).overlaps(outer), "It touches a corner.");
+                test::expect(!outer.overlaps(rectf(3.75, 3.75, 1.25, 1.25)), "It touches a corner.");
+            }
+
+            @test
+            func rectf_without_an_area_does_not_overlap() {
+                rectf outer = rectf(1.25, 1.25, 2.5, 2.5);
+                test::expect(!rectf(1.875, 1.875, 0.0, 0.625).overlaps(outer));
+                test::expect(!outer.overlaps(rectf(1.875, 1.875, 0.0, 0.625)));
+                test::expect(!rectf(1.875, 1.875, 0.625, 0.0).overlaps(outer));
+                test::expect(!outer.overlaps(rectf(1.875, 1.875, 0.625, 0.0)));
+                test::expect(!rectf(2.5, 1.875, -0.625, 0.625).overlaps(outer));
+                test::expect(!outer.overlaps(rectf(2.5, 1.875, -0.625, 0.625)));
+                test::expect(!rectf(1.875, 2.5, 0.625, -0.625).overlaps(outer));
+                test::expect(!outer.overlaps(rectf(1.875, 2.5, 0.625, -0.625)));
+                test::expect(!rectf().overlaps(rectf()));
+            }
+
+            @test
+            func overlapping_area_of_two_rectfs() {
+                rectf outer = rectf(1.25, 1.25, 2.5, 2.5);
+                expect_area(rectf(0.625, 0.625, 1.25, 1.25).overlapping_area(outer), 1.25, 1.25, 0.625, 0.625);
+                expect_area(outer.overlapping_area(rectf(0.625, 0.625, 1.25, 1.25)), 1.25, 1.25, 0.625, 0.625);
+                expect_area(rectf(3.125, 0.625, 1.25, 1.25).overlapping_area(outer), 3.125, 1.25, 0.625, 0.625);
+                expect_area(rectf(0.625, 3.125, 1.25, 1.25).overlapping_area(outer), 1.25, 3.125, 0.625, 0.625);
+                expect_area(rectf(3.125, 3.125, 1.25, 1.25).overlapping_area(outer), 3.125, 3.125, 0.625, 0.625);
+                // one is inside the other
+                expect_area(rectf(1.875, 2.0, 0.625, 0.75).overlapping_area(outer), 1.875, 2.0, 0.625, 0.75);
+                expect_area(outer.overlapping_area(rectf(1.875, 2.0, 0.625, 0.75)), 1.875, 2.0, 0.625, 0.75);
+                // a cross
+                expect_area(rectf(0.0, 1.875, 5.0, 0.625).overlapping_area(outer), 1.25, 1.875, 2.5, 0.625);
+                expect_area(outer.overlapping_area(outer), 1.25, 1.25, 2.5, 2.5);
+                // below 0
+                expect_area(rectf(-1.25, -2.5, 1.875, 3.75).overlapping_area(rectf(-0.625, -0.625, 3.75, 3.75)), -0.625, -0.625, 1.25, 1.875);
+            }
+
+            @test
+            func overlapping_area_is_empty_if_two_rectfs_do_not_overlap() {
+                rectf outer = rectf(1.25, 1.25, 2.5, 2.5);
+                expect_area(rectf(6.25, 6.25, 0.625, 0.625).overlapping_area(outer), 0.0, 0.0, 0.0, 0.0);
+                // only one of the two directions overlaps
+                expect_area(rectf(1.875, 6.25, 0.625, 0.625).overlapping_area(outer), 0.0, 0.0, 0.0, 0.0);
+                expect_area(rectf(6.25, 1.875, 0.625, 0.625).overlapping_area(outer), 0.0, 0.0, 0.0, 0.0);
+                // the sides only touch
+                expect_area(rectf(3.75, 1.25, 1.25, 2.5).overlapping_area(outer), 0.0, 0.0, 0.0, 0.0);
+                // without an area
+                expect_area(rectf(1.875, 1.875, 0.0, 0.625).overlapping_area(outer), 0.0, 0.0, 0.0, 0.0);
             }
         }
     }

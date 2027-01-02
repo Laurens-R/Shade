@@ -1,30 +1,93 @@
-import "result.shade";
+import "$lib/std/key_table.shade";
+import "$lib/std/result.shade";
 
 module std {
     module collections {
         module errors {
-            const u32 key_does_not_exists = 50002;
+            const u32 key_does_not_exists = 5002;
         }
 
+        // Contains a value for each key. A key is a number, bool, char, enum or string.
+        // The methods take the key by value, because a reference makes numbers slower.
         struct dictionary<TKey, TValue> {
-            func set(const TKey key, const ref TValue value) {
+            private key_table<TKey> table;
+            // The value of the key with the same index in the table.
+            private owned TValue[] values;
 
+            constructor() {
+                values := TValue[smallest_capacity];
             }
 
-            func get(const TKey key) -> result<ref TValue> {
-                return result<ref TValue>(errors::key_does_not_exists);
+            @macro
+            func get_size() -> u64 {
+                return table.get_size();
+            }
+
+            // Stores a copy of the value, in place of the one that the key already has.
+            func set(const TKey key, const ref TValue value) {
+                const u64 index = table.add(key);
+
+                if (index < lengthof(values)) {
+                    values[index] = value;
+                    return;
+                }
+
+                owned TValue[] new_values := TValue[lengthof(values) * 2];
+                // first, because it can be one of the values that are moved
+                new_values[index] = value;
+
+                for (u64 other = 0; other < index; ++other) {
+                    new_values[other] <- values[other];
+                }
+
+                values <- new_values;
+            }
+
+            // The value itself, and not a copy. Null if the key is not there. It can only be used until a key is added or removed.
+            func get(const TKey key) -> ref TValue {
+                const u64 position = table.find(key);
+
+                if (position == 0) {
+                    return null;
+                }
+
+                return values[position - 1];
             }
 
             func has(const TKey key) -> bool {
-                return false;
+                return table.find(key) != 0;
             }
 
-            func clear() {
-
-            }
-
+            // The last key takes the place of this one, so this changes the order.
             func remove(const TKey key) -> result {
+                const u64 position = table.remove(key);
+
+                if (position == 0) {
+                    return result(errors::key_does_not_exists, "The key does not exist in the dictionary.");
+                }
+
+                const u64 index = position - 1;
+                const u64 last = table.get_size();
+
+                if (index == last) {
+                    // the dictionary must not keep a value that it no longer contains
+                    values[index] <- TValue();
+                } else {
+                    values[index] <- values[last];
+                }
+
                 return result_ok;
+            }
+
+            // A new array with a copy of each key.
+            func keys() -> owned TKey[] {
+                return table.keys();
+            }
+
+            // Also releases the memory that the dictionary has used.
+            func clear() {
+                table.clear();
+                values := TValue[smallest_capacity];
             }
         }
     }

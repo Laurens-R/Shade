@@ -1,56 +1,132 @@
 module std {
     module hashing {
+        // Two hexadecimal digits for each byte, which is how hashes are usually written.
+        @external_host
+        func to_hex(const u8[] bytes) -> string;
 
-        //Secure contains hashing functions which are considered "safe" for todays standards
+        // Every function hashes the bytes of a text as UTF-8, a complete array, or the first `size` elements of one.
+
+        /*
+            Secure contains hashing functions which are considered safe by today's standards. They are not meant for passwords.
+        */
         module secure {
-            func hash_sha265(string data) -> u64 {
-                return 0;
-            }
+            @external_host
+            func hash_sha256(string data) -> u8[32];
 
-            func hash_sha512(string data) -> u64 {
-                return 0;
-            }
+            @external_host
+            func hash_sha256(const u8[] data) -> u8[32];
 
-            func hash_sha265(ref u8[] data, u64 size) -> u64 {
-                return 0;
-            }
+            @external_host
+            func hash_sha256(const u8[] data, u64 size) -> u8[32];
 
-            func hash_sha512(ref u8[] data, u64 size) -> u64 {
-                return 0;
-            }
+            @external_host
+            func hash_sha512(string data) -> u8[64];
+
+            @external_host
+            func hash_sha512(const u8[] data) -> u8[64];
+
+            @external_host
+            func hash_sha512(const u8[] data, u64 size) -> u8[64];
         }
 
-        //Weak constains hashing functions which are considered less secure but still included
-        //because they still appear in the real world.
+        /*
+            Weak contains hashing functions which are not secure, but are still included because they still appear in the real world.
+        */
         module weak {
-            func hash_sha1(string data) -> u64 {
-                return 0;
-            }
+            @external_host
+            func hash_sha1(string data) -> u8[20];
 
-            func hash_md5(string data) -> u64 {
-                return 0;
-            }
+            @external_host
+            func hash_sha1(const u8[] data) -> u8[20];
 
-            func hash_sha1(ref u8[] data, u64 size) -> u64 {
-                return 0;
-            }
+            @external_host
+            func hash_sha1(const u8[] data, u64 size) -> u8[20];
 
-            func hash_md5(ref u8[] data, u64 size) -> u64 {
-                return 0;
-            }
+            @external_host
+            func hash_md5(string data) -> u8[16];
+
+            @external_host
+            func hash_md5(const u8[] data) -> u8[16];
+
+            @external_host
+            func hash_md5(const u8[] data, u64 size) -> u8[16];
         }
 
-        //Collections contains hashing fuctions which are not secure perse, but the priority is
-        //on speed and the least amount of collision. For realtime scenarios like games or where security
-        //is not the point.
+        /*
+            Realtime contains hashing functions which are not secure. Their priority is speed and few collisions, for scenarios such
+            as games. The result only has a meaning while the program runs: it can be different on another platform, so never store it.
+        */
         module realtime {
-            func hash_fast(string data) -> u64 {
-                return 0;
+            // The last step of MurmurHash3, with the numbers of SplitMix64. Each step can be undone, so two numbers never have the same hash.
+            @macro
+            func hash_fast(const u64 value) -> u64 {
+                u64 hash = (value ^ (value >> 30)) * 0xBF58476D1CE4E5B9;
+                hash = (hash ^ (hash >> 27)) * 0x94D049BB133111EB;
+
+                return hash ^ (hash >> 31);
             }
 
-            func hash_fast(ref u8[] data, u64 size) -> u64 {
-                return 0;
+            @macro
+            func hash_fast(const i8 value) -> u64 {
+                return hash_fast(u64(value));
             }
+
+            @macro
+            func hash_fast(const i16 value) -> u64 {
+                return hash_fast(u64(value));
+            }
+
+            @macro
+            func hash_fast(const i32 value) -> u64 {
+                return hash_fast(u64(value));
+            }
+
+            @macro
+            func hash_fast(const i64 value) -> u64 {
+                return hash_fast(u64(value));
+            }
+
+            @macro
+            func hash_fast(const u8 value) -> u64 {
+                return hash_fast(u64(value));
+            }
+
+            @macro
+            func hash_fast(const u16 value) -> u64 {
+                return hash_fast(u64(value));
+            }
+
+            @macro
+            func hash_fast(const u32 value) -> u64 {
+                return hash_fast(u64(value));
+            }
+
+            @macro
+            func hash_fast(const bool value) -> u64 {
+                return hash_fast(u64(value));
+            }
+
+            func hash_fast(const f64 value) -> u64 {
+                // 0.0 and -0.0 are equal, but have other bits
+                const f64[1] number = { value == 0.0 ? 0.0 : value };
+                const ptr u64 bits := ptr(number);
+
+                return hash_fast(bits[0]);
+            }
+
+            @macro
+            func hash_fast(const f32 value) -> u64 {
+                return hash_fast(f64(value));
+            }
+
+            @external_host
+            func hash_fast(string data) -> u64;
+
+            @external_host
+            func hash_fast(const u8[] data) -> u64;
+
+            @external_host
+            func hash_fast(const u8[] data, u64 size) -> u64;
         }
     }
 }

@@ -355,3 +355,61 @@ Measured on 2026-12-27 on the Mac (ARM64, release), in ms, all with the optimize
 ### Faster optimizer
 
 Lists of lists became one list (`grouped_values`), the size of a function is counted less often, and the passes for branches skip functions with one block. This saved 13% for the mixed program, from 185 to 162 ns for each instruction.
+
+## `std::collections::set`
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `benchmark.shade`, in ns for each operation, with `u64` keys in a scattered order. The loop itself takes 1.9 of it. "Before" called the host for each number. "After" uses the `hash_fast` for numbers, which is written in Shade.
+
+| Keys | has, found: before | after | has, not found: before | after | remove and add: before | after | add to a new set: before | after |
+|---|---|---|---|---|---|---|---|---|
+| 10 | 13.0 | 6.3 | 12.8 | 6.7 | 31.2 | 23.4 | 26.4 | 19.3 |
+| 1,000 | 16.8 | 8.7 | 20.8 | 8.8 | 50.1 | 30.8 | 35.0 | 21.5 |
+| 100,000 | 18.8 | 12.1 | 22.1 | 15.4 | 57.9 | 45.6 | 48.9 | 39.4 |
+| 1,000,000 | 44.1 | 31.3 | 57.9 | 43.1 | 149.4 | 121.4 | 73.7 | 60.8 |
+
+- Searching an array takes 6.3 ns with 10 elements, 52.7 with 100 and 460 with 1,000.
+- With texts of about 15 characters, `has` takes 34 to 35 ns if the text is found and 37 to 38 if it is not, for 10 to 100,000 texts. `hash_fast` is about 8 of it. These are from before the change below.
+- Measure it again with `shade lib/std/shade/benchmarks/set_benchmarks.shade`.
+- It was not compared with a set in C++.
+
+### Keys by reference
+
+Measured on 2027-01-02 in the same way, twice for each variant, in turns. "Private" has `const ref` in the private functions of `set.shade` only, and "all" also in `add`, `remove` and `has`.
+
+| | By value | Private | All |
+|---|---|---|---|
+| has, found, 10 numbers | 6.1 / 6.1 | 6.3 / 6.5 | 6.5 / 6.6 |
+| has, found, 1,000 numbers | 8.6 / 8.9 | 8.7 / 8.9 | 9.1 / 9.4 |
+| remove and add, 10 numbers | 23.2 / 23.5 | 23.1 / 23.5 | 29.1 / 29.6 |
+| remove and add, 1,000 numbers | 31.6 / 32.1 | 31.9 / 32.5 | 33.9 / 33.6 |
+| add to a new set, 1,000 numbers | 21.4 / 21.6 | 19.9 / 20.6 | 23.8 / 23.8 |
+| has, found, 10 texts | 34.7 / 35.3 | 30.2 / 30.7 | 25.5 / 24.3 |
+| has, found, 1,000 texts | 33.7 / 34.6 | 29.9 / 30.0 | 26.4 / 26.8 |
+| has, not found, 1,000 texts | 37.3 / 38.6 | 34.9 / 35.1 | 31.6 / 31.8 |
+| add to a new set, 1,000 texts | 78.5 / 80.4 | 79.3 / 81.5 | 77.1 / 77.4 |
+
+- "Private" was chosen: texts are found faster, and numbers do not become slower than the difference between two measurements.
+- "All" is the fastest for texts, but makes every operation with numbers slower.
+
+## `std::collections::dictionary`
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/dictionary_benchmarks.shade`. Median in ns for each operation, with `u64` values.
+
+| Numbers as keys | 10 | 1,000 | 100,000 | 1,000,000 |
+|---|---|---|---|---|
+| only the loop | 1.9 | 1.9 | 1.9 | 1.9 |
+| has, found | 6.5 | 9.1 | 12.6 | 30.1 |
+| get, found | 7.9 | 11.4 | 14.2 | 33.9 |
+| get, not found | 8.4 | 13.0 | 17.4 | 44.0 |
+| set, replace a value | 7.9 | 10.8 | 13.8 | 33.8 |
+| remove and set | 37.8 | 52.0 | 58.7 | 127.9 |
+| set in a new dictionary | 24.3 | 24.6 | 41.2 | 62.1 |
+
+| Texts as keys | 10 | 1,000 | 100,000 |
+|---|---|---|---|
+| get, found | 31.9 | 29.7 | 31.1 |
+| get, not found | 28.5 | 33.2 | 31.7 |
+| set in a new dictionary | 56.6 | 75.5 | 92.9 |
+
+- `get` first returned a `std::result`, as in the framework, and took 30.0 with 1,000 numbers. The user chose a `ref` that is null for a missing key. A struct with a `string` takes about 11 more to return than one without, also if the text is null.
+- Moving the hash table of `set` to `key_table.shade` did not change `has` and `add` by more than the difference between two measurements. `remove` and `add` together became about 12% slower (1,000 numbers: 29.5 / 30.6 before, 34.4 / 35.7 after). Making the methods of the table a `@macro` did not help.

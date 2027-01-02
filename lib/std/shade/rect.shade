@@ -1,3 +1,5 @@
+import "$lib/std/math.shade";
+
 module std {
     module graphics {
         @alias(simd128<i32>)
@@ -21,8 +23,10 @@ module std {
                 this.height = height;
             }
 
+            // Sides that only touch do not overlap, and a rect without an area overlaps nothing.
             func overlaps(const ref rect other) -> bool {
-                return false;
+                return math::max(left(), other.left()) < math::min(right(), other.right())
+                    && math::max(top(), other.top()) < math::min(bottom(), other.bottom());
             }
 
             func inside_of(const ref rect other) -> bool {
@@ -32,8 +36,18 @@ module std {
                     && bottom() <= other.bottom();
             }
 
+            // The part that both have in common. An empty rect if they do not overlap.
             func overlapping_area(const ref rect other) -> rect {
-                return rect();
+                if (!overlaps(other)) {
+                    return rect();
+                }
+
+                const i32 area_left = math::max(left(), other.left());
+                const i32 area_top = math::max(top(), other.top());
+                const i32 area_right = math::min(right(), other.right());
+                const i32 area_bottom = math::min(bottom(), other.bottom());
+
+                return rect(area_left, area_top, area_right - area_left, area_bottom - area_top);
             }
 
             @macro
@@ -84,8 +98,10 @@ module std {
             }
 
 
+            // Sides that only touch do not overlap, and a rectf without an area overlaps nothing.
             func overlaps(const ref rectf other) -> bool {
-                return false;
+                return math::max(left(), other.left()) < math::min(right(), other.right())
+                    && math::max(top(), other.top()) < math::min(bottom(), other.bottom());
             }
 
             func inside_of(const ref rectf other) -> bool {
@@ -95,8 +111,18 @@ module std {
                     && bottom() <= other.bottom();
             }
 
+            // The part that both have in common. An empty rectf if they do not overlap.
             func overlapping_area(const ref rectf other) -> rectf {
-                return rectf();
+                if (!overlaps(other)) {
+                    return rectf();
+                }
+
+                const f32 area_left = math::max(left(), other.left());
+                const f32 area_top = math::max(top(), other.top());
+                const f32 area_right = math::min(right(), other.right());
+                const f32 area_bottom = math::min(bottom(), other.bottom());
+
+                return rectf(area_left, area_top, area_right - area_left, area_bottom - area_top);
             }
 
             @macro

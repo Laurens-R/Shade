@@ -1,0 +1,315 @@
+import "$lib/std/testing.shade";
+import "../set.shade";
+
+module std {
+    module collections {
+        // A null text is not tested here, because that is a runtime error, which would end the other tests.
+        module set_tests {
+            private enum direction { north, east, south = 10 }
+
+            // The keys with a space after each one.
+            private func describe<T>(ref set<T> values) -> string {
+                string text = "";
+
+                foreach (T key in values.keys()) {
+                    text += "" + key + " ";
+                }
+
+                return text;
+            }
+
+            // A set with the numbers 1 to `count`.
+            private func create_numbers(i32 count) -> set<i32> {
+                set<i32> numbers = set<i32>();
+
+                for (i32 number = 1; number <= count; ++number) {
+                    numbers.add(number);
+                }
+
+                return numbers;
+            }
+
+            @test
+            func new_set_is_empty() {
+                set<i32> numbers = set<i32>();
+                test::expect_equal(numbers.get_size(), 0);
+                test::expect_equal(lengthof(numbers.keys()), 0);
+                test::expect(!numbers.has(0));
+                test::expect(!numbers.remove(0));
+            }
+
+            @test
+            func add_and_has() {
+                set<i32> numbers = set<i32>();
+                test::expect(numbers.add(5));
+                test::expect(numbers.add(-7));
+                test::expect_equal(numbers.get_size(), 2);
+                test::expect(numbers.has(5));
+                test::expect(numbers.has(-7));
+                test::expect(!numbers.has(7));
+            }
+
+            @test
+            func add_the_same_key_again() {
+                set<i32> numbers = set<i32>();
+                test::expect(numbers.add(5));
+                test::expect(!numbers.add(5));
+                test::expect_equal(numbers.get_size(), 1);
+                test::expect_equal(describe(numbers), "5 ");
+            }
+
+            @test
+            func remove_a_key() {
+                set<i32> numbers = create_numbers(3);
+                test::expect(numbers.remove(2));
+                test::expect(!numbers.remove(2));
+                test::expect_equal(numbers.get_size(), 2);
+                test::expect(numbers.has(1));
+                test::expect(!numbers.has(2));
+                test::expect(numbers.has(3));
+                test::expect(numbers.add(2));
+                test::expect(numbers.has(2));
+            }
+
+            @test
+            func remove_every_key() {
+                set<i32> numbers = create_numbers(100);
+
+                for (i32 number = 1; number <= 100; ++number) {
+                    test::expect(numbers.remove(number));
+                }
+
+                test::expect_equal(numbers.get_size(), 0);
+                test::expect(!numbers.has(1));
+                test::expect(numbers.add(1));
+                test::expect_equal(describe(numbers), "1 ");
+            }
+
+            @test
+            func order_of_the_keys() {
+                set<i32> numbers = set<i32>();
+                numbers.add(30);
+                numbers.add(10);
+                numbers.add(20);
+                numbers.add(10);
+                numbers.add(40);
+                test::expect_equal(describe(numbers), "30 10 20 40 ");
+                // the last key takes the place
+                numbers.remove(30);
+                test::expect_equal(describe(numbers), "40 10 20 ");
+                numbers.remove(20);
+                test::expect_equal(describe(numbers), "40 10 ");
+            }
+
+            @test
+            func keys_are_a_copy() {
+                set<i32> numbers = create_numbers(3);
+                owned i32[] keys <- numbers.keys();
+                keys[0] = 50;
+                test::expect(numbers.has(1));
+                test::expect(!numbers.has(50));
+
+                foreach (i32 key in numbers.keys()) {
+                    numbers.remove(key);
+                }
+
+                test::expect_equal(numbers.get_size(), 0);
+                test::expect_equal(lengthof(keys), 3);
+            }
+
+            @test
+            func growing_keeps_every_key() {
+                // 12 keys fit before the first time
+                for (i32 count = 11; count <= 14; ++count) {
+                    set<i32> numbers = create_numbers(count);
+                    test::expect_equal(numbers.get_size(), u64(count));
+                    test::expect(numbers.has(count));
+                    test::expect(!numbers.has(count + 1));
+                }
+
+                set<i32> numbers = create_numbers(10000);
+                test::expect_equal(numbers.get_size(), 10000);
+                owned i32[] keys <- numbers.keys();
+
+                for (i32 number = 1; number <= 10000; ++number) {
+                    if (!test::expect(numbers.has(number)) || !test::expect_equal(keys[number - 1], number)) {
+                        return;
+                    }
+                }
+
+                test::expect(!numbers.has(0));
+                test::expect(!numbers.has(10001));
+            }
+
+            @test
+            func clear_removes_every_key() {
+                set<i32> numbers = create_numbers(100);
+                numbers.clear();
+                test::expect_equal(numbers.get_size(), 0);
+                test::expect(!numbers.has(1));
+                test::expect(numbers.add(1));
+                test::expect_equal(describe(numbers), "1 ");
+            }
+
+            @test
+            func moved_set_keeps_its_keys() {
+                set<i32> numbers = create_numbers(20);
+                set<i32> moved <- numbers;
+                test::expect_equal(moved.get_size(), 20);
+                test::expect(moved.has(20));
+            }
+
+            // Compares the set with an array that has the same changes.
+            @test
+            func many_changes_in_a_mixed_order() {
+                const u64 key_count = 500;
+                set<u64> numbers = set<u64>();
+                owned bool[] expected := bool[key_count];
+                u64 expected_size = 0;
+                u64 random = 12345;
+
+                for (i32 step = 0; step < 20000; ++step) {
+                    random = random * 6364136223846793005 + 1442695040888963407;
+                    const u64 key = (random >> 33) % key_count;
+                    // in turns mostly adding and mostly removing, so that the set is both full and almost empty
+                    const bool is_adding = ((random >> 20) % 4 != 0) == ((step / 2500) % 2 == 0);
+
+                    if (is_adding) {
+                        test::expect_equal(numbers.add(key), !expected[key]);
+                    } else {
+                        test::expect_equal(numbers.remove(key), expected[key]);
+                    }
+
+                    if (expected[key] != is_adding) {
+                        expected[key] = is_adding;
+                        expected_size = is_adding ? expected_size + 1 : expected_size - 1;
+                    }
+
+                    if (!test::expect_equal(numbers.get_size(), expected_size)) {
+                        return;
+                    }
+
+                    // everything, but not after each step, because that takes long
+                    if (step % 50 == 0) {
+                        for (u64 other = 0; other < key_count; ++other) {
+                            if (!test::expect_equal(numbers.has(other), expected[other])) {
+                                return;
+                            }
+                        }
+                    }
+                }
+
+                owned u64[] keys <- numbers.keys();
+                test::expect_equal(lengthof(keys), expected_size);
+
+                foreach (u64 key in keys) {
+                    test::expect(expected[key]);
+                    // each key is there once
+                    expected[key] = false;
+                }
+            }
+
+            @test
+            func texts() {
+                set<string> names = set<string>();
+                test::expect(names.add("anna"));
+                test::expect(names.add("h\u{E9}llo"));
+                test::expect(names.add(""));
+                // the same characters in another text
+                string start = "an";
+                test::expect(!names.add(start + "na"));
+                test::expect(names.has(start + "na"));
+                test::expect(names.has("h\u{E9}llo"));
+                test::expect(names.has(""));
+                test::expect(!names.has("Anna"));
+                test::expect(names.remove("anna"));
+                test::expect(!names.has("anna"));
+                test::expect_equal(names.get_size(), 2);
+            }
+
+            @test
+            func many_texts() {
+                set<string> names = set<string>();
+
+                for (i32 number = 0; number < 1000; ++number) {
+                    names.add("name " + number);
+                }
+
+                for (i32 number = 0; number < 1000; number += 2) {
+                    test::expect(names.remove("name " + number));
+                }
+
+                test::expect_equal(names.get_size(), 500);
+
+                for (i32 number = 0; number < 1000; ++number) {
+                    test::expect_equal(names.has("name " + number), number % 2 == 1);
+                }
+            }
+
+            @test
+            func limits_of_integers() {
+                set<i64> signed_numbers = set<i64>();
+                test::expect(signed_numbers.add(-9223372036854775807));
+                test::expect(signed_numbers.add(9223372036854775807));
+                test::expect(signed_numbers.add(-1));
+                test::expect(signed_numbers.has(-9223372036854775807));
+                test::expect(signed_numbers.has(-1));
+                test::expect(!signed_numbers.has(1));
+
+                set<u64> large_numbers = set<u64>();
+                test::expect(large_numbers.add(0xFFFFFFFFFFFFFFFF));
+                test::expect(large_numbers.has(0xFFFFFFFFFFFFFFFF));
+                test::expect(!large_numbers.has(0xFFFFFFFF));
+
+                set<u8> bytes = set<u8>();
+
+                for (i32 value = 0; value < 512; ++value) {
+                    test::expect_equal(bytes.add(u8(value)), value < 256);
+                }
+
+                test::expect_equal(bytes.get_size(), 256);
+            }
+
+            @test
+            func numbers_with_a_fraction() {
+                set<f32> small = set<f32>();
+                test::expect(small.add(1.5));
+                test::expect(small.add(1.25));
+                test::expect(small.add(-1.5));
+                test::expect(small.has(1.5));
+                test::expect(!small.has(1.0));
+
+                set<f64> large = set<f64>();
+                test::expect(large.add(0.1));
+                test::expect(!large.add(0.1));
+                test::expect(!large.has(0.2));
+                // equal, but with other bits
+                f64 zero = 0.0;
+                test::expect(large.add(zero));
+                test::expect(!large.add(-zero));
+                test::expect(large.has(-zero));
+            }
+
+            @test
+            func bool_char_and_enum() {
+                set<bool> conditions = set<bool>();
+                test::expect(conditions.add(true));
+                test::expect(!conditions.has(false));
+                test::expect(conditions.add(false));
+                test::expect(!conditions.add(true));
+
+                set<char> characters = set<char>();
+                test::expect(characters.add('a'));
+                test::expect(characters.add('\u{1F600}'));
+                test::expect(characters.has('\u{1F600}'));
+                test::expect(!characters.has('b'));
+
+                set<direction> directions = set<direction>();
+                test::expect(directions.add(direction::south));
+                test::expect(directions.has(direction::south));
+                test::expect(!directions.has(direction::north));
+                test::expect(!directions.add(direction::south));
+            }
+        }
+    }
+}

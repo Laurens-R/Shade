@@ -1,0 +1,162 @@
+import "$lib/std/benchmark.shade";
+import "../dictionary.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module collections {
+        module dictionary_benchmarks {
+            // The last size of the numbers does not fit in the cache of most processors.
+            private const u64[4] number_sizes = { 10, 1000, 100000, 1000000 };
+            private const u64[3] text_sizes = { 10, 1000, 100000 };
+
+            // Jumps through the numbers, so that the memory is not read in order.
+            @macro
+            private func scatter(const u64 number) -> u64 {
+                return number * 0x9E3779B97F4A7C15;
+            }
+
+            private func create_numbers(const u64 count) -> dictionary<u64, u64> {
+                dictionary<u64, u64> numbers = dictionary<u64, u64>();
+
+                for (u64 number = 0; number < count; ++number) {
+                    numbers.set(scatter(number), number);
+                }
+
+                return numbers;
+            }
+
+            private func create_names(const string start, const u64 count) -> owned string[] {
+                owned string[] names := string[count];
+
+                for (u64 number = 0; number < count; ++number) {
+                    names[number] = start + number;
+                }
+
+                return names;
+            }
+
+            private func create_texts(const string[] names) -> dictionary<string, u64> {
+                dictionary<string, u64> texts = dictionary<string, u64>();
+
+                for (u64 number = 0; number < lengthof(names); ++number) {
+                    texts.set(names[number], number);
+                }
+
+                return texts;
+            }
+
+            func measure_numbers() {
+                benchmark::start_table("Numbers as keys: median time by number of keys", number_sizes);
+
+                // the part of the other rows that is not the dictionary
+                benchmark::run_sizes("only the loop", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("loop", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(scatter(number));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("has, found", number_sizes, (u64 count) -> benchmark::measurement {
+                    dictionary<u64, u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("has", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(numbers.has(scatter(number)));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("get, found", number_sizes, (u64 count) -> benchmark::measurement {
+                    dictionary<u64, u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("get", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(numbers.get(scatter(number)));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("get, not found", number_sizes, (u64 count) -> benchmark::measurement {
+                    dictionary<u64, u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("get", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(numbers.get(scatter(number + count)) :== null);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("set, replace a value", number_sizes, (u64 count) -> benchmark::measurement {
+                    dictionary<u64, u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("replace", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers.set(scatter(number), number);
+                        }
+                    }, count);
+                });
+
+                // together, because each run must find the same dictionary
+                benchmark::run_sizes("remove and set", number_sizes, (u64 count) -> benchmark::measurement {
+                    dictionary<u64, u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("remove and set", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers.remove(scatter(number));
+                            numbers.set(scatter(number), number);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("set in a new dictionary", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("set", () {
+                        dictionary<u64, u64> numbers <- create_numbers(count);
+                        benchmark::keep(numbers.get_size());
+                    }, count);
+                });
+            }
+
+            func measure_texts() {
+                benchmark::start_table("Texts as keys: median time by number of keys", text_sizes);
+
+                benchmark::run_sizes("get, found", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names("the name of ", count);
+                    dictionary<string, u64> texts <- create_texts(names);
+
+                    return benchmark::measure("get", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(texts.get(names[number]));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("get, not found", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names("the name of ", count);
+                    owned string[] other_names <- create_names("no name of ", count);
+                    dictionary<string, u64> texts <- create_texts(names);
+
+                    return benchmark::measure("get", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(texts.get(other_names[number]) :== null);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("set in a new dictionary", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names("the name of ", count);
+
+                    return benchmark::measure("set", () {
+                        dictionary<string, u64> texts <- create_texts(names);
+                        benchmark::keep(texts.get_size());
+                    }, count);
+                });
+            }
+        }
+    }
+}
+
+func main() {
+    std::collections::dictionary_benchmarks::measure_numbers();
+    std::collections::dictionary_benchmarks::measure_texts();
+}

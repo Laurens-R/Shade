@@ -1,0 +1,259 @@
+import "$lib/std/testing.shade";
+import "../hashing.shade";
+
+module std {
+    module hashing {
+        // null and a size that is too large are not tested here, because these are runtime errors, which would end the other tests.
+        module hashing_tests {
+            private func repeat(u8 value, u64 count) -> owned u8[] {
+                owned u8[] data := u8[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    data[index] = value;
+                }
+
+                return data;
+            }
+
+            @test
+            func hexadecimal_digits() {
+                u8[6] bytes = { 0, 1, 15, 16, 171, 255 };
+                test::expect_equal(to_hex(bytes), "00010f10abff");
+                test::expect_equal(to_hex(u8[0]), "");
+            }
+
+            @test
+            func sha256_of_the_examples() {
+                test::expect_equal(to_hex(secure::hash_sha256("")), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+                test::expect_equal(to_hex(secure::hash_sha256("abc")), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+                test::expect_equal(to_hex(secure::hash_sha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")), "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+            }
+
+            // The last block has no room left for the length from a certain number of bytes.
+            @test
+            func sha256_around_the_size_of_a_block() {
+                owned u8[] data <- repeat(97, 65);
+                test::expect_equal(to_hex(secure::hash_sha256(data, 55)), "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318");
+                test::expect_equal(to_hex(secure::hash_sha256(data, 56)), "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a");
+                test::expect_equal(to_hex(secure::hash_sha256(data, 63)), "7d3e74a05d7db15bce4ad9ec0658ea98e3f06eeecf16b4c6fff2da457ddc2f34");
+                test::expect_equal(to_hex(secure::hash_sha256(data, 64)), "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb");
+                test::expect_equal(to_hex(secure::hash_sha256(data, 65)), "635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0");
+            }
+
+            @test
+            func sha256_of_a_million_bytes() {
+                test::expect_equal(to_hex(secure::hash_sha256(repeat(97, 1000000))), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+            }
+
+            @test
+            func sha256_of_texts_and_bytes() {
+                u8[4] data = { 97, 98, 99, 0 };
+                string expected = to_hex(secure::hash_sha256("abc"));
+                test::expect_equal(to_hex(secure::hash_sha256(data, 3)), expected);
+                test::expect_not_equal(to_hex(secure::hash_sha256(data)), expected);
+                test::expect_equal(to_hex(secure::hash_sha256(data, 4)), to_hex(secure::hash_sha256(data)));
+                test::expect_equal(to_hex(secure::hash_sha256(data, 0)), to_hex(secure::hash_sha256("")));
+                test::expect_equal(to_hex(secure::hash_sha256(u8[0])), to_hex(secure::hash_sha256("")));
+                // in UTF-8
+                test::expect_equal(to_hex(secure::hash_sha256("h\u{E9}llo")), "3c48591d8d098a4538f5e013dfcf406e948eac4d3277b10bf614e295d6068179");
+            }
+
+            @test
+            func sha512_of_the_examples() {
+                test::expect_equal(to_hex(secure::hash_sha512("")), "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e");
+                test::expect_equal(to_hex(secure::hash_sha512("abc")), "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
+                test::expect_equal(to_hex(secure::hash_sha512("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")), "204a8fc6dda82f0a0ced7beb8e08a41657c16ef468b228a8279be331a703c33596fd15c13b1b07f9aa1d3bea57789ca031ad85c7a71dd70354ec631238ca3445");
+                test::expect_equal(to_hex(secure::hash_sha512("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu")), "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909");
+            }
+
+            // The last block has no room left for the length from a certain number of bytes.
+            @test
+            func sha512_around_the_size_of_a_block() {
+                owned u8[] data <- repeat(97, 129);
+                test::expect_equal(to_hex(secure::hash_sha512(data, 111)), "fa9121c7b32b9e01733d034cfc78cbf67f926c7ed83e82200ef86818196921760b4beff48404df811b953828274461673c68d04e297b0eb7b2b4d60fc6b566a2");
+                test::expect_equal(to_hex(secure::hash_sha512(data, 112)), "c01d080efd492776a1c43bd23dd99d0a2e626d481e16782e75d54c2503b5dc32bd05f0f1ba33e568b88fd2d970929b719ecbb152f58f130a407c8830604b70ca");
+                test::expect_equal(to_hex(secure::hash_sha512(data, 127)), "828613968b501dc00a97e08c73b118aa8876c26b8aac93df128502ab360f91bab50a51e088769a5c1eff4782ace147dce3642554199876374291f5d921629502");
+                test::expect_equal(to_hex(secure::hash_sha512(data, 128)), "b73d1929aa615934e61a871596b3f3b33359f42b8175602e89f7e06e5f658a243667807ed300314b95cacdd579f3e33abdfbe351909519a846d465c59582f321");
+                test::expect_equal(to_hex(secure::hash_sha512(data, 129)), "4f681e0bd53cda4b5a2041cc8a06f2eabde44fb16c951fbd5b87702f07aeab611565b19c47fde30587177ebb852e3971bbd8d3fd30da18d71037dfbd98420429");
+            }
+
+            @test
+            func sha512_of_a_million_bytes() {
+                test::expect_equal(to_hex(secure::hash_sha512(repeat(97, 1000000))), "e718483d0ce769644e2e42c7bc15b4638e1f98b13b2044285632a803afa973ebde0ff244877ea60a4cb0432ce577c31beb009c5c2c49aa2e4eadb217ad8cc09b");
+            }
+
+            @test
+            func sha512_of_texts_and_bytes() {
+                u8[4] data = { 97, 98, 99, 0 };
+                string expected = to_hex(secure::hash_sha512("abc"));
+                test::expect_equal(to_hex(secure::hash_sha512(data, 3)), expected);
+                test::expect_not_equal(to_hex(secure::hash_sha512(data)), expected);
+                test::expect_equal(to_hex(secure::hash_sha512(data, 4)), to_hex(secure::hash_sha512(data)));
+                test::expect_equal(to_hex(secure::hash_sha512(data, 0)), to_hex(secure::hash_sha512("")));
+                test::expect_equal(to_hex(secure::hash_sha512(u8[0])), to_hex(secure::hash_sha512("")));
+                // in UTF-8
+                test::expect_equal(to_hex(secure::hash_sha512("h\u{E9}llo")), "a67e831011aa41ebb2a218c8ff727f1c60d62f06e1681678d176a81cd72ee69e7250c4c943cacbab28e42768615a5c41b6b0d42591d2c26a65670b38e97306dc");
+            }
+
+            @test
+            func sha1_of_the_examples() {
+                test::expect_equal(to_hex(weak::hash_sha1("")), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+                test::expect_equal(to_hex(weak::hash_sha1("abc")), "a9993e364706816aba3e25717850c26c9cd0d89d");
+                test::expect_equal(to_hex(weak::hash_sha1("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")), "84983e441c3bd26ebaae4aa1f95129e5e54670f1");
+            }
+
+            // The last block has no room left for the length from a certain number of bytes.
+            @test
+            func sha1_around_the_size_of_a_block() {
+                owned u8[] data <- repeat(97, 65);
+                test::expect_equal(to_hex(weak::hash_sha1(data, 55)), "c1c8bbdc22796e28c0e15163d20899b65621d65a");
+                test::expect_equal(to_hex(weak::hash_sha1(data, 56)), "c2db330f6083854c99d4b5bfb6e8f29f201be699");
+                test::expect_equal(to_hex(weak::hash_sha1(data, 63)), "03f09f5b158a7a8cdad920bddc29b81c18a551f5");
+                test::expect_equal(to_hex(weak::hash_sha1(data, 64)), "0098ba824b5c16427bd7a1122a5a442a25ec644d");
+                test::expect_equal(to_hex(weak::hash_sha1(data, 65)), "11655326c708d70319be2610e8a57d9a5b959d3b");
+            }
+
+            @test
+            func sha1_of_a_million_bytes() {
+                test::expect_equal(to_hex(weak::hash_sha1(repeat(97, 1000000))), "34aa973cd4c4daa4f61eeb2bdbad27316534016f");
+            }
+
+            @test
+            func sha1_of_texts_and_bytes() {
+                u8[4] data = { 97, 98, 99, 0 };
+                string expected = to_hex(weak::hash_sha1("abc"));
+                test::expect_equal(to_hex(weak::hash_sha1(data, 3)), expected);
+                test::expect_not_equal(to_hex(weak::hash_sha1(data)), expected);
+                test::expect_equal(to_hex(weak::hash_sha1(data, 4)), to_hex(weak::hash_sha1(data)));
+                test::expect_equal(to_hex(weak::hash_sha1(data, 0)), to_hex(weak::hash_sha1("")));
+                test::expect_equal(to_hex(weak::hash_sha1(u8[0])), to_hex(weak::hash_sha1("")));
+                // in UTF-8
+                test::expect_equal(to_hex(weak::hash_sha1("h\u{E9}llo")), "35b5ea45c5e41f78b46a937cc74d41dfea920890");
+            }
+
+            @test
+            func md5_of_the_examples() {
+                test::expect_equal(to_hex(weak::hash_md5("")), "d41d8cd98f00b204e9800998ecf8427e");
+                test::expect_equal(to_hex(weak::hash_md5("abc")), "900150983cd24fb0d6963f7d28e17f72");
+                test::expect_equal(to_hex(weak::hash_md5("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")), "8215ef0796a20bcaaae116d3876c664a");
+                test::expect_equal(to_hex(weak::hash_md5("message digest")), "f96b697d7cb7938d525a2f31aaf161d0");
+            }
+
+            // The last block has no room left for the length from a certain number of bytes.
+            @test
+            func md5_around_the_size_of_a_block() {
+                owned u8[] data <- repeat(97, 65);
+                test::expect_equal(to_hex(weak::hash_md5(data, 55)), "ef1772b6dff9a122358552954ad0df65");
+                test::expect_equal(to_hex(weak::hash_md5(data, 56)), "3b0c8ac703f828b04c6c197006d17218");
+                test::expect_equal(to_hex(weak::hash_md5(data, 63)), "b06521f39153d618550606be297466d5");
+                test::expect_equal(to_hex(weak::hash_md5(data, 64)), "014842d480b571495a4a0363793f7367");
+                test::expect_equal(to_hex(weak::hash_md5(data, 65)), "c743a45e0d2e6a95cb859adae0248435");
+            }
+
+            @test
+            func md5_of_a_million_bytes() {
+                test::expect_equal(to_hex(weak::hash_md5(repeat(97, 1000000))), "7707d6ae4e027c70eea2a935c2296f21");
+            }
+
+            @test
+            func md5_of_texts_and_bytes() {
+                u8[4] data = { 97, 98, 99, 0 };
+                string expected = to_hex(weak::hash_md5("abc"));
+                test::expect_equal(to_hex(weak::hash_md5(data, 3)), expected);
+                test::expect_not_equal(to_hex(weak::hash_md5(data)), expected);
+                test::expect_equal(to_hex(weak::hash_md5(data, 4)), to_hex(weak::hash_md5(data)));
+                test::expect_equal(to_hex(weak::hash_md5(data, 0)), to_hex(weak::hash_md5("")));
+                test::expect_equal(to_hex(weak::hash_md5(u8[0])), to_hex(weak::hash_md5("")));
+                // in UTF-8
+                test::expect_equal(to_hex(weak::hash_md5("h\u{E9}llo")), "be50e8478cf24ff3595bc7307fb91b50");
+            }
+
+            // The exact values are different on each platform.
+            @test
+            func fast_hash_of_the_same_data_is_the_same() {
+                u8[4] data = { 97, 98, 99, 0 };
+                test::expect_equal(realtime::hash_fast("abc"), realtime::hash_fast("abc"));
+                test::expect_equal(realtime::hash_fast(data, 3), realtime::hash_fast("abc"));
+                test::expect_equal(realtime::hash_fast(data, 4), realtime::hash_fast(data));
+                test::expect_equal(realtime::hash_fast(data, 0), realtime::hash_fast(""));
+                test::expect_equal(realtime::hash_fast(u8[0]), realtime::hash_fast(""));
+            }
+
+            @test
+            func fast_hash_of_other_data_is_different() {
+                test::expect_not_equal(realtime::hash_fast("abc"), realtime::hash_fast("abd"));
+                test::expect_not_equal(realtime::hash_fast("abc"), realtime::hash_fast("acb"));
+                test::expect_not_equal(realtime::hash_fast("abc"), realtime::hash_fast("abc\0"));
+                test::expect_not_equal(realtime::hash_fast("abc"), realtime::hash_fast(""));
+            }
+
+            @test
+            func fast_hash_of_equal_numbers_is_the_same() {
+                const u64 expected = realtime::hash_fast(u64(5));
+                test::expect_equal(realtime::hash_fast(i8(5)), expected);
+                test::expect_equal(realtime::hash_fast(i16(5)), expected);
+                test::expect_equal(realtime::hash_fast(i32(5)), expected);
+                test::expect_equal(realtime::hash_fast(i64(5)), expected);
+                test::expect_equal(realtime::hash_fast(u8(5)), expected);
+                test::expect_equal(realtime::hash_fast(u16(5)), expected);
+                test::expect_equal(realtime::hash_fast(u32(5)), expected);
+                test::expect_equal(realtime::hash_fast(5), expected);
+                test::expect_equal(realtime::hash_fast(i8(-1)), realtime::hash_fast(i64(-1)));
+                test::expect_equal(realtime::hash_fast(true), realtime::hash_fast(1));
+                test::expect_equal(realtime::hash_fast(f32(1.5)), realtime::hash_fast(1.5));
+                f64 zero = 0.0;
+                test::expect_equal(realtime::hash_fast(-zero), realtime::hash_fast(zero));
+                // all bits are 0 for both
+                test::expect_equal(realtime::hash_fast(0), realtime::hash_fast(zero));
+            }
+
+            @test
+            func fast_hash_of_other_numbers_is_different() {
+                test::expect_not_equal(realtime::hash_fast(1), realtime::hash_fast(2));
+                test::expect_not_equal(realtime::hash_fast(1), realtime::hash_fast(-1));
+                test::expect_not_equal(realtime::hash_fast(true), realtime::hash_fast(false));
+                test::expect_not_equal(realtime::hash_fast(1.5), realtime::hash_fast(2.0));
+                test::expect_not_equal(realtime::hash_fast(1.5), realtime::hash_fast(-1.5));
+                test::expect_not_equal(realtime::hash_fast(1), realtime::hash_fast(1.0));
+                test::expect_not_equal(realtime::hash_fast(1), realtime::hash_fast("1"));
+            }
+
+            // How many of 4096 places are used by as many hashes. With chance alone, that is about 2589.
+            private func count_places(const u64[] hashes) -> i32 {
+                owned bool[] is_used := bool[4096];
+                i32 count = 0;
+
+                foreach (u64 hash in hashes) {
+                    const u64 place = hash & 4095;
+
+                    if (!is_used[place]) {
+                        is_used[place] = true;
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+
+            @test
+            func fast_hash_spreads_numbers() {
+                owned u64[] hashes := u64[4096];
+
+                // only 12 bits of the numbers are different, at every place
+                for (i32 shift = 0; shift <= 52; ++shift) {
+                    for (u64 number = 0; number < 4096; ++number) {
+                        hashes[number] = realtime::hash_fast(number << shift);
+                    }
+
+                    test::expect(count_places(hashes) > 2400, "With a shift of " + shift);
+                }
+
+                for (u64 number = 0; number < 4096; ++number) {
+                    hashes[number] = realtime::hash_fast(f64(number) / 8.0);
+                }
+
+                test::expect(count_places(hashes) > 2400, "With fractions");
+            }
+        }
+    }
+}

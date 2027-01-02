@@ -1,0 +1,208 @@
+import "$lib/std/hashing.shade";
+
+module std {
+    module collections {
+        // Must be a power of two.
+        private const u64 smallest_slot_count = 16;
+        private const u64 smallest_capacity = smallest_slot_count / 4 * 3;
+
+        @macro
+        private func hash_key(const ref string key) -> u64 {
+            return std::hashing::realtime::hash_fast(key);
+        }
+
+        @macro
+        private func hash_key(const f64 key) -> u64 {
+            return std::hashing::realtime::hash_fast(key);
+        }
+
+        @macro
+        private func hash_key(const f32 key) -> u64 {
+            return std::hashing::realtime::hash_fast(key);
+        }
+
+        // For integers, bool, char and enums. `hash_fast` does not know the last one.
+        @macro
+        private func hash_key<T>(const T key) -> u64 {
+            return std::hashing::realtime::hash_fast(u64(key));
+        }
+
+        // The hash table of a set and a dictionary. It contains each key at most once, and gives each one an index without gaps.
+        // The keys are passed by reference, because copying a text takes time.
+        private struct key_table<TKey> {
+            // The keys without gaps, in the order in which they were added.
+            private owned TKey[] items;
+            // The hash of the key at the same index in `items`.
+            private owned u64[] hashes;
+            // The hash table: an index in `items` plus 1, or 0 for an empty slot.
+            private owned u64[] slots;
+            private u64 size;
+
+            constructor() {
+                clear();
+            }
+
+            // Gives the slot after this one, and the first one after the last.
+            @macro
+            private func next_slot(const u64 slot) -> u64 {
+                return (slot + 1) & (lengthof(slots) - 1);
+            }
+
+            @macro
+            private func first_slot(const u64 hash) -> u64 {
+                return hash & (lengthof(slots) - 1);
+            }
+
+            // The slot of the key, or the empty slot where it belongs.
+            private func find_slot(const ref TKey key, const u64 hash) -> u64 {
+                u64 slot = first_slot(hash);
+
+                while (slots[slot] != 0) {
+                    const u64 index = slots[slot] - 1;
+
+                    if (hashes[index] == hash && items[index] == key) {
+                        return slot;
+                    }
+
+                    slot = next_slot(slot);
+                }
+
+                return slot;
+            }
+
+            // The slot of a key that is in `items`.
+            private func find_slot_of(const u64 index) -> u64 {
+                u64 slot = first_slot(hashes[index]);
+
+                while (slots[slot] != index + 1) {
+                    slot = next_slot(slot);
+                }
+
+                return slot;
+            }
+
+            private func grow() {
+                const u64 slot_count = lengthof(slots) * 2;
+                const u64 capacity = slot_count / 4 * 3;
+                owned TKey[] new_items := TKey[capacity];
+                owned u64[] new_hashes := u64[capacity];
+                slots := u64[slot_count];
+
+                for (u64 index = 0; index < size; ++index) {
+                    new_items[index] <- items[index];
+                    new_hashes[index] = hashes[index];
+
+                    u64 slot = first_slot(hashes[index]);
+
+                    while (slots[slot] != 0) {
+                        slot = next_slot(slot);
+                    }
+
+                    slots[slot] = index + 1;
+                }
+
+                items <- new_items;
+                hashes <- new_hashes;
+            }
+
+            // Empties a slot. An empty slot ends a search, so later slots that were only passed on because of this one are moved back.
+            private func clear_slot(const u64 slot) {
+                const u64 mask = lengthof(slots) - 1;
+                u64 gap = slot;
+                u64 next = next_slot(slot);
+
+                while (slots[next] != 0) {
+                    const u64 first = first_slot(hashes[slots[next] - 1]);
+
+                    // a search for this key starts at the gap or before it
+                    if (((next - first) & mask) >= ((next - gap) & mask)) {
+                        slots[gap] = slots[next];
+                        gap = next;
+                    }
+
+                    next = next_slot(next);
+                }
+
+                slots[gap] = 0;
+            }
+
+            @macro
+            func get_size() -> u64 {
+                return size;
+            }
+
+            // The index of the key plus 1, or 0 if it is not there.
+            func find(const ref TKey key) -> u64 {
+                return slots[find_slot(key, hash_key(key))];
+            }
+
+            // Adds a copy of the key if it is not there yet. Gives its index, which is the old size for a new key.
+            func add(const ref TKey key) -> u64 {
+                const u64 hash = hash_key(key);
+                u64 slot = find_slot(key, hash);
+
+                if (slots[slot] != 0) {
+                    return slots[slot] - 1;
+                }
+
+                if (size == lengthof(items)) {
+                    grow();
+                    slot = find_slot(key, hash);
+                }
+
+                items[size] = key;
+                hashes[size] = hash;
+                size++;
+                slots[slot] = size;
+
+                return size - 1;
+            }
+
+            // Gives the index that the key had plus 1, or 0 if it was not there. The last key gets that index, so this changes the order.
+            func remove(const ref TKey key) -> u64 {
+                const u64 slot = find_slot(key, hash_key(key));
+                const u64 position = slots[slot];
+
+                if (position == 0) {
+                    return 0;
+                }
+
+                const u64 index = position - 1;
+                const u64 last = size - 1;
+                clear_slot(slot);
+
+                if (index == last) {
+                    // the table must not keep a text that it no longer contains
+                    items[index] <- TKey();
+                } else {
+                    slots[find_slot_of(last)] = position;
+                    items[index] <- items[last];
+                    hashes[index] = hashes[last];
+                }
+
+                size--;
+
+                return position;
+            }
+
+            // A new array with a copy of each key.
+            func keys() -> owned TKey[] {
+                owned TKey[] copies := TKey[size];
+
+                for (u64 index = 0; index < size; ++index) {
+                    copies[index] = items[index];
+                }
+
+                return copies;
+            }
+
+            // Also releases the memory that the table has used for its keys.
+            func clear() {
+                items := TKey[smallest_capacity];
+                hashes := u64[smallest_capacity];
+                slots := u64[smallest_slot_count];
+                size = 0;
+            }
+        }
+    }
+}

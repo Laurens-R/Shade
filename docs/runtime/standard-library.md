@@ -5,12 +5,17 @@ This document describes where the code of the standard library is, how a program
 | Module | File | Contents |
 |---|---|---|
 | `std` | `result.shade` | [Results and errors](standard-library/results.md): how a function reports that it failed |
+| `std::collections` | `dictionary.shade` | [Dictionary](standard-library/dictionary.md): values that are found by a key |
+| `std::collections` | `set.shade` | [Set](standard-library/set.md): a collection of different keys |
 | `std::console` | `console.shade` | [Console](standard-library/console.md): reading and writing text |
 | `std::files` | `file.shade` | [Files](standard-library/files.md): the contents of files |
 | `std::filesystem` | `filesystem.shade` | [Filesystem](standard-library/filesystem.md): files, folders and paths |
+| `std::graphics` | `color.shade`, `rect.shade`, `image.shade` | [Graphics](standard-library/graphics.md): colors, rectangles and images |
+| `std::hashing` | `hashing.shade` | [Hashing](standard-library/hashing.md): hashes of texts and bytes |
 | `std::math` | `math.shade` | [Math](standard-library/math.md): calculating with numbers |
 | `std::math` | `vec2f.shade`, `vec4f.shade` | [Vectors](standard-library/linear.md) |
 | `test` | `testing.shade` | [Checks for tests](standard-library/testing.md): checking values in a [test](testing.md) |
+| `benchmark` | `benchmark.shade` | [Benchmarks in Shade](standard-library/benchmark.md): measuring how long code takes |
 | `std::time` | `time.shade` | [Time](standard-library/time.md): measuring, and dates |
 
 The other modules are written completely in Shade, and are not described yet.

@@ -32,6 +32,7 @@ Under /docs/ideas you will find ideas which can be worked upon. These are not pa
 - note that this project is being developed using CLion
 - make sure changes and functionality are always tested through unit tests.
 - run specific unit tests while developing and only the full suite when the build of a feature is completed.
+- if a change is only written in Shade (`.shade` files, such as those in `lib/std/shade`), do not run the full suite. Only run the unit tests in Shade: `shade --test lib/std/shade/tests`, with and without `--debug`.
 - in general: never change unit tests to make it pass. Always make sure a test reflects the design/language spec and fix the actual code of the corresponding subsystems instead.
 - Make changes as small as possible within the change that is actually needed.
 - Always try to verify code using unit tests. If unit tests are not present yet for certain verifications; create them. Then make the required changes and rerun the tests and verify.

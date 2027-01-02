@@ -1,0 +1,128 @@
+import "$lib/std/testing.shade";
+import "$lib/std/time.shade";
+import "../benchmark.shade";
+
+module benchmark {
+    // `run` and `run_sizes` are not tested here, because they would print between the results of the tests. They are `measure` with the text of `describe_row`.
+    module benchmark_tests {
+        private enum direction { north, east }
+
+        // Takes at least this long, on every computer.
+        private func wait(i64 nanoseconds) {
+            const std::time::instant start = std::time::get_instant();
+
+            while (std::time::elapsed(start).nanoseconds < nanoseconds) {
+            }
+        }
+
+        @test
+        func short_code_runs_many_times() {
+            u64 calls = 0;
+            measurement result = measure("counting", () { calls++; });
+            test::expect_equal(result.name, "counting");
+            test::expect(result.runs > 1);
+            // finding the number of runs took 1 + 2 + 4 and so on
+            test::expect_equal(calls, result.runs * 2 - 1 + result.runs * sample_count);
+        }
+
+        @test
+        func long_code_runs_once_in_each_sample() {
+            u64 calls = 0;
+
+            measurement result = measure("waiting", () {
+                calls++;
+                wait(smallest_sample_time);
+            });
+
+            test::expect_equal(result.runs, u64(1));
+            test::expect_equal(calls, 1 + sample_count);
+            test::expect(result.fastest >= f64(smallest_sample_time));
+        }
+
+        @test
+        func time_of_one_run() {
+            measurement result = measure("waiting", () { wait(100000); });
+            test::expect(result.fastest >= 100000.0);
+            test::expect(result.fastest <= result.nanoseconds);
+            test::expect(result.nanoseconds <= result.slowest);
+        }
+
+        @test
+        func time_of_one_operation() {
+            measurement result = measure("waiting", () { wait(smallest_sample_time); }, 1000);
+            test::expect(result.fastest >= f64(smallest_sample_time) / 1000.0);
+            // not the time of the complete run, unless the computer is 1000 times slower for all samples
+            test::expect(result.fastest < f64(smallest_sample_time));
+
+            // 0 counts as 1
+            measurement complete = measure("waiting", () { wait(smallest_sample_time); }, 0);
+            test::expect(complete.fastest >= f64(smallest_sample_time));
+        }
+
+        @test
+        func sorting_samples() {
+            i64[6] samples = { 5, 3, 9, 3, 1, 7 };
+            sort(samples);
+            i64[6] expected = { 1, 3, 3, 5, 7, 9 };
+
+            for (u64 index = 0; index < 6; ++index) {
+                test::expect_equal(samples[index], expected[index]);
+            }
+        }
+
+        @test
+        func keep_every_kind_of_value() {
+            kept_number = 0;
+            keep(5);
+            keep(u8(1));
+            keep(2.0);
+            keep(f32(3.0));
+            keep(true);
+            keep('a');
+            keep(direction::east);
+            test::expect_equal(kept_number, u64(5 + 1 + 2 + 3 + 1 + 97 + 1));
+
+            keep("text");
+            test::expect_equal(kept_text, "text");
+        }
+
+        @test
+        func text_of_a_time() {
+            test::expect_equal(describe_time(0.0), "0.00 ns");
+            test::expect_equal(describe_time(1.05), "1.05 ns");
+            test::expect_equal(describe_time(12.345), "12.34 ns");
+            test::expect_equal(describe_time(999.0), "999.00 ns");
+            test::expect_equal(describe_time(1000.0), "1.00 us");
+            test::expect_equal(describe_time(2500000.0), "2.50 ms");
+            test::expect_equal(describe_time(61250000000.0), "61.25 s");
+        }
+
+        @test
+        func text_of_a_row() {
+            measurement result = { name = "has", nanoseconds = 9.5, fastest = 9.0, slowest = 1200.0, runs = 1 };
+            test::expect_equal(describe_row(result), "| has                                      |    9.50 ns |    9.00 ns |    1.20 us |");
+        }
+
+        @test
+        func text_of_the_header() {
+            const string names = "| Benchmark                                |     Median |    Fastest |    Slowest |";
+            const string line = "|------------------------------------------|-----------:|-----------:|-----------:|";
+            test::expect_equal(describe_header(), names + "\n" + line);
+        }
+
+        @test
+        func name_that_is_too_long() {
+            const string name = "a name that is longer than the forty characters of its column";
+            const string[3] cells = { "1", "2", "3" };
+            test::expect_equal(describe_row(name, cells), "| " + name + " |          1 |          2 |          3 |");
+        }
+
+        @test
+        func text_of_a_header_with_sizes() {
+            const u64[2] sizes = { 10, 1000000 };
+            const string names = "| Benchmark                                |         10 |    1000000 |";
+            const string line = "|------------------------------------------|-----------:|-----------:|";
+            test::expect_equal(describe_header(sizes), names + "\n" + line);
+        }
+    }
+}
