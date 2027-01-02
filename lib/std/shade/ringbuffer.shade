@@ -57,6 +57,7 @@ module std {
                 return true;
             }
 
+            @macro
             func add(const ref T item) {
                 if (count < total_size) {
                     data[get_actual_index(count)] = item;
@@ -87,8 +88,12 @@ module std {
                 }
 
                 if (index < count / 2) {
-                    for (u64 current = index; current > 0; --current) {
-                        data[get_actual_index(current)] <- data[get_actual_index(current - 1)];
+                    u64 target = get_actual_index(index);
+
+                    while (target != begin) {
+                        const u64 source = target == 0 ? total_size - 1 : target - 1;
+                        data[target] <- data[source];
+                        target = source;
                     }
 
                     data[begin] <- T();
@@ -98,8 +103,13 @@ module std {
                     return true;
                 }
 
-                for (u64 current = index; current + 1 < count; ++current) {
-                    data[get_actual_index(current)] <- data[get_actual_index(current + 1)];
+                const u64 newest = get_actual_index(count - 1);
+                u64 target = get_actual_index(index);
+
+                while (target != newest) {
+                    const u64 source = target + 1 == total_size ? 0 : target + 1;
+                    data[target] <- data[source];
+                    target = source;
                 }
 
                 remove_last();

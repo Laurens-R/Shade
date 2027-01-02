@@ -660,32 +660,32 @@ Numbers, reading and replacing: median time by size of the buffer:
 
 | Benchmark | 10 | 1000 | 100000 | 10000000 |
 |---|---|---|---|---|
-| array with %, in order | 1.93 | 1.95 | 1.96 | 1.98 |
-| get, in order | 2.19 | 1.95 | 1.96 | 1.97 |
-| get, scattered | 2.25 | 1.99 | 2.17 | 15.47 |
-| set, in order | 2.15 | 1.97 | 1.99 | 2.02 |
+| array with %, in order | 2.01 | 1.93 | 2.06 | 2.03 |
+| get, in order | 2.14 | 1.94 | 2.01 | 2.00 |
+| get, scattered | 2.24 | 2.04 | 2.19 | 15.05 |
+| set, in order | 2.13 | 1.94 | 1.97 | 1.98 |
 
 Numbers, adding and removing: median time by size of the buffer:
 
 | Benchmark | 10 | 1000 | 100000 | 10000000 |
 |---|---|---|---|---|
-| array with %, replace the oldest | 4.86 | 4.87 | 4.99 | 4.99 |
-| add to a full buffer | 3.51 | 3.26 | 3.31 | 3.29 |
-| add to a new buffer until it is full | 6.87 | 2.82 | 2.75 | 2.81 |
-| add, first and last | 5.87 | 5.41 | 5.40 | 5.44 |
-| remove all with remove_last, add all | 4.82 | 4.70 | 4.81 | 4.82 |
-| remove the oldest and add | 5.98 | 5.48 | 5.63 | 5.52 |
-| remove in the middle and add | 15.68 | 846 | 87,160 | 8,560,000 |
+| array with %, replace the oldest | 4.89 | 4.90 | 4.92 | 4.98 |
+| add to a full buffer | 2.24 | 2.00 | 2.07 | 2.07 |
+| add to a new buffer until it is full | 6.28 | 2.02 | 1.89 | 2.00 |
+| add, first and last | 4.51 | 4.20 | 4.23 | 4.15 |
+| remove all with remove_last, add all | 5.38 | 4.84 | 4.86 | 4.97 |
+| remove the oldest and add | 5.86 | 5.09 | 5.15 | 5.11 |
+| remove in the middle and add | 12.29 | 482 | 46,610 | 4,540,000 |
 
 Texts: median time by size of the buffer:
 
 | Benchmark | 10 | 1000 | 100000 |
 |---|---|---|---|
-| get, in order | 9.03 | 8.05 | 8.14 |
-| add to a full buffer | 8.39 | 6.90 | 7.08 |
-| remove all with remove_last, add all | 11.68 | 9.11 | 9.59 |
+| get, in order | 9.49 | 8.25 | 8.45 |
+| add to a full buffer | 7.56 | 5.88 | 5.96 |
+| remove all with remove_last, add all | 10.39 | 8.46 | 8.89 |
 
-- The buffer goes back to the start of its array with a comparison, and not with `%`. Measured twice for each, in turns, with 1,000 elements (`%` / comparison):
+- The buffer goes back to the start of its array with a comparison, and not with `%`. Measured twice for each, in turns, with 1,000 elements, before `add` became a `@macro` (`%` / comparison):
 
 | | `%` | comparison |
 |---|---|---|
@@ -696,7 +696,18 @@ Texts: median time by size of the buffer:
 | get a number, in order | 1.96, 1.96 | 1.96, 1.95 |
 
 - The comparison was chosen because a buffer is mostly full. It is slightly slower for texts.
-- The two rows with `remove` were measured later on the same day. It moves the elements on the shorter side, so the middle is the slowest place, and the oldest and newest element move nothing.
+- `remove` moves the elements on the shorter side, so the middle is the slowest place, and the oldest and newest element move nothing.
+- Improved on the same day. Measured twice for each, with 1,000 elements (before / after):
+
+| | before | after |
+|---|---|---|
+| `add` is a `@macro`: number, full buffer | 3.40, 3.44 | 2.07, 2.09 |
+| `add` is a `@macro`: struct of 16 bytes, full buffer | 3.23, 3.30 | 1.97, 1.97 |
+| `add` is a `@macro`: text, full buffer | 6.77, 6.91 | 5.65, 5.70 |
+| `remove` goes from place to place, just below the middle, and add | 867, 875 | 602, 605 |
+| `remove` goes from place to place, in the middle, and add | 782, 895 | 462, 468 |
+
+- Tried and not used: `lengthof(data)` instead of `total_size` gives nothing. Room for a power of two with a mask makes `get` 1.2 instead of 1.4, but `add` to a full buffer 2.4 instead of 2.1, and can take twice the memory. Separate loops before and after the end of the array make `remove` in the middle about 20% faster, but need four loops.
 
 ## `std::sorting`
 
