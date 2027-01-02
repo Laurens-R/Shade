@@ -14,20 +14,8 @@ module std {
             bool is_red;
         }
 
-        /*
-            Contains a value for each key, with the keys in order. A key is a number, char, enum or string, and is compared with `<`.
-            A `dictionary` finds a key faster. Use this one if the order matters. The methods take the key by value, because a reference makes numbers slower.
-
-            Three rules keep every path from the root to the end short, at most twice as long as the shortest one:
-            - The root is black.
-            - A red node has no red child.
-            - Every path from a node down to the end has the same number of black nodes.
-        */
         struct red_black_tree<TKey, TValue> {
-            // The nodes without gaps, so that they are close together in memory and need no allocation of their own.
-            // The first one has no key. It is the black end of every path, so that a child or parent that is not there needs no check.
             private owned tree_node<TKey>[] nodes;
-            // The value of the key with the same index in `nodes`.
             private owned TValue[] values;
             private u64 root;
             private u64 size;

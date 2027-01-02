@@ -442,3 +442,10 @@ All 4521 tests in C++ pass in debug and release, all 383 tests in Shade in relea
 - The random programs have nested loops over a `T[n][m]` since then. Their results are no longer compared completely if a build ends because there is no room for another call: the optimizer may change how deep that is.
 - `bytecode_optimizer.calculation_with_arrays` uses arrays of 16 and not 4, because 4 rounds are now unrolled. That case has its own test.
 - **Mistake that was found:** `bytecode_limit_check` also counted the tests that are [left out](../docs/runtime/testing.md#a-test-build) of a normal build. It then read past the last function, or named the wrong one in its error. It now leaves them out too, with the test `function_after_a_test_that_is_left_out`.
+
+**`std::collections::ringbuffer`, 2027-01-02:** the user wrote it, and asked to fix it, with tests and a benchmark. It has 14 tests, and the times are in [performance.md](performance.md#stdcollectionsringbuffer). There is no design document. All 441 tests in Shade pass in release, with and without `--debug`. Not committed yet.
+- `first` and `last` did not compile for a value, the constructor used a null array, `add` never moved the end, and `remove_last` moved the start of an empty buffer. The buffer now has the number of elements instead of the place of the end, so it can be completely full.
+- Choices of the agent: index 0 is the oldest element, and a buffer with size 0 never keeps anything.
+- Later that day, the user asked for `remove(index)`. It keeps the order, and is false if there is no element at the index. It has 4 tests, and all 445 tests in Shade pass in release, with and without `--debug`.
+- The user removed all comments from `ringbuffer.shade`, because they found them annoying. Do not add them again, and write far fewer comments in general.
+- `first` and `last` of `list`, and so `peek` of `stack`, did not compile for any type that was tried (`i32` and `string`), because they had `null` in a branch of `? :`. Fixed at the request of the user, with a test in `list_tests.shade` and the new `stack_tests.shade`. All 448 tests in Shade pass in release, with and without `--debug`.

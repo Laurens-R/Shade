@@ -1,0 +1,315 @@
+import "$lib/std/testing.shade";
+import "../ringbuffer.shade";
+
+module std {
+    module collections {
+        module ringbuffer_tests {
+            private struct job {
+                string name;
+                i32 size;
+            }
+
+            private func describe<T>(const ref ringbuffer<T> items) -> string {
+                string text = "";
+
+                for (u64 index = 0; index < items.size(); ++index) {
+                    text += "" + items.get(index) + " ";
+                }
+
+                return text;
+            }
+
+            // Contains the numbers from 1, as far as there is room for them.
+            private func create_numbers(const u64 size, const i32 count) -> ringbuffer<i32> {
+                ringbuffer<i32> numbers = ringbuffer<i32>(size);
+
+                for (i32 number = 1; number <= count; ++number) {
+                    numbers.add(number);
+                }
+
+                return numbers;
+            }
+
+            @test
+            func new_buffer_is_empty() {
+                ringbuffer<i32> numbers = ringbuffer<i32>(3);
+                test::expect_equal(numbers.size(), 0);
+                test::expect(numbers.get(0) :== null);
+                test::expect(numbers.first() :== null);
+                test::expect(numbers.last() :== null);
+                test::expect(!numbers.set(0, 5));
+            }
+
+            @test
+            func add_until_full() {
+                ringbuffer<i32> numbers = ringbuffer<i32>(3);
+                numbers.add(1);
+                test::expect_equal(numbers.size(), 1);
+                test::expect_equal(numbers.first(), 1);
+                test::expect_equal(numbers.last(), 1);
+                numbers.add(2);
+                test::expect_equal(numbers.size(), 2);
+                test::expect_equal(numbers.first(), 1);
+                test::expect_equal(numbers.last(), 2);
+                numbers.add(3);
+                test::expect_equal(numbers.size(), 3);
+                test::expect_equal(describe(numbers), "1 2 3 ");
+            }
+
+            @test
+            func add_to_a_full_buffer_replaces_the_oldest() {
+                ringbuffer<i32> numbers <- create_numbers(3, 4);
+                test::expect_equal(numbers.size(), 3);
+                test::expect_equal(describe(numbers), "2 3 4 ");
+                test::expect_equal(numbers.first(), 2);
+                test::expect_equal(numbers.last(), 4);
+                numbers.add(5);
+                test::expect_equal(describe(numbers), "3 4 5 ");
+                numbers.add(6);
+                test::expect_equal(describe(numbers), "4 5 6 ");
+                numbers.add(7);
+                test::expect_equal(describe(numbers), "5 6 7 ");
+            }
+
+            @test
+            func get_after_the_last_element() {
+                ringbuffer<i32> partly_filled <- create_numbers(4, 2);
+                test::expect(partly_filled.get(2) :== null);
+                test::expect(partly_filled.get(4) :== null);
+
+                // the start is no longer at index 0 of the array
+                ringbuffer<i32> full <- create_numbers(4, 6);
+                test::expect(full.get(3) !== null);
+                test::expect(full.get(4) :== null);
+                test::expect(full.get(0xFFFFFFFFFFFFFFFF) :== null);
+            }
+
+            @test
+            func get_gives_the_element_itself() {
+                ringbuffer<i32> numbers <- create_numbers(3, 4);
+                numbers.get(1) = 30;
+                numbers.first() = 20;
+                numbers.last() = 40;
+                test::expect_equal(describe(numbers), "20 30 40 ");
+            }
+
+            @test
+            func set_an_element() {
+                ringbuffer<i32> numbers <- create_numbers(3, 2);
+                test::expect(numbers.set(0, 10));
+                test::expect(!numbers.set(2, 30));
+                test::expect_equal(describe(numbers), "10 2 ");
+
+                ringbuffer<i32> full <- create_numbers(3, 5);
+                test::expect(full.set(0, 30));
+                test::expect(full.set(2, 50));
+                test::expect(!full.set(3, 60));
+                test::expect_equal(describe(full), "30 4 50 ");
+            }
+
+            @test
+            func remove_the_last() {
+                ringbuffer<i32> numbers <- create_numbers(3, 3);
+                numbers.remove_last();
+                test::expect_equal(describe(numbers), "1 2 ");
+                test::expect_equal(numbers.last(), 2);
+                test::expect(numbers.get(2) :== null);
+                numbers.add(4);
+                test::expect_equal(describe(numbers), "1 2 4 ");
+                numbers.add(5);
+                test::expect_equal(describe(numbers), "2 4 5 ");
+            }
+
+            @test
+            func remove_everything() {
+                // the newest element is at the start of the array, and the oldest one after it
+                ringbuffer<i32> numbers <- create_numbers(3, 4);
+                numbers.remove_last();
+                test::expect_equal(describe(numbers), "2 3 ");
+                numbers.remove_last();
+                test::expect_equal(describe(numbers), "2 ");
+                numbers.remove_last();
+                test::expect_equal(numbers.size(), 0);
+                test::expect(numbers.first() :== null);
+                test::expect(numbers.last() :== null);
+
+                // nothing to remove
+                numbers.remove_last();
+                test::expect_equal(numbers.size(), 0);
+
+                numbers.add(5);
+                numbers.add(6);
+                numbers.add(7);
+                numbers.add(8);
+                test::expect_equal(describe(numbers), "6 7 8 ");
+            }
+
+            @test
+            func remove_at_an_index() {
+                ringbuffer<i32> numbers <- create_numbers(5, 7);
+                test::expect(numbers.remove(1));
+                test::expect_equal(describe(numbers), "3 5 6 7 ");
+                test::expect(numbers.remove(2));
+                test::expect_equal(describe(numbers), "3 5 7 ");
+                test::expect(numbers.remove(0));
+                test::expect_equal(numbers.first(), 5);
+                test::expect(numbers.remove(1));
+                test::expect_equal(numbers.last(), 5);
+                test::expect_equal(describe(numbers), "5 ");
+                test::expect(numbers.remove(0));
+                test::expect_equal(numbers.size(), 0);
+                numbers.add(8);
+                test::expect_equal(describe(numbers), "8 ");
+            }
+
+            @test
+            func remove_after_the_last_element() {
+                ringbuffer<i32> numbers <- create_numbers(4, 2);
+                test::expect(!numbers.remove(2));
+                test::expect(!numbers.remove(0xFFFFFFFFFFFFFFFF));
+                test::expect_equal(describe(numbers), "1 2 ");
+
+                ringbuffer<i32> empty = ringbuffer<i32>(4);
+                test::expect(!empty.remove(0));
+            }
+
+            @test
+            func remove_every_index_from_every_start() {
+                const i32 size = 6;
+
+                for (i32 added = 1; added <= size * 2; ++added) {
+                    const i32 count = added < size ? added : size;
+
+                    for (i32 removed = 0; removed < count; ++removed) {
+                        ringbuffer<i32> numbers <- create_numbers(u64(size), added);
+                        string expected = "";
+
+                        for (i32 index = 0; index < count; ++index) {
+                            if (index != removed) {
+                                expected += "" + (added - count + 1 + index) + " ";
+                            }
+                        }
+
+                        test::expect(numbers.remove(u64(removed)));
+
+                        if (!test::expect_equal(describe(numbers), expected)) {
+                            return;
+                        }
+
+                        numbers.add(100);
+
+                        if (!test::expect_equal(describe(numbers), expected + "100 ")) {
+                            return;
+                        }
+                    }
+                }
+            }
+
+            @test
+            func remove_texts() {
+                ringbuffer<string> names = ringbuffer<string>(4);
+                names.add("a");
+                names.add("b");
+                names.add("c");
+                names.add("d");
+                names.add("e");
+                test::expect(names.remove(1));
+                test::expect_equal(describe(names), "b d e ");
+                test::expect(names.remove(1));
+                test::expect_equal(describe(names), "b e ");
+                names.add("f");
+                test::expect_equal(describe(names), "b e f ");
+            }
+
+            @test
+            func buffer_for_one_element() {
+                ringbuffer<i32> numbers = ringbuffer<i32>(1);
+                numbers.add(1);
+                test::expect_equal(describe(numbers), "1 ");
+                numbers.add(2);
+                test::expect_equal(describe(numbers), "2 ");
+                test::expect_equal(numbers.first(), 2);
+                test::expect_equal(numbers.last(), 2);
+                numbers.remove_last();
+                test::expect_equal(numbers.size(), 0);
+                numbers.add(3);
+                test::expect_equal(describe(numbers), "3 ");
+            }
+
+            @test
+            func buffer_without_room() {
+                ringbuffer<i32> numbers = ringbuffer<i32>(0);
+                numbers.add(1);
+                numbers.remove_last();
+                test::expect_equal(numbers.size(), 0);
+                test::expect(numbers.get(0) :== null);
+                test::expect(numbers.first() :== null);
+                test::expect(numbers.last() :== null);
+                test::expect(!numbers.set(0, 1));
+            }
+
+            @test
+            func keeps_the_newest_for_every_size() {
+                for (i32 size = 1; size <= 9; ++size) {
+                    ringbuffer<i32> numbers = ringbuffer<i32>(u64(size));
+
+                    for (i32 number = 1; number <= 50; ++number) {
+                        numbers.add(number);
+                        const i32 count = number < size ? number : size;
+
+                        if (!test::expect_equal(numbers.size(), u64(count))) {
+                            return;
+                        }
+
+                        for (i32 index = 0; index < count; ++index) {
+                            if (!test::expect_equal(numbers.get(u64(index)), number - count + 1 + index)) {
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+
+            @test
+            func texts() {
+                ringbuffer<string> names = ringbuffer<string>(2);
+                names.add("a");
+                names.add("b");
+                names.add("c");
+                test::expect_equal(describe(names), "b c ");
+                names.remove_last();
+                test::expect_equal(names.last(), "b");
+                names.add("d");
+                test::expect_equal(describe(names), "b d ");
+            }
+
+            @test
+            func elements_are_copies() {
+                ringbuffer<job> jobs = ringbuffer<job>(2);
+                job build = { name = "build", size = 3 };
+                jobs.add(build);
+                build.size = 4;
+                test::expect_equal(jobs.first().size, 3);
+                test::expect(jobs.set(0, build));
+                build.size = 5;
+                test::expect_equal(jobs.first().size, 4);
+                test::expect_equal(jobs.first().name, "build");
+            }
+
+            @test
+            func add_an_element_of_the_buffer() {
+                ringbuffer<string> names = ringbuffer<string>(3);
+                names.add("the first name, which is a long text");
+                names.add("b");
+                names.add(names.first());
+                test::expect_equal(names.last(), "the first name, which is a long text");
+
+                // the element takes its own place
+                names.add(names.first());
+                test::expect_equal(names.size(), 3);
+                test::expect_equal(names.first(), "b");
+                test::expect_equal(names.last(), "the first name, which is a long text");
+            }
+        }
+    }
+}

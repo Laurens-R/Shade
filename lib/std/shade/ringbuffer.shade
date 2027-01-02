@@ -4,105 +4,107 @@ module std {
             private owned T[] data;
             private u64 total_size;
             private u64 begin;
-            private u64 end;
-            private u64 cursor;
+            private u64 count;
 
             constructor(const u64 size) {
-                this.total_size = size;
-                this.begin = 0;
-                this.end = 0;
-                this.cursor = 0;
-                data = T[size];
-            }
-
-            func size() -> u64 {
-                if(begin == end) {
-                    return 0;
-                }
-
-                if(begin < end) {
-                    return end - begin;
-                }
-
-                return (total_size - begin) + end;
+                data := T[size];
+                total_size = size;
             }
 
             @macro
-            private func get_actual_index(u64 user_index) -> u64 {
-                return (begin + user_index) % total_size;
+            func size() -> u64 {
+                return count;
             }
 
-            func get(u64 index) -> ref T {
-                u64 data_size = size();
+            @macro
+            private func get_actual_index(const u64 user_index) -> u64 {
+                const u64 index = begin + user_index;
 
-                if(data_size == 0) {
+                return index < total_size ? index : index - total_size;
+            }
+
+            @macro
+            func get(const u64 index) -> ref T {
+                if (index >= count) {
                     return null;
                 }
 
-                u64 requested_index = get_actual_index(index);
-
-                if(begin < end) {
-                    return data[requested_index];
-                }
-
-                if(requested_index > end) {
-                    return null;
-                }
-
-                return data[requested_index];
+                return data[get_actual_index(index)];
             }
 
             @macro
             func first() -> ref T {
-                return begin != end ? data[begin] : null;
+                return get(0);
             }
 
             @macro
             func last() -> ref T {
-                return begin != end ? data[end] : null;
+                if (count == 0) {
+                    return null;
+                }
+
+                return data[get_actual_index(count - 1)];
             }
 
-            func set(u64 index, const ref T item) -> bool{
-                u64 data_size = size();
-
-                if(data_size == 0) {
+            @macro
+            func set(const u64 index, const ref T item) -> bool {
+                if (index >= count) {
                     return false;
                 }
 
-                u64 requested_index = get_actual_index(index);
+                data[get_actual_index(index)] = item;
 
-                if(begin < end) {
-                    data[requested_index] = item;
-                    return true;
-                }
-
-                if(requested_index > end) {
-                    return false;
-                }
-
-                data[requested_index] = item;
                 return true;
             }
 
             func add(const ref T item) {
-                u64 next_index = (end + 1) % total_size;
-                if(next_index == begin) {
-                    begin = (begin + 1) % total_size;
-                }
-                data[next_index] = item;
-            }
-
-            func remove_last() {
-                if(begin == end) {
+                if (count < total_size) {
+                    data[get_actual_index(count)] = item;
+                    count++;
                     return;
                 }
 
-                u64 previous_index = end > 0 ? end - 1 : total_size - 1;
-                end = previous_index;
-                if(begin == previous_index) {
-                    u64 previous_index_begin = begin > 0 ? begin - 1 : total_size - 1;
-                    begin = previous_index_begin;
+                if (total_size == 0) {
+                    return;
                 }
+
+                data[begin] = item;
+                begin = get_actual_index(1);
+            }
+
+            func remove_last() {
+                if (count == 0) {
+                    return;
+                }
+
+                count--;
+                data[get_actual_index(count)] <- T();
+            }
+
+            func remove(const u64 index) -> bool {
+                if (index >= count) {
+                    return false;
+                }
+
+                if (index < count / 2) {
+                    for (u64 current = index; current > 0; --current) {
+                        data[get_actual_index(current)] <- data[get_actual_index(current - 1)];
+                    }
+
+                    data[begin] <- T();
+                    begin = get_actual_index(1);
+                    count--;
+
+                    return true;
+                }
+
+                for (u64 current = index; current + 1 < count; ++current) {
+                    data[get_actual_index(current)] <- data[get_actual_index(current + 1)];
+                }
+
+                remove_last();
+
+                return true;
             }
         }
     }

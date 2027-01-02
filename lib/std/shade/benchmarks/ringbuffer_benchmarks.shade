@@ -1,0 +1,271 @@
+import "$lib/std/benchmark.shade";
+import "../ringbuffer.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module collections {
+        module ringbuffer_benchmarks {
+            // The last size of the numbers, 80 MB, does not fit in the cache of most processors.
+            private const u64[4] number_sizes = { 10, 1000, 100000, 10000000 };
+            private const u64[3] text_sizes = { 10, 1000, 100000 };
+            private const u64 middle_removals = 10;
+
+            // The distance between two indexes that are used after each other, so that the memory is not read in order.
+            // It has no divisor in common with a power of 10, so each index is used once.
+            private func get_step(const u64 count) -> u64 {
+                return count * 618 / 1000 | 1;
+            }
+
+            @macro
+            private func get_next(const u64 index, const u64 step, const u64 count) -> u64 {
+                const u64 next = index + step;
+
+                return next >= count ? next - count : next;
+            }
+
+            // How many elements are added after the buffer is full, so that the oldest one is not at the start of the array.
+            private func get_extra(const u64 count) -> u64 {
+                return count / 3;
+            }
+
+            private func create_numbers(const u64 count) -> ringbuffer<u64> {
+                ringbuffer<u64> numbers = ringbuffer<u64>(count);
+
+                for (u64 number = 0; number < count + get_extra(count); ++number) {
+                    numbers.add(number);
+                }
+
+                return numbers;
+            }
+
+            private func create_number_array(const u64 count) -> owned u64[] {
+                owned u64[] numbers := u64[count];
+
+                for (u64 number = 0; number < count; ++number) {
+                    numbers[number] = number;
+                }
+
+                return numbers;
+            }
+
+            private func create_names(const u64 count) -> owned string[] {
+                owned string[] names := string[count];
+
+                for (u64 number = 0; number < count; ++number) {
+                    names[number] = "the name of " + number;
+                }
+
+                return names;
+            }
+
+            private func create_texts(const string[] names) -> ringbuffer<string> {
+                const u64 count = lengthof(names);
+                ringbuffer<string> texts = ringbuffer<string>(count);
+
+                for (u64 number = 0; number < count + get_extra(count); ++number) {
+                    texts.add(names[number % count]);
+                }
+
+                return texts;
+            }
+
+            func measure_reading() {
+                benchmark::start_table("Numbers, reading and replacing: median time by size of the buffer", number_sizes);
+
+                // what the buffer is compared with: the usual way to calculate the place of an element
+                benchmark::run_sizes("array with %, in order", number_sizes, (u64 count) -> benchmark::measurement {
+                    owned u64[] numbers <- create_number_array(count);
+                    const u64 begin = get_extra(count);
+
+                    return benchmark::measure("array", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            benchmark::keep(numbers[(begin + index) % count]);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("get, in order", number_sizes, (u64 count) -> benchmark::measurement {
+                    ringbuffer<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("get", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            benchmark::keep(numbers.get(index));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("get, scattered", number_sizes, (u64 count) -> benchmark::measurement {
+                    ringbuffer<u64> numbers <- create_numbers(count);
+                    const u64 step = get_step(count);
+
+                    return benchmark::measure("get", () {
+                        u64 index = 0;
+
+                        for (u64 number = 0; number < count; ++number) {
+                            benchmark::keep(numbers.get(index));
+                            index = get_next(index, step, count);
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("set, in order", number_sizes, (u64 count) -> benchmark::measurement {
+                    ringbuffer<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("set", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            benchmark::keep(numbers.set(index, index));
+                        }
+                    }, count);
+                });
+            }
+
+            func measure_adding() {
+                benchmark::start_table("Numbers, adding and removing: median time by size of the buffer", number_sizes);
+
+                // what the buffer is compared with
+                benchmark::run_sizes("array with %, replace the oldest", number_sizes, (u64 count) -> benchmark::measurement {
+                    owned u64[] numbers <- create_number_array(count);
+                    u64 begin = get_extra(count);
+
+                    return benchmark::measure("array", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers[begin] = number;
+                            begin = (begin + 1) % count;
+                        }
+
+                        benchmark::keep(numbers[begin]);
+                    }, count);
+                });
+
+                benchmark::run_sizes("add to a full buffer", number_sizes, (u64 count) -> benchmark::measurement {
+                    ringbuffer<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("add", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers.add(number);
+                        }
+
+                        benchmark::keep(numbers.last());
+                    }, count);
+                });
+
+                benchmark::run_sizes("add to a new buffer until it is full", number_sizes, (u64 count) -> benchmark::measurement {
+                    return benchmark::measure("add", () {
+                        ringbuffer<u64> numbers = ringbuffer<u64>(count);
+
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers.add(number);
+                        }
+
+                        benchmark::keep(numbers.last());
+                    }, count);
+                });
+
+                benchmark::run_sizes("add, first and last", number_sizes, (u64 count) -> benchmark::measurement {
+                    ringbuffer<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("add, first and last", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers.add(number);
+                            benchmark::keep(numbers.first());
+                            benchmark::keep(numbers.last());
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("remove all with remove_last, add all", number_sizes, (u64 count) -> benchmark::measurement {
+                    ringbuffer<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("remove and add", () {
+                        while (numbers.size() > 0) {
+                            numbers.remove_last();
+                        }
+
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers.add(number);
+                        }
+
+                        benchmark::keep(numbers.last());
+                    }, count);
+                });
+
+                benchmark::run_sizes("remove the oldest and add", number_sizes, (u64 count) -> benchmark::measurement {
+                    ringbuffer<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("remove and add", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            numbers.remove(0);
+                            numbers.add(number);
+                        }
+
+                        benchmark::keep(numbers.last());
+                    }, count);
+                });
+
+                benchmark::run_sizes("remove in the middle and add", number_sizes, (u64 count) -> benchmark::measurement {
+                    ringbuffer<u64> numbers <- create_numbers(count);
+
+                    return benchmark::measure("remove and add", () {
+                        for (u64 number = 0; number < middle_removals; ++number) {
+                            numbers.remove(count / 2);
+                            numbers.add(number);
+                        }
+
+                        benchmark::keep(numbers.last());
+                    }, middle_removals);
+                });
+            }
+
+            func measure_texts() {
+                benchmark::start_table("Texts: median time by size of the buffer", text_sizes);
+
+                benchmark::run_sizes("get, in order", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+                    ringbuffer<string> texts <- create_texts(names);
+
+                    return benchmark::measure("get", () {
+                        for (u64 index = 0; index < count; ++index) {
+                            benchmark::keep(texts.get(index));
+                        }
+                    }, count);
+                });
+
+                benchmark::run_sizes("add to a full buffer", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+                    ringbuffer<string> texts <- create_texts(names);
+
+                    return benchmark::measure("add", () {
+                        for (u64 number = 0; number < count; ++number) {
+                            texts.add(names[number]);
+                        }
+
+                        benchmark::keep(texts.last());
+                    }, count);
+                });
+
+                benchmark::run_sizes("remove all with remove_last, add all", text_sizes, (u64 count) -> benchmark::measurement {
+                    owned string[] names <- create_names(count);
+                    ringbuffer<string> texts <- create_texts(names);
+
+                    return benchmark::measure("remove and add", () {
+                        while (texts.size() > 0) {
+                            texts.remove_last();
+                        }
+
+                        for (u64 number = 0; number < count; ++number) {
+                            texts.add(names[number]);
+                        }
+
+                        benchmark::keep(texts.last());
+                    }, count);
+                });
+            }
+        }
+    }
+}
+
+func main() {
+    std::collections::ringbuffer_benchmarks::measure_reading();
+    std::collections::ringbuffer_benchmarks::measure_adding();
+    std::collections::ringbuffer_benchmarks::measure_texts();
+}

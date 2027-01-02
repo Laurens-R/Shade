@@ -652,6 +652,52 @@ Texts as keys: median time by number of keys:
 - From 1,000 keys, `get` takes 4 to 7 times as long as that of a dictionary. Use the tree only if the order matters.
 - `keys` is the fastest way to visit all keys in order.
 
+## `std::collections::ringbuffer`
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/ringbuffer_benchmarks.shade`. Median in ns for each operation, from one run.
+
+Numbers, reading and replacing: median time by size of the buffer:
+
+| Benchmark | 10 | 1000 | 100000 | 10000000 |
+|---|---|---|---|---|
+| array with %, in order | 1.93 | 1.95 | 1.96 | 1.98 |
+| get, in order | 2.19 | 1.95 | 1.96 | 1.97 |
+| get, scattered | 2.25 | 1.99 | 2.17 | 15.47 |
+| set, in order | 2.15 | 1.97 | 1.99 | 2.02 |
+
+Numbers, adding and removing: median time by size of the buffer:
+
+| Benchmark | 10 | 1000 | 100000 | 10000000 |
+|---|---|---|---|---|
+| array with %, replace the oldest | 4.86 | 4.87 | 4.99 | 4.99 |
+| add to a full buffer | 3.51 | 3.26 | 3.31 | 3.29 |
+| add to a new buffer until it is full | 6.87 | 2.82 | 2.75 | 2.81 |
+| add, first and last | 5.87 | 5.41 | 5.40 | 5.44 |
+| remove all with remove_last, add all | 4.82 | 4.70 | 4.81 | 4.82 |
+| remove the oldest and add | 5.98 | 5.48 | 5.63 | 5.52 |
+| remove in the middle and add | 15.68 | 846 | 87,160 | 8,560,000 |
+
+Texts: median time by size of the buffer:
+
+| Benchmark | 10 | 1000 | 100000 |
+|---|---|---|---|
+| get, in order | 9.03 | 8.05 | 8.14 |
+| add to a full buffer | 8.39 | 6.90 | 7.08 |
+| remove all with remove_last, add all | 11.68 | 9.11 | 9.59 |
+
+- The buffer goes back to the start of its array with a comparison, and not with `%`. Measured twice for each, in turns, with 1,000 elements (`%` / comparison):
+
+| | `%` | comparison |
+|---|---|---|
+| add a number to a full buffer | 4.91, 4.95 | 3.30, 3.31 |
+| add, first and last | 6.55, 6.52 | 5.42, 5.42 |
+| add a number to a new buffer | 2.53, 2.54 | 2.83, 2.84 |
+| add a text to a full buffer | 6.33, 6.32 | 6.90, 6.90 |
+| get a number, in order | 1.96, 1.96 | 1.96, 1.95 |
+
+- The comparison was chosen because a buffer is mostly full. It is slightly slower for texts.
+- The two rows with `remove` were measured later on the same day. It moves the elements on the shorter side, so the middle is the slowest place, and the oldest and newest element move nothing.
+
 ## `std::sorting`
 
 Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/sorting_benchmarks.shade`. Median in ns for each element, with making the copy that is sorted. The rows that were measured twice differed by at most 11%.

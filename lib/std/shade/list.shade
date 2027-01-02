@@ -76,12 +76,12 @@ module std {
 
             @macro
             func last() -> ref T {
-                return cursor > 0 ? data[cursor - 1] : null;
+                return get(cursor - 1);
             }
 
             @macro
             func first() -> ref T {
-                return cursor > 0 ? data[0] : null;
+                return get(0);
             }
 
             func add(const ref T element) {

@@ -86,6 +86,37 @@ module std {
             }
 
             @test
+            func first_and_last() {
+                list<i32> numbers = list<i32>();
+                test::expect(numbers.first() :== null);
+                test::expect(numbers.last() :== null);
+                numbers.add(1);
+                test::expect_equal(numbers.first(), 1);
+                test::expect_equal(numbers.last(), 1);
+                numbers.add(2);
+                numbers.add(3);
+                test::expect_equal(numbers.first(), 1);
+                test::expect_equal(numbers.last(), 3);
+                numbers.first() = 10;
+                numbers.last() = 30;
+                test::expect_equal(numbers.get(0), 10);
+                test::expect_equal(numbers.get(2), 30);
+                numbers.remove_last();
+                test::expect_equal(numbers.last(), 2);
+                numbers.clear();
+                test::expect(numbers.first() :== null);
+                test::expect(numbers.last() :== null);
+
+                list<string> names = list<string>();
+                test::expect(names.last() :== null);
+                names.add("a");
+                names.add("b");
+                test::expect_equal(names.first(), "a");
+                test::expect_equal(names.last(), "b");
+            }
+
+
+            @test
             func set_replaces_an_element() {
                 list<i32> numbers = create_numbers(3);
                 test::expect(numbers.set(1, 20));

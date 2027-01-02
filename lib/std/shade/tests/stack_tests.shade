@@ -1,0 +1,35 @@
+import "$lib/std/testing.shade";
+import "../stack.shade";
+
+module std {
+    module collections {
+        module stack_tests {
+            @test
+            func peek_gives_the_newest() {
+                stack<i32> numbers;
+                test::expect(numbers.peek() :== null);
+                numbers.push(1);
+                numbers.push(2);
+                test::expect_equal(numbers.peek(), 2);
+                numbers.peek() = 20;
+                test::expect_equal(numbers.peek(), 20);
+                test::expect(numbers.pop());
+                test::expect_equal(numbers.peek(), 1);
+                test::expect(numbers.pop());
+                test::expect(numbers.peek() :== null);
+                test::expect(!numbers.pop());
+            }
+
+            @test
+            func clear_the_stack() {
+                stack<string> names;
+                names.push("a");
+                names.push("b");
+                names.clear();
+                test::expect(names.peek() :== null);
+                names.push("c");
+                test::expect_equal(names.peek(), "c");
+            }
+        }
+    }
+}
