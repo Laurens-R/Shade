@@ -495,3 +495,90 @@ Measured twice on 2027-01-02 on the Mac (ARM64, release), with the four files in
 - What is left of the difference with `vec4f` is mostly `copy_memory`. The backend makes a call to `memmove` of it, also for 8 bytes, and a `vec2f` that is a result is first made on the stack and then copied. An `add` into an array without that copy takes 2.1, against 2.7 in the library.
 - SIMD for the calculation itself does not help a `vec2f` of 8 bytes: putting the numbers in a `simd128` and taking them out again takes 2.4. A `vec2f` of 16 bytes that is an alias of `simd128<f32>` takes 1.8, but is twice as large, and no longer has the layout of two `f32`.
 - For `vec4f` and `quaternion4f`, the slowest ones are those that call the host for a sine, cosine or arc tangent, such as `slerp` and `angle_between`. `matrix4f_look_at` (19.9) has no such call.
+
+## `std::random`
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/random_benchmarks.shade`. Median in ns for each number. The loop itself takes 1.9 of it.
+
+| | `fast` | `secure` |
+|---|---|---|
+| `rnd()` | 2.3 | 72.7 |
+| `rnd(seed)` | 2.4 | 85.2 |
+| `rnd(from, to)`, 1 to 6 | 5.0 | 75.2 |
+| `rnd(from, to, seed)`, 1 to 6 | 4.6 | 88.6 |
+| `rnd(from, to)`, 0 to 2^63, where half of the numbers cannot be used | 21.6 | 158.2 |
+| `rnd(from, to)`, `f32` | 2.6 | 74.1 |
+
+## `std::crypto`
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/crypto_benchmarks.shade`. Median for one call with a key, by number of bytes.
+
+| | 16 | 1024 | 65,536 | 1,048,576 |
+|---|---|---|---|---|
+| `encrypt` | 1.64 us | 2.77 us | 82.5 us | 1.33 ms |
+| `decrypt` | 1.45 us | 2.26 us | 54.5 us | 0.83 ms |
+| `sign` | 0.31 us | 0.71 us | 25.1 us | 0.40 ms |
+
+`create_key` takes 248 ns. `hash_password` takes 88 ms, which is on purpose: it is the time of 600,000 rounds of PBKDF2. `encrypt` and `decrypt` with a password take as long, plus the time in the table.
+
+## `std::hashing`
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/hashing_benchmarks.shade`. Median for one call, by number of bytes. A second run gave the same within 6%.
+
+| | 16 | 64 | 1024 | 65,536 | 1,048,576 |
+|---|---|---|---|---|---|
+| `hash_fast`, bytes | 6.3 ns | 7.3 ns | 60 ns | 3.5 us | 56 us |
+| `hash_fast`, text | 10.9 ns | 11.7 ns | 74 ns | 3.6 us | 56 us |
+| `hash_sha256` | 66 ns | 82 ns | 441 ns | 25 us | 405 us |
+| `hash_sha512` | 140 ns | 116 ns | 789 ns | 43 us | 692 us |
+| `hash_sha1` | 236 ns | 284 ns | 652 ns | 25 us | 400 us |
+| `hash_md5` | 270 ns | 409 ns | 1.8 us | 94 us | 1.55 ms |
+| `to_hex` | 137 ns | 330 ns | 4.5 us | 277 us | 4.5 ms |
+
+- `hash_fast` for a number: the loop alone takes 1.9 ns, and with a `u64` or `i32` it takes the same. An `f64` takes 4.7 and an `f32` 4.4.
+- The weak functions are not faster than `hash_sha256`, so speed is no reason to use them.
+- `to_hex` takes about 4.3 ns for each byte, more than any of the hashes for large data. It adds one character at a time to a `std::string`. It is meant for a hash of 16 to 64 bytes.
+
+## `std::math`
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/math_benchmarks.shade`. Median in ns for each call. The loop and the call of a lambda take 4.6 of it.
+
+| | `f32` | `f64` |
+|---|---|---|
+| `sqrt`, `floor`, `ceil`, `trunc`, `round` | 4.5 to 4.7 | 4.5 to 4.7 |
+| `hypot` | 4.8 | 5.4 |
+| `exp`, `exp2` | 5.1 | 6.0 to 6.1 |
+| `log`, `log2`, `log10` | 5.7 to 5.8 | 6.4 to 6.5 |
+| `sin`, `cos`, `tan` | 5.7 to 6.3 | 7.6 to 8.7 |
+| `asin`, `acos`, `atan` | 5.3 to 6.0 | 7.5 to 8.2 |
+| the hyperbolic functions | 6.1 to 6.4 | 7.7 to 10.5 |
+| `atan2` | 5.8 | 11.0 |
+| `cbrt` | 8.0 | 6.4 |
+| `pow_real` | 8.7 | 13.2 to 13.7 |
+
+- `min`, `max`, `clamp`, `abs`, `pow2` and the two for degrees take as long as the loop alone (1.9 to 2.1).
+- `pow` to the power 10 takes 3.9, of which 1.9 is the loop. `pow_real` takes 4.1 more than its loop and call, so `pow` is about twice as fast, as its comment says.
+- The calls do not wait for each other, so the processor calculates several at the same time. In a calculation where each step needs the one before it, they take longer.
+
+## SIMD compared to one number at a time
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/simd_benchmarks.shade`. Median in ns for a loop over 1024 numbers, which all fit in the fastest cache. Loading and storing are a part of it: see `copy`.
+
+| `f32` | one at a time | `simd128` | `simd256` | `simd256` is faster by |
+|---|---|---|---|---|
+| copy | 894 | 299 | 151 | 5.9 |
+| `a + b` | 1190 | 379 | 193 | 6.2 |
+| `a * 0.5 + b` | 1210 | 382 | 214 | 5.7 |
+| `a / b` | 1190 | 380 | 231 | 5.2 |
+| polynomial of degree 4 | 1620 | 509 | 323 | 5.0 |
+| `a < b ? b - a : a` | 1710 | 400 | 221 | 7.7 |
+| sum | 1480 | 242 | 122 | 12 |
+| contains | 1250 | 314 | 168 | 7.4 |
+| `sqrt` | 2740 | 310 | 158 | 17 |
+| `floor` | 2980 | 349 | 163 | 18 |
+
+- `f64` has half as many numbers in a value: `a + b` takes 1290, 770 and 387. `i32` is the same as `f32`, except that the sum of single numbers takes 627. `u8` has 16 and 32 in a value: `a + b` takes 1190, 101 and 50, so 24 times as fast.
+- ARM64 has registers of 128 bits, so a `simd256` is two of them. It is still about twice as fast as `simd128` in most rows, because the loop and the checks of the bounds are then done half as often.
+- The sum of single `f32` is slow because each addition waits for the one before it.
+- `sqrt` and `floor` of a single number are calls of the host. With SIMD they are instructions.
+- `a * 0.5 + b` with arrays of SIMD values: a loop takes 305 (`simd128`) and 179 (`simd256`), and one statement for the complete array 237 and 132. One statement checks the lengths once, and not each index.

@@ -1,0 +1,118 @@
+import "$lib/std/benchmark.shade";
+import "../random.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module random {
+        module random_benchmarks {
+            // The part of every other result that is not the random number.
+            func measure_loop() {
+                benchmark::start_table("Without a random number");
+
+                benchmark::run("only the loop", () {
+                    for (i64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(number);
+                    }
+                }, 1000);
+            }
+
+            func measure_fast() {
+                // not constants, so that the compiler cannot calculate with them
+                i64 one = 1;
+                i64 six = 6;
+                u64 half = 0x8000000000000000;
+                f32 low = 100.0;
+                f32 high = 200.0;
+                benchmark::start_table("std::random::fast");
+
+                benchmark::run("rnd()", () {
+                    for (i64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(fast::rnd());
+                    }
+                }, 1000);
+
+                benchmark::run("rnd(seed)", () {
+                    for (i64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(fast::rnd(number + 1));
+                    }
+                }, 1000);
+
+                benchmark::run("rnd(from, to), integers", () {
+                    for (i64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(fast::rnd(one, six));
+                    }
+                }, 1000);
+
+                benchmark::run("rnd(from, to, seed), integers", () {
+                    for (i64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(fast::rnd(one, six, number + 1));
+                    }
+                }, 1000);
+
+                benchmark::run("rnd(from, to), half is not fair", () {
+                    for (i64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(fast::rnd(u64(0), half));
+                    }
+                }, 1000);
+
+                benchmark::run("rnd(from, to), f32", () {
+                    for (i64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(fast::rnd(low, high));
+                    }
+                }, 1000);
+            }
+
+            func measure_secure() {
+                // not constants, so that the compiler cannot calculate with them
+                i64 one = 1;
+                i64 six = 6;
+                u64 half = 0x8000000000000000;
+                f32 low = 100.0;
+                f32 high = 200.0;
+                benchmark::start_table("std::random::secure");
+
+                benchmark::run("rnd()", () {
+                    for (i64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(secure::rnd());
+                    }
+                }, 1000);
+
+                benchmark::run("rnd(seed)", () {
+                    for (i64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(secure::rnd(number + 1));
+                    }
+                }, 1000);
+
+                benchmark::run("rnd(from, to), integers", () {
+                    for (i64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(secure::rnd(one, six));
+                    }
+                }, 1000);
+
+                benchmark::run("rnd(from, to, seed), integers", () {
+                    for (i64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(secure::rnd(one, six, number + 1));
+                    }
+                }, 1000);
+
+                benchmark::run("rnd(from, to), half is not fair", () {
+                    for (i64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(secure::rnd(u64(0), half));
+                    }
+                }, 1000);
+
+                benchmark::run("rnd(from, to), f32", () {
+                    for (i64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(secure::rnd(low, high));
+                    }
+                }, 1000);
+            }
+        }
+    }
+}
+
+func main() {
+    std::random::random_benchmarks::measure_loop();
+    std::random::random_benchmarks::measure_fast();
+    std::random::random_benchmarks::measure_secure();
+}

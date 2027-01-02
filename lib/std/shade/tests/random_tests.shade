@@ -1,0 +1,390 @@
+import "$lib/std/limits.shade";
+import "$lib/std/testing.shade";
+import "../random.shade";
+
+// The tests without a seed get other numbers each time. Their limits are so wide that a right program does not fail.
+module std {
+    module random {
+        module fast {
+            module fast_tests {
+                private func count_results(i64 from, i64 to, i64 count) -> owned i64[] {
+                    owned i64[] counts := i64[to - from + 1];
+
+                    for (i64 number = 0; number < count; ++number) {
+                        const i64 result = rnd(from, to);
+
+                        if (!test::expect(result >= from && result <= to)) {
+                            return counts;
+                        }
+
+                        counts[result - from]++;
+                    }
+
+                    return counts;
+                }
+
+                @test
+                func each_result_has_the_same_chance() {
+                    // 10,000 is expected, with a normal deviation of 91
+                    foreach (i64 found in count_results(1, 6, 60000)) {
+                        test::expect(found > 9000 && found < 11000, "" + found + " times");
+                    }
+
+                    foreach (i64 found in count_results(-1, 1, 30000)) {
+                        test::expect(found > 9000 && found < 11000, "" + found + " times");
+                    }
+                }
+
+                @test
+                func each_bit_has_the_same_chance() {
+                    owned i32[] counts := i32[64];
+
+                    for (i32 number = 0; number < 10000; ++number) {
+                        const u64 bits = u64(rnd());
+
+                        for (u64 bit = 0; bit < 64; ++bit) {
+                            counts[bit] += i32(bits >> bit & 1);
+                        }
+                    }
+
+                    // 5,000 is expected, with a normal deviation of 50
+                    foreach (i32 found in counts) {
+                        test::expect(found > 4400 && found < 5600, "" + found + " times");
+                    }
+                }
+
+                @test
+                func each_call_gives_another_number() {
+                    const i64 first = rnd();
+
+                    for (i32 number = 0; number < 100; ++number) {
+                        test::expect_not_equal(rnd(), first);
+                    }
+                }
+
+                @test
+                func range_of_one_number() {
+                    test::expect_equal(rnd(5, 5), 5);
+                    test::expect_equal(rnd(-5, -5, 3), -5);
+                    test::expect_equal(rnd(1.5, 1.5), f32(1.5));
+                }
+
+                @test
+                func other_order() {
+                    for (i64 seed = 1; seed <= 100; ++seed) {
+                        test::expect_equal(rnd(6, 1, seed), rnd(1, 6, seed));
+                        const i64 result = rnd(6, 1);
+                        test::expect(result >= 1 && result <= 6);
+                    }
+                }
+
+                @test
+                func largest_ranges() {
+                    bool is_negative = false;
+                    bool is_positive = false;
+                    bool is_large = false;
+
+                    for (i32 number = 0; number < 200; ++number) {
+                        const i64 complete = rnd(std::limits::i64_min, std::limits::i64_max);
+                        is_negative = is_negative || complete < 0;
+                        is_positive = is_positive || complete > 0;
+                        // one less than all numbers, so that the remainder is used
+                        test::expect(rnd(std::limits::i64_min, std::limits::i64_max - 1) < std::limits::i64_max);
+                        is_large = is_large || rnd(std::limits::u64_min, std::limits::u64_max) > 0x8000000000000000;
+                        // more than half of all numbers, so that many are not fair
+                        const u64 result = rnd(u64(10), 0x8000000000000010);
+                        test::expect(result >= 10 && result <= 0x8000000000000010);
+                    }
+
+                    test::expect(is_negative && is_positive && is_large);
+                }
+
+                @test
+                func index_of_an_array() {
+                    owned i32[] items := i32[3];
+
+                    for (i32 number = 0; number < 300; ++number) {
+                        items[rnd(0, lengthof(items) - 1)]++;
+                    }
+
+                    test::expect(items[0] > 0 && items[1] > 0 && items[2] > 0);
+                }
+
+                @test
+                func numbers_with_a_fraction() {
+                    f64 sum = 0.0;
+                    f32 smallest = 10.0;
+                    f32 largest = -10.0;
+
+                    for (i32 number = 0; number < 10000; ++number) {
+                        const f32 result = rnd(-2.0, 4.0);
+                        sum += f64(result);
+                        smallest = result < smallest ? result : smallest;
+                        largest = result > largest ? result : largest;
+                    }
+
+                    test::expect(smallest >= -2.0 && smallest < -1.9);
+                    test::expect(largest <= 4.0 && largest > 3.9);
+                    // the average is 1, with a normal deviation of 0.017
+                    test::expect_near(sum / 10000.0, 1.0, 0.2);
+                    // the distance does not fit in an f32
+                    const f32 far = rnd(std::limits::f32_min, std::limits::f32_max);
+                    test::expect(far >= std::limits::f32_min && far <= std::limits::f32_max);
+                }
+
+                @test
+                func seed_gives_the_same_number() {
+                    const i64 complete = rnd(42);
+                    const i64 integer = rnd(-1000000, 1000000, 42);
+                    const u64 index = rnd(u64(0), u64(1000000), 42);
+                    const f32 fraction = rnd(0.0, 1.0, 42);
+                    // calls in between have no influence
+                    rnd();
+                    rnd(7);
+                    test::expect_equal(rnd(42), complete);
+                    test::expect_equal(rnd(-1000000, 1000000, 42), integer);
+                    test::expect_equal(rnd(u64(0), u64(1000000), 42), index);
+                    test::expect_equal(rnd(0.0, 1.0, 42), fraction);
+                }
+
+                @test
+                func seeds_next_to_each_other() {
+                    test::expect_not_equal(rnd(1), rnd(2));
+                    test::expect_not_equal(rnd(1), rnd(-1));
+                    owned i32[] counts := i32[10];
+
+                    for (i64 seed = 1; seed <= 10000; ++seed) {
+                        counts[rnd(0, 9, seed)]++;
+                    }
+
+                    // 1,000 is expected, with a normal deviation of 30
+                    foreach (i32 found in counts) {
+                        test::expect(found > 800 && found < 1200, "" + found + " times");
+                    }
+                }
+
+                // About half of the numbers are not fair here, so the next ones of the seed are used.
+                @test
+                func seed_with_several_attempts() {
+                    for (i64 seed = 1; seed <= 100; ++seed) {
+                        const u64 result = rnd(u64(0), 0x8000000000000000, seed);
+                        test::expect(result <= 0x8000000000000000);
+                        test::expect_equal(rnd(u64(0), 0x8000000000000000, seed), result);
+                    }
+                }
+
+                // The first two numbers of SplitMix64 for this seed, from the test data of its author.
+                @test
+                func known_numbers() {
+                    test::expect_equal(rnd(1234567), 6457827717110365317);
+                    test::expect_equal(create_number(1234567, 1), 3203168211198807973);
+                }
+            }
+        }
+
+        module secure {
+            module secure_tests {
+                private func count_results(i64 from, i64 to, i64 count) -> owned i64[] {
+                    owned i64[] counts := i64[to - from + 1];
+
+                    for (i64 number = 0; number < count; ++number) {
+                        const i64 result = rnd(from, to);
+
+                        if (!test::expect(result >= from && result <= to)) {
+                            return counts;
+                        }
+
+                        counts[result - from]++;
+                    }
+
+                    return counts;
+                }
+
+                @test
+                func each_result_has_the_same_chance() {
+                    // 10,000 is expected, with a normal deviation of 91
+                    foreach (i64 found in count_results(1, 6, 60000)) {
+                        test::expect(found > 9000 && found < 11000, "" + found + " times");
+                    }
+
+                    foreach (i64 found in count_results(-1, 1, 30000)) {
+                        test::expect(found > 9000 && found < 11000, "" + found + " times");
+                    }
+                }
+
+                @test
+                func each_bit_has_the_same_chance() {
+                    owned i32[] counts := i32[64];
+
+                    for (i32 number = 0; number < 10000; ++number) {
+                        const u64 bits = u64(rnd());
+
+                        for (u64 bit = 0; bit < 64; ++bit) {
+                            counts[bit] += i32(bits >> bit & 1);
+                        }
+                    }
+
+                    // 5,000 is expected, with a normal deviation of 50
+                    foreach (i32 found in counts) {
+                        test::expect(found > 4400 && found < 5600, "" + found + " times");
+                    }
+                }
+
+                @test
+                func each_call_gives_another_number() {
+                    const i64 first = rnd();
+
+                    for (i32 number = 0; number < 100; ++number) {
+                        test::expect_not_equal(rnd(), first);
+                    }
+                }
+
+                @test
+                func range_of_one_number() {
+                    test::expect_equal(rnd(5, 5), 5);
+                    test::expect_equal(rnd(-5, -5, 3), -5);
+                    test::expect_equal(rnd(1.5, 1.5), f32(1.5));
+                }
+
+                @test
+                func other_order() {
+                    for (i64 seed = 1; seed <= 100; ++seed) {
+                        test::expect_equal(rnd(6, 1, seed), rnd(1, 6, seed));
+                        const i64 result = rnd(6, 1);
+                        test::expect(result >= 1 && result <= 6);
+                    }
+                }
+
+                @test
+                func largest_ranges() {
+                    bool is_negative = false;
+                    bool is_positive = false;
+                    bool is_large = false;
+
+                    for (i32 number = 0; number < 200; ++number) {
+                        const i64 complete = rnd(std::limits::i64_min, std::limits::i64_max);
+                        is_negative = is_negative || complete < 0;
+                        is_positive = is_positive || complete > 0;
+                        // one less than all numbers, so that the remainder is used
+                        test::expect(rnd(std::limits::i64_min, std::limits::i64_max - 1) < std::limits::i64_max);
+                        is_large = is_large || rnd(std::limits::u64_min, std::limits::u64_max) > 0x8000000000000000;
+                        // more than half of all numbers, so that many are not fair
+                        const u64 result = rnd(u64(10), 0x8000000000000010);
+                        test::expect(result >= 10 && result <= 0x8000000000000010);
+                    }
+
+                    test::expect(is_negative && is_positive && is_large);
+                }
+
+                @test
+                func index_of_an_array() {
+                    owned i32[] items := i32[3];
+
+                    for (i32 number = 0; number < 300; ++number) {
+                        items[rnd(0, lengthof(items) - 1)]++;
+                    }
+
+                    test::expect(items[0] > 0 && items[1] > 0 && items[2] > 0);
+                }
+
+                @test
+                func numbers_with_a_fraction() {
+                    f64 sum = 0.0;
+                    f32 smallest = 10.0;
+                    f32 largest = -10.0;
+
+                    for (i32 number = 0; number < 10000; ++number) {
+                        const f32 result = rnd(-2.0, 4.0);
+                        sum += f64(result);
+                        smallest = result < smallest ? result : smallest;
+                        largest = result > largest ? result : largest;
+                    }
+
+                    test::expect(smallest >= -2.0 && smallest < -1.9);
+                    test::expect(largest <= 4.0 && largest > 3.9);
+                    // the average is 1, with a normal deviation of 0.017
+                    test::expect_near(sum / 10000.0, 1.0, 0.2);
+                    // the distance does not fit in an f32
+                    const f32 far = rnd(std::limits::f32_min, std::limits::f32_max);
+                    test::expect(far >= std::limits::f32_min && far <= std::limits::f32_max);
+                }
+
+                @test
+                func seed_gives_the_same_number() {
+                    const i64 complete = rnd(42);
+                    const i64 integer = rnd(-1000000, 1000000, 42);
+                    const u64 index = rnd(u64(0), u64(1000000), 42);
+                    const f32 fraction = rnd(0.0, 1.0, 42);
+                    // calls in between have no influence
+                    rnd();
+                    rnd(7);
+                    test::expect_equal(rnd(42), complete);
+                    test::expect_equal(rnd(-1000000, 1000000, 42), integer);
+                    test::expect_equal(rnd(u64(0), u64(1000000), 42), index);
+                    test::expect_equal(rnd(0.0, 1.0, 42), fraction);
+                }
+
+                @test
+                func seeds_next_to_each_other() {
+                    test::expect_not_equal(rnd(1), rnd(2));
+                    test::expect_not_equal(rnd(1), rnd(-1));
+                    owned i32[] counts := i32[10];
+
+                    for (i64 seed = 1; seed <= 10000; ++seed) {
+                        counts[rnd(0, 9, seed)]++;
+                    }
+
+                    // 1,000 is expected, with a normal deviation of 30
+                    foreach (i32 found in counts) {
+                        test::expect(found > 800 && found < 1200, "" + found + " times");
+                    }
+                }
+
+                // About half of the numbers are not fair here, so the next ones of the seed are used.
+                @test
+                func seed_with_several_attempts() {
+                    for (i64 seed = 1; seed <= 100; ++seed) {
+                        const u64 result = rnd(u64(0), 0x8000000000000000, seed);
+                        test::expect(result <= 0x8000000000000000);
+                        test::expect_equal(rnd(u64(0), 0x8000000000000000, seed), result);
+                    }
+                }
+
+                // The first 8 bytes of the SHA-256 of `01`, followed by 15 times `00`.
+                @test
+                func known_number() {
+                    u8[16] bytes;
+                    bytes[0] = 1;
+                    const u8[32] hash = std::hashing::secure::hash_sha256(bytes);
+                    const u64 number = u64(rnd(1));
+
+                    for (u64 index = 0; index < 8; ++index) {
+                        test::expect_equal(u8(number >> ((7 - index) * 8)), hash[index]);
+                    }
+                }
+            }
+        }
+
+        module random_tests {
+            @test
+            func fair_numbers() {
+                // 2^64 is 6 * 3074457345618258602 + 4, so the last 4 numbers are not fair
+                test::expect(is_fair(0, 5));
+                test::expect(is_fair(0xFFFFFFFFFFFFFFFB, 5));
+                test::expect(!is_fair(0xFFFFFFFFFFFFFFFC, 5));
+                test::expect(!is_fair(0xFFFFFFFFFFFFFFFF, 5));
+                // nothing is left
+                test::expect(is_fair(0xFFFFFFFFFFFFFFFF, 7));
+                test::expect(is_fair(0xFFFFFFFFFFFFFFFF, 0));
+            }
+
+            @test
+            func numbers_between() {
+                test::expect_equal(create_between(-2.0, 4.0, 0), f32(-2.0));
+                test::expect_equal(create_between(-2.0, 4.0, 0x8000000000000000), f32(1.0));
+                // rounded to the end of the range
+                test::expect_equal(create_between(-2.0, 4.0, 0xFFFFFFFFFFFFFFFF), f32(4.0));
+            }
+        }
+    }
+}

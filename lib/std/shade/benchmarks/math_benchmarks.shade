@@ -1,0 +1,190 @@
+import "$lib/std/benchmark.shade";
+import "../math.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module math {
+        module math_benchmarks {
+            // The columns: `f32` and `f64`.
+            private const u64[2] bits = { 32, 64 };
+
+            // `function` gets 1000 different numbers from `first` to `last`.
+            private func measure_numbers<T>(string name, ref func(T) -> T function, const T first, const T last) -> benchmark::measurement {
+                const T step = (last - first) / 1000.0;
+
+                return benchmark::measure(name, () {
+                    T number = first;
+
+                    for (i32 count = 0; count < 1000; ++count) {
+                        benchmark::keep(function(number));
+                        number += step;
+                    }
+                }, 1000);
+            }
+
+            // The same, with `second` for the second parameter. It is not a constant for the compiler.
+            private func measure_pairs<T>(string name, ref func(T, T) -> T function, const T first, const T last, const T second) -> benchmark::measurement {
+                const T step = (last - first) / 1000.0;
+
+                return benchmark::measure(name, () {
+                    T number = first;
+
+                    for (i32 count = 0; count < 1000; ++count) {
+                        benchmark::keep(function(number, second));
+                        number += step;
+                    }
+                }, 1000);
+            }
+
+            private func run_numbers(string name, ref func(f32) -> f32 function, ref func(f64) -> f64 function_64, const f64 first, const f64 last) {
+                benchmark::run_sizes(name, bits, (u64 size) -> benchmark::measurement {
+                    if (size == 32) {
+                        return measure_numbers<f32>(name, function, f32(first), f32(last));
+                    }
+
+                    return measure_numbers<f64>(name, function_64, first, last);
+                });
+            }
+
+            private func run_pairs(string name, ref func(f32, f32) -> f32 function, ref func(f64, f64) -> f64 function_64, const f64 first, const f64 last, const f64 second) {
+                benchmark::run_sizes(name, bits, (u64 size) -> benchmark::measurement {
+                    if (size == 32) {
+                        return measure_pairs<f32>(name, function, f32(first), f32(last), f32(second));
+                    }
+
+                    return measure_pairs<f64>(name, function_64, first, last, second);
+                });
+            }
+
+            func measure_host_functions() {
+                benchmark::start_table("Functions of the host: median time of one call by number of bits", bits);
+
+                // the part of every other result that is not the calculation
+                run_numbers("only the loop and a call", (f32 x) -> f32 { return x; }, (f64 x) -> f64 { return x; }, -10.0, 10.0);
+
+                run_numbers("sin", (f32 x) -> f32 { return sin(x); }, (f64 x) -> f64 { return sin(x); }, -10.0, 10.0);
+                run_numbers("cos", (f32 x) -> f32 { return cos(x); }, (f64 x) -> f64 { return cos(x); }, -10.0, 10.0);
+                run_numbers("tan", (f32 x) -> f32 { return tan(x); }, (f64 x) -> f64 { return tan(x); }, -10.0, 10.0);
+                run_numbers("asin", (f32 x) -> f32 { return asin(x); }, (f64 x) -> f64 { return asin(x); }, -1.0, 1.0);
+                run_numbers("acos", (f32 x) -> f32 { return acos(x); }, (f64 x) -> f64 { return acos(x); }, -1.0, 1.0);
+                run_numbers("atan", (f32 x) -> f32 { return atan(x); }, (f64 x) -> f64 { return atan(x); }, -10.0, 10.0);
+                run_numbers("sinh", (f32 x) -> f32 { return sinh(x); }, (f64 x) -> f64 { return sinh(x); }, -10.0, 10.0);
+                run_numbers("cosh", (f32 x) -> f32 { return cosh(x); }, (f64 x) -> f64 { return cosh(x); }, -10.0, 10.0);
+                run_numbers("tanh", (f32 x) -> f32 { return tanh(x); }, (f64 x) -> f64 { return tanh(x); }, -10.0, 10.0);
+                run_numbers("asinh", (f32 x) -> f32 { return asinh(x); }, (f64 x) -> f64 { return asinh(x); }, -10.0, 10.0);
+                run_numbers("acosh", (f32 x) -> f32 { return acosh(x); }, (f64 x) -> f64 { return acosh(x); }, 1.0, 10.0);
+                run_numbers("atanh", (f32 x) -> f32 { return atanh(x); }, (f64 x) -> f64 { return atanh(x); }, -0.9, 0.9);
+                run_numbers("sqrt", (f32 x) -> f32 { return sqrt(x); }, (f64 x) -> f64 { return sqrt(x); }, 0.0, 1000.0);
+                run_numbers("cbrt", (f32 x) -> f32 { return cbrt(x); }, (f64 x) -> f64 { return cbrt(x); }, -1000.0, 1000.0);
+                run_numbers("exp", (f32 x) -> f32 { return exp(x); }, (f64 x) -> f64 { return exp(x); }, -10.0, 10.0);
+                run_numbers("exp2", (f32 x) -> f32 { return exp2(x); }, (f64 x) -> f64 { return exp2(x); }, -10.0, 10.0);
+                run_numbers("log", (f32 x) -> f32 { return log(x); }, (f64 x) -> f64 { return log(x); }, 0.1, 1000.0);
+                run_numbers("log2", (f32 x) -> f32 { return log2(x); }, (f64 x) -> f64 { return log2(x); }, 0.1, 1000.0);
+                run_numbers("log10", (f32 x) -> f32 { return log10(x); }, (f64 x) -> f64 { return log10(x); }, 0.1, 1000.0);
+                run_numbers("floor", (f32 x) -> f32 { return floor(x); }, (f64 x) -> f64 { return floor(x); }, -1000.0, 1000.0);
+                run_numbers("ceil", (f32 x) -> f32 { return ceil(x); }, (f64 x) -> f64 { return ceil(x); }, -1000.0, 1000.0);
+                run_numbers("trunc", (f32 x) -> f32 { return trunc(x); }, (f64 x) -> f64 { return trunc(x); }, -1000.0, 1000.0);
+                run_numbers("round", (f32 x) -> f32 { return round(x); }, (f64 x) -> f64 { return round(x); }, -1000.0, 1000.0);
+
+                run_pairs("atan2", (f32 y, f32 x) -> f32 { return atan2(y, x); }, (f64 y, f64 x) -> f64 { return atan2(y, x); }, -10.0, 10.0, 3.0);
+                run_pairs("hypot", (f32 x, f32 y) -> f32 { return hypot(x, y); }, (f64 x, f64 y) -> f64 { return hypot(x, y); }, -10.0, 10.0, 3.0);
+                run_pairs("pow_real, to the power 2.5", (f32 x, f32 y) -> f32 { return pow_real(x, y); }, (f64 x, f64 y) -> f64 { return pow_real(x, y); }, 0.1, 10.0, 2.5);
+                run_pairs("pow_real, to the power 10", (f32 x, f32 y) -> f32 { return pow_real(x, y); }, (f64 x, f64 y) -> f64 { return pow_real(x, y); }, 0.1, 10.0, 10.0);
+            }
+
+            // These are replaced by their content, so they are not called through `measure_numbers`.
+            func measure_functions_in_shade() {
+                // not constants, so that the compiler cannot calculate with them
+                i32 low = 250;
+                i32 high = 750;
+                f32 low_real = 250.0;
+                f32 high_real = 750.0;
+                u32 power = 10;
+                benchmark::start_table("Functions in Shade");
+
+                benchmark::run("only the loop, i32", () {
+                    for (i32 number = 0; number < 1000; ++number) {
+                        benchmark::keep(number);
+                    }
+                }, 1000);
+
+                benchmark::run("max, i32", () {
+                    for (i32 number = 0; number < 1000; ++number) {
+                        benchmark::keep(max(number, low));
+                    }
+                }, 1000);
+
+                benchmark::run("min, i32", () {
+                    for (i32 number = 0; number < 1000; ++number) {
+                        benchmark::keep(min(number, low));
+                    }
+                }, 1000);
+
+                benchmark::run("clamp, i32", () {
+                    for (i32 number = 0; number < 1000; ++number) {
+                        benchmark::keep(clamp(number, low, high));
+                    }
+                }, 1000);
+
+                benchmark::run("only the loop, f32", () {
+                    for (f32 number = 0.0; number < 1000.0; number += 1.0) {
+                        benchmark::keep(number);
+                    }
+                }, 1000);
+
+                benchmark::run("max, f32", () {
+                    for (f32 number = 0.0; number < 1000.0; number += 1.0) {
+                        benchmark::keep(max(number, low_real));
+                    }
+                }, 1000);
+
+                benchmark::run("min, f32", () {
+                    for (f32 number = 0.0; number < 1000.0; number += 1.0) {
+                        benchmark::keep(min(number, low_real));
+                    }
+                }, 1000);
+
+                benchmark::run("clamp, f32", () {
+                    for (f32 number = 0.0; number < 1000.0; number += 1.0) {
+                        benchmark::keep(clamp(number, low_real, high_real));
+                    }
+                }, 1000);
+
+                benchmark::run("abs, f32", () {
+                    for (f32 number = -500.0; number < 500.0; number += 1.0) {
+                        benchmark::keep(abs(number));
+                    }
+                }, 1000);
+
+                benchmark::run("deg_to_rad, f32", () {
+                    for (f32 number = 0.0; number < 1000.0; number += 1.0) {
+                        benchmark::keep(deg_to_rad(number));
+                    }
+                }, 1000);
+
+                benchmark::run("rad_to_deg, f32", () {
+                    for (f32 number = 0.0; number < 1000.0; number += 1.0) {
+                        benchmark::keep(rad_to_deg(number));
+                    }
+                }, 1000);
+
+                benchmark::run("pow2, f32", () {
+                    for (f32 number = 0.0; number < 1000.0; number += 1.0) {
+                        benchmark::keep(pow2(number));
+                    }
+                }, 1000);
+
+                benchmark::run("pow, f32, to the power 10", () {
+                    for (f32 number = 0.0; number < 1000.0; number += 1.0) {
+                        benchmark::keep(pow(number, power));
+                    }
+                }, 1000);
+            }
+        }
+    }
+}
+
+func main() {
+    std::math::math_benchmarks::measure_host_functions();
+    std::math::math_benchmarks::measure_functions_in_shade();
+}

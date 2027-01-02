@@ -352,7 +352,7 @@ A review of the code by a subagent then found mistakes that no test had noticed.
 - `image.shade:13` gives the new array to `pixels` with `=` instead of `:=`. Every `image_rgba` is therefore a runtime error, which also ends the other 6 tests of the file.
 - `color.shade:4` divided by 256, but the other direction multiplies by 255. White became 0.996, and 255 became 254 after converting it twice. It now divides by 255. There is no design for `std::graphics`, so the tests assume that 255 is 1.0.
 - With `image.shade:13` corrected in a copy, all tests of that file pass.
-- Without tests: `console`, and what is not written yet: `random`, `memory` and `cryptography`.
+- Without tests: `console`, and what is not written yet: `memory`.
 - `overlaps` and `overlapping_area` of `rect` and `rectf` were written later on the same day, at the request of the user, with tests. The choices of the agent were: sides that only touch do not overlap, a width or height of 0 or less overlaps nothing, and the overlapping area is then an empty rect.
 - `std::graphics` is now described in [Graphics](../docs/runtime/standard-library/graphics.md), written at the request of the user from the existing code. Found while writing it, and not changed: `image_rgba` calculates `width * height` and `get_size()` as a `u32`, so 65536 by 65536 gives an image without pixels for which `is_valid()` is true. The document describes this as a limit.
 - `vector_text.shade` and `temporary_folder.shade` are not tests, but are used by several of them. A test imports its library with `../`, and only that one: a file that is imported both with `../` and with `$lib/std` is two different files when the tests run from the source folder.
@@ -378,3 +378,22 @@ A review of the code by a subagent then found mistakes that no test had noticed.
 **Benchmarks for `vec2f`, `vec4f`, `matrix4f` and `quaternion4f`, 2027-01-02:** written in Shade at the request of the user, one file for each in `lib/std/shade/benchmarks`. The results are in [performance.md](performance.md). `matrix4f.shade` and `quaternion4f.shade` have no document under `docs/runtime/standard-library` yet. Not committed yet.
 
 **`vec2f` by reference, 2027-01-02:** the user asked to make `vec2f` faster. Its functions and methods now take vectors as `const ref`, which makes most of them 1.5 to 5 times as fast, see [performance.md](performance.md). Nothing changes for a caller. The rest of the time is mostly the call to `memmove` for each `copy_memory`, which is the [design of the backend](../docs/compiler/code-generation/backend.md). That was not changed. Not committed yet.
+
+**`std::random`, 2027-01-02:** at the request of the user, `random.shade` is written on the framework that was there. The [design](../docs/runtime/standard-library/random.md) was written first, with 26 tests and `random_benchmarks.shade`, all in Shade. Only `get_system_number` is a function of the host, with `std::random_device`.
+
+- Choices of the agent, which the framework left open: a seed only has influence on its own call, 0 is no seed, `from` and `to` are both possible results, and their order does not matter.
+- Added to the framework: `rnd` with two `u64`. Without it, `rnd(0, lengthof(items) - 1)` chose the one for `f32`, because a `u64` is not converted to an `i64` automatically.
+- All 4469 tests in C++ and 337 in Shade pass in debug and release on the Mac.
+- Not committed yet.
+
+**`std::crypto`, 2027-01-02:** at the request of the user, `crypto.shade` is written. The module was empty, so the user chose what it has: encryption, passwords, and signing with a key. Public keys are not a part of it. The [design](../docs/runtime/standard-library/crypto.md) was written first, with 18 tests and `crypto_benchmarks.shade` in Shade, and two tests in C++ for the runtime errors.
+
+- All calculations are functions of the operating system, behind `system_crypto`. The formats of encrypted data and of stored passwords are in C++.
+- Choices of the agent: AES-256-CBC with HMAC-SHA256, because macOS has no AES-GCM in its public headers for C, PBKDF2 with 600,000 rounds, and one error for a wrong key and for changed data.
+- `hex_text` now makes the text for `std::hashing::to_hex` too.
+- All 4471 tests in C++ and 355 in Shade pass in debug and release on the Mac. The code for Windows was never built.
+- Not committed yet.
+
+**Benchmarks for `std::hashing` and `std::math`, 2027-01-02:** at the request of the user, `hashing_benchmarks.shade` and `math_benchmarks.shade` are written. The results are in [performance.md](performance.md). All 355 tests in Shade pass in release, with and without `--debug`. Not committed yet.
+
+**Benchmark for SIMD, 2027-01-02:** at the request of the user, `simd_benchmarks.shade` compares calculations with one number at a time to `simd128` and `simd256`. The results are in [performance.md](performance.md). Checked once that the three versions of each calculation give the same numbers. All 355 tests in Shade pass in release, with and without `--debug`. Not committed yet.

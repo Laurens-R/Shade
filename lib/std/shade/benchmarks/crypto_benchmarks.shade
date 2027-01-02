@@ -1,0 +1,74 @@
+import "$lib/std/benchmark.shade";
+import "../crypto.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module crypto {
+        module crypto_benchmarks {
+            private const u64[4] sizes = { 16, 1024, 65536, 1048576 };
+
+            private func create_bytes(const u64 size) -> owned u8[] {
+                owned u8[] bytes := u8[size];
+
+                for (u64 index = 0; index < size; ++index) {
+                    bytes[index] = u8(index);
+                }
+
+                return bytes;
+            }
+
+            func measure_sizes() {
+                benchmark::start_table("With a key: median time of one call by number of bytes", sizes);
+
+                benchmark::run_sizes("encrypt", sizes, (u64 size) -> benchmark::measurement {
+                    const u8[32] key = create_key();
+                    owned u8[] data <- create_bytes(size);
+
+                    return benchmark::measure("encrypt", () {
+                        owned u8[] encrypted <- encrypt(data, key);
+                        benchmark::keep(lengthof(encrypted));
+                    });
+                });
+
+                benchmark::run_sizes("decrypt", sizes, (u64 size) -> benchmark::measurement {
+                    const u8[32] key = create_key();
+                    owned u8[] data <- create_bytes(size);
+                    owned u8[] encrypted <- encrypt(data, key);
+
+                    return benchmark::measure("decrypt", () {
+                        benchmark::keep(decrypt(encrypted, key).error_code);
+                    });
+                });
+
+                benchmark::run_sizes("sign", sizes, (u64 size) -> benchmark::measurement {
+                    const u8[32] key = create_key();
+                    owned u8[] data <- create_bytes(size);
+
+                    return benchmark::measure("sign", () {
+                        const u8[32] signature = sign(data, key);
+                        benchmark::keep(signature[0]);
+                    });
+                });
+            }
+
+            // Slow on purpose. `encrypt` and `decrypt` with a password take as long as `hash_password`, plus the time above.
+            func measure_others() {
+                benchmark::start_table("Other functions");
+
+                benchmark::run("create_key", () {
+                    const u8[32] key = create_key();
+                    benchmark::keep(key[0]);
+                });
+
+                benchmark::run("hash_password", () {
+                    benchmark::keep(hash_password("a long password"));
+                });
+            }
+        }
+    }
+}
+
+func main() {
+    std::crypto::crypto_benchmarks::measure_sizes();
+    std::crypto::crypto_benchmarks::measure_others();
+}

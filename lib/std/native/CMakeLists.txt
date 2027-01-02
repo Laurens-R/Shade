@@ -9,6 +9,10 @@ add_library(shade_std STATIC
         console_output.cpp
         console_output.hpp
         console_reader.hpp
+        crypto_functions.cpp
+        crypto_functions.hpp
+        data_encryption.cpp
+        data_encryption.hpp
         date_time.hpp
         date_time_text.cpp
         date_time_text.hpp
@@ -27,6 +31,8 @@ add_library(shade_std STATIC
         filesystem_operations.hpp
         hashing_functions.cpp
         hashing_functions.hpp
+        hex_text.cpp
+        hex_text.hpp
         line_reader.cpp
         line_reader.hpp
         local_time.hpp
@@ -36,10 +42,17 @@ add_library(shade_std STATIC
         open_file.hpp
         open_file_list.cpp
         open_file_list.hpp
+        password_hash.cpp
+        password_hash.hpp
         path_text.cpp
         path_text.hpp
+        random_functions.cpp
+        random_functions.hpp
+        secret_memory.cpp
+        secret_memory.hpp
         standard_library.cpp
         standard_library.hpp
+        system_crypto.hpp
         system_errors.cpp
         system_errors.hpp
         test_failure.hpp
@@ -56,12 +69,14 @@ if (APPLE)
             platform/macos/console_reader.cpp
             platform/macos/digest.cpp
             platform/macos/file_time.cpp
-            platform/macos/local_time.cpp)
+            platform/macos/local_time.cpp
+            platform/macos/system_crypto.cpp)
 elseif (WIN32)
     target_sources(shade_std PRIVATE
             platform/windows/console_reader.cpp
             platform/windows/digest.cpp
             platform/windows/file_time.cpp
-            platform/windows/local_time.cpp)
+            platform/windows/local_time.cpp
+            platform/windows/system_crypto.cpp)
     target_link_libraries(shade_std PRIVATE bcrypt)
 endif ()

@@ -19,7 +19,7 @@ std::console::print_line(std::hashing::to_hex(hash));
 | `weak` | `hash_sha1`, `hash_md5` | `u8[20]`, `u8[16]` | It is known how to make other data with the same hash. Only for existing formats and protocols that require them. |
 | `realtime` | `hash_fast` | `u64` | As fast as possible, for finding data in memory, such as in a table. Not for security. |
 
-- **None of them is meant for passwords.** They are fast, so somebody can try very many passwords in a short time.
+- **None of them is meant for passwords.** They are fast, so somebody can try very many passwords in a short time. Use [`hash_password`](crypto.md#passwords).
 - The functions of `secure` and `weak` are standards. They give the same hash on every platform and in every other program.
 - **`hash_fast` only has a meaning while the program runs.** It can give another hash on another platform, or in a program that was built with another version of Shade. Do not store it in a file, or send it to another computer.
 - Different data can have the same `hash_fast`, so always compare the data itself as well. Somebody who chooses the data can do this on purpose.
@@ -75,7 +75,8 @@ The STL only has `std::hash`, and none of the standards above. Every operating s
 
 | Class in `lib/std/native` | Responsibility |
 |---|---|
-| `hashing_functions` | The host functions. It checks `size`, and makes the text of `to_hex`. |
+| `hashing_functions` | The host functions. It checks `size`. |
+| `hex_text` | Makes the text of `to_hex`. |
 | `digest` | Calculates SHA-256, SHA-512, SHA-1 and MD5 of a `std::span` of bytes, as a `std::array`. Each operating system has its own implementation in `platform`. |
 
 - Both systems use an unsigned integer of 32 bits for the number of bytes. `digest` therefore passes larger data in parts.
@@ -87,3 +88,7 @@ The STL only has `std::hash`, and none of the standards above. Every operating s
 `hashing_tests.shade` in `lib/std/shade/tests` tests each function with the examples of its standard (FIPS 180-4 and RFC 1321), no data, data around the size of a block, one million bytes, a text and an array with the same bytes, a part of an array, and characters outside ASCII. For `hash_fast`, it tests that the same data gives the same hash and other data another one, and never an exact value. For numbers, it also tests each type, and how well the lowest bits are spread if only a few bits of the numbers are different.
 
 `tests/standard_library` tests each runtime error with its line, because that would end the other tests in Shade. It also tests that `digest` gives the same hash if the data is passed in parts.
+
+## Benchmarks
+
+`hashing_benchmarks.shade` in [`lib/std/shade/benchmarks`](benchmark.md#benchmarks-of-the-standard-library) measures every function for texts and bytes with several sizes, and `hash_fast` for numbers.

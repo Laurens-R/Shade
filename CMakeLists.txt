@@ -1134,6 +1134,7 @@ target_link_libraries(shade_test_host PRIVATE shade_runtime)
 add_executable(tests tests/lang/namespace_tests.cpp
         tests/standard_library/calendar_tests.cpp
         tests/standard_library/console_tests.cpp
+        tests/standard_library/crypto_tests.cpp
         tests/standard_library/date_time_text_tests.cpp
         tests/standard_library/file_tests.cpp
         tests/standard_library/filesystem_tests.cpp

@@ -80,3 +80,7 @@ The last digits of a result can differ between macOS and Windows, because each C
 ## Tests
 
 `tests/standard_library` compares each host function with `<cmath>` in both types, and tests that an `f64` keeps all its digits, `pow` for each exponent up to 64 and for the largest `u32`, and the values without a result.
+
+## Benchmarks
+
+`math_benchmarks.shade` in [`lib/std/shade/benchmarks`](benchmark.md#benchmarks-of-the-standard-library) measures each host function with `f32` and `f64`, and the functions in Shade with `i32` or `f32`.

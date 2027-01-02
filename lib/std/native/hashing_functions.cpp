@@ -10,7 +10,6 @@
 #include <functional>
 #include <span>
 #include <stdexcept>
-#include <string>
 #include <string_view>
 
 #include <runtime/array.hpp>
@@ -18,6 +17,7 @@
 #include <runtime/runtime_string.hpp>
 
 #include "digest.hpp"
+#include "hex_text.hpp"
 
 namespace shade {
     namespace {
@@ -48,17 +48,7 @@ namespace shade {
         }
 
         runtime_string to_hex(runtime &runtime, const array<const uint8_t> data) {
-            constexpr std::string_view digits = "0123456789abcdef";
-            const auto bytes = get_bytes(data);
-            std::string text;
-            text.reserve(bytes.size() * 2);
-
-            for (const auto byte : bytes) {
-                text += digits[byte >> 4];
-                text += digits[byte & 0xF];
-            }
-
-            return runtime.create_string(text);
+            return runtime.create_string(hex_text::get(get_bytes(data)));
         }
 
         /// The three overloads of one function in Shade.

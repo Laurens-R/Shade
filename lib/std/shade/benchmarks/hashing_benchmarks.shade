@@ -1,0 +1,124 @@
+import "$lib/std/benchmark.shade";
+import "../hashing.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module hashing {
+        module hashing_benchmarks {
+            private const u64[5] sizes = { 16, 64, 1024, 65536, 1048576 };
+
+            private func create_bytes(const u64 size) -> owned u8[] {
+                owned u8[] bytes := u8[size];
+
+                for (u64 index = 0; index < size; ++index) {
+                    bytes[index] = u8(index);
+                }
+
+                return bytes;
+            }
+
+            // `size` is a power of two.
+            private func create_text(const u64 size) -> string {
+                string text = "a";
+
+                while (lengthof(text) < size) {
+                    text = text + text;
+                }
+
+                return text;
+            }
+
+            // Calling `code` is a part of the result.
+            private func run_bytes(string name, ref func(const u8[]) code) {
+                benchmark::run_sizes(name, sizes, (u64 size) -> benchmark::measurement {
+                    owned u8[] data <- create_bytes(size);
+
+                    return benchmark::measure(name, () {
+                        code(data);
+                    });
+                });
+            }
+
+            func measure_sizes() {
+                benchmark::start_table("Texts and bytes: median time of one call by number of bytes", sizes);
+
+                run_bytes("realtime::hash_fast", (const u8[] data) {
+                    benchmark::keep(realtime::hash_fast(data));
+                });
+
+                benchmark::run_sizes("realtime::hash_fast, text", sizes, (u64 size) -> benchmark::measurement {
+                    const string text = create_text(size);
+
+                    return benchmark::measure("realtime::hash_fast, text", () {
+                        benchmark::keep(realtime::hash_fast(text));
+                    });
+                });
+
+                run_bytes("secure::hash_sha256", (const u8[] data) {
+                    const u8[32] hash = secure::hash_sha256(data);
+                    benchmark::keep(hash[0]);
+                });
+
+                run_bytes("secure::hash_sha512", (const u8[] data) {
+                    const u8[64] hash = secure::hash_sha512(data);
+                    benchmark::keep(hash[0]);
+                });
+
+                run_bytes("weak::hash_sha1", (const u8[] data) {
+                    const u8[20] hash = weak::hash_sha1(data);
+                    benchmark::keep(hash[0]);
+                });
+
+                run_bytes("weak::hash_md5", (const u8[] data) {
+                    const u8[16] hash = weak::hash_md5(data);
+                    benchmark::keep(hash[0]);
+                });
+
+                run_bytes("to_hex", (const u8[] data) {
+                    benchmark::keep(to_hex(data));
+                });
+            }
+
+            // These are calculated in Shade, and are too fast to measure one by one.
+            func measure_numbers() {
+                benchmark::start_table("Numbers, with realtime::hash_fast");
+
+                // the part of every other result that is not the hash
+                benchmark::run("only the loop", () {
+                    for (u64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(number);
+                    }
+                }, 1000);
+
+                benchmark::run("u64", () {
+                    for (u64 number = 0; number < 1000; ++number) {
+                        benchmark::keep(realtime::hash_fast(number));
+                    }
+                }, 1000);
+
+                benchmark::run("i32", () {
+                    for (i32 number = 0; number < 1000; ++number) {
+                        benchmark::keep(realtime::hash_fast(number));
+                    }
+                }, 1000);
+
+                benchmark::run("f64", () {
+                    for (f64 number = 0.0; number < 1000.0; number += 1.0) {
+                        benchmark::keep(realtime::hash_fast(number));
+                    }
+                }, 1000);
+
+                benchmark::run("f32", () {
+                    for (f32 number = 0.0; number < 1000.0; number += 1.0) {
+                        benchmark::keep(realtime::hash_fast(number));
+                    }
+                }, 1000);
+            }
+        }
+    }
+}
+
+func main() {
+    std::hashing::hashing_benchmarks::measure_sizes();
+    std::hashing::hashing_benchmarks::measure_numbers();
+}

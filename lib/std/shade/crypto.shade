@@ -1,5 +1,102 @@
+import "$lib/std/result.shade";
+
 module std {
     module crypto {
-        
+        module errors {
+            // The key or password is wrong, or the data was changed. It is not possible to see which one.
+            const u32 cannot_decrypt = 6000;
+        }
+
+        // A new key that nobody can guess, for `encrypt` and `sign`.
+        @external_host
+        func create_key() -> u8[32];
+
+        /*
+            Encryption. Changed data and a wrong key are always found. A password is slow on purpose, so use a key if no person has to remember it.
+        */
+
+        @external_host
+        func encrypt(string text, const u8[32] key) -> owned u8[];
+
+        @external_host
+        func encrypt(const u8[] data, const u8[32] key) -> owned u8[];
+
+        @external_host
+        func encrypt(string text, string password) -> owned u8[];
+
+        @external_host
+        func encrypt(const u8[] data, string password) -> owned u8[];
+
+        @external_host
+        private func decrypt_bytes(const u8[] data, const u8[32] key, ref u32 error_code, ref string error_text) -> owned u8[];
+
+        @external_host
+        private func decrypt_bytes(const u8[] data, string password, ref u32 error_code, ref string error_text) -> owned u8[];
+
+        @external_host
+        private func decrypt_string(const u8[] data, const u8[32] key, ref u32 error_code, ref string error_text) -> string;
+
+        @external_host
+        private func decrypt_string(const u8[] data, string password, ref u32 error_code, ref string error_text) -> string;
+
+        func decrypt(const u8[] data, const u8[32] key) -> result<owned u8[]> {
+            result<owned u8[]> decrypted;
+            decrypted.value <- decrypt_bytes(data, key, decrypted.error_code, decrypted.error_text);
+
+            return decrypted;
+        }
+
+        func decrypt(const u8[] data, string password) -> result<owned u8[]> {
+            result<owned u8[]> decrypted;
+            decrypted.value <- decrypt_bytes(data, password, decrypted.error_code, decrypted.error_text);
+
+            return decrypted;
+        }
+
+        // For a text that was encrypted.
+        func decrypt_text(const u8[] data, const u8[32] key) -> result<string> {
+            result<string> decrypted;
+            decrypted.value = decrypt_string(data, key, decrypted.error_code, decrypted.error_text);
+
+            return decrypted;
+        }
+
+        func decrypt_text(const u8[] data, string password) -> result<string> {
+            result<string> decrypted;
+            decrypted.value = decrypt_string(data, password, decrypted.error_code, decrypted.error_text);
+
+            return decrypted;
+        }
+
+        /*
+            Passwords of users. Both functions are slow on purpose, about a tenth of a second.
+        */
+
+        // A text to store instead of the password. Other for each call, so compare it with `verify_password`.
+        @external_host
+        func hash_password(string password) -> string;
+
+        @external_host
+        func verify_password(string password, string stored) -> bool;
+
+        /*
+            Signing with HMAC-SHA256. It shows that data comes from somebody with the same key, but does not hide it.
+        */
+
+        @external_host
+        func sign(string text, const u8[] key) -> u8[32];
+
+        @external_host
+        func sign(const u8[] data, const u8[] key) -> u8[32];
+
+        @external_host
+        func verify(string text, const u8[32] signature, const u8[] key) -> bool;
+
+        @external_host
+        func verify(const u8[] data, const u8[32] signature, const u8[] key) -> bool;
+
+        // Takes the same time wherever the first difference is, so that nobody can find a secret value by measuring.
+        @external_host
+        func equals(const u8[] a, const u8[] b) -> bool;
     }
 }

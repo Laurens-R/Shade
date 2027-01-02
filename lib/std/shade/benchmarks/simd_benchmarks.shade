@@ -1,0 +1,352 @@
+import "$lib/std/benchmark.shade";
+import "$lib/std/math.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    // Compares a calculation with one number at a time to the same one with SIMD. Every calculation is written as in a normal program: a loop over arrays of numbers.
+    module simd_benchmarks {
+        // A multiple of the elements of every SIMD type. Everything fits in the fastest cache.
+        private const u64 count = 1024;
+
+        // The columns. The first one is a loop without SIMD, and the others are `simd128` and `simd256`.
+        private const u64[3] elements_of_1_byte = { 1, 16, 32 };
+        private const u64[3] elements_of_4_bytes = { 1, 4, 8 };
+        private const u64[3] elements_of_8_bytes = { 1, 2, 4 };
+        private const u64[2] elements_with_simd = { 4, 8 };
+
+        // Whole numbers from 1 to 100, in an order that the processor cannot predict. Another `start` gives other numbers.
+        private func create_numbers<T>(const u64 start) -> owned T[] {
+            owned T[] numbers := T[count];
+
+            for (u64 index = 0; index < count; ++index) {
+                const u64 bits = (start + index + 1) * 0x9E3779B97F4A7C15;
+                numbers[index] = T((bits >> 40) % 100 + 1);
+            }
+
+            return numbers;
+        }
+
+        private func measure<T>(string name, ref func(const T[], const T[], T[]) code) -> benchmark::measurement {
+            owned T[] a <- create_numbers<T>(0);
+            owned T[] b <- create_numbers<T>(5000);
+            owned T[] results := T[count];
+
+            return benchmark::measure(name, () {
+                code(a, b, results);
+                benchmark::keep(results[0]);
+            });
+        }
+
+        // `columns` belongs to the type of the elements.
+        private func run<T>(string name, const u64[3] columns, ref func(const T[], const T[], T[]) regular, ref func(const T[], const T[], T[]) with_128_bits, ref func(const T[], const T[], T[]) with_256_bits) {
+            benchmark::run_sizes(name, columns, (u64 elements) -> benchmark::measurement {
+                if (elements == 1) {
+                    return measure<T>(name, regular);
+                }
+
+                return elements == columns[1] ? measure<T>(name, with_128_bits) : measure<T>(name, with_256_bits);
+            });
+        }
+
+        /*
+            The calculations. Each one exists for a single number of type `T`, and for a SIMD type `TSimd` with elements of type `T`.
+        */
+
+        // Only loading and storing, which is a part of every other result except those of `sum` and `contains`.
+        private func copy<T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; ++index) {
+                results[index] = a[index];
+            }
+        }
+
+        private func copy_simd<TSimd, T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; index += lengthof(TSimd())) {
+                simd_store(results, index, simd_load<TSimd>(a, index));
+            }
+        }
+
+        private func add<T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; ++index) {
+                results[index] = a[index] + b[index];
+            }
+        }
+
+        private func add_simd<TSimd, T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; index += lengthof(TSimd())) {
+                simd_store(results, index, simd_load<TSimd>(a, index) + simd_load<TSimd>(b, index));
+            }
+        }
+
+        private func multiply<T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; ++index) {
+                results[index] = a[index] * b[index];
+            }
+        }
+
+        private func multiply_simd<TSimd, T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; index += lengthof(TSimd())) {
+                simd_store(results, index, simd_load<TSimd>(a, index) * simd_load<TSimd>(b, index));
+            }
+        }
+
+        private func multiply_and_add<T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; ++index) {
+                results[index] = a[index] * 0.5 + b[index];
+            }
+        }
+
+        private func multiply_and_add_simd<TSimd, T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; index += lengthof(TSimd())) {
+                simd_store(results, index, simd_load<TSimd>(a, index) * 0.5 + simd_load<TSimd>(b, index));
+            }
+        }
+
+        private func divide<T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; ++index) {
+                results[index] = a[index] / b[index];
+            }
+        }
+
+        private func divide_simd<TSimd, T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; index += lengthof(TSimd())) {
+                simd_store(results, index, simd_load<TSimd>(a, index) / simd_load<TSimd>(b, index));
+            }
+        }
+
+        // More calculating for each number that is loaded and stored.
+        private func polynomial<T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; ++index) {
+                const T number = a[index];
+                results[index] = (((number * 0.1 + 0.2) * number + 0.3) * number + 0.4) * number + 0.5;
+            }
+        }
+
+        private func polynomial_simd<TSimd, T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; index += lengthof(TSimd())) {
+                const TSimd numbers = simd_load<TSimd>(a, index);
+                simd_store(results, index, (((numbers * 0.1 + 0.2) * numbers + 0.3) * numbers + 0.4) * numbers + 0.5);
+            }
+        }
+
+        private func smallest<T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; ++index) {
+                results[index] = math::min(a[index], b[index]);
+            }
+        }
+
+        private func smallest_simd<TSimd, T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; index += lengthof(TSimd())) {
+                simd_store(results, index, simd_min(simd_load<TSimd>(a, index), simd_load<TSimd>(b, index)));
+            }
+        }
+
+        private func distance<T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; ++index) {
+                results[index] = math::abs(a[index] - b[index]);
+            }
+        }
+
+        private func distance_simd<TSimd, T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; index += lengthof(TSimd())) {
+                simd_store(results, index, simd_abs(simd_load<TSimd>(a, index) - simd_load<TSimd>(b, index)));
+            }
+        }
+
+        // A single number needs the host for this one and the next.
+        private func square_root<T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; ++index) {
+                results[index] = math::sqrt(a[index]);
+            }
+        }
+
+        private func square_root_simd<TSimd, T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; index += lengthof(TSimd())) {
+                simd_store(results, index, simd_sqrt(simd_load<TSimd>(a, index)));
+            }
+        }
+
+        private func round_down<T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; ++index) {
+                results[index] = math::floor(a[index]);
+            }
+        }
+
+        private func round_down_simd<TSimd, T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; index += lengthof(TSimd())) {
+                simd_store(results, index, simd_floor(simd_load<TSimd>(a, index)));
+            }
+        }
+
+        // A condition of which the processor cannot predict the result.
+        private func choose<T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; ++index) {
+                results[index] = a[index] < b[index] ? b[index] - a[index] : a[index];
+            }
+        }
+
+        private func choose_simd<TSimd, T>(const T[] a, const T[] b, T[] results) {
+            for (u64 index = 0; index < count; index += lengthof(TSimd())) {
+                const TSimd left = simd_load<TSimd>(a, index);
+                const TSimd right = simd_load<TSimd>(b, index);
+                simd_store(results, index, simd_select(left < right, right - left, left));
+            }
+        }
+
+        private func sum<T>(const T[] a, const T[] b, T[] results) {
+            T total = 0;
+
+            for (u64 index = 0; index < count; ++index) {
+                total += a[index];
+            }
+
+            results[0] = total;
+        }
+
+        private func sum_simd<TSimd, T>(const T[] a, const T[] b, T[] results) {
+            TSimd totals;
+
+            for (u64 index = 0; index < count; index += lengthof(TSimd())) {
+                totals += simd_load<TSimd>(a, index);
+            }
+
+            results[0] = simd_sum(totals);
+        }
+
+        // Looks for a number that is not there, so it reads everything.
+        private func contains<T>(const T[] a, const T[] b, T[] results) {
+            results[0] = 0;
+
+            for (u64 index = 0; index < count; ++index) {
+                if (a[index] == 0) {
+                    results[0] = 1;
+                    return;
+                }
+            }
+        }
+
+        private func contains_simd<TSimd, T>(const T[] a, const T[] b, T[] results) {
+            results[0] = 0;
+
+            for (u64 index = 0; index < count; index += lengthof(TSimd())) {
+                if (simd_any(simd_load<TSimd>(a, index) == 0)) {
+                    results[0] = 1;
+                    return;
+                }
+            }
+        }
+
+        /*
+            Arrays of SIMD values, which need no loading and storing of separate numbers.
+        */
+
+        private func create_values<TSimd>(const u64 start) -> owned TSimd[] {
+            owned f32[] numbers <- create_numbers<f32>(start);
+            owned TSimd[] values := TSimd[count / lengthof(TSimd())];
+
+            for (u64 index = 0; index < lengthof(values); ++index) {
+                values[index] = simd_load<TSimd>(numbers, index * lengthof(TSimd()));
+            }
+
+            return values;
+        }
+
+        private func measure_values<TSimd>(string name, ref func(const TSimd[], const TSimd[], TSimd[]) code) -> benchmark::measurement {
+            owned TSimd[] a <- create_values<TSimd>(0);
+            owned TSimd[] b <- create_values<TSimd>(5000);
+            owned TSimd[] results := TSimd[lengthof(a)];
+
+            return benchmark::measure(name, () {
+                code(a, b, results);
+                benchmark::keep(results[0][0]);
+            });
+        }
+
+        private func multiply_and_add_in_loop<TSimd>(const TSimd[] a, const TSimd[] b, TSimd[] results) {
+            for (u64 index = 0; index < lengthof(results); ++index) {
+                results[index] = a[index] * 0.5 + b[index];
+            }
+        }
+
+        private func multiply_and_add_in_statement<TSimd>(const TSimd[] a, const TSimd[] b, TSimd[] results) {
+            results = a * 0.5 + b;
+        }
+
+        func measure_f32() {
+            benchmark::start_table("f32: median time for 1024 numbers, by how many are calculated at the same time", elements_of_4_bytes);
+
+            run<f32>("copy", elements_of_4_bytes, copy<f32>, copy_simd<simd128<f32>, f32>, copy_simd<simd256<f32>, f32>);
+            run<f32>("a + b", elements_of_4_bytes, add<f32>, add_simd<simd128<f32>, f32>, add_simd<simd256<f32>, f32>);
+            run<f32>("a * b", elements_of_4_bytes, multiply<f32>, multiply_simd<simd128<f32>, f32>, multiply_simd<simd256<f32>, f32>);
+            run<f32>("a * 0.5 + b", elements_of_4_bytes, multiply_and_add<f32>, multiply_and_add_simd<simd128<f32>, f32>, multiply_and_add_simd<simd256<f32>, f32>);
+            run<f32>("a / b", elements_of_4_bytes, divide<f32>, divide_simd<simd128<f32>, f32>, divide_simd<simd256<f32>, f32>);
+            run<f32>("polynomial of degree 4", elements_of_4_bytes, polynomial<f32>, polynomial_simd<simd128<f32>, f32>, polynomial_simd<simd256<f32>, f32>);
+            run<f32>("min(a, b)", elements_of_4_bytes, smallest<f32>, smallest_simd<simd128<f32>, f32>, smallest_simd<simd256<f32>, f32>);
+            run<f32>("abs(a - b)", elements_of_4_bytes, distance<f32>, distance_simd<simd128<f32>, f32>, distance_simd<simd256<f32>, f32>);
+            run<f32>("sqrt(a)", elements_of_4_bytes, square_root<f32>, square_root_simd<simd128<f32>, f32>, square_root_simd<simd256<f32>, f32>);
+            run<f32>("floor(a)", elements_of_4_bytes, round_down<f32>, round_down_simd<simd128<f32>, f32>, round_down_simd<simd256<f32>, f32>);
+            run<f32>("a < b ? b - a : a", elements_of_4_bytes, choose<f32>, choose_simd<simd128<f32>, f32>, choose_simd<simd256<f32>, f32>);
+            run<f32>("sum", elements_of_4_bytes, sum<f32>, sum_simd<simd128<f32>, f32>, sum_simd<simd256<f32>, f32>);
+            run<f32>("contains", elements_of_4_bytes, contains<f32>, contains_simd<simd128<f32>, f32>, contains_simd<simd256<f32>, f32>);
+        }
+
+        func measure_f64() {
+            benchmark::start_table("f64: median time for 1024 numbers, by how many are calculated at the same time", elements_of_8_bytes);
+
+            run<f64>("copy", elements_of_8_bytes, copy<f64>, copy_simd<simd128<f64>, f64>, copy_simd<simd256<f64>, f64>);
+            run<f64>("a + b", elements_of_8_bytes, add<f64>, add_simd<simd128<f64>, f64>, add_simd<simd256<f64>, f64>);
+            run<f64>("a * b", elements_of_8_bytes, multiply<f64>, multiply_simd<simd128<f64>, f64>, multiply_simd<simd256<f64>, f64>);
+            run<f64>("a * 0.5 + b", elements_of_8_bytes, multiply_and_add<f64>, multiply_and_add_simd<simd128<f64>, f64>, multiply_and_add_simd<simd256<f64>, f64>);
+            run<f64>("a / b", elements_of_8_bytes, divide<f64>, divide_simd<simd128<f64>, f64>, divide_simd<simd256<f64>, f64>);
+            run<f64>("polynomial of degree 4", elements_of_8_bytes, polynomial<f64>, polynomial_simd<simd128<f64>, f64>, polynomial_simd<simd256<f64>, f64>);
+            run<f64>("min(a, b)", elements_of_8_bytes, smallest<f64>, smallest_simd<simd128<f64>, f64>, smallest_simd<simd256<f64>, f64>);
+            run<f64>("abs(a - b)", elements_of_8_bytes, distance<f64>, distance_simd<simd128<f64>, f64>, distance_simd<simd256<f64>, f64>);
+            run<f64>("sqrt(a)", elements_of_8_bytes, square_root<f64>, square_root_simd<simd128<f64>, f64>, square_root_simd<simd256<f64>, f64>);
+            run<f64>("floor(a)", elements_of_8_bytes, round_down<f64>, round_down_simd<simd128<f64>, f64>, round_down_simd<simd256<f64>, f64>);
+            run<f64>("a < b ? b - a : a", elements_of_8_bytes, choose<f64>, choose_simd<simd128<f64>, f64>, choose_simd<simd256<f64>, f64>);
+            run<f64>("sum", elements_of_8_bytes, sum<f64>, sum_simd<simd128<f64>, f64>, sum_simd<simd256<f64>, f64>);
+            run<f64>("contains", elements_of_8_bytes, contains<f64>, contains_simd<simd128<f64>, f64>, contains_simd<simd256<f64>, f64>);
+        }
+
+        func measure_i32() {
+            benchmark::start_table("i32: median time for 1024 numbers, by how many are calculated at the same time", elements_of_4_bytes);
+
+            run<i32>("copy", elements_of_4_bytes, copy<i32>, copy_simd<simd128<i32>, i32>, copy_simd<simd256<i32>, i32>);
+            run<i32>("a + b", elements_of_4_bytes, add<i32>, add_simd<simd128<i32>, i32>, add_simd<simd256<i32>, i32>);
+            run<i32>("a * b", elements_of_4_bytes, multiply<i32>, multiply_simd<simd128<i32>, i32>, multiply_simd<simd256<i32>, i32>);
+            run<i32>("min(a, b)", elements_of_4_bytes, smallest<i32>, smallest_simd<simd128<i32>, i32>, smallest_simd<simd256<i32>, i32>);
+            run<i32>("a < b ? b - a : a", elements_of_4_bytes, choose<i32>, choose_simd<simd128<i32>, i32>, choose_simd<simd256<i32>, i32>);
+            run<i32>("sum", elements_of_4_bytes, sum<i32>, sum_simd<simd128<i32>, i32>, sum_simd<simd256<i32>, i32>);
+            run<i32>("contains", elements_of_4_bytes, contains<i32>, contains_simd<simd128<i32>, i32>, contains_simd<simd256<i32>, i32>);
+        }
+
+        func measure_u8() {
+            benchmark::start_table("u8: median time for 1024 numbers, by how many are calculated at the same time", elements_of_1_byte);
+
+            run<u8>("copy", elements_of_1_byte, copy<u8>, copy_simd<simd128<u8>, u8>, copy_simd<simd256<u8>, u8>);
+            run<u8>("a + b", elements_of_1_byte, add<u8>, add_simd<simd128<u8>, u8>, add_simd<simd256<u8>, u8>);
+            run<u8>("min(a, b)", elements_of_1_byte, smallest<u8>, smallest_simd<simd128<u8>, u8>, smallest_simd<simd256<u8>, u8>);
+            run<u8>("a < b ? b - a : a", elements_of_1_byte, choose<u8>, choose_simd<simd128<u8>, u8>, choose_simd<simd256<u8>, u8>);
+            run<u8>("contains", elements_of_1_byte, contains<u8>, contains_simd<simd128<u8>, u8>, contains_simd<simd256<u8>, u8>);
+        }
+
+        func measure_arrays_of_values() {
+            benchmark::start_table("Arrays of SIMD values with 1024 f32: median time for a * 0.5 + b, by elements of a value", elements_with_simd);
+
+            benchmark::run_sizes("a loop", elements_with_simd, (u64 elements) -> benchmark::measurement {
+                return elements == 4 ? measure_values<simd128<f32>>("a loop", multiply_and_add_in_loop<simd128<f32>>) : measure_values<simd256<f32>>("a loop", multiply_and_add_in_loop<simd256<f32>>);
+            });
+
+            benchmark::run_sizes("one statement", elements_with_simd, (u64 elements) -> benchmark::measurement {
+                return elements == 4 ? measure_values<simd128<f32>>("one statement", multiply_and_add_in_statement<simd128<f32>>) : measure_values<simd256<f32>>("one statement", multiply_and_add_in_statement<simd256<f32>>);
+            });
+        }
+    }
+}
+
+func main() {
+    std::simd_benchmarks::measure_f32();
+    std::simd_benchmarks::measure_f64();
+    std::simd_benchmarks::measure_i32();
+    std::simd_benchmarks::measure_u8();
+    std::simd_benchmarks::measure_arrays_of_values();
+}

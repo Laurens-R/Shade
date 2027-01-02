@@ -125,6 +125,8 @@ cmake-build-release/shade lib/std/shade/benchmarks/set_benchmarks.shade
 - It uses every result completely. A result with several numbers, such as a vector, is stored in an array, because `keep` with only one of its numbers would let the optimizer leave out the others.
 - It starts everything in `main`. A run of the tests in a folder does not call that, so it does not start the benchmarks.
 
+`simd_benchmarks.shade` belongs to no library. It compares calculations with one number at a time to the same ones with [`simd128` and `simd256`](../../language/types/simd.md), for `f32`, `f64`, `i32` and `u8`, and a loop over an array of SIMD values to one statement for the complete array.
+
 ## Tests
 
 `benchmark_tests.shade` in `lib/std/shade/tests` tests the number of runs, code of which the smallest possible time is known, dividing by `operations`, the order of the fastest, median and slowest sample, `keep` with each kind of value, and the text of the header and the rows, also with sizes. It never expects that something is fast, because that depends on the computer.

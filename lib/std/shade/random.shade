@@ -1,20 +1,91 @@
+import "$lib/std/hashing.shade";
+
 module std {
     module random {
+        // From the operating system. Nobody can predict it.
+        @external_host
+        private func get_system_number() -> u64;
+
+        // Whether the remainder of a division by `largest + 1` has the same chance as every other one. Not in the last part of all numbers, which is incomplete.
+        @macro
+        private func is_fair(const u64 number, const u64 largest) -> bool {
+            return number - number % (largest + 1) <= 0xFFFFFFFFFFFFFFFF - largest;
+        }
+
+        // Uses 53 bits of the number, which is what fits in an f64. As an f64, the distance always fits.
+        @macro
+        private func create_between(const f32 from, const f32 to, const u64 number) -> f32 {
+            const f64 part = f64(number >> 11) / 9007199254740992.0;
+
+            return f32(f64(from) + (f64(to) - f64(from)) * part);
+        }
+
         /*
             The secure submodule contains random number generators which are secure in nature. They
-            may be slower on average.
+            may be slower on average. With a seed, whoever knows the seed also knows the number.
         */
         module secure {
+            // `attempt` gives other numbers for the same seed.
+            private func create_number(const i64 seed, const u64 attempt) -> u64 {
+                if (seed == 0) {
+                    return get_system_number();
+                }
+
+                u8[16] bytes;
+
+                for (u64 index = 0; index < 8; ++index) {
+                    bytes[index] = u8(u64(seed) >> (index * 8));
+                    bytes[index + 8] = u8(attempt >> (index * 8));
+                }
+
+                const u8[32] hash = std::hashing::secure::hash_sha256(bytes);
+                u64 number = 0;
+
+                for (u64 index = 0; index < 8; ++index) {
+                    number = number << 8 | u64(hash[index]);
+                }
+
+                return number;
+            }
+
+            // From 0 to `largest`.
+            private func create_distance(const u64 largest, const i64 seed) -> u64 {
+                if (largest == 0xFFFFFFFFFFFFFFFF) {
+                    return create_number(seed, 0);
+                }
+
+                u64 attempt = 0;
+                u64 number = create_number(seed, attempt);
+
+                while (!is_fair(number, largest)) {
+                    attempt++;
+                    number = create_number(seed, attempt);
+                }
+
+                return number % (largest + 1);
+            }
+
             func rnd(i64 seed = 0) -> i64 {
-                return 0;
+                return i64(create_number(seed, 0));
             }
 
             func rnd(i64 from, i64 to, i64 seed = 0) -> i64 {
-                return 0;
+                const i64 lowest = from < to ? from : to;
+                const i64 highest = from < to ? to : from;
+
+                // as a u64, because the distance can be too large for an i64
+                return i64(u64(lowest) + create_distance(u64(highest) - u64(lowest), seed));
+            }
+
+            func rnd(u64 from, u64 to, i64 seed = 0) -> u64 {
+                const u64 lowest = from < to ? from : to;
+                const u64 highest = from < to ? to : from;
+
+                return lowest + create_distance(highest - lowest, seed);
             }
 
             func rnd(f32 from, f32 to, i64 seed = 0) -> f32 {
-                return 0.0;
+                return create_between(from, to, create_number(seed, 0));
             }
         }
 
@@ -23,16 +94,60 @@ module std {
             rather in fast realtime applications such as games. Their use is usually more for creative intent.
         */
         module fast {
+            // SplitMix64: `state` gets this much further for each number.
+            private const u64 step = 0x9E3779B97F4A7C15;
+            private u64 state = get_system_number();
+
+            // `attempt` gives other numbers for the same seed.
+            @macro
+            private func create_number(const i64 seed, const u64 attempt) -> u64 {
+                if (seed != 0) {
+                    return std::hashing::realtime::hash_fast(u64(seed) + (attempt + 1) * step);
+                }
+
+                state += step;
+
+                return std::hashing::realtime::hash_fast(state);
+            }
+
+            // From 0 to `largest`.
+            private func create_distance(const u64 largest, const i64 seed) -> u64 {
+                if (largest == 0xFFFFFFFFFFFFFFFF) {
+                    return create_number(seed, 0);
+                }
+
+                u64 attempt = 0;
+                u64 number = create_number(seed, attempt);
+
+                while (!is_fair(number, largest)) {
+                    attempt++;
+                    number = create_number(seed, attempt);
+                }
+
+                return number % (largest + 1);
+            }
+
             func rnd(i64 seed = 0) -> i64 {
-                return 0;
+                return i64(create_number(seed, 0));
             }
 
             func rnd(i64 from, i64 to, i64 seed = 0) -> i64 {
-                return 0;
+                const i64 lowest = from < to ? from : to;
+                const i64 highest = from < to ? to : from;
+
+                // as a u64, because the distance can be too large for an i64
+                return i64(u64(lowest) + create_distance(u64(highest) - u64(lowest), seed));
+            }
+
+            func rnd(u64 from, u64 to, i64 seed = 0) -> u64 {
+                const u64 lowest = from < to ? from : to;
+                const u64 highest = from < to ? to : from;
+
+                return lowest + create_distance(highest - lowest, seed);
             }
 
             func rnd(f32 from, f32 to, i64 seed = 0) -> f32 {
-                return 0.0;
+                return create_between(from, to, create_number(seed, 0));
             }
         }
     }

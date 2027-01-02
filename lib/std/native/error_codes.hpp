@@ -41,6 +41,10 @@ namespace shade::error_codes {
         inline constexpr uint32_t out_of_range = 4002;
         inline constexpr uint32_t skipped_time = 4003;
     } // time
+
+    namespace crypto {
+        inline constexpr uint32_t cannot_decrypt = 6000;
+    } // crypto
 } // shade::error_codes
 
 #endif //SHADE_ERROR_CODES_HPP

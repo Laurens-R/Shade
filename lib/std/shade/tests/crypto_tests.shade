@@ -1,0 +1,297 @@
+import "$lib/std/hashing.shade";
+import "$lib/std/testing.shade";
+import "../crypto.shade";
+
+module std {
+    module crypto {
+        // A null and an empty key for `sign` are not tested here, because these are runtime errors, which would end the other tests.
+        // Each use of a password takes about a tenth of a second, so there are only a few.
+        module crypto_tests {
+            private func read_digit(char digit) -> u8 {
+                return digit <= '9' ? u8(u32(digit) - u32('0')) : u8(u32(digit) - u32('a') + 10);
+            }
+
+            private func read_hex(string text) -> owned u8[] {
+                owned u8[] bytes := u8[lengthof(text) / 2];
+
+                for (u64 index = 0; index < lengthof(bytes); ++index) {
+                    bytes[index] = read_digit(text[index * 2]) * 16 + read_digit(text[index * 2 + 1]);
+                }
+
+                return bytes;
+            }
+
+            // The numbers from `first`.
+            private func create_bytes(u64 size, u64 first = 0) -> owned u8[] {
+                owned u8[] bytes := u8[size];
+
+                for (u64 index = 0; index < size; ++index) {
+                    bytes[index] = u8(index + first);
+                }
+
+                return bytes;
+            }
+
+            private func create_repeated(u64 size, u8 value) -> owned u8[] {
+                owned u8[] bytes := u8[size];
+
+                for (u64 index = 0; index < size; ++index) {
+                    bytes[index] = value;
+                }
+
+                return bytes;
+            }
+
+            private func get_known_key() -> u8[32] {
+                u8[32] key;
+                key = create_bytes(32);
+
+                return key;
+            }
+
+            /*
+                Encryption
+            */
+
+            @test
+            func encrypt_and_decrypt_every_small_size() {
+                const u8[32] key = create_key();
+
+                for (u64 size = 0; size <= 50; ++size) {
+                    owned u8[] data <- create_bytes(size);
+                    owned u8[] encrypted <- encrypt(data, key);
+                    // the format, the first block, at least one byte of padding, and the HMAC
+                    test::expect_equal(lengthof(encrypted), 1 + 16 + (size / 16 + 1) * 16 + 32);
+                    result<owned u8[]> decrypted = decrypt(encrypted, key);
+                    test::expect(decrypted.is_ok());
+                    test::expect_equal(std::hashing::to_hex(decrypted.value), std::hashing::to_hex(data));
+                }
+            }
+
+            @test
+            func encrypt_large_data() {
+                const u8[32] key = create_key();
+                owned u8[] data <- create_bytes(1000000);
+                owned u8[] encrypted <- encrypt(data, key);
+                result<owned u8[]> decrypted = decrypt(encrypted, key);
+                test::expect(decrypted.is_ok());
+                test::expect(equals(decrypted.value, data));
+            }
+
+            @test
+            func encrypt_a_text() {
+                const u8[32] key = create_key();
+                owned u8[] encrypted <- encrypt("h\u{E9}llo \u{1F600}", key);
+                result<string> text = decrypt_text(encrypted, key);
+                test::expect_equal(text.error_code, 0);
+                test::expect(text.error_text == null);
+                test::expect_equal(text.value, "h\u{E9}llo \u{1F600}");
+                // an empty text is not null
+                encrypted <- encrypt("", key);
+                test::expect_equal(decrypt_text(encrypted, key).value, "");
+            }
+
+            @test
+            func encrypt_with_a_password() {
+                owned u8[] encrypted <- encrypt("secret", "password");
+                test::expect_equal(lengthof(encrypted), 1 + 16 + 16 + 16 + 32);
+                test::expect_equal(decrypt_text(encrypted, "password").value, "secret");
+                test::expect_equal(decrypt_text(encrypted, "Password").error_code, errors::cannot_decrypt);
+
+                owned u8[] data <- create_bytes(20);
+                encrypted <- encrypt(data, "");
+                test::expect(equals(decrypt(encrypted, "").value, data));
+            }
+
+            @test
+            func same_data_is_encrypted_differently() {
+                const u8[32] key = create_key();
+                owned u8[] first <- encrypt("secret", key);
+                owned u8[] second <- encrypt("secret", key);
+                test::expect_equal(lengthof(first), lengthof(second));
+                test::expect(!equals(first, second));
+            }
+
+            @test
+            func wrong_key() {
+                u8[32] key = create_key();
+                owned u8[] encrypted <- encrypt("secret", key);
+                key[31] ^= 1;
+                result<string> text = decrypt_text(encrypted, key);
+                test::expect(!text.is_ok());
+                test::expect_equal(text.error_code, errors::cannot_decrypt);
+                test::expect_equal(text.error_text, "The data cannot be decrypted. The key or password is wrong, or the data has been changed.");
+                test::expect(text.value == null);
+
+                result<owned u8[]> bytes = decrypt(encrypted, key);
+                test::expect_equal(bytes.error_code, errors::cannot_decrypt);
+                test::expect(bytes.value :== null);
+            }
+
+            @test
+            func changed_data() {
+                const u8[32] key = create_key();
+                owned u8[] encrypted <- encrypt("a secret of more than one block", key);
+
+                for (u64 index = 0; index < lengthof(encrypted); ++index) {
+                    for (i32 bit = 0; bit < 8; ++bit) {
+                        encrypted[index] ^= u8(1 << bit);
+                        test::expect(!decrypt(encrypted, key).is_ok());
+                        encrypted[index] ^= u8(1 << bit);
+                    }
+                }
+
+                test::expect(decrypt(encrypted, key).is_ok());
+            }
+
+            @test
+            func data_with_another_length() {
+                const u8[32] key = create_key();
+                owned u8[] encrypted <- encrypt("a secret of more than one block", key);
+
+                for (u64 size = 0; size < lengthof(encrypted) + 40; ++size) {
+                    owned u8[] other := u8[size];
+
+                    for (u64 index = 0; index < size && index < lengthof(encrypted); ++index) {
+                        other[index] = encrypted[index];
+                    }
+
+                    test::expect_equal(decrypt(other, key).is_ok(), size == lengthof(encrypted));
+                }
+            }
+
+            @test
+            func key_instead_of_a_password() {
+                owned u8[] with_key <- encrypt("secret", create_key());
+                test::expect(!decrypt(with_key, "password").is_ok());
+                owned u8[] with_password <- encrypt("secret", "password");
+                test::expect(!decrypt(with_password, create_key()).is_ok());
+            }
+
+            // Made with OpenSSL and Python, so this also finds a mistake that `encrypt` and `decrypt` both make.
+            @test
+            func data_of_another_program() {
+                owned u8[] with_key <- read_hex("016465666768696a6b6c6d6e6f7071727379ceca30dc17f6c50284ebd99730e68c27664c7a5453480c40bf07f51e12477bd4d116f8251eb36cdd5d95918dd80aaa775c52394f41b540198f6c03776b5c75");
+                test::expect_equal(decrypt_text(with_key, get_known_key()).value, "made by another program: \u{E9}");
+                owned u8[] with_password <- read_hex("02c8c9cacbcccdcecfd0d1d2d3d4d5d6d76465666768696a6b6c6d6e6f70717273b06c4bb6d64db2d3f7555d153aeb4de22b3163f0d963737864789b83cf3c9e35f2e043d334d8096afa3e31bef0014b9a32e3d3a1eca6ab47dcce9e53779f61f3");
+                test::expect_equal(decrypt_text(with_password, "a p\u{E4}ssword").value, "made by another program: \u{E9}");
+            }
+
+            @test
+            func keys_are_different() {
+                const u8[32] first = create_key();
+                const u8[32] second = create_key();
+                test::expect(!equals(first, second));
+            }
+
+            /*
+                Passwords
+            */
+
+            @test
+            func verify_a_password() {
+                const string stored = hash_password("hunter2");
+                test::expect(verify_password("hunter2", stored));
+                test::expect(!verify_password("hunter3", stored));
+                test::expect(!verify_password("", stored));
+                // `pbkdf2-sha256$600000$`, the salt, `$` and the result
+                test::expect_equal(lengthof(stored), 21 + 32 + 1 + 64);
+                test::expect_not_equal(hash_password("hunter2"), stored);
+            }
+
+            // Made with Python, and with another number of rounds, as of another version.
+            @test
+            func password_of_another_program() {
+                const string stored = "pbkdf2-sha256$1000$c8c9cacbcccdcecfd0d1d2d3d4d5d6d7$bf58bcb76c3629a1cd7017c0157223b71b87a0bf25fb57049554816349385967";
+                test::expect(verify_password("hunter2", stored));
+                test::expect(!verify_password("hunter3", stored));
+            }
+
+            @test
+            func stored_text_in_another_format() {
+                const string salt = "c8c9cacbcccdcecfd0d1d2d3d4d5d6d7";
+                const string hash = "bf58bcb76c3629a1cd7017c0157223b71b87a0bf25fb57049554816349385967";
+
+                foreach (string stored in {
+                    "", "$", "$$$", "hunter2", salt + "$" + hash,
+                    "pbkdf2-sha512$1000$" + salt + "$" + hash,
+                    "pbkdf2-sha256$0$" + salt + "$" + hash,
+                    "pbkdf2-sha256$-1000$" + salt + "$" + hash,
+                    "pbkdf2-sha256$1000x$" + salt + "$" + hash,
+                    "pbkdf2-sha256$99999999999$" + salt + "$" + hash,
+                    "pbkdf2-sha256$1000$" + salt,
+                    "pbkdf2-sha256$1000$" + salt + "$",
+                    "pbkdf2-sha256$1000$" + salt + "00$" + hash,
+                    "pbkdf2-sha256$1000$" + salt + "$" + hash + "0",
+                    "pbkdf2-sha256$1000$" + salt + "$" + hash + "$",
+                    "pbkdf2-sha256$1000$" + salt + "$g" + "f58bcb76c3629a1cd7017c0157223b71b87a0bf25fb57049554816349385967"
+                }) {
+                    test::expect(!verify_password("hunter2", stored), stored);
+                }
+            }
+
+            /*
+                Signing
+            */
+
+            // The cases 1, 2 and 6 of RFC 4231.
+            @test
+            func examples_of_the_standard() {
+                owned u8[] key <- create_repeated(20, 0x0B);
+                test::expect_equal(std::hashing::to_hex(sign("Hi There", key)), "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7");
+                const u8[4] short_key = { 0x4A, 0x65, 0x66, 0x65 };
+                test::expect_equal(std::hashing::to_hex(sign("what do ya want for nothing?", short_key)), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+                key <- create_repeated(131, 0xAA);
+                test::expect_equal(std::hashing::to_hex(sign("Test Using Larger Than Block-Size Key - Hash Key First", key)), "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
+            }
+
+            @test
+            func verify_a_signature() {
+                u8[32] key = create_key();
+                u8[32] signature = sign("score = 100", key);
+                test::expect(verify("score = 100", signature, key));
+                test::expect(!verify("score = 900", signature, key));
+
+                for (u64 index = 0; index < 32; ++index) {
+                    signature[index] ^= 0x80;
+                    test::expect(!verify("score = 100", signature, key));
+                    signature[index] ^= 0x80;
+                }
+
+                key[0] ^= 1;
+                test::expect(!verify("score = 100", signature, key));
+            }
+
+            @test
+            func sign_bytes() {
+                const u8[32] key = create_key();
+                const u8[3] data = { 0x61, 0x62, 0x63 };
+                const u8[32] signature = sign(data, key);
+                test::expect(equals(signature, sign("abc", key)));
+                test::expect(verify(data, signature, key));
+                test::expect(verify("abc", signature, key));
+                owned u8[] nothing := u8[0];
+                test::expect(verify(nothing, sign("", key), key));
+            }
+
+            @test
+            func compare_secret_values() {
+                owned u8[] a <- create_bytes(100);
+                owned u8[] b <- create_bytes(100);
+                test::expect(equals(a, b));
+
+                for (u64 index = 0; index < 100; ++index) {
+                    b[index] ^= 1;
+                    test::expect(!equals(a, b));
+                    b[index] ^= 1;
+                }
+
+                owned u8[] shorter <- create_bytes(99);
+                test::expect(!equals(a, shorter));
+                owned u8[] nothing := u8[0];
+                owned u8[] also_nothing := u8[0];
+                test::expect(equals(nothing, also_nothing));
+            }
+        }
+    }
+}
