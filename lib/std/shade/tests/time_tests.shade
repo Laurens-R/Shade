@@ -1,0 +1,262 @@
+import "$lib/std/testing.shade";
+import "../time.shade";
+
+module std {
+    module time {
+        module time_tests {
+            private func at(i64 nanoseconds) -> timestamp {
+                return { nanoseconds = nanoseconds };
+            }
+
+            private func moment(i64 nanoseconds) -> instant {
+                return { nanoseconds = nanoseconds };
+            }
+
+            private func date(i32 year, i32 month, i32 day) -> date_time {
+                return { year = year, month = month, day = day };
+            }
+
+            // The text of the date after `parse`, or the error code.
+            private func parse_and_describe(string text) -> string {
+                result<date_time> parsed = parse(text);
+
+                return parsed.is_ok() ? to_text(parsed.value) : "error " + parsed.error_code;
+            }
+
+            @test
+            func making_a_duration() {
+                std::testing::expect_equal(nanoseconds(5).nanoseconds, 5);
+                std::testing::expect_equal(microseconds(5).nanoseconds, 5000);
+                std::testing::expect_equal(milliseconds(-5).nanoseconds, -5000000);
+                std::testing::expect_equal(seconds(5).nanoseconds, 5000000000);
+                std::testing::expect_equal(minutes(5).nanoseconds, 300000000000);
+                std::testing::expect_equal(hours(5).nanoseconds, 18000000000000);
+            }
+
+            @test
+            func duration_in_another_unit() {
+                std::testing::expect_equal(nanoseconds(1500).in_microseconds(), 1.5);
+                std::testing::expect_equal(microseconds(1500).in_milliseconds(), 1.5);
+                std::testing::expect_equal(milliseconds(-1500).in_seconds(), -1.5);
+                std::testing::expect_equal(seconds(90).in_minutes(), 1.5);
+                std::testing::expect_equal(minutes(90).in_hours(), 1.5);
+            }
+
+            @test
+            func calculating_with_durations() {
+                std::testing::expect_equal(add(seconds(2), seconds(5)).nanoseconds, 7000000000);
+                std::testing::expect_equal(subtract(seconds(2), seconds(5)).nanoseconds, -3000000000);
+            }
+
+            @test
+            func calculating_with_moments() {
+                std::testing::expect_equal(add(at(100), nanoseconds(5)).nanoseconds, 105);
+                std::testing::expect_equal(subtract(at(100), nanoseconds(105)).nanoseconds, -5);
+                std::testing::expect_equal(subtract(at(300), at(100)).nanoseconds, 200);
+                std::testing::expect_equal(subtract(moment(10), moment(30)).nanoseconds, -20);
+            }
+
+            @test
+            func comparing() {
+                std::testing::expect(compare(seconds(2), seconds(5)) < 0);
+                std::testing::expect(compare(seconds(5), seconds(2)) > 0);
+                std::testing::expect_equal(compare(seconds(2), milliseconds(2000)), 0);
+                std::testing::expect(compare(at(1), at(2)) < 0);
+                std::testing::expect(compare(at(2), at(1)) > 0);
+                std::testing::expect_equal(compare(at(2), at(2)), 0);
+                std::testing::expect(compare(moment(1), moment(2)) < 0);
+                std::testing::expect(compare(moment(2), moment(1)) > 0);
+                std::testing::expect_equal(compare(moment(2), moment(2)), 0);
+            }
+
+            // A comparison by subtracting would overflow.
+            @test
+            func comparing_the_first_and_last_moment() {
+                timestamp first = at(-9223372036854775808);
+                timestamp last = at(9223372036854775807);
+                std::testing::expect(compare(first, last) < 0);
+                std::testing::expect(compare(last, first) > 0);
+            }
+
+            @test
+            func instant_never_goes_back() {
+                instant previous = get_instant();
+
+                for (i32 count = 0; count < 1000; ++count) {
+                    instant next = get_instant();
+
+                    if (!std::testing::expect(compare(next, previous) >= 0)) {
+                        return;
+                    }
+
+                    previous = next;
+                }
+
+                std::testing::expect(elapsed(previous).nanoseconds >= 0);
+            }
+
+            @test
+            func timestamp_of_now() {
+                // after this test was written
+                std::testing::expect(to_utc(get_timestamp()).year >= 2027);
+            }
+
+            @test
+            func timestamp_to_utc() {
+                date_time utc = to_utc(at(1798795800123456789));
+                std::testing::expect_equal(utc.year, 2027);
+                std::testing::expect_equal(utc.month, 1);
+                std::testing::expect_equal(utc.day, 1);
+                std::testing::expect_equal(utc.hour, 9);
+                std::testing::expect_equal(utc.minute, 30);
+                std::testing::expect_equal(utc.second, 0);
+                std::testing::expect_equal(utc.nanosecond, 123456789);
+                std::testing::expect_equal(utc.offset, 0);
+            }
+
+            @test
+            func around_1970() {
+                std::testing::expect_equal(to_text(to_utc(at(0))), "1970-01-01T00:00:00Z");
+                std::testing::expect_equal(to_text(to_utc(at(-1))), "1969-12-31T23:59:59.999999999Z");
+            }
+
+            @test
+            func first_and_last_timestamp() {
+                date_time first = to_utc(at(-9223372036854775808));
+                date_time last = to_utc(at(9223372036854775807));
+                std::testing::expect_equal(to_text(first), "1677-09-21T00:12:43.145224192Z");
+                std::testing::expect_equal(to_text(last), "2262-04-11T23:47:16.854775807Z");
+                std::testing::expect_equal(to_timestamp(first).value.nanoseconds, -9223372036854775808);
+                std::testing::expect_equal(to_timestamp(last).value.nanoseconds, 9223372036854775807);
+            }
+
+            @test
+            func date_to_timestamp() {
+                std::testing::expect_equal(to_timestamp(to_utc(at(1798795800123456789))).value.nanoseconds, 1798795800123456789);
+
+                // a clock that is an hour ahead shows 01:00 when it is 00:00 in UTC
+                date_time ahead = date(1970, 1, 1);
+                ahead.hour = 1;
+                ahead.offset = 3600;
+                std::testing::expect_equal(to_timestamp(ahead).value.nanoseconds, 0);
+            }
+
+            @test
+            func dates_that_do_not_exist() {
+                std::testing::expect_equal(to_timestamp(date(2027, 2, 30)).error_code, errors::invalid_date);
+                std::testing::expect_equal(to_timestamp(date(2027, 13, 1)).error_code, errors::invalid_date);
+                std::testing::expect_equal(to_timestamp(date(2027, 0, 1)).error_code, errors::invalid_date);
+                std::testing::expect_equal(to_timestamp(date(2027, 1, 0)).error_code, errors::invalid_date);
+
+                date_time late = date(2027, 1, 1);
+                late.hour = 24;
+                std::testing::expect_equal(to_timestamp(late).error_code, errors::invalid_date);
+                std::testing::expect(to_timestamp(late).error_text != null);
+                std::testing::expect_equal(to_timestamp(late).value.nanoseconds, 0);
+
+                // an offset is less than 24 hours
+                date_time far = date(2027, 1, 1);
+                far.offset = 86400;
+                std::testing::expect_equal(to_timestamp(far).error_code, errors::invalid_date);
+            }
+
+            @test
+            func leap_years() {
+                std::testing::expect(to_timestamp(date(2000, 2, 29)).is_ok());
+                std::testing::expect(to_timestamp(date(2028, 2, 29)).is_ok());
+                std::testing::expect_equal(to_timestamp(date(1900, 2, 29)).error_code, errors::invalid_date);
+                std::testing::expect_equal(to_timestamp(date(2027, 2, 29)).error_code, errors::invalid_date);
+            }
+
+            @test
+            func dates_that_do_not_fit_in_a_timestamp() {
+                std::testing::expect_equal(to_timestamp(date(2263, 1, 1)).error_code, errors::out_of_range);
+                std::testing::expect_equal(to_timestamp(date(1677, 1, 1)).error_code, errors::out_of_range);
+            }
+
+            @test
+            func weekdays() {
+                std::testing::expect_equal(get_weekday(date(2027, 1, 1)), weekday::friday);
+                std::testing::expect_equal(get_weekday(date(2027, 1, 2)), weekday::saturday);
+                std::testing::expect_equal(get_weekday(date(2027, 1, 3)), weekday::sunday);
+                std::testing::expect_equal(get_weekday(date(2027, 1, 4)), weekday::monday);
+                std::testing::expect_equal(get_weekday(date(1970, 1, 1)), weekday::thursday);
+                std::testing::expect_equal(get_weekday(date(2000, 2, 29)), weekday::tuesday);
+            }
+
+            // 3, 6 or 9 digits, and nothing if it is 0.
+            @test
+            func text_of_a_fraction() {
+                date_time value = date(2027, 2, 28);
+                std::testing::expect_equal(to_text(value), "2027-02-28T00:00:00Z");
+                value.nanosecond = 500000000;
+                std::testing::expect_equal(to_text(value), "2027-02-28T00:00:00.500Z");
+                value.nanosecond = 1000;
+                std::testing::expect_equal(to_text(value), "2027-02-28T00:00:00.000001Z");
+                value.nanosecond = 1;
+                std::testing::expect_equal(to_text(value), "2027-02-28T00:00:00.000000001Z");
+            }
+
+            @test
+            func text_of_an_offset() {
+                date_time value = date(2027, 2, 28);
+                value.offset = 3600;
+                std::testing::expect_equal(to_text(value), "2027-02-28T00:00:00+01:00");
+                value.offset = -12600;
+                std::testing::expect_equal(to_text(value), "2027-02-28T00:00:00-03:30");
+            }
+
+            @test
+            func parse_a_text() {
+                std::testing::expect_equal(parse_and_describe("2027-01-01T09:30:00Z"), "2027-01-01T09:30:00Z");
+                std::testing::expect_equal(parse_and_describe("2027-01-01 09:30:00+01:00"), "2027-01-01T09:30:00+01:00");
+                std::testing::expect_equal(parse_and_describe("2027-01-01T09:30:00.5-02:00"), "2027-01-01T09:30:00.500-02:00");
+                std::testing::expect_equal(parse_and_describe("2027-01-01T09:30:00.123456789Z"), "2027-01-01T09:30:00.123456789Z");
+                std::testing::expect_equal(parse_and_describe("0001-01-01T00:00:00Z"), "0001-01-01T00:00:00Z");
+                std::testing::expect_equal(parse_and_describe("9999-12-31T23:59:59Z"), "9999-12-31T23:59:59Z");
+            }
+
+            @test
+            func parse_a_text_without_the_right_form() {
+                std::testing::expect_equal(parse("").error_code, errors::invalid_text);
+                std::testing::expect_equal(parse("tomorrow").error_code, errors::invalid_text);
+                std::testing::expect_equal(parse("2027-01-01").error_code, errors::invalid_text);
+                std::testing::expect_equal(parse("2027-01-01T09:30:00").error_code, errors::invalid_text);
+                std::testing::expect_equal(parse("2027-01-01T09:30Z").error_code, errors::invalid_text);
+                std::testing::expect_equal(parse("2027-01-01T09:30:00.Z").error_code, errors::invalid_text);
+                std::testing::expect_equal(parse("2027-01-01T09:30:00.1234567890Z").error_code, errors::invalid_text);
+                std::testing::expect_equal(parse("2027-01-01T09:30:00Z ").error_code, errors::invalid_text);
+                std::testing::expect(parse("tomorrow").error_text != null);
+                std::testing::expect_equal(parse("tomorrow").value.year, 0);
+            }
+
+            @test
+            func parse_a_date_that_does_not_exist() {
+                std::testing::expect_equal(parse("2027-02-30T00:00:00Z").error_code, errors::invalid_date);
+                std::testing::expect_equal(parse("2027-01-01T24:00:00Z").error_code, errors::invalid_date);
+                // computers do not count leap seconds
+                std::testing::expect_equal(parse("2016-12-31T23:59:60Z").error_code, errors::invalid_date);
+            }
+
+            // Only what is true in every time zone.
+            @test
+            func local_time() {
+                timestamp now = get_timestamp();
+                std::testing::expect_equal(to_timestamp(to_local(now)).value.nanoseconds, now.nanoseconds);
+
+                date_time noon = date(2027, 1, 15);
+                noon.hour = 12;
+                result<date_time> local = with_local_offset(noon);
+
+                if (!std::testing::expect(local.is_ok(), local.error_text)) {
+                    return;
+                }
+
+                std::testing::expect_equal(local.value.day, 15);
+                std::testing::expect_equal(local.value.hour, 12);
+                std::testing::expect_equal(local.value.offset, to_local(to_timestamp(local.value).value).offset);
+                std::testing::expect_equal(with_local_offset(date(2027, 2, 30)).error_code, errors::invalid_date);
+            }
+        }
+    }
+}

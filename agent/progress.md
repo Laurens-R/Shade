@@ -347,3 +347,13 @@ A review of the code by a subagent then found mistakes that no test had noticed.
 - Each test of the editor for the extension must first make its file active, because a dump can be the active tab.
 
 **Tests of `list.shade`, 2027-01-02:** `lib/std/shade/tests/list_tests.shade`, at the request of the user. Run them with `shade --test lib/std/shade/tests`. They found a mistake in `list.shade`: `check_and_shrink` halved the room down to 0, and `grow` then doubled 0, so the next `add` was out of bounds. The user asked for the fix: it never shrinks below `default_list_size`. All 17 pass in debug and in release.
+
+**Tests of the other libraries in Shade, 2027-01-02:** at the request of the user, `lib/std/shade/tests` now also tests `math`, `vec2f`, `vec4f`, `matrix4f`, `quaternion4f`, `limits`, `result`, `time`, `color`, `rect`, `image`, `testing`, `filesystem` and `file`. Not committed yet. They found two mistakes in the libraries. The one in `color.shade` is fixed, at the request of the user. The one in `image.shade` is not: 226 tests pass in debug and in release, 1 fails and 6 do not run.
+- `image.shade:13` gives the new array to `pixels` with `=` instead of `:=`. Every `image_rgba` is therefore a runtime error, which also ends the other 6 tests of the file.
+- `color.shade:4` divided by 256, but the other direction multiplies by 255. White became 0.996, and 255 became 254 after converting it twice. It now divides by 255. There is no design for `std::graphics`, so the tests assume that 255 is 1.0.
+- With `image.shade:13` corrected in a copy, all tests of that file pass.
+- Without tests: `console`, and what is not written yet: `set`, `dictionary`, `hashing`, `random`, `memory`, `cryptography`, and `overlaps` and `overlapping_area` of `rect` and `rectf`.
+- `vector_text.shade` and `temporary_folder.shade` are not tests, but are used by several of them. A test imports its library with `../`, and only that one: a file that is imported both with `../` and with `$lib/std` is two different files when the tests run from the source folder.
+
+**Unit tests of a folder in the extension, 2027-01-02:** a right click on a folder in the file tree has *Run Unit Tests* and *Run Unit Tests (Debug)*, see the [design](../docs/integrations/vscode.md#running-the-unit-tests-of-a-folder), which the user approved. Not committed yet. `npm test` passes, and so does `npm run test:editor` with VSCodium. The tests start the commands with a folder, but cannot click in the menu itself.
+- The file tree gives a command the folder that was clicked on. With several open folders, the empty part of the tree gives an empty object instead, so `get_place` uses the last folder, as the editor does.

@@ -10,7 +10,7 @@ module std {
             const u32 height;
 
             constructor(const u32 width, const u32 height) {
-                this.pixels = color_rgba[width * height];
+                this.pixels := color_rgba[width * height];
                 this.ptr_pixels := ptr(pixels);
                 this.width = width;
                 this.height = height;

@@ -1,0 +1,308 @@
+import "$lib/std/testing.shade";
+import "../file.shade";
+import "temporary_folder.shade";
+
+module std {
+    module files {
+        // Using a closed file is not tested here, because that is a runtime error, which would end the program and with it the other tests.
+        module file_tests {
+            // The bytes up to `count`, each followed by a space.
+            private func describe(const u8[] bytes, u64 count) -> string {
+                string text = "";
+
+                for (u64 index = 0; index < count; ++index) {
+                    text += "" + bytes[index] + " ";
+                }
+
+                return text;
+            }
+
+            @test
+            func write_and_read_a_text() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("text");
+                string path = folder.get("a.txt");
+                std::testing::expect(write_text(path, "h\u{E9}llo\r\n\u{1F600}").is_ok());
+                std::testing::expect_equal(read_text(path).value, "h\u{E9}llo\r\n\u{1F600}");
+                // the previous contents are replaced
+                std::testing::expect(write_text(path, "b").is_ok());
+                std::testing::expect_equal(read_text(path).value, "b");
+            }
+
+            @test
+            func append_to_a_text() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("append_text");
+                string path = folder.get("a.txt");
+                // it makes the file
+                std::testing::expect(append_text(path, "one").is_ok());
+                std::testing::expect(append_text(path, " two").is_ok());
+                std::testing::expect_equal(read_text(path).value, "one two");
+            }
+
+            @test
+            func write_and_read_every_byte() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("bytes");
+                string path = folder.get("a.bin");
+                owned u8[] bytes := u8[256];
+
+                for (u64 index = 0; index < 256; ++index) {
+                    bytes[index] = u8(index);
+                }
+
+                std::testing::expect(write_bytes(path, bytes).is_ok());
+                result<owned u8[]> found = read_bytes(path);
+
+                if (std::testing::expect(found.is_ok(), found.error_text) && std::testing::expect_equal(lengthof(found.value), u64(256))) {
+                    std::testing::expect_equal(describe(found.value, 256), describe(bytes, 256));
+                }
+            }
+
+            @test
+            func empty_file() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("empty");
+                string path = folder.get("a.txt");
+                std::testing::expect(write_text(path, "").is_ok());
+                std::testing::expect_equal(read_text(path).value, "");
+                result<owned u8[]> bytes = read_bytes(path);
+
+                if (std::testing::expect(bytes.value !== null)) {
+                    std::testing::expect_equal(lengthof(bytes.value), u64(0));
+                }
+            }
+
+            @test
+            func text_that_is_not_valid() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("invalid_text");
+                owned u8[] bytes := { 97, 255, 98 };
+                write_bytes(folder.get("a.txt"), bytes);
+                std::testing::expect_equal(read_text(folder.get("a.txt")).value, "a\u{FFFD}b");
+            }
+
+            @test
+            func errors_of_complete_files() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("errors");
+                result<string> text = read_text(folder.get("none"));
+                std::testing::expect_equal(text.error_code, errors::not_found);
+                std::testing::expect(text.error_text != null);
+                std::testing::expect(text.value == null);
+                std::testing::expect_equal(read_bytes(folder.get("none")).error_code, errors::not_found);
+                std::testing::expect_equal(read_text(folder.path).error_code, errors::is_a_folder);
+                std::testing::expect_equal(write_text(folder.get("none/a.txt"), "a").error_code, errors::not_found);
+                std::testing::expect_equal(write_text(folder.path, "a").error_code, errors::is_a_folder);
+            }
+
+            @test
+            func new_file_is_closed() {
+                file closed;
+                std::testing::expect(!closed.is_open());
+                // closing it again does nothing
+                std::testing::expect(closed.close().is_ok());
+            }
+
+            @test
+            func open_and_close() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("open");
+                write_text(folder.get("a.txt"), "hello");
+                result<file> opened = open(folder.get("a.txt"));
+                std::testing::expect(opened.is_ok(), opened.error_text);
+                file notes <- opened.value;
+                std::testing::expect(notes.is_open());
+                std::testing::expect(notes.close().is_ok());
+                std::testing::expect(!notes.is_open());
+            }
+
+            @test
+            func mode_read_needs_a_file() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("mode_read");
+                file notes;
+                std::testing::expect_equal(notes.open(folder.get("none")).error_code, errors::not_found);
+                std::testing::expect(!notes.is_open());
+                std::testing::expect(!std::filesystem::exists(folder.get("none")));
+            }
+
+            @test
+            func mode_write_removes_the_contents() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("mode_write");
+                string path = folder.get("a.txt");
+                write_text(path, "a long text");
+                file notes;
+                std::testing::expect(notes.open(path, open_mode::write).is_ok());
+                std::testing::expect(notes.write("new").is_ok());
+                std::testing::expect(notes.close().is_ok());
+                std::testing::expect_equal(read_text(path).value, "new");
+                std::testing::expect(notes.open(folder.get("b.txt"), open_mode::write).is_ok());
+                std::testing::expect(std::filesystem::exists(folder.get("b.txt")));
+            }
+
+            @test
+            func mode_append_writes_at_the_end() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("mode_append");
+                string path = folder.get("a.txt");
+                write_text(path, "one");
+                file notes;
+                std::testing::expect(notes.open(path, open_mode::append).is_ok());
+                notes.write(" two");
+                // also after moving to the start
+                notes.seek(0);
+                notes.write(" three");
+                notes.close();
+                std::testing::expect_equal(read_text(path).value, "one two three");
+            }
+
+            @test
+            func mode_update_reads_and_writes() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("mode_update");
+                string path = folder.get("a.txt");
+                file notes;
+                std::testing::expect_equal(notes.open(path, open_mode::update).error_code, errors::not_found);
+                write_text(path, "one\ntwo\n");
+                std::testing::expect(notes.open(path, open_mode::update).is_ok());
+                std::testing::expect_equal(notes.read_line().value, "one");
+                notes.write("TWO");
+                notes.seek(0);
+                std::testing::expect_equal(notes.read_line().value, "one");
+                std::testing::expect_equal(notes.read_line().value, "TWO");
+                notes.close();
+                std::testing::expect_equal(read_text(path).value, "one\nTWO\n");
+            }
+
+            @test
+            func mode_create_needs_a_new_file() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("mode_create");
+                string path = folder.get("a.txt");
+                file notes;
+                std::testing::expect(notes.open(path, open_mode::create).is_ok());
+                notes.write("first");
+                notes.close();
+                std::testing::expect_equal(notes.open(path, open_mode::create).error_code, errors::already_exists);
+                std::testing::expect_equal(read_text(path).value, "first");
+            }
+
+            @test
+            func read_into_a_buffer() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("read");
+                owned u8[] bytes := { 1, 2, 3, 4, 5 };
+                write_bytes(folder.get("a.bin"), bytes);
+                file data;
+                data.open(folder.get("a.bin"));
+                owned u8[] buffer := u8[3];
+                std::testing::expect_equal(data.read(buffer).value, u64(3));
+                std::testing::expect_equal(describe(buffer, 3), "1 2 3 ");
+                // less than the length of the buffer at the end
+                std::testing::expect_equal(data.read(buffer).value, u64(2));
+                std::testing::expect_equal(describe(buffer, 2), "4 5 ");
+                result<u64> nothing = data.read(buffer);
+                std::testing::expect(nothing.is_ok());
+                std::testing::expect_equal(nothing.value, u64(0));
+            }
+
+            @test
+            func read_lines() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("read_line");
+                write_text(folder.get("a.txt"), "one\n\nthree");
+                file notes;
+                notes.open(folder.get("a.txt"));
+                std::testing::expect_equal(notes.read_line().value, "one");
+                std::testing::expect_equal(notes.read_line().value, "");
+                std::testing::expect_equal(notes.read_line().value, "three");
+                // the end of the file is not an error
+                result<string> end = notes.read_line();
+                std::testing::expect(end.is_ok());
+                std::testing::expect(end.value == null);
+            }
+
+            @test
+            func write_bytes_to_an_open_file() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("write");
+                owned u8[] bytes := { 104, 0, 255 };
+                file data;
+                data.open(folder.get("a.bin"), open_mode::write);
+                std::testing::expect(data.write(bytes).is_ok());
+                std::testing::expect(data.write("A").is_ok());
+                data.close();
+                result<owned u8[]> found = read_bytes(folder.get("a.bin"));
+
+                if (std::testing::expect_equal(lengthof(found.value), u64(4))) {
+                    std::testing::expect_equal(describe(found.value, 4), "104 0 255 65 ");
+                }
+            }
+
+            @test
+            func seek_from_each_origin() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("seek");
+                write_text(folder.get("a.txt"), "0123456789");
+                file notes;
+                notes.open(folder.get("a.txt"));
+                std::testing::expect_equal(notes.position().value, u64(0));
+                std::testing::expect(notes.seek(4).is_ok());
+                std::testing::expect_equal(notes.position().value, u64(4));
+                std::testing::expect(notes.seek(3, seek_origin::current).is_ok());
+                std::testing::expect_equal(notes.read_line().value, "789");
+                std::testing::expect(notes.seek(-2, seek_origin::end).is_ok());
+                std::testing::expect_equal(notes.position().value, u64(8));
+                std::testing::expect_equal(notes.read_line().value, "89");
+            }
+
+            @test
+            func seek_before_the_start() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("seek_error");
+                write_text(folder.get("a.txt"), "0123456789");
+                file notes;
+                notes.open(folder.get("a.txt"));
+                std::testing::expect_equal(notes.seek(-1).error_code, errors::invalid_position);
+                std::testing::expect_equal(notes.seek(-11, seek_origin::end).error_code, errors::invalid_position);
+            }
+
+            @test
+            func size_includes_what_is_not_flushed() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("size");
+                string path = folder.get("a.txt");
+                file notes;
+                notes.open(path, open_mode::write);
+                std::testing::expect_equal(notes.size().value, u64(0));
+                notes.write("hello");
+                std::testing::expect_equal(notes.size().value, u64(5));
+                std::testing::expect(notes.flush().is_ok());
+                // another reader sees it, although the file is still open
+                std::testing::expect_equal(read_text(path).value, "hello");
+            }
+
+            @test
+            func open_again_closes_the_previous_file() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("open_again");
+                file notes;
+                notes.open(folder.get("a.txt"), open_mode::write);
+                notes.write("first");
+                std::testing::expect(notes.open(folder.get("b.txt"), open_mode::write).is_ok());
+                std::testing::expect_equal(read_text(folder.get("a.txt")).value, "first");
+                std::testing::expect(notes.is_open());
+            }
+
+            @test
+            func destructor_closes_the_file() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("destructor");
+                string path = folder.get("a.txt");
+
+                {
+                    file notes;
+                    notes.open(path, open_mode::write);
+                    notes.write("written");
+                }
+
+                std::testing::expect_equal(read_text(path).value, "written");
+            }
+
+            @test
+            func moving_an_open_file() {
+                std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("move");
+                string path = folder.get("a.txt");
+                file notes;
+                notes.open(path, open_mode::write);
+                file moved <- notes;
+                std::testing::expect(moved.is_open());
+                moved.write("moved");
+                moved.close();
+                std::testing::expect_equal(read_text(path).value, "moved");
+            }
+        }
+    }
+}

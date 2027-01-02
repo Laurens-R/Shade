@@ -155,6 +155,18 @@
                     "group": "shade_2_dump@3"
                 }
             ],
+            "explorer/context": [
+                {
+                    "command": "shade.runUnitTests",
+                    "when": "explorerResourceIsFolder && resourceScheme == file",
+                    "group": "shade_1_run@1"
+                },
+                {
+                    "command": "shade.runUnitTestsDebug",
+                    "when": "explorerResourceIsFolder && resourceScheme == file",
+                    "group": "shade_1_run@2"
+                }
+            ],
             "commandPalette": [
                 {
                     "command": "shade.run",

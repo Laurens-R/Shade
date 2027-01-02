@@ -1,0 +1,134 @@
+import "$lib/std/testing.shade";
+import "../result.shade";
+
+module std {
+    module result_tests {
+        // Can only be moved, as a file.
+        struct resource {
+            owned i32[] numbers;
+        }
+
+        private func divide(i32 value, i32 divisor) -> result<i32> {
+            if (divisor == 0) {
+                return result<i32>(100000, "The divisor is 0.");
+            }
+
+            i32 quotient = value / divisor;
+            result<i32> divided;
+            divided.value = quotient;
+
+            return divided;
+        }
+
+        // Passes on the error, for another type of value.
+        private func describe_division(i32 value, i32 divisor) -> result<string> {
+            result<i32> divided = divide(value, divisor);
+
+            if (!divided.is_ok()) {
+                return result<string>(divided.error_code, divided.error_text);
+            }
+
+            string text = "" + divided.value;
+
+            return result<string>(text);
+        }
+
+        @test
+        func success_without_a_value() {
+            result empty = result();
+            std::testing::expect(empty.is_ok());
+            std::testing::expect_equal(empty.error_code, u32(0));
+            std::testing::expect(empty.error_text == null);
+            std::testing::expect(result_ok.is_ok());
+            std::testing::expect(result_ok.error_text == null);
+        }
+
+        @test
+        func failure_without_a_value() {
+            result failed = result(5);
+            std::testing::expect(!failed.is_ok());
+            std::testing::expect_equal(failed.error_code, u32(5));
+            std::testing::expect(failed.error_text == null);
+        }
+
+        @test
+        func failure_with_a_text() {
+            result failed = result(5, "It is broken.");
+            std::testing::expect(!failed.is_ok());
+            std::testing::expect_equal(failed.error_code, u32(5));
+            std::testing::expect_equal(failed.error_text, "It is broken.");
+        }
+
+        // Only the code decides, and not the text.
+        @test
+        func code_decides_whether_it_succeeded() {
+            result changed = result();
+            changed.error_text = "text";
+            std::testing::expect(changed.is_ok());
+            changed.error_code = 0xFFFFFFFF;
+            std::testing::expect(!changed.is_ok());
+        }
+
+        @test
+        func success_with_a_value() {
+            string text = "value";
+            result<string> found = result<string>(text);
+            std::testing::expect(found.is_ok());
+            std::testing::expect_equal(found.value, "value");
+            std::testing::expect(found.error_text == null);
+
+            result<i32> empty = result<i32>();
+            std::testing::expect(empty.is_ok());
+            std::testing::expect_equal(empty.value, 0);
+        }
+
+        @test
+        func failure_has_the_zero_value() {
+            result<string> text = result<string>(5);
+            std::testing::expect(!text.is_ok());
+            std::testing::expect_equal(text.error_code, u32(5));
+            std::testing::expect(text.value == null);
+
+            result<f64> number = result<f64>(6, "There is no number.");
+            std::testing::expect(!number.is_ok());
+            std::testing::expect_equal(number.error_code, u32(6));
+            std::testing::expect_equal(number.error_text, "There is no number.");
+            std::testing::expect_equal(number.value, 0.0);
+        }
+
+        // For a number, one argument is an error code and not a value.
+        @test
+        func one_number_is_an_error_code() {
+            result<i32> failed = result<i32>(5);
+            std::testing::expect_equal(failed.error_code, u32(5));
+            std::testing::expect_equal(failed.value, 0);
+        }
+
+        @test
+        func result_of_a_function() {
+            std::testing::expect(divide(12, 4).is_ok());
+            std::testing::expect_equal(divide(12, 4).value, 3);
+            std::testing::expect_equal(divide(12, 0).error_code, u32(100000));
+        }
+
+        @test
+        func passing_on_an_error() {
+            std::testing::expect_equal(describe_division(12, 4).value, "3");
+
+            result<string> failed = describe_division(12, 0);
+            std::testing::expect_equal(failed.error_code, u32(100000));
+            std::testing::expect_equal(failed.error_text, "The divisor is 0.");
+            std::testing::expect(failed.value == null);
+        }
+
+        @test
+        func value_that_can_only_be_moved() {
+            result<resource> made;
+            made.value.numbers := { 1, 2, 3 };
+            resource taken <- made.value;
+            std::testing::expect_equal(lengthof(taken.numbers), u64(3));
+            std::testing::expect(made.value.numbers :== null);
+            std::testing::expect(made.is_ok());
+        }
+    }
+}

@@ -38,14 +38,19 @@ function wait_for_tab(name: string): Promise<vscode.TextDocument> {
     return wait_for(name, () => vscode.window.visibleTextEditors.find((editor) => editor.document.uri.path.endsWith(name))?.document);
 }
 
-async function run_program(command: string): Promise<number | undefined> {
+async function add_file(name: string, text: string): Promise<void> {
+    await vscode.workspace.fs.writeFile(get_uri(name), new TextEncoder().encode(text));
+}
+
+/// Without a place, the command uses the active editor.
+async function run_program(command: string, place?: unknown): Promise<number | undefined> {
     const exit_code = new Promise<number | undefined>((resolve) => {
         const registration = vscode.tasks.onDidEndTaskProcess((event) => {
             registration.dispose();
             resolve(event.exitCode);
         });
     });
-    await vscode.commands.executeCommand(command);
+    await vscode.commands.executeCommand(command, place);
 
     return exit_code;
 }
@@ -110,6 +115,22 @@ const tests: Record<string, (document: vscode.TextDocument) => Promise<void>> = 
         await replace_text(document, make_unit_test(3));
         assert.equal(await run_program('shade.runUnitTests'), 1);
         assert.equal(await run_program('shade.runUnitTestsDebug'), 1);
+    },
+    'unit tests of a folder': async (document) => {
+        await replace_text(document, make_unit_test(2));
+        await add_file('passing/inner/sum.shade', make_unit_test(2));
+        assert.equal(await run_program('shade.runUnitTests', get_uri('passing')), 0);
+        assert.equal(await run_program('shade.runUnitTestsDebug', get_uri('passing')), 0);
+        assert.ok(!document.isDirty);
+        //the open folder itself
+        assert.equal(await run_program('shade.runUnitTests', get_uri('')), 0);
+        await add_file('failing/inner/sum.shade', make_unit_test(3));
+        assert.equal(await run_program('shade.runUnitTests', get_uri('failing')), 1);
+        assert.equal(await run_program('shade.runUnitTests', get_uri('passing')), 0);
+        assert.equal(await run_program('shade.runUnitTests', get_uri('')), 1);
+        //the empty part of the file tree, with several open folders
+        assert.equal(await run_program('shade.runUnitTests', {}), 1);
+        assert.equal(await run_program('shade.runUnitTests'), 0);
     },
     'errors appear and disappear': async (document) => {
         await replace_text(document, 'unknown();\n');

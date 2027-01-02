@@ -103,6 +103,7 @@ The user wants independent work done by subagents where possible.
 - Change the documentation before the code. Discuss design choices with the user first.
 - The user builds the starting point on the Mac first. Keep x64 in the design documents and in [platform-testing.md](platform-testing.md), but do not mention in reports or proposals that it has not been run, unless the user asks (2026-12-26). Do make every change to the machine layer for x64 as well, in the same change as ARM64, so that the two stay the same.
 - Test through unit tests only. Check the resulting AST and the exact error message, not only that there is an error.
+- Do not run the full C++ suite when only tests in Shade were written (2027-01-02). Run `shade --test` on the changed files or on `lib/std/shade/tests`.
 
 ## Build and test
 

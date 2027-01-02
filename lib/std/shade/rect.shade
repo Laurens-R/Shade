@@ -1,5 +1,6 @@
 module std {
     module graphics {
+        @alias(simd128<i32>)
         struct rect {
             i32 x;
             i32 y;
@@ -61,6 +62,7 @@ module std {
             }
         }
 
+        @alias(simd128<f32>)
         struct rectf {
             f32 x;
             f32 y;

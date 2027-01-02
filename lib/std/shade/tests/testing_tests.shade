@@ -1,0 +1,71 @@
+import "$lib/std/testing.shade";
+
+module std {
+    module testing {
+        // Only checks that succeed, because one that fails makes its test fail. The others are tested in C++, in `tests/standard_library`.
+        module testing_tests {
+            enum color { red, green }
+
+            @test
+            func check_that_succeeds_gives_true() {
+                expect(expect(true));
+                expect(expect(true, "The text is not used."));
+                expect(expect_equal(1, 1));
+                expect(expect_not_equal(1, 2));
+                expect(expect_near(1.0, 1.0, 0.0));
+            }
+
+            @test
+            func equal_values_of_each_type() {
+                expect_equal(i8(-5), i8(-5));
+                expect_equal(i16(-5), i16(-5));
+                expect_equal(i32(-5), i32(-5));
+                expect_equal(i64(-5), i64(-5));
+                expect_equal(u8(5), u8(5));
+                expect_equal(u16(5), u16(5));
+                expect_equal(u32(5), u32(5));
+                expect_equal(u64(5), u64(5));
+                expect_equal(f32(0.5), f32(0.5));
+                expect_equal(f64(0.5), f64(0.5));
+                expect_equal(true, true);
+                expect_equal('a', 'a');
+                expect_equal("text", "te" + "xt");
+                expect_equal(color::green, color::green);
+            }
+
+            @test
+            func different_values_of_each_type() {
+                expect_not_equal(i32(-5), i32(5));
+                expect_not_equal(u64(5), u64(6));
+                expect_not_equal(f64(0.5), f64(0.25));
+                expect_not_equal(true, false);
+                expect_not_equal('a', 'A');
+                expect_not_equal("text", "Text");
+                expect_not_equal(color::red, color::green);
+            }
+
+            @test
+            func null_is_not_an_empty_text() {
+                string nothing = null;
+                expect_equal(nothing, null);
+                expect_not_equal(nothing, "");
+            }
+
+            @test
+            func near_includes_the_tolerance() {
+                expect_near(1.5, 1.0, 0.5);
+                expect_near(0.5, 1.0, 0.5);
+                expect_near(-1.25, -1.0, 0.25);
+            }
+
+            // Their difference is not a number.
+            @test
+            func equal_infinite_values_are_near() {
+                f64 infinite = 1e308;
+                infinite *= 10.0;
+                expect_near(infinite, infinite, 0.0);
+                expect_near(-infinite, -infinite, 0.0);
+            }
+        }
+    }
+}

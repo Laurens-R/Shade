@@ -27,6 +27,22 @@ test('the unit tests of a file', () => {
     assert.deepEqual(make_run_command(toolset, file, project, true, true), { program, arguments: ['--test', '--debug', path.join('source', 'my file.shade')], folder: project });
 });
 
+test('the unit tests of a folder', () => {
+    const folder = path.join(project, 'source', 'my tests');
+
+    assert.deepEqual(make_run_command(toolset, folder, project, false, true), { program, arguments: ['--test', path.join('source', 'my tests')], folder: project });
+    assert.deepEqual(make_run_command(toolset, folder, project, true, true), { program, arguments: ['--test', '--debug', path.join('source', 'my tests')], folder: project });
+});
+
+test('the unit tests of the open folder itself', () => {
+    assert.deepEqual(make_run_command(toolset, project, project, false, true), { program, arguments: ['--test', '.'], folder: project });
+});
+
+test('the unit tests of a folder outside the open folder', () => {
+    assert.deepEqual(make_run_command(toolset, path.join(root, 'other'), project, false, true).arguments, ['--test', path.join(root, 'other')]);
+    assert.deepEqual(make_run_command(toolset, root, project, false, true).arguments, ['--test', root]);
+});
+
 test('a file outside the open folder has its complete path', () => {
     const file = path.join(root, 'other', 'a.shade');
 

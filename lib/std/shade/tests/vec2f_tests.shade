@@ -1,0 +1,201 @@
+import "$lib/std/testing.shade";
+import "../vec2f.shade";
+import "vector_text.shade";
+
+module std {
+    module math {
+        module vec2f_tests {
+            private func v(f32 x, f32 y) -> vec2f {
+                return { x = x, y = y };
+            }
+
+            private func describe(vec2f value) -> string {
+                return "(" + vector_text::describe(value.x) + ", " + vector_text::describe(value.y) + ")";
+            }
+
+            @test
+            func making() {
+                std::testing::expect(vec2f_zero().equals(v(0.0, 0.0)));
+                std::testing::expect(vec2f_identity().equals(v(1.0, 1.0)));
+                std::testing::expect_equal(describe(vec2f_from_angle(0.0)), "(1.0, 0.0)");
+                std::testing::expect_equal(describe(vec2f_from_angle(pi_half)), "(0.0, 1.0)");
+                std::testing::expect_equal(describe(vec2f_from_angle(-pi_half)), "(0.0, -1.0)");
+            }
+
+            @test
+            func calculating_for_x_and_y() {
+                vec2f a = v(6.0, 8.0);
+                vec2f b = v(2.0, -4.0);
+                std::testing::expect_equal(describe(add(a, b)), "(8.0, 4.0)");
+                std::testing::expect_equal(describe(sub(a, b)), "(4.0, 12.0)");
+                std::testing::expect_equal(describe(mul(a, b)), "(12.0, -32.0)");
+                std::testing::expect_equal(describe(div(a, b)), "(3.0, -2.0)");
+                std::testing::expect_equal(describe(mul(a, 0.5)), "(3.0, 4.0)");
+                std::testing::expect_equal(describe(div(a, 4.0)), "(1.5, 2.0)");
+                std::testing::expect_equal(describe(mul(a, vec2f_identity())), "(6.0, 8.0)");
+            }
+
+            @test
+            func dot_product() {
+                std::testing::expect_equal(dot(v(1.0, 2.0), v(3.0, 4.0)), 11.0);
+                std::testing::expect_equal(dot(v(1.0, 2.0), v(-2.0, 1.0)), 0.0);
+            }
+
+            // Positive if the angle from the first to the second is.
+            @test
+            func cross_product() {
+                std::testing::expect_equal(cross(v(1.0, 0.0), v(0.0, 1.0)), 1.0);
+                std::testing::expect_equal(cross(v(0.0, 1.0), v(1.0, 0.0)), -1.0);
+                std::testing::expect_equal(cross(v(1.0, 2.0), v(3.0, 5.0)), -1.0);
+                std::testing::expect_equal(cross(v(1.0, 2.0), v(2.0, 4.0)), 0.0);
+            }
+
+            @test
+            func negate_and_perpendicular() {
+                std::testing::expect_equal(describe(v(3.0, -4.0).negate()), "(-3.0, 4.0)");
+                std::testing::expect_equal(describe(v(3.0, 4.0).perpendicular()), "(-4.0, 3.0)");
+            }
+
+            @test
+            func length() {
+                std::testing::expect_equal(v(3.0, -4.0).length(), 5.0);
+                std::testing::expect_equal(v(3.0, -4.0).length_squared(), 25.0);
+                std::testing::expect_equal(vec2f_zero().length(), 0.0);
+                std::testing::expect_equal(distance(v(1.0, 1.0), v(4.0, 5.0)), 5.0);
+                std::testing::expect_equal(distance_squared(v(1.0, 1.0), v(4.0, 5.0)), 25.0);
+            }
+
+            // The squares of these numbers do not fit in an `f32`.
+            @test
+            func length_of_large_and_small_vectors() {
+                std::testing::expect_equal(v(3e30, 4e30).length(), 5e30);
+                std::testing::expect_equal(v(3e-30, 4e-30).length(), 5e-30);
+                std::testing::expect_equal(describe(v(3e30, 4e30).normalize()), "(0.6, 0.8)");
+                std::testing::expect_equal(describe(v(3e-30, -4e-30).normalize()), "(0.6, -0.8)");
+                std::testing::expect_equal(distance(v(-3e30, 0.0), v(0.0, 4e30)), 5e30);
+            }
+
+            @test
+            func changing_the_length() {
+                std::testing::expect_equal(describe(v(3.0, 4.0).normalize()), "(0.6, 0.8)");
+                std::testing::expect_equal(describe(v(3.0, 4.0).with_length(10.0)), "(6.0, 8.0)");
+                std::testing::expect_equal(describe(v(3.0, 4.0).limit_length(2.5)), "(1.5, 2.0)");
+                std::testing::expect(v(3.0, 4.0).limit_length(5.0).equals(v(3.0, 4.0)));
+                std::testing::expect(v(3.0, 4.0).limit_length(9.0).equals(v(3.0, 4.0)));
+            }
+
+            @test
+            func zero_has_no_direction() {
+                std::testing::expect(vec2f_zero().normalize().equals(vec2f_zero()));
+                std::testing::expect(vec2f_zero().with_length(5.0).equals(vec2f_zero()));
+                std::testing::expect(vec2f_zero().limit_length(5.0).equals(vec2f_zero()));
+                std::testing::expect_equal(vec2f_zero().angle(), 0.0);
+                std::testing::expect(v(1.0, 2.0).project(vec2f_zero()).equals(vec2f_zero()));
+                std::testing::expect(v(1.0, 2.0).reject(vec2f_zero()).equals(v(1.0, 2.0)));
+            }
+
+            @test
+            func angle_in_each_quarter() {
+                std::testing::expect_equal(v(2.0, 0.0).angle(), 0.0);
+                std::testing::expect_near(v(1.0, 1.0).angle(), pi_quarter, 0.00001);
+                std::testing::expect_near(v(-1.0, 1.0).angle(), 3.0 * pi_quarter, 0.00001);
+                std::testing::expect_near(v(-1.0, -1.0).angle(), -3.0 * pi_quarter, 0.00001);
+                std::testing::expect_near(v(1.0, -1.0).angle(), -pi_quarter, 0.00001);
+                std::testing::expect_near(v(-1.0, 0.0).angle(), pi, 0.00001);
+            }
+
+            @test
+            func angle_between_two_vectors() {
+                std::testing::expect_near(angle_between(v(1.0, 0.0), v(0.0, 5.0)), pi_half, 0.00001);
+                std::testing::expect_near(angle_between(v(0.0, 5.0), v(1.0, 0.0)), -pi_half, 0.00001);
+                // the short way around, past the negative x-axis
+                std::testing::expect_near(angle_between(v(-1.0, 1.0), v(-1.0, -1.0)), pi_half, 0.00001);
+                std::testing::expect_equal(angle_between(v(2.0, 3.0), v(2.0, 3.0)), 0.0);
+            }
+
+            @test
+            func turning() {
+                std::testing::expect_equal(describe(v(1.0, 2.0).rotate(pi_half)), "(-2.0, 1.0)");
+                std::testing::expect_equal(describe(v(1.0, 2.0).rotate(-pi_half)), "(2.0, -1.0)");
+                std::testing::expect_equal(describe(v(1.0, 2.0).rotate(pi)), "(-1.0, -2.0)");
+                std::testing::expect(v(1.0, 2.0).rotate(0.0).equals(v(1.0, 2.0)));
+                std::testing::expect_equal(describe(v(2.0, 1.0).rotate_around(v(1.0, 1.0), pi_half)), "(1.0, 2.0)");
+            }
+
+            @test
+            func lerp_between_two_points() {
+                std::testing::expect_equal(describe(lerp(v(1.0, 2.0), v(3.0, 6.0), 0.5)), "(2.0, 4.0)");
+                std::testing::expect_equal(describe(lerp(v(1.0, 2.0), v(3.0, 6.0), 2.0)), "(5.0, 10.0)");
+                std::testing::expect_equal(describe(lerp(v(1.0, 2.0), v(3.0, 6.0), -1.0)), "(-1.0, -2.0)");
+                // exact at both ends, although these numbers have no exact value
+                std::testing::expect(lerp(v(0.1, 0.7), v(0.3, 1e10), 0.0).equals(v(0.1, 0.7)));
+                std::testing::expect(lerp(v(0.1, 1e10), v(0.3, 0.7), 1.0).equals(v(0.3, 0.7)));
+            }
+
+            @test
+            func move_towards_a_target() {
+                vec2f target = v(3.0, 4.0);
+                std::testing::expect_equal(describe(vec2f_zero().move_towards(target, 2.5)), "(1.5, 2.0)");
+                std::testing::expect(vec2f_zero().move_towards(target, 5.0).equals(target));
+                std::testing::expect(vec2f_zero().move_towards(target, 99.0).equals(target));
+                std::testing::expect(vec2f_zero().move_towards(target, 0.0).equals(vec2f_zero()));
+                std::testing::expect(target.move_towards(target, 1.0).equals(target));
+            }
+
+            @test
+            func project_and_reject() {
+                std::testing::expect_equal(describe(v(3.0, 4.0).project(v(10.0, 0.0))), "(3.0, 0.0)");
+                std::testing::expect_equal(describe(v(3.0, 4.0).reject(v(10.0, 0.0))), "(0.0, 4.0)");
+                std::testing::expect_equal(describe(v(2.0, 0.0).project(v(-1.0, -1.0))), "(1.0, 1.0)");
+                std::testing::expect_equal(describe(v(2.0, 0.0).reject(v(-1.0, -1.0))), "(1.0, -1.0)");
+            }
+
+            @test
+            func reflect_on_a_wall() {
+                std::testing::expect_equal(describe(v(1.0, -2.0).reflect(v(0.0, 1.0))), "(1.0, 2.0)");
+                // the side of the wall does not matter
+                std::testing::expect_equal(describe(v(1.0, -2.0).reflect(v(0.0, -1.0))), "(1.0, 2.0)");
+                std::testing::expect_equal(describe(v(3.0, 2.0).reflect(v(-1.0, 0.0))), "(-3.0, 2.0)");
+            }
+
+            @test
+            func smallest_and_largest() {
+                std::testing::expect_equal(describe(min(v(1.0, 5.0), v(2.0, 3.0))), "(1.0, 3.0)");
+                std::testing::expect_equal(describe(max(v(1.0, 5.0), v(2.0, 3.0))), "(2.0, 5.0)");
+                std::testing::expect_equal(describe(clamp(v(-5.0, 5.0), v(-1.0, -2.0), v(1.0, 2.0))), "(-1.0, 2.0)");
+                std::testing::expect_equal(describe(clamp(v(0.5, -1.0), v(-1.0, -2.0), v(1.0, 2.0))), "(0.5, -1.0)");
+                std::testing::expect_equal(describe(abs(v(-1.5, 2.5))), "(1.5, 2.5)");
+            }
+
+            @test
+            func rounding() {
+                vec2f value = v(-1.5, 2.5);
+                std::testing::expect_equal(describe(floor(value)), "(-2.0, 2.0)");
+                std::testing::expect_equal(describe(ceil(value)), "(-1.0, 3.0)");
+                std::testing::expect_equal(describe(trunc(value)), "(-1.0, 2.0)");
+                std::testing::expect_equal(describe(round(value)), "(-2.0, 3.0)");
+            }
+
+            @test
+            func comparing() {
+                std::testing::expect(v(1.0, 2.0).equals(v(1.0, 2.0)));
+                std::testing::expect(!v(1.0, 2.0).equals(v(1.5, 2.0)));
+                std::testing::expect(!v(1.0, 2.0).equals(v(1.0, 2.5)));
+                std::testing::expect(v(1.0, 1.0).is_near(v(4.0, 5.0), 5.0));
+                std::testing::expect(!v(1.0, 1.0).is_near(v(4.0, 5.0), 4.9));
+                std::testing::expect(v(1.0, 2.0).is_near(v(1.0, 2.0), 0.0));
+            }
+
+            @test
+            func methods_do_not_change_the_vector() {
+                vec2f value = v(3.0, 4.0);
+                value.negate();
+                value.normalize();
+                value.rotate(1.0);
+                value.move_towards(vec2f_zero(), 1.0);
+                value.reflect(v(1.0, 0.0));
+                std::testing::expect(value.equals(v(3.0, 4.0)));
+            }
+        }
+    }
+}

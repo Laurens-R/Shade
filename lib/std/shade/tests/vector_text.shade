@@ -1,0 +1,18 @@
+import "$lib/std/math.shade";
+
+module std {
+    module math {
+        // Texts for the tests of vectors, matrices and quaternions, so that a failure shows all numbers.
+        module vector_text {
+            // With at most 4 digits after the point, so that the rounding of a calculation is not visible. Adding 0 removes the sign of -0.
+            func describe(f32 value) -> string {
+                return "" + (round(f64(value) * 10000.0) / 10000.0 + 0.0);
+            }
+
+            // Also for every alias of this type, such as a `vec4f`.
+            func describe(simd128<f32> value) -> string {
+                return "(" + describe(value[0]) + ", " + describe(value[1]) + ", " + describe(value[2]) + ", " + describe(value[3]) + ")";
+            }
+        }
+    }
+}

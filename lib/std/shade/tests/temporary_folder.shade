@@ -1,0 +1,25 @@
+import "$lib/std/time.shade";
+import "../filesystem.shade";
+
+module std {
+    module filesystem {
+        // A new folder for one test. The destructor removes it with everything in it.
+        struct temporary_folder {
+            const string path;
+
+            // The time is in the name, so that two runs at the same moment do not use the same folder.
+            constructor(string name) {
+                path = join(get_temporary_folder().value, "shade_" + name + "_" + std::time::get_timestamp().nanoseconds);
+                create_folder(path);
+            }
+
+            destructor() {
+                remove_all(path);
+            }
+
+            func get(string name) -> string {
+                return join(path, name);
+            }
+        }
+    }
+}

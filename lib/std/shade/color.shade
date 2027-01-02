@@ -1,7 +1,7 @@
 module std {
     module graphics {
 
-        private const f32 rgba_conversion_factor = 1.0 / 256;
+        private const f32 rgba_conversion_factor = 1.0 / 255;
 
         struct color_rgba {
             u8 r;

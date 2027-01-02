@@ -28,7 +28,7 @@ The code is TypeScript. `esbuild` joins it with the language client into one fil
 ## The language
 
 - The identifier of the language is `shade`, for files that end with `.shade`.
-- Visual Studio Code starts the extension when the first file of that language is opened. Without such a file, no server runs.
+- Visual Studio Code starts the extension when the first file of that language is opened, or when the tests of a [folder](#running-the-unit-tests-of-a-folder) are run. Before that, no server runs.
 
 ### Colours
 
@@ -126,6 +126,16 @@ The extension asks the editor to watch `**/*.shade`, and the language client pas
 - The commands are there for every `.shade` file, also for one without tests, because the extension has no knowledge of the program. `shade` then writes that there are no tests.
 - A run of the program and a run of its tests are different tasks, and so are the two builds, so they can run at the same time.
 
+### Running the unit tests of a folder
+
+A right click on a folder in the file tree of the editor (*Explorer*) has the same two commands, *Run Unit Tests* and *Run Unit Tests (Debug)*. They start `shade --test <folder>` and `shade --test --debug <folder>`, which run the tests in [every `.shade` file](../runtime/testing.md#which-files) in that folder, and in the folders in it.
+
+- The commands are there for every folder, also for one without tests or `.shade` files, because the extension does not look in it. `shade` then writes that there are no tests.
+- A right click on the empty part of the file tree is one on the folder that is open in the window, and runs all its tests. The argument is then `.`. With several open folders, it is the last one, as for the other commands in that menu.
+- If several folders are selected, only the one that was clicked on is used.
+- Everything else is the same as for the tests of a file: saving all changed `.shade` files first, the task in a terminal, the current folder, and the places of failures as links.
+- The list of commands does not have them for a folder: *Run Unit Tests* is always about the active editor there.
+
 ## The menu of the right mouse button
 
 The menu that opens with a right click in a `.shade` file, which also has *Go to Definition*, gets two groups:
@@ -134,6 +144,8 @@ The menu that opens with a right click in a `.shade` file, which also has *Go to
 |---|---|
 | running | *Run*, *Run Unit Tests*, *Run Unit Tests (Debug)* |
 | [dumps](#showing-the-ast-and-bytecode) | *Dump AST*, *Dump Bytecode (Debug)*, *Dump Bytecode (Release)* |
+
+The menu of a folder in the file tree gets the group for running, with only *Run Unit Tests* and *Run Unit Tests (Debug)*, see [Running the unit tests of a folder](#running-the-unit-tests-of-a-folder). That of a file in the tree does not change.
 
 The commands for running are grey in a folder that is [not trusted](#settings).
 
@@ -186,7 +198,7 @@ Open the folder `integrations/vscode` in the editor, after `npm ci`, and press F
 | `tests/vscode` | In C++, with the other unit tests: the grammar has exactly the keywords and primitive types of the compiler, and the package has the version of the toolset |
 | `integrations/vscode/tests` | The colours of pieces of source, with [`vscode-tmgrammar-test`](https://www.npmjs.com/package/vscode-tmgrammar-test): every row of the [table](#colours), nested comments, and a string over several lines |
 | `integrations/vscode/tests` | `toolset_finder` and `shade_command`, with the test runner of Node.js. They do not use the editor, so no copy of Visual Studio Code is needed. |
-| `integrations/vscode/tests/editor` | The complete extension with the real toolset, in an editor with an empty profile: go to definition, errors, running, unit tests that pass and that fail in both builds, dumps and restarting the server |
+| `integrations/vscode/tests/editor` | The complete extension with the real toolset, in an editor with an empty profile: go to definition, errors, running, unit tests that pass and that fail in both builds, those of a folder and of the complete open folder, dumps and restarting the server |
 
 `npm test` runs all tests of the extension except the last ones. Those open a window of the editor for a few seconds, and need to know where the programs are. [VSCodium](https://vscodium.com) can be used too:
 
@@ -201,7 +213,7 @@ The connection itself is already tested in [`tests/lsp`](lsp.md#tests).
 - Arguments for the program: `shade` cannot pass them on
 - Publishing in the Marketplace. The extension has no use for others before they can download the toolset.
 - Debugging, because the runtime has no support for it
-- The list of tests in the side bar of the editor (*Test Explorer*), a button next to each test, and running the tests of a folder
+- The list of tests in the side bar of the editor (*Test Explorer*), and a button next to each test
 - Colours that depend on the meaning of a name (*semantic tokens*). The server would need all places where a definition is used, see [Not supported yet](lsp.md#not-supported-yet) there.
 - Formatting code
 
@@ -214,3 +226,4 @@ The connection itself is already tested in [`tests/lsp`](lsp.md#tests).
 5. The package
 6. *Run* in the menu of the right mouse button
 7. *Run Unit Tests* and *Run Unit Tests (Debug)*, after [`shade --test`](../runtime/testing.md#order-of-building) for a file
+8. The same two commands for a folder in the file tree
