@@ -20,13 +20,13 @@ module std {
             @test
             func new_image_is_transparent() {
                 image_rgba image = image_rgba(3, 2);
-                std::testing::expect_equal(image.width, u32(3));
-                std::testing::expect_equal(image.height, u32(2));
-                std::testing::expect(image.is_valid());
+                test::expect_equal(image.width, u32(3));
+                test::expect_equal(image.height, u32(2));
+                test::expect(image.is_valid());
 
                 for (u32 y = 0; y < 2; ++y) {
                     for (u32 x = 0; x < 3; ++x) {
-                        std::testing::expect_equal(describe(image.get_pixel(x, y)), "0, 0, 0, 0");
+                        test::expect_equal(describe(image.get_pixel(x, y)), "0, 0, 0, 0");
                     }
                 }
             }
@@ -34,21 +34,21 @@ module std {
             @test
             func sizes() {
                 image_rgba image = image_rgba(3, 2);
-                std::testing::expect_equal(image.get_length(), u64(6));
+                test::expect_equal(image.get_length(), u64(6));
                 // in bytes
-                std::testing::expect_equal(image.get_size(), u64(24));
+                test::expect_equal(image.get_size(), u64(24));
 
                 rect area = image.get_rect();
-                std::testing::expect_equal(area.x, 0);
-                std::testing::expect_equal(area.y, 0);
-                std::testing::expect_equal(area.width, 3);
-                std::testing::expect_equal(area.height, 2);
+                test::expect_equal(area.x, 0);
+                test::expect_equal(area.y, 0);
+                test::expect_equal(area.width, 3);
+                test::expect_equal(area.height, 2);
             }
 
             @test
             func image_without_pixels_is_not_valid() {
-                std::testing::expect(!image_rgba(0, 2).is_valid());
-                std::testing::expect(!image_rgba(3, 0).is_valid());
+                test::expect(!image_rgba(0, 2).is_valid());
+                test::expect(!image_rgba(3, 0).is_valid());
             }
 
             @test
@@ -58,7 +58,7 @@ module std {
 
                 for (u32 y = 0; y < 2; ++y) {
                     for (u32 x = 0; x < 3; ++x) {
-                        std::testing::expect_equal(describe(image.get_pixel(x, y)), "" + x + ", " + y + ", 7, 255");
+                        test::expect_equal(describe(image.get_pixel(x, y)), "" + x + ", " + y + ", 7, 255");
                     }
                 }
             }
@@ -71,7 +71,7 @@ module std {
 
                 for (u32 y = 0; y < 2; ++y) {
                     for (u32 x = 0; x < 3; ++x) {
-                        std::testing::expect_equal(describe(image.get_pixel(x, y)), "255, 255, 255, 255");
+                        test::expect_equal(describe(image.get_pixel(x, y)), "255, 255, 255, 255");
                     }
                 }
             }
@@ -81,13 +81,13 @@ module std {
                 image_rgba image = image_rgba(3, 2);
                 fill(image);
                 owned ref image_rgba copy <- image.clone();
-                std::testing::expect_equal(copy.width, u32(3));
-                std::testing::expect_equal(copy.height, u32(2));
-                std::testing::expect(copy.is_valid());
+                test::expect_equal(copy.width, u32(3));
+                test::expect_equal(copy.height, u32(2));
+                test::expect(copy.is_valid());
 
                 for (u32 y = 0; y < 2; ++y) {
                     for (u32 x = 0; x < 3; ++x) {
-                        std::testing::expect_equal(describe(copy.get_pixel(x, y)), describe(image.get_pixel(x, y)));
+                        test::expect_equal(describe(copy.get_pixel(x, y)), describe(image.get_pixel(x, y)));
                     }
                 }
             }
@@ -98,9 +98,9 @@ module std {
                 owned ref image_rgba copy <- image.clone();
                 copy.set_pixel(1, 1, color_white);
                 image.set_pixel(2, 1, color_black);
-                std::testing::expect_equal(describe(image.get_pixel(1, 1)), "0, 0, 0, 0");
-                std::testing::expect_equal(describe(copy.get_pixel(1, 1)), "255, 255, 255, 255");
-                std::testing::expect_equal(describe(copy.get_pixel(2, 1)), "0, 0, 0, 0");
+                test::expect_equal(describe(image.get_pixel(1, 1)), "0, 0, 0, 0");
+                test::expect_equal(describe(copy.get_pixel(1, 1)), "255, 255, 255, 255");
+                test::expect_equal(describe(copy.get_pixel(2, 1)), "0, 0, 0, 0");
             }
         }
     }

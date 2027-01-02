@@ -28,75 +28,75 @@ module std {
             func identity_changes_nothing() {
                 vec4f value = v(1.0, 2.0, 3.0, 4.0);
                 quaternion4f turned = quaternion4f_rotation_x(0.7);
-                std::testing::expect_equal(describe(quaternion4f_identity()), "(0.0, 0.0, 0.0, 1.0)");
-                std::testing::expect_equal(describe(quaternion4f_identity().rotate(value)), "(1.0, 2.0, 3.0, 4.0)");
-                std::testing::expect(mul(quaternion4f_identity(), turned).equals(turned));
-                std::testing::expect(mul(turned, quaternion4f_identity()).equals(turned));
+                test::expect_equal(describe(quaternion4f_identity()), "(0.0, 0.0, 0.0, 1.0)");
+                test::expect_equal(describe(quaternion4f_identity().rotate(value)), "(1.0, 2.0, 3.0, 4.0)");
+                test::expect(mul(quaternion4f_identity(), turned).equals(turned));
+                test::expect(mul(turned, quaternion4f_identity()).equals(turned));
             }
 
             // From y to z, from z to x, and from x to y. w stays the same.
             @test
             func rotations_around_an_axis() {
                 vec4f value = v(1.0, 2.0, 3.0, 4.0);
-                std::testing::expect_equal(describe(quaternion4f_rotation_x(pi_half).rotate(value)), "(1.0, -3.0, 2.0, 4.0)");
-                std::testing::expect_equal(describe(quaternion4f_rotation_y(pi_half).rotate(value)), "(3.0, 2.0, -1.0, 4.0)");
-                std::testing::expect_equal(describe(quaternion4f_rotation_z(pi_half).rotate(value)), "(-2.0, 1.0, 3.0, 4.0)");
+                test::expect_equal(describe(quaternion4f_rotation_x(pi_half).rotate(value)), "(1.0, -3.0, 2.0, 4.0)");
+                test::expect_equal(describe(quaternion4f_rotation_y(pi_half).rotate(value)), "(3.0, 2.0, -1.0, 4.0)");
+                test::expect_equal(describe(quaternion4f_rotation_z(pi_half).rotate(value)), "(-2.0, 1.0, 3.0, 4.0)");
             }
 
             @test
             func rotation_around_any_axis() {
-                std::testing::expect(is_same_rotation(quaternion4f_rotation(v(1.0, 0.0, 0.0, 0.0), 0.7), quaternion4f_rotation_x(0.7)));
-                std::testing::expect(is_same_rotation(quaternion4f_rotation(v(0.0, 1.0, 0.0, 0.0), 0.7), quaternion4f_rotation_y(0.7)));
-                std::testing::expect(is_same_rotation(quaternion4f_rotation(v(0.0, 0.0, 1.0, 0.0), 0.7), quaternion4f_rotation_z(0.7)));
+                test::expect(is_same_rotation(quaternion4f_rotation(v(1.0, 0.0, 0.0, 0.0), 0.7), quaternion4f_rotation_x(0.7)));
+                test::expect(is_same_rotation(quaternion4f_rotation(v(0.0, 1.0, 0.0, 0.0), 0.7), quaternion4f_rotation_y(0.7)));
+                test::expect(is_same_rotation(quaternion4f_rotation(v(0.0, 0.0, 1.0, 0.0), 0.7), quaternion4f_rotation_z(0.7)));
 
                 // a third of a circle around the diagonal: x becomes y, y becomes z, and z becomes x
                 quaternion4f turned = quaternion4f_rotation(v(1.0, 1.0, 1.0, 0.0), pi2 / 3.0);
-                std::testing::expect_equal(describe(turned), "(0.5, 0.5, 0.5, 0.5)");
-                std::testing::expect_equal(describe(turned.rotate(v(1.0, 2.0, 3.0, 0.0))), "(3.0, 1.0, 2.0, 0.0)");
+                test::expect_equal(describe(turned), "(0.5, 0.5, 0.5, 0.5)");
+                test::expect_equal(describe(turned.rotate(v(1.0, 2.0, 3.0, 0.0))), "(3.0, 1.0, 2.0, 0.0)");
                 // the length of the axis and its w do not matter
-                std::testing::expect_equal(describe(quaternion4f_rotation(v(9.0, 9.0, 9.0, 5.0), pi2 / 3.0)), "(0.5, 0.5, 0.5, 0.5)");
+                test::expect_equal(describe(quaternion4f_rotation(v(9.0, 9.0, 9.0, 5.0), pi2 / 3.0)), "(0.5, 0.5, 0.5, 0.5)");
             }
 
             @test
             func length_and_normalize() {
                 quaternion4f value = { 1.0, -2.0, 4.0, 10.0 };
-                std::testing::expect_equal(value.length(), 11.0);
-                std::testing::expect_equal(value.length_squared(), 121.0);
-                std::testing::expect_near(value.normalize().length(), 1.0, tolerance);
-                std::testing::expect_equal(describe(value.normalize() * 11.0), "(1.0, -2.0, 4.0, 10.0)");
-                std::testing::expect_near(quaternion4f_rotation(v(1.0, 2.0, 3.0, 0.0), 0.7).length(), 1.0, tolerance);
+                test::expect_equal(value.length(), 11.0);
+                test::expect_equal(value.length_squared(), 121.0);
+                test::expect_near(value.normalize().length(), 1.0, tolerance);
+                test::expect_equal(describe(value.normalize() * 11.0), "(1.0, -2.0, 4.0, 10.0)");
+                test::expect_near(quaternion4f_rotation(v(1.0, 2.0, 3.0, 0.0), 0.7).length(), 1.0, tolerance);
             }
 
             @test
             func zero_is_no_rotation() {
                 quaternion4f zero;
-                std::testing::expect(zero.normalize().equals(quaternion4f_identity()));
-                std::testing::expect(zero.inverse().equals(zero));
+                test::expect(zero.normalize().equals(quaternion4f_identity()));
+                test::expect(zero.inverse().equals(zero));
             }
 
             @test
             func opposite_rotation() {
                 quaternion4f turned = quaternion4f_rotation(v(1.0, 2.0, 3.0, 0.0), 0.7);
-                std::testing::expect_equal(describe(mul(turned, turned.conjugate())), "(0.0, 0.0, 0.0, 1.0)");
-                std::testing::expect_equal(describe(mul(turned, turned.inverse())), "(0.0, 0.0, 0.0, 1.0)");
-                std::testing::expect(is_same_rotation(turned.conjugate(), quaternion4f_rotation(v(1.0, 2.0, 3.0, 0.0), -0.7)));
+                test::expect_equal(describe(mul(turned, turned.conjugate())), "(0.0, 0.0, 0.0, 1.0)");
+                test::expect_equal(describe(mul(turned, turned.inverse())), "(0.0, 0.0, 0.0, 1.0)");
+                test::expect(is_same_rotation(turned.conjugate(), quaternion4f_rotation(v(1.0, 2.0, 3.0, 0.0), -0.7)));
 
                 // only `inverse` is correct for another length
                 quaternion4f longer = turned * 2.0;
-                std::testing::expect_equal(describe(mul(longer, longer.inverse())), "(0.0, 0.0, 0.0, 1.0)");
-                std::testing::expect_equal(describe(mul(longer, longer.conjugate())), "(0.0, 0.0, 0.0, 4.0)");
+                test::expect_equal(describe(mul(longer, longer.inverse())), "(0.0, 0.0, 0.0, 1.0)");
+                test::expect_equal(describe(mul(longer, longer.conjugate())), "(0.0, 0.0, 0.0, 4.0)");
             }
 
             @test
             func axis_and_angle() {
                 quaternion4f turned = quaternion4f_rotation(v(0.0, 3.0, 4.0, 0.0), 2.5);
-                std::testing::expect_equal(describe(turned.axis()), "(0.0, 0.6, 0.8, 0.0)");
-                std::testing::expect_near(turned.angle(), 2.5, tolerance);
+                test::expect_equal(describe(turned.axis()), "(0.0, 0.6, 0.8, 0.0)");
+                test::expect_near(turned.angle(), 2.5, tolerance);
                 // up to 2 pi, so more than half a circle stays as it is
-                std::testing::expect_near(quaternion4f_rotation_x(4.0).angle(), 4.0, tolerance);
-                std::testing::expect_equal(describe(quaternion4f_rotation_x(4.0).axis()), "(1.0, 0.0, 0.0, 0.0)");
-                std::testing::expect_equal(describe(quaternion4f_identity().axis()), "(0.0, 0.0, 0.0, 0.0)");
-                std::testing::expect_equal(quaternion4f_identity().angle(), 0.0);
+                test::expect_near(quaternion4f_rotation_x(4.0).angle(), 4.0, tolerance);
+                test::expect_equal(describe(quaternion4f_rotation_x(4.0).axis()), "(1.0, 0.0, 0.0, 0.0)");
+                test::expect_equal(describe(quaternion4f_identity().axis()), "(0.0, 0.0, 0.0, 0.0)");
+                test::expect_equal(quaternion4f_identity().angle(), 0.0);
             }
 
             @test
@@ -104,21 +104,21 @@ module std {
                 vec4f value = v(1.0, 2.0, 3.0, 1.0);
                 quaternion4f turned = quaternion4f_rotation(v(1.0, -2.0, 3.0, 0.0), 2.5);
                 matrix4f same = matrix4f_rotation(v(1.0, -2.0, 3.0, 0.0), 2.5);
-                std::testing::expect(turned.to_matrix().column_0.is_near(same.column_0, 0.00001));
-                std::testing::expect(turned.to_matrix().column_1.is_near(same.column_1, 0.00001));
-                std::testing::expect(turned.to_matrix().column_2.is_near(same.column_2, 0.00001));
-                std::testing::expect(turned.to_matrix().column_3.is_near(same.column_3, 0.00001));
-                std::testing::expect(mul(turned.to_matrix(), value).is_near(turned.rotate(value), 0.00001));
+                test::expect(turned.to_matrix().column_0.is_near(same.column_0, 0.00001));
+                test::expect(turned.to_matrix().column_1.is_near(same.column_1, 0.00001));
+                test::expect(turned.to_matrix().column_2.is_near(same.column_2, 0.00001));
+                test::expect(turned.to_matrix().column_3.is_near(same.column_3, 0.00001));
+                test::expect(mul(turned.to_matrix(), value).is_near(turned.rotate(value), 0.00001));
             }
 
             // Each of these angles makes another number of the quaternion the largest one.
             @test
             func from_a_matrix() {
-                std::testing::expect(is_same_rotation(quaternion4f_from_matrix(matrix4f_rotation_x(3.0)), quaternion4f_rotation_x(3.0)), "The rotation around x is different.");
-                std::testing::expect(is_same_rotation(quaternion4f_from_matrix(matrix4f_rotation_y(3.0)), quaternion4f_rotation_y(3.0)), "The rotation around y is different.");
-                std::testing::expect(is_same_rotation(quaternion4f_from_matrix(matrix4f_rotation_z(3.0)), quaternion4f_rotation_z(3.0)), "The rotation around z is different.");
-                std::testing::expect(is_same_rotation(quaternion4f_from_matrix(matrix4f_rotation_x(0.1)), quaternion4f_rotation_x(0.1)), "The small rotation is different.");
-                std::testing::expect_equal(describe(quaternion4f_from_matrix(matrix4f_identity())), "(0.0, 0.0, 0.0, 1.0)");
+                test::expect(is_same_rotation(quaternion4f_from_matrix(matrix4f_rotation_x(3.0)), quaternion4f_rotation_x(3.0)), "The rotation around x is different.");
+                test::expect(is_same_rotation(quaternion4f_from_matrix(matrix4f_rotation_y(3.0)), quaternion4f_rotation_y(3.0)), "The rotation around y is different.");
+                test::expect(is_same_rotation(quaternion4f_from_matrix(matrix4f_rotation_z(3.0)), quaternion4f_rotation_z(3.0)), "The rotation around z is different.");
+                test::expect(is_same_rotation(quaternion4f_from_matrix(matrix4f_rotation_x(0.1)), quaternion4f_rotation_x(0.1)), "The small rotation is different.");
+                test::expect_equal(describe(quaternion4f_from_matrix(matrix4f_identity())), "(0.0, 0.0, 0.0, 1.0)");
             }
 
             @test
@@ -127,7 +127,7 @@ module std {
 
                 for (i32 step = -12; step <= 12; ++step) {
                     f32 angle = f32(step) * 0.25;
-                    std::testing::expect(is_same_rotation(quaternion4f_from_matrix(matrix4f_rotation(axis, angle)), quaternion4f_rotation(axis, angle)), "The rotation is different for the angle " + angle + ".");
+                    test::expect(is_same_rotation(quaternion4f_from_matrix(matrix4f_rotation(axis, angle)), quaternion4f_rotation(axis, angle)), "The rotation is different for the angle " + angle + ".");
                 }
             }
 
@@ -135,18 +135,18 @@ module std {
             @test
             func from_a_matrix_that_also_moves() {
                 matrix4f moved = mul(matrix4f_translation(1.0, 2.0, 3.0), matrix4f_rotation_x(0.7));
-                std::testing::expect(is_same_rotation(quaternion4f_from_matrix(moved), quaternion4f_rotation_x(0.7)));
+                test::expect(is_same_rotation(quaternion4f_from_matrix(moved), quaternion4f_rotation_x(0.7)));
             }
 
             @test
             func between_two_directions() {
                 vec4f x = v(1.0, 0.0, 0.0, 0.0);
                 vec4f y = v(0.0, 1.0, 0.0, 0.0);
-                std::testing::expect(is_same_rotation(quaternion4f_between(x, y), quaternion4f_rotation_z(pi_half)));
-                std::testing::expect(is_same_rotation(quaternion4f_between(y, x), quaternion4f_rotation_z(-pi_half)));
-                std::testing::expect_equal(describe(quaternion4f_between(x, x)), "(0.0, 0.0, 0.0, 1.0)");
+                test::expect(is_same_rotation(quaternion4f_between(x, y), quaternion4f_rotation_z(pi_half)));
+                test::expect(is_same_rotation(quaternion4f_between(y, x), quaternion4f_rotation_z(-pi_half)));
+                test::expect_equal(describe(quaternion4f_between(x, x)), "(0.0, 0.0, 0.0, 1.0)");
                 // the lengths do not matter, and neither does w
-                std::testing::expect(is_same_rotation(quaternion4f_between(v(5.0, 0.0, 0.0, 3.0), v(0.0, 0.1, 0.0, -7.0)), quaternion4f_rotation_z(pi_half)));
+                test::expect(is_same_rotation(quaternion4f_between(v(5.0, 0.0, 0.0, 3.0), v(0.0, 0.1, 0.0, -7.0)), quaternion4f_rotation_z(pi_half)));
             }
 
             @test
@@ -154,9 +154,9 @@ module std {
                 vec4f x = v(1.0, 0.0, 0.0, 0.0);
                 vec4f y = v(0.0, 1.0, 0.0, 0.0);
                 vec4f z = v(0.0, 0.0, 1.0, 0.0);
-                std::testing::expect_equal(describe(quaternion4f_between(x, x.negate()).rotate(x)), "(-1.0, 0.0, 0.0, 0.0)");
-                std::testing::expect_equal(describe(quaternion4f_between(y, y.negate()).rotate(y)), "(0.0, -1.0, 0.0, 0.0)");
-                std::testing::expect_equal(describe(quaternion4f_between(z, z.negate()).rotate(z)), "(0.0, 0.0, -1.0, 0.0)");
+                test::expect_equal(describe(quaternion4f_between(x, x.negate()).rotate(x)), "(-1.0, 0.0, 0.0, 0.0)");
+                test::expect_equal(describe(quaternion4f_between(y, y.negate()).rotate(y)), "(0.0, -1.0, 0.0, 0.0)");
+                test::expect_equal(describe(quaternion4f_between(z, z.negate()).rotate(z)), "(0.0, 0.0, -1.0, 0.0)");
             }
 
             @test
@@ -164,72 +164,72 @@ module std {
                 quaternion4f a = quaternion4f_rotation_x(pi_half);
                 quaternion4f b = quaternion4f_rotation_z(pi_half);
                 vec4f value = v(1.0, 2.0, 3.0, 0.0);
-                std::testing::expect_equal(describe(mul(a, b).rotate(value)), "(-2.0, -3.0, 1.0, 0.0)");
-                std::testing::expect_equal(describe(mul(b, a).rotate(value)), "(3.0, 1.0, 2.0, 0.0)");
-                std::testing::expect(mul(a, b).rotate(value).is_near(a.rotate(b.rotate(value)), 0.00001));
+                test::expect_equal(describe(mul(a, b).rotate(value)), "(-2.0, -3.0, 1.0, 0.0)");
+                test::expect_equal(describe(mul(b, a).rotate(value)), "(3.0, 1.0, 2.0, 0.0)");
+                test::expect(mul(a, b).rotate(value).is_near(a.rotate(b.rotate(value)), 0.00001));
             }
 
             @test
             func multiply_numbers() {
                 quaternion4f a = { 1.0, 2.0, 3.0, 4.0 };
                 quaternion4f b = { 5.0, 6.0, 7.0, 8.0 };
-                std::testing::expect_equal(describe(mul(a, b)), "(24.0, 48.0, 48.0, -6.0)");
-                std::testing::expect_equal(dot(a, b), 70.0);
+                test::expect_equal(describe(mul(a, b)), "(24.0, 48.0, 48.0, -6.0)");
+                test::expect_equal(dot(a, b), 70.0);
             }
 
             @test
             func angle_between_rotations() {
                 quaternion4f a = quaternion4f_rotation_x(0.5);
                 quaternion4f b = quaternion4f_rotation_x(2.0);
-                std::testing::expect_near(angle_between(a, b), 1.5, tolerance);
-                std::testing::expect_near(angle_between(b, a), 1.5, tolerance);
-                std::testing::expect_near(angle_between(a, a), 0.0, tolerance);
+                test::expect_near(angle_between(a, b), 1.5, tolerance);
+                test::expect_near(angle_between(b, a), 1.5, tolerance);
+                test::expect_near(angle_between(a, a), 0.0, tolerance);
                 // all four with the other sign are the same rotation
-                std::testing::expect_near(angle_between(a, -b), 1.5, tolerance);
-                std::testing::expect_near(angle_between(a, -a), 0.0, tolerance);
+                test::expect_near(angle_between(a, -b), 1.5, tolerance);
+                test::expect_near(angle_between(a, -a), 0.0, tolerance);
                 // the short way around
-                std::testing::expect_near(angle_between(quaternion4f_identity(), quaternion4f_rotation_x(pi2 - 0.5)), 0.5, tolerance);
+                test::expect_near(angle_between(quaternion4f_identity(), quaternion4f_rotation_x(pi2 - 0.5)), 0.5, tolerance);
             }
 
             @test
             func slerp_has_the_same_speed_everywhere() {
                 quaternion4f a = quaternion4f_rotation_x(0.5);
                 quaternion4f b = quaternion4f_rotation_x(2.5);
-                std::testing::expect_near(slerp(a, b, 0.0).angle(), 0.5, tolerance);
-                std::testing::expect_near(slerp(a, b, 0.25).angle(), 1.0, tolerance);
-                std::testing::expect_near(slerp(a, b, 0.5).angle(), 1.5, tolerance);
-                std::testing::expect_near(slerp(a, b, 1.0).angle(), 2.5, tolerance);
+                test::expect_near(slerp(a, b, 0.0).angle(), 0.5, tolerance);
+                test::expect_near(slerp(a, b, 0.25).angle(), 1.0, tolerance);
+                test::expect_near(slerp(a, b, 0.5).angle(), 1.5, tolerance);
+                test::expect_near(slerp(a, b, 1.0).angle(), 2.5, tolerance);
                 // for a small angle it is calculated in another way
-                std::testing::expect_near(slerp(a, quaternion4f_rotation_x(0.51), 0.5).angle(), 0.505, tolerance);
+                test::expect_near(slerp(a, quaternion4f_rotation_x(0.51), 0.5).angle(), 0.505, tolerance);
             }
 
             @test
             func lerp_between_rotations() {
                 quaternion4f a = quaternion4f_rotation_x(0.5);
                 quaternion4f b = quaternion4f_rotation_x(2.5);
-                std::testing::expect_near(lerp(a, b, 0.0).angle(), 0.5, tolerance);
-                std::testing::expect_near(lerp(a, b, 0.5).angle(), 1.5, tolerance);
-                std::testing::expect_near(lerp(a, b, 1.0).angle(), 2.5, tolerance);
-                std::testing::expect_near(lerp(a, b, 0.25).length(), 1.0, tolerance);
+                test::expect_near(lerp(a, b, 0.0).angle(), 0.5, tolerance);
+                test::expect_near(lerp(a, b, 0.5).angle(), 1.5, tolerance);
+                test::expect_near(lerp(a, b, 1.0).angle(), 2.5, tolerance);
+                test::expect_near(lerp(a, b, 0.25).length(), 1.0, tolerance);
             }
 
             @test
             func the_shortest_way_between_rotations() {
                 quaternion4f a = quaternion4f_rotation_x(0.5);
                 quaternion4f b = quaternion4f_rotation_x(1.5);
-                std::testing::expect(is_same_rotation(slerp(a, -b, 0.5), quaternion4f_rotation_x(1.0)));
-                std::testing::expect(is_same_rotation(lerp(a, -b, 0.5), quaternion4f_rotation_x(1.0)));
-                std::testing::expect(is_same_rotation(slerp(a, -b, 1.0), b));
-                std::testing::expect(is_same_rotation(lerp(a, -b, 1.0), b));
+                test::expect(is_same_rotation(slerp(a, -b, 0.5), quaternion4f_rotation_x(1.0)));
+                test::expect(is_same_rotation(lerp(a, -b, 0.5), quaternion4f_rotation_x(1.0)));
+                test::expect(is_same_rotation(slerp(a, -b, 1.0), b));
+                test::expect(is_same_rotation(lerp(a, -b, 1.0), b));
             }
 
             @test
             func comparing() {
                 quaternion4f value = { 1.0, 2.0, 3.0, 4.0 };
-                std::testing::expect(value.equals({ 1.0, 2.0, 3.0, 4.0 }));
-                std::testing::expect(!value.equals({ 1.0, 2.0, 3.0, 4.5 }));
+                test::expect(value.equals({ 1.0, 2.0, 3.0, 4.0 }));
+                test::expect(!value.equals({ 1.0, 2.0, 3.0, 4.5 }));
                 // the same rotation, but not the same numbers
-                std::testing::expect(!value.equals(-value));
+                test::expect(!value.equals(-value));
             }
         }
     }

@@ -38,111 +38,111 @@ module std {
             @test
             func zero_and_identity() {
                 vec4f value = v(1.0, 2.0, 3.0, 4.0);
-                std::testing::expect(mul(matrix4f_zero(), value).equals(vec4f_zero()));
-                std::testing::expect(mul(matrix4f_identity(), value).equals(value));
-                std::testing::expect(mul(matrix4f_identity(), create_matrix()).equals(create_matrix()));
-                std::testing::expect(mul(create_matrix(), matrix4f_identity()).equals(create_matrix()));
+                test::expect(mul(matrix4f_zero(), value).equals(vec4f_zero()));
+                test::expect(mul(matrix4f_identity(), value).equals(value));
+                test::expect(mul(matrix4f_identity(), create_matrix()).equals(create_matrix()));
+                test::expect(mul(create_matrix(), matrix4f_identity()).equals(create_matrix()));
             }
 
             @test
             func translation_moves_a_point() {
                 matrix4f moved = matrix4f_translation(10.0, 20.0, 30.0);
-                std::testing::expect_equal(describe(mul(moved, v(1.0, 2.0, 3.0, 1.0))), "(11.0, 22.0, 33.0, 1.0)");
-                std::testing::expect_equal(describe(mul(moved, v(1.0, 2.0, 3.0, 0.0))), "(1.0, 2.0, 3.0, 0.0)");
+                test::expect_equal(describe(mul(moved, v(1.0, 2.0, 3.0, 1.0))), "(11.0, 22.0, 33.0, 1.0)");
+                test::expect_equal(describe(mul(moved, v(1.0, 2.0, 3.0, 0.0))), "(1.0, 2.0, 3.0, 0.0)");
             }
 
             @test
             func scaling() {
                 matrix4f scaled = matrix4f_scaling(2.0, 3.0, -4.0);
-                std::testing::expect_equal(describe(mul(scaled, v(1.0, 2.0, 3.0, 1.0))), "(2.0, 6.0, -12.0, 1.0)");
+                test::expect_equal(describe(mul(scaled, v(1.0, 2.0, 3.0, 1.0))), "(2.0, 6.0, -12.0, 1.0)");
             }
 
             // From y to z, from z to x, and from x to y.
             @test
             func rotations_around_an_axis() {
                 vec4f value = v(1.0, 2.0, 3.0, 1.0);
-                std::testing::expect_equal(describe(mul(matrix4f_rotation_x(pi_half), value)), "(1.0, -3.0, 2.0, 1.0)");
-                std::testing::expect_equal(describe(mul(matrix4f_rotation_y(pi_half), value)), "(3.0, 2.0, -1.0, 1.0)");
-                std::testing::expect_equal(describe(mul(matrix4f_rotation_z(pi_half), value)), "(-2.0, 1.0, 3.0, 1.0)");
+                test::expect_equal(describe(mul(matrix4f_rotation_x(pi_half), value)), "(1.0, -3.0, 2.0, 1.0)");
+                test::expect_equal(describe(mul(matrix4f_rotation_y(pi_half), value)), "(3.0, 2.0, -1.0, 1.0)");
+                test::expect_equal(describe(mul(matrix4f_rotation_z(pi_half), value)), "(-2.0, 1.0, 3.0, 1.0)");
             }
 
             @test
             func rotation_around_any_axis() {
-                std::testing::expect(is_near(matrix4f_rotation(v(1.0, 0.0, 0.0, 0.0), 0.7), matrix4f_rotation_x(0.7)));
-                std::testing::expect(is_near(matrix4f_rotation(v(0.0, 1.0, 0.0, 0.0), 0.7), matrix4f_rotation_y(0.7)));
-                std::testing::expect(is_near(matrix4f_rotation(v(0.0, 0.0, 1.0, 0.0), 0.7), matrix4f_rotation_z(0.7)));
+                test::expect(is_near(matrix4f_rotation(v(1.0, 0.0, 0.0, 0.0), 0.7), matrix4f_rotation_x(0.7)));
+                test::expect(is_near(matrix4f_rotation(v(0.0, 1.0, 0.0, 0.0), 0.7), matrix4f_rotation_y(0.7)));
+                test::expect(is_near(matrix4f_rotation(v(0.0, 0.0, 1.0, 0.0), 0.7), matrix4f_rotation_z(0.7)));
 
                 // a third of a circle around the diagonal: x becomes y, y becomes z, and z becomes x
                 matrix4f turned = matrix4f_rotation(v(1.0, 1.0, 1.0, 0.0), pi2 / 3.0);
-                std::testing::expect_equal(describe(mul(turned, v(1.0, 2.0, 3.0, 1.0))), "(3.0, 1.0, 2.0, 1.0)");
+                test::expect_equal(describe(mul(turned, v(1.0, 2.0, 3.0, 1.0))), "(3.0, 1.0, 2.0, 1.0)");
             }
 
             @test
             func rotation_only_uses_the_direction_of_the_axis() {
                 matrix4f turned = matrix4f_rotation(v(1.0, 2.0, 3.0, 0.0), 0.7);
-                std::testing::expect(is_near(matrix4f_rotation(v(10.0, 20.0, 30.0, 0.0), 0.7), turned));
-                std::testing::expect(is_near(matrix4f_rotation(v(1.0, 2.0, 3.0, 99.0), 0.7), turned));
-                std::testing::expect(is_near(matrix4f_rotation(v(-1.0, -2.0, -3.0, 0.0), -0.7), turned));
+                test::expect(is_near(matrix4f_rotation(v(10.0, 20.0, 30.0, 0.0), 0.7), turned));
+                test::expect(is_near(matrix4f_rotation(v(1.0, 2.0, 3.0, 99.0), 0.7), turned));
+                test::expect(is_near(matrix4f_rotation(v(-1.0, -2.0, -3.0, 0.0), -0.7), turned));
             }
 
             @test
             func rows_become_columns() {
                 matrix4f turned = create_matrix().transpose();
-                std::testing::expect_equal(describe(turned.column_0), "(1.0, 2.0, 0.0, 1.0)");
-                std::testing::expect_equal(describe(turned.column_1), "(0.0, 1.0, 3.0, 0.0)");
-                std::testing::expect_equal(describe(turned.column_2), "(2.0, 0.0, 1.0, 1.0)");
-                std::testing::expect_equal(describe(turned.column_3), "(1.0, 0.0, 0.0, 2.0)");
-                std::testing::expect(turned.transpose().equals(create_matrix()));
+                test::expect_equal(describe(turned.column_0), "(1.0, 2.0, 0.0, 1.0)");
+                test::expect_equal(describe(turned.column_1), "(0.0, 1.0, 3.0, 0.0)");
+                test::expect_equal(describe(turned.column_2), "(2.0, 0.0, 1.0, 1.0)");
+                test::expect_equal(describe(turned.column_3), "(1.0, 0.0, 0.0, 2.0)");
+                test::expect(turned.transpose().equals(create_matrix()));
             }
 
             @test
             func determinant() {
-                std::testing::expect_near(create_matrix().determinant(), 19.0, 0.0001);
-                std::testing::expect_near(create_matrix().transpose().determinant(), 19.0, 0.0001);
-                std::testing::expect_near(matrix4f_identity().determinant(), 1.0, 0.00001);
-                std::testing::expect_near(matrix4f_scaling(2.0, 3.0, 4.0).determinant(), 24.0, 0.0001);
-                std::testing::expect_near(matrix4f_scaling(-1.0, 1.0, 1.0).determinant(), -1.0, 0.00001);
-                std::testing::expect_near(matrix4f_translation(5.0, 6.0, 7.0).determinant(), 1.0, 0.00001);
-                std::testing::expect_near(matrix4f_rotation(v(1.0, 2.0, 3.0, 0.0), 0.7).determinant(), 1.0, 0.00001);
-                std::testing::expect_equal(matrix4f_scaling(1.0, 0.0, 1.0).determinant(), 0.0);
+                test::expect_near(create_matrix().determinant(), 19.0, 0.0001);
+                test::expect_near(create_matrix().transpose().determinant(), 19.0, 0.0001);
+                test::expect_near(matrix4f_identity().determinant(), 1.0, 0.00001);
+                test::expect_near(matrix4f_scaling(2.0, 3.0, 4.0).determinant(), 24.0, 0.0001);
+                test::expect_near(matrix4f_scaling(-1.0, 1.0, 1.0).determinant(), -1.0, 0.00001);
+                test::expect_near(matrix4f_translation(5.0, 6.0, 7.0).determinant(), 1.0, 0.00001);
+                test::expect_near(matrix4f_rotation(v(1.0, 2.0, 3.0, 0.0), 0.7).determinant(), 1.0, 0.00001);
+                test::expect_equal(matrix4f_scaling(1.0, 0.0, 1.0).determinant(), 0.0);
             }
 
             @test
             func inverse() {
                 matrix4f opposite = create_matrix().inverse();
-                std::testing::expect_equal(describe(opposite.column_0 * 19.0), "(2.0, 9.0, -3.0, -1.0)");
-                std::testing::expect_equal(describe(opposite.column_1 * 19.0), "(-4.0, 1.0, 6.0, 2.0)");
-                std::testing::expect_equal(describe(opposite.column_2 * 19.0), "(12.0, -3.0, 1.0, -6.0)");
-                std::testing::expect_equal(describe(opposite.column_3 * 19.0), "(-7.0, -3.0, 1.0, 13.0)");
-                std::testing::expect(are_opposites(create_matrix(), opposite));
+                test::expect_equal(describe(opposite.column_0 * 19.0), "(2.0, 9.0, -3.0, -1.0)");
+                test::expect_equal(describe(opposite.column_1 * 19.0), "(-4.0, 1.0, 6.0, 2.0)");
+                test::expect_equal(describe(opposite.column_2 * 19.0), "(12.0, -3.0, 1.0, -6.0)");
+                test::expect_equal(describe(opposite.column_3 * 19.0), "(-7.0, -3.0, 1.0, 13.0)");
+                test::expect(are_opposites(create_matrix(), opposite));
             }
 
             @test
             func inverse_of_moving_scaling_and_turning() {
-                std::testing::expect(is_near(matrix4f_translation(1.0, 2.0, 3.0).inverse(), matrix4f_translation(-1.0, -2.0, -3.0)));
-                std::testing::expect(is_near(matrix4f_scaling(2.0, 4.0, -5.0).inverse(), matrix4f_scaling(0.5, 0.25, -0.2)));
-                std::testing::expect(is_near(matrix4f_rotation_x(0.7).inverse(), matrix4f_rotation_x(-0.7)));
+                test::expect(is_near(matrix4f_translation(1.0, 2.0, 3.0).inverse(), matrix4f_translation(-1.0, -2.0, -3.0)));
+                test::expect(is_near(matrix4f_scaling(2.0, 4.0, -5.0).inverse(), matrix4f_scaling(0.5, 0.25, -0.2)));
+                test::expect(is_near(matrix4f_rotation_x(0.7).inverse(), matrix4f_rotation_x(-0.7)));
             }
 
             @test
             func without_an_inverse() {
-                std::testing::expect(matrix4f_zero().inverse().equals(matrix4f_zero()));
-                std::testing::expect(matrix4f_scaling(1.0, 0.0, 1.0).inverse().equals(matrix4f_zero()));
+                test::expect(matrix4f_zero().inverse().equals(matrix4f_zero()));
+                test::expect(matrix4f_scaling(1.0, 0.0, 1.0).inverse().equals(matrix4f_zero()));
             }
 
             @test
             func transform_a_point_and_a_direction() {
                 matrix4f moved = mul(matrix4f_translation(10.0, 20.0, 30.0), matrix4f_scaling(2.0, 2.0, 2.0));
-                std::testing::expect_equal(describe(moved.transform_point(v(1.0, 2.0, 3.0, 1.0))), "(12.0, 24.0, 36.0, 1.0)");
-                std::testing::expect_equal(describe(moved.transform_direction(v(1.0, 2.0, 3.0, 0.0))), "(2.0, 4.0, 6.0, 0.0)");
+                test::expect_equal(describe(moved.transform_point(v(1.0, 2.0, 3.0, 1.0))), "(12.0, 24.0, 36.0, 1.0)");
+                test::expect_equal(describe(moved.transform_direction(v(1.0, 2.0, 3.0, 0.0))), "(2.0, 4.0, 6.0, 0.0)");
                 // w always counts as 1 for a point, and as 0 for a direction
-                std::testing::expect_equal(describe(moved.transform_point(v(1.0, 2.0, 3.0, 5.0))), "(12.0, 24.0, 36.0, 1.0)");
-                std::testing::expect_equal(describe(moved.transform_direction(v(1.0, 2.0, 3.0, 5.0))), "(2.0, 4.0, 6.0, 0.0)");
+                test::expect_equal(describe(moved.transform_point(v(1.0, 2.0, 3.0, 5.0))), "(12.0, 24.0, 36.0, 1.0)");
+                test::expect_equal(describe(moved.transform_direction(v(1.0, 2.0, 3.0, 5.0))), "(2.0, 4.0, 6.0, 0.0)");
             }
 
             @test
             func multiply_with_a_vector() {
-                std::testing::expect_equal(describe(mul(create_matrix(), v(1.0, 2.0, 3.0, 4.0))), "(9.0, 11.0, 9.0, 9.0)");
+                test::expect_equal(describe(mul(create_matrix(), v(1.0, 2.0, 3.0, 4.0))), "(9.0, 11.0, 9.0, 9.0)");
             }
 
             @test
@@ -150,24 +150,24 @@ module std {
                 matrix4f moved = matrix4f_translation(10.0, 0.0, 0.0);
                 matrix4f scaled = matrix4f_scaling(2.0, 2.0, 2.0);
                 vec4f value = v(1.0, 2.0, 3.0, 1.0);
-                std::testing::expect_equal(describe(mul(mul(moved, scaled), value)), "(12.0, 4.0, 6.0, 1.0)");
-                std::testing::expect_equal(describe(mul(mul(scaled, moved), value)), "(22.0, 4.0, 6.0, 1.0)");
+                test::expect_equal(describe(mul(mul(moved, scaled), value)), "(12.0, 4.0, 6.0, 1.0)");
+                test::expect_equal(describe(mul(mul(scaled, moved), value)), "(22.0, 4.0, 6.0, 1.0)");
             }
 
             @test
             func look_at_from_the_z_axis() {
                 // the same direction as the camera has without a matrix, so that it only moves
                 matrix4f view = matrix4f_look_at(v(0.0, 0.0, 5.0, 1.0), v(0.0, 0.0, 0.0, 1.0), v(0.0, 1.0, 0.0, 0.0));
-                std::testing::expect(is_near(view, matrix4f_translation(0.0, 0.0, -5.0)));
+                test::expect(is_near(view, matrix4f_translation(0.0, 0.0, -5.0)));
             }
 
             @test
             func look_at_along_the_x_axis() {
                 matrix4f view = matrix4f_look_at(v(1.0, 2.0, 3.0, 1.0), v(5.0, 2.0, 3.0, 1.0), v(0.0, 1.0, 0.0, 0.0));
-                std::testing::expect_equal(describe(mul(view, v(1.0, 2.0, 3.0, 1.0))), "(0.0, 0.0, 0.0, 1.0)");
-                std::testing::expect_equal(describe(mul(view, v(3.0, 2.0, 3.0, 1.0))), "(0.0, 0.0, -2.0, 1.0)");
-                std::testing::expect_equal(describe(mul(view, v(1.0, 7.0, 3.0, 1.0))), "(0.0, 5.0, 0.0, 1.0)");
-                std::testing::expect_equal(describe(mul(view, v(1.0, 2.0, 4.0, 1.0))), "(1.0, 0.0, 0.0, 1.0)");
+                test::expect_equal(describe(mul(view, v(1.0, 2.0, 3.0, 1.0))), "(0.0, 0.0, 0.0, 1.0)");
+                test::expect_equal(describe(mul(view, v(3.0, 2.0, 3.0, 1.0))), "(0.0, 0.0, -2.0, 1.0)");
+                test::expect_equal(describe(mul(view, v(1.0, 7.0, 3.0, 1.0))), "(0.0, 5.0, 0.0, 1.0)");
+                test::expect_equal(describe(mul(view, v(1.0, 2.0, 4.0, 1.0))), "(1.0, 0.0, 0.0, 1.0)");
             }
 
             @test
@@ -175,27 +175,27 @@ module std {
                 matrix4f projection = matrix4f_perspective(pi_half, 2.0, 1.0, 10.0);
                 vec4f near_corner = mul(projection, v(2.0, 1.0, -1.0, 1.0));
                 vec4f far_corner = mul(projection, v(-20.0, -10.0, -10.0, 1.0));
-                std::testing::expect_equal(describe(near_corner / near_corner.w), "(1.0, 1.0, 0.0, 1.0)");
-                std::testing::expect_equal(describe(far_corner / far_corner.w), "(-1.0, -1.0, 1.0, 1.0)");
+                test::expect_equal(describe(near_corner / near_corner.w), "(1.0, 1.0, 0.0, 1.0)");
+                test::expect_equal(describe(far_corner / far_corner.w), "(-1.0, -1.0, 1.0, 1.0)");
             }
 
             @test
             func orthographic() {
                 matrix4f projection = matrix4f_orthographic(-2.0, 4.0, -1.0, 3.0, 1.0, 11.0);
-                std::testing::expect_equal(describe(mul(projection, v(-2.0, -1.0, -1.0, 1.0))), "(-1.0, -1.0, 0.0, 1.0)");
-                std::testing::expect_equal(describe(mul(projection, v(4.0, 3.0, -11.0, 1.0))), "(1.0, 1.0, 1.0, 1.0)");
-                std::testing::expect_equal(describe(mul(projection, v(1.0, 1.0, -6.0, 1.0))), "(0.0, 0.0, 0.5, 1.0)");
+                test::expect_equal(describe(mul(projection, v(-2.0, -1.0, -1.0, 1.0))), "(-1.0, -1.0, 0.0, 1.0)");
+                test::expect_equal(describe(mul(projection, v(4.0, 3.0, -11.0, 1.0))), "(1.0, 1.0, 1.0, 1.0)");
+                test::expect_equal(describe(mul(projection, v(1.0, 1.0, -6.0, 1.0))), "(0.0, 0.0, 0.5, 1.0)");
             }
 
             @test
             func comparing() {
                 matrix4f other = create_matrix();
-                std::testing::expect(other.equals(create_matrix()));
+                test::expect(other.equals(create_matrix()));
                 other.column_0.x = 1.5;
-                std::testing::expect(!other.equals(create_matrix()));
+                test::expect(!other.equals(create_matrix()));
                 other = create_matrix();
                 other.column_3.w = 2.5;
-                std::testing::expect(!other.equals(create_matrix()));
+                test::expect(!other.equals(create_matrix()));
             }
         }
     }

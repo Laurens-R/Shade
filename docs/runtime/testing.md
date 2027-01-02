@@ -1,6 +1,6 @@
 # Testing
 
-This document describes how tests are written in Shade, and how the `shade` command finds and runs them. The functions that check a value are in the module [`std::testing`](standard-library/testing.md).
+This document describes how tests are written in Shade, and how the `shade` command finds and runs them. The functions that check a value are in the module [`test`](standard-library/testing.md).
 
 ```shade
 import "$lib/std/testing.shade";
@@ -12,12 +12,12 @@ module geometry {
 
     @test
     func area_of_a_rectangle() {
-        std::testing::expect_equal(area(3, 4), 12);
+        test::expect_equal(area(3, 4), 12);
     }
 
     @test
     func area_of_nothing() {
-        std::testing::expect_equal(area(0, 0), 0);
+        test::expect_equal(area(0, 0), 0);
     }
 }
 ```
@@ -28,7 +28,7 @@ module geometry {
 [----------] 2 tests from geometry.shade
 [ RUN      ] geometry::area_of_a_rectangle
 geometry.shade:10: The value is 7, and 12 was expected.
-    std::testing::expect_equal(area(3, 4), 12);
+    test::expect_equal(area(3, 4), 12);
 [  FAILED  ] geometry::area_of_a_rectangle (0 ms)
 [ RUN      ] geometry::area_of_nothing
 [       OK ] geometry::area_of_nothing (0 ms)
@@ -46,7 +46,7 @@ geometry.shade:10: The value is 7, and 12 was expected.
 | The attribute [`@test`](#the-attribute) | says that a function is a test |
 | The compiler | puts a list of the tests in the bytecode of a [test build](#a-test-build) |
 | The [command](#the-command) | finds the files, runs each test and writes the results |
-| [`std::testing`](standard-library/testing.md) | checks values, and reports what is wrong |
+| [`test`](standard-library/testing.md) | checks values, and reports what is wrong |
 
 No other program or library is needed.
 
@@ -108,7 +108,7 @@ A test fails if one of these happens:
 
 | Event | Text | The other tests of the file |
 |---|---|---|
-| a check of `std::testing` fails | see [Texts](standard-library/testing.md#texts) | run |
+| a check of `test` fails | see [Texts](standard-library/testing.md#texts) | run |
 | a runtime error | that of the [error](loading-and-running.md#runtime-errors) | do not run |
 | `exit`, with any code | `The test used exit.` | do not run |
 
@@ -169,11 +169,11 @@ These are added to the [mistakes](loading-and-running.md#options) of the command
 
 ## Position of a check
 
-A failed check always has the line of the check itself, which is where the function of `std::testing` is called. This is also true if the check is in a function that the test calls, in another file, or outside a test:
+A failed check always has the line of the check itself, which is where the function of `test` is called. This is also true if the check is in a function that the test calls, in another file, or outside a test:
 
 ```shade
 func expect_even(i32 value) {
-    std::testing::expect(value % 2 == 0, "The value is not even.");     // a failure has this line
+    test::expect(value % 2 == 0, "The value is not even.");     // a failure has this line
 }
 ```
 
@@ -181,7 +181,7 @@ The source cannot change this: no attribute or other part of the language gives 
 
 The checks are functions in Shade, so the compiler and the runtime do this together:
 
-1. **Compiler:** it sets the property [`reports_at_caller`](../compiler/code-generation/functions-as-values.md#position-of-an-error), which exists already, for each public function in `std/testing.shade` of the [lib folder](../compiler/source-loading.md). It looks at the file and not at the module, because a program can open the module `std::testing` again. It does this in every build, so that `This can only be used in a test.` has the right line too. The optimizer does not put such a function at the place of its calls.
+1. **Compiler:** it sets the property [`reports_at_caller`](../compiler/code-generation/functions-as-values.md#position-of-an-error), which exists already, for each public function in `std/testing.shade` of the [lib folder](../compiler/source-loading.md). It looks at the file and not at the module, because a program can open the module `test` again. It does this in every build, so that `This can only be used in a test.` has the right line too. The optimizer does not put such a function at the place of its calls.
 2. **Generated code:** in a test build, a function with this property stores its return address in a new field of `execution_state`, before each call of a host function. Other functions and other builds get no extra code.
 3. **Runtime:** `get_call_position()` finds the file and the line of that address, in the [table of positions](../compiler/code-generation/backend.md#position-of-a-call) that the backend makes for every program.
 
@@ -219,7 +219,7 @@ The checks are functions in Shade, so the compiler and the runtime do this toget
 |---|---|
 | `tests/parser/attributes` | `@test`: every declaration that can have it, each combination that is not allowed, and the errors above |
 | `tests/analysis` | A test that is called or used as a value, also in a lambda and by another test |
-| `tests/emit` | `reports_at_caller` for the public functions in `testing.shade`, and not for a function that a program adds to the module `std::testing`. The list of tests. An ordinary build without them, tests in an imported file, and a program with `main`. |
+| `tests/emit` | `reports_at_caller` for the public functions in `testing.shade`, and not for a function that a program adds to the module `test`. The list of tests. An ordinary build without them, tests in an imported file, and a program with `main`. |
 | `tests/backend` | The stored address, from two places in one function, and after a call of another function. Nothing is stored in an ordinary build. |
 | `tests/runtime` | `get_tests`, `run_test` in each state, with a runtime error and with `exit`, and `get_call_position` in both builds |
 | `tests/command` | The complete output and exit code, with the times left out: each event that makes a test or a file fail, a variable of a module that two tests use, the tests after a runtime error and after `exit`, a file that does not compile between two that do, a folder with folders in it, a file without tests that would end the program, a filter, no tests, and each wrong use. In a debug and a release build. |
@@ -229,7 +229,7 @@ The checks are functions in Shade, so the compiler and the runtime do this toget
 1. `@test`, and the test build up to the bytecode
 2. `get_tests` and `run_test`
 3. The position of a check, for both processors
-4. [`std::testing`](standard-library/testing.md)
+4. [`test`](standard-library/testing.md)
 5. `--test` for a file, and then for a folder
 6. `--filter`
 7. *Run Unit Tests* and *Run Unit Tests (Debug)* in the [extension for Visual Studio Code](../integrations/vscode.md#running-unit-tests), which only need `--test` for a file

@@ -83,11 +83,11 @@ namespace {
 
     /// The check fails on line 3 with this text. Its result is false, which the last statement checks.
     void expect_failure(const std::string_view check, const std::string_view text) {
-        expect_test_failures(std::format("bool result = std::testing::{};\nif (result) {{ std::testing::add_failure(\"The result is wrong.\"); }}", check), std::format("main.shade:3: {}\n", text));
+        expect_test_failures(std::format("bool result = test::{};\nif (result) {{ test::add_failure(\"The result is wrong.\"); }}", check), std::format("main.shade:3: {}\n", text));
     }
 
     void expect_success(const std::string_view check) {
-        expect_test_failures(std::format("bool result = std::testing::{};\nif (!result) {{ std::testing::add_failure(\"The result is wrong.\"); }}", check), "");
+        expect_test_failures(std::format("bool result = test::{};\nif (!result) {{ test::add_failure(\"The result is wrong.\"); }}", check), "");
     }
 }
 
@@ -100,8 +100,8 @@ TEST(testing, expect) {
 }
 
 TEST(testing, add_failure) {
-    expect_test_failures("std::testing::add_failure(\"This is wrong.\");", "main.shade:3: This is wrong.\n");
-    expect_test_failures("std::testing::add_failure(null);", "main.shade:3: null\n");
+    expect_test_failures("test::add_failure(\"This is wrong.\");", "main.shade:3: This is wrong.\n");
+    expect_test_failures("test::add_failure(null);", "main.shade:3: null\n");
 }
 
 TEST(testing, equal_numbers) {
@@ -132,7 +132,7 @@ TEST(testing, equal_strings) {
     expect_success("expect_equal(\"a\" + 1, \"a1\")");
     expect_failure("expect_equal(\"a\", \"b\")", "The value is \"a\", and \"b\" was expected.");
     expect_failure("expect_equal(\"\", \"b\")", "The value is \"\", and \"b\" was expected.");
-    expect_test_failures("string name = null; std::testing::expect_equal(name, \"b\"); std::testing::expect_equal(\"a\", name); std::testing::expect_equal(name, null);", "main.shade:3: The value is null, and \"b\" was expected.\nmain.shade:3: The value is \"a\", and null was expected.\n");
+    expect_test_failures("string name = null; test::expect_equal(name, \"b\"); test::expect_equal(\"a\", name); test::expect_equal(name, null);", "main.shade:3: The value is null, and \"b\" was expected.\nmain.shade:3: The value is \"a\", and null was expected.\n");
 }
 
 TEST(testing, values_that_are_not_equal) {
@@ -148,20 +148,20 @@ TEST(testing, values_that_are_near) {
     expect_success("expect_near(0.25, 0.5, 0.25)");
     expect_failure("expect_near(0.5, 0.3, 0.1)", "The value is 0.5, and 0.3 was expected, with a tolerance of 0.1.");
     expect_failure("expect_near(0.3, 0.5, 0.1)", "The value is 0.3, and 0.5 was expected, with a tolerance of 0.1.");
-    expect_test_failures("f64 zero = 0; f64 infinite = 1 / zero; std::testing::expect_near(infinite, infinite, 0);", "");
-    expect_test_failures("f64 zero = 0; f64 none = zero / zero;\nif (std::testing::expect_near(none, 1, 10) || std::testing::expect_near(1, none, 10)) { std::testing::add_failure(\"wrong\"); }", "main.shade:4: The value is nan, and 1.0 was expected, with a tolerance of 10.0.\nmain.shade:4: The value is 1.0, and nan was expected, with a tolerance of 10.0.\n");
+    expect_test_failures("f64 zero = 0; f64 infinite = 1 / zero; test::expect_near(infinite, infinite, 0);", "");
+    expect_test_failures("f64 zero = 0; f64 none = zero / zero;\nif (test::expect_near(none, 1, 10) || test::expect_near(1, none, 10)) { test::add_failure(\"wrong\"); }", "main.shade:4: The value is nan, and 1.0 was expected, with a tolerance of 10.0.\nmain.shade:4: The value is 1.0, and nan was expected, with a tolerance of 10.0.\n");
 }
 
 //the line is always that of the check itself
 TEST(testing, place_of_a_failure) {
     expect_failures("func check_even(i32 value) {\n"
-                    "std::testing::expect(value % 2 == 0); }\n"
-                    "std::testing::expect(false);\n"
+                    "test::expect(value % 2 == 0); }\n"
+                    "test::expect(false);\n"
                     "@test func f() {\n"
                     "check_even(1);\n"
-                    "check_even(2); std::testing::expect_equal(\n"
+                    "check_even(2); test::expect_equal(\n"
                     "1, 2);\n"
-                    "ref func(bool, string) -> bool check := std::testing::expect;\n"
+                    "ref func(bool, string) -> bool check := test::expect;\n"
                     "check(false, \"through a value\"); }",
                     "main.shade:4: The condition is false.\n"
                     "main.shade:3: The condition is false.\n"
@@ -172,7 +172,7 @@ TEST(testing, place_of_a_failure) {
 TEST(testing, check_in_another_file) {
     const source_folder folder;
     folder.add("main.shade", "import \"other.shade\";\n@test func f() { check(1); }");
-    folder.add("other.shade", "import \"$lib/std/testing.shade\";\n\nfunc check(i32 value) {\nstd::testing::expect_equal(value, 2); }");
+    folder.add("other.shade", "import \"$lib/std/testing.shade\";\n\nfunc check(i32 value) {\ntest::expect_equal(value, 2); }");
     const auto compile = [&](shade::compiler &compiler, const shade::compile_options &options) { return compiler.compile_from_path(folder.get_text("main.shade"), options); };
 
     for (const bool is_debug_build : {true, false}) {
@@ -182,7 +182,7 @@ TEST(testing, check_in_another_file) {
 }
 
 TEST(testing, values_that_cannot_be_compared) {
-    for (const std::string_view statements : {"struct_type a; struct_type b; std::testing::expect_equal(a, b);", "i32[2] a; i32[2] b; std::testing::expect_not_equal(a, b);"}) {
+    for (const std::string_view statements : {"struct_type a; struct_type b; test::expect_equal(a, b);", "i32[2] a; i32[2] b; test::expect_not_equal(a, b);"}) {
         SCOPED_TRACE(statements);
         const auto source = std::format("{}struct struct_type {{ i32 x; }}\nfunc f() {{ {} }}", import, statements);
         EXPECT_TRUE(describe_standard_run(source, true).starts_with("compile errors:\n3:")) << describe_standard_run(source, true);
@@ -190,6 +190,6 @@ TEST(testing, values_that_cannot_be_compared) {
 }
 
 TEST(testing, ordinary_program) {
-    expect_standard_run(std::string(import) + "std::testing::expect(true);", "exit code 0");
-    expect_standard_run(std::string(import) + "func main() {\nstd::testing::expect_equal(1, 2); }", "runtime error: main.shade:3: This can only be used in a test.");
+    expect_standard_run(std::string(import) + "test::expect(true);", "exit code 0");
+    expect_standard_run(std::string(import) + "func main() {\ntest::expect_equal(1, 2); }", "runtime error: main.shade:3: This can only be used in a test.");
 }

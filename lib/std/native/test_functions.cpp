@@ -46,9 +46,9 @@ namespace shade {
     }
 
     void test_functions::add(runtime &runtime) {
-        runtime.add_optional_function<&add_text>("std::testing::add_text");
-        runtime.add_optional_function<&add_difference>("std::testing::add_difference");
-        runtime.add_optional_function<&add_equality>("std::testing::add_equality");
-        runtime.add_optional_function<&add_distance>("std::testing::add_distance");
+        runtime.add_optional_function<&add_text>("test::add_text");
+        runtime.add_optional_function<&add_difference>("test::add_difference");
+        runtime.add_optional_function<&add_equality>("test::add_equality");
+        runtime.add_optional_function<&add_distance>("test::add_distance");
     }
 } // shade

@@ -56,7 +56,7 @@ async function run_program(command: string, place?: unknown): Promise<number | u
 }
 
 function make_unit_test(expected_sum: number): string {
-    return `import "$lib/std/testing.shade";\n\n@test\nfunc adds_numbers() {\n    std::testing::expect_equal(1 + 1, ${expected_sum});\n}\n`;
+    return `import "$lib/std/testing.shade";\n\n@test\nfunc adds_numbers() {\n    test::expect_equal(1 + 1, ${expected_sum});\n}\n`;
 }
 
 const tests: Record<string, (document: vscode.TextDocument) => Promise<void>> = {

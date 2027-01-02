@@ -119,18 +119,18 @@ TEST(tested_functions, imported_file) {
 //only the public functions of the file `std/testing.shade` in the lib folder are checks
 TEST(tested_functions, checks) {
     const source_folder folder;
-    folder.add("lib/std/testing.shade", "module std { module testing { func expect(bool a) { helper(); } private func helper() { } struct s { func m() { } } } }");
-    folder.add("main.shade", "import \"std/testing.shade\";\nmodule std { module testing { func other() { } } }\n@test func f() { std::testing::expect(true); std::testing::s v; v.m(); }");
+    folder.add("lib/std/testing.shade", "module test { func expect(bool a) { helper(); } private func helper() { } struct s { func m() { } } }");
+    folder.add("main.shade", "import \"std/testing.shade\";\nmodule test { func other() { } }\n@test func f() { test::expect(true); test::s v; v.m(); }");
 
     for (const bool is_test_build : {true, false}) {
         SCOPED_TRACE(is_test_build);
         shade::compiler compiler;
         const auto program = compiler.compile_from_path(folder.get_text("main.shade"), {.is_debug_build = true, .is_test_build = is_test_build, .import_folder = folder.get("lib")});
         ASSERT_TRUE(program.has_value());
-        ASSERT_TRUE(has_function(*program, "std::testing::expect"));
-        EXPECT_TRUE(find_function(*program, "std::testing::expect")->reports_at_caller);
-        EXPECT_FALSE(find_function(*program, "std::testing::helper")->reports_at_caller);
-        EXPECT_FALSE(find_function(*program, "std::testing::s::m")->reports_at_caller);
-        EXPECT_FALSE(find_function(*program, "std::testing::other")->reports_at_caller);
+        ASSERT_TRUE(has_function(*program, "test::expect"));
+        EXPECT_TRUE(find_function(*program, "test::expect")->reports_at_caller);
+        EXPECT_FALSE(find_function(*program, "test::helper")->reports_at_caller);
+        EXPECT_FALSE(find_function(*program, "test::s::m")->reports_at_caller);
+        EXPECT_FALSE(find_function(*program, "test::other")->reports_at_caller);
     }
 }

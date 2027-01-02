@@ -6,32 +6,32 @@ module std {
         module limits_tests {
             @test
             func bool_limits() {
-                std::testing::expect_equal(bool_min, false);
-                std::testing::expect_equal(bool_max, true);
+                test::expect_equal(bool_min, false);
+                test::expect_equal(bool_max, true);
             }
 
             @test
             func unsigned_limits() {
-                std::testing::expect_equal(u8_min, u8(0));
-                std::testing::expect_equal(u8_max, u8(255));
-                std::testing::expect_equal(u16_min, u16(0));
-                std::testing::expect_equal(u16_max, u16(65535));
-                std::testing::expect_equal(u32_min, u32(0));
-                std::testing::expect_equal(u32_max, u32(4294967295));
-                std::testing::expect_equal(u64_min, u64(0));
-                std::testing::expect_equal(u64_max, 18446744073709551615);
+                test::expect_equal(u8_min, u8(0));
+                test::expect_equal(u8_max, u8(255));
+                test::expect_equal(u16_min, u16(0));
+                test::expect_equal(u16_max, u16(65535));
+                test::expect_equal(u32_min, u32(0));
+                test::expect_equal(u32_max, u32(4294967295));
+                test::expect_equal(u64_min, u64(0));
+                test::expect_equal(u64_max, 18446744073709551615);
             }
 
             @test
             func signed_limits() {
-                std::testing::expect_equal(i8_min, i8(-128));
-                std::testing::expect_equal(i8_max, i8(127));
-                std::testing::expect_equal(i16_min, i16(-32768));
-                std::testing::expect_equal(i16_max, i16(32767));
-                std::testing::expect_equal(i32_min, i32(-2147483648));
-                std::testing::expect_equal(i32_max, i32(2147483647));
-                std::testing::expect_equal(i64_min, -9223372036854775808);
-                std::testing::expect_equal(i64_max, 9223372036854775807);
+                test::expect_equal(i8_min, i8(-128));
+                test::expect_equal(i8_max, i8(127));
+                test::expect_equal(i16_min, i16(-32768));
+                test::expect_equal(i16_max, i16(32767));
+                test::expect_equal(i32_min, i32(-2147483648));
+                test::expect_equal(i32_max, i32(2147483647));
+                test::expect_equal(i64_min, -9223372036854775808);
+                test::expect_equal(i64_max, 9223372036854775807);
             }
 
             // Integers wrap around, so one more than the largest number is the smallest one.
@@ -53,14 +53,14 @@ module std {
                 largest_u16++;
                 largest_u32++;
                 largest_u64++;
-                std::testing::expect_equal(largest_i8, i8_min);
-                std::testing::expect_equal(largest_i16, i16_min);
-                std::testing::expect_equal(largest_i32, i32_min);
-                std::testing::expect_equal(largest_i64, i64_min);
-                std::testing::expect_equal(largest_u8, u8_min);
-                std::testing::expect_equal(largest_u16, u16_min);
-                std::testing::expect_equal(largest_u32, u32_min);
-                std::testing::expect_equal(largest_u64, u64_min);
+                test::expect_equal(largest_i8, i8_min);
+                test::expect_equal(largest_i16, i16_min);
+                test::expect_equal(largest_i32, i32_min);
+                test::expect_equal(largest_i64, i64_min);
+                test::expect_equal(largest_u8, u8_min);
+                test::expect_equal(largest_u16, u16_min);
+                test::expect_equal(largest_u32, u32_min);
+                test::expect_equal(largest_u64, u64_min);
             }
 
             // Twice as large does not fit, and is infinity. Half of infinity is infinity too, but not half of the limit.
@@ -70,12 +70,12 @@ module std {
                 f64 largest_64 = f64_max;
                 f32 twice = largest * f32(2.0);
                 f64 twice_64 = largest_64 * 2.0;
-                std::testing::expect(largest * f32(0.5) < largest);
-                std::testing::expect(largest_64 * 0.5 < largest_64);
-                std::testing::expect(twice > largest && twice * f32(0.5) == twice);
-                std::testing::expect(twice_64 > largest_64 && twice_64 * 0.5 == twice_64);
-                std::testing::expect_equal(f32_min, -largest);
-                std::testing::expect_equal(f64_min, -largest_64);
+                test::expect(largest * f32(0.5) < largest);
+                test::expect(largest_64 * 0.5 < largest_64);
+                test::expect(twice > largest && twice * f32(0.5) == twice);
+                test::expect(twice_64 > largest_64 && twice_64 * 0.5 == twice_64);
+                test::expect_equal(f32_min, -largest);
+                test::expect_equal(f64_min, -largest_64);
             }
         }
     }

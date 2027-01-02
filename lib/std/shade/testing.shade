@@ -1,123 +1,121 @@
-module std {
-    // The checks for a function with `@test`. A failure has the line of the call of the check, which the compiler arranges for every public function in this file.
-    // A public function therefore never calls another one: the failure would then have a line of this file.
-    module testing {
-        private func describe(i8 value) -> string {
-            return "" + value;
+// The checks for a function with `@test`. A failure has the line of the call of the check, which the compiler arranges for every public function in this file.
+// A public function therefore never calls another one: the failure would then have a line of this file.
+module test {
+    private func describe(i8 value) -> string {
+        return "" + value;
+    }
+
+    private func describe(i16 value) -> string {
+        return "" + value;
+    }
+
+    private func describe(i32 value) -> string {
+        return "" + value;
+    }
+
+    private func describe(i64 value) -> string {
+        return "" + value;
+    }
+
+    private func describe(u8 value) -> string {
+        return "" + value;
+    }
+
+    private func describe(u16 value) -> string {
+        return "" + value;
+    }
+
+    private func describe(u32 value) -> string {
+        return "" + value;
+    }
+
+    private func describe(u64 value) -> string {
+        return "" + value;
+    }
+
+    private func describe(f32 value) -> string {
+        return "" + value;
+    }
+
+    private func describe(f64 value) -> string {
+        return "" + value;
+    }
+
+    private func describe(bool value) -> string {
+        return "" + value;
+    }
+
+    private func describe(char value) -> string {
+        return "" + value;
+    }
+
+    private func describe(string value) -> string {
+        return value == null ? "null" : "\"" + value + "\"";
+    }
+
+    // For a type without a text, such as an enum.
+    private func describe<T>(T value) -> string {
+        return null;
+    }
+
+    @external_host
+    private func add_text(string text);
+
+    // The texts are null if the type has none. This is also true for the next function.
+    @external_host
+    private func add_difference(string value, string expected);
+
+    @external_host
+    private func add_equality(string value);
+
+    @external_host
+    private func add_distance(string value, string expected, string tolerance);
+
+    // Every check returns whether it has succeeded. The test continues after a failure.
+    func expect(bool condition, string text = "The condition is false.") -> bool {
+        if (!condition) {
+            add_text(text);
         }
 
-        private func describe(i16 value) -> string {
-            return "" + value;
-        }
+        return condition;
+    }
 
-        private func describe(i32 value) -> string {
-            return "" + value;
-        }
-
-        private func describe(i64 value) -> string {
-            return "" + value;
-        }
-
-        private func describe(u8 value) -> string {
-            return "" + value;
-        }
-
-        private func describe(u16 value) -> string {
-            return "" + value;
-        }
-
-        private func describe(u32 value) -> string {
-            return "" + value;
-        }
-
-        private func describe(u64 value) -> string {
-            return "" + value;
-        }
-
-        private func describe(f32 value) -> string {
-            return "" + value;
-        }
-
-        private func describe(f64 value) -> string {
-            return "" + value;
-        }
-
-        private func describe(bool value) -> string {
-            return "" + value;
-        }
-
-        private func describe(char value) -> string {
-            return "" + value;
-        }
-
-        private func describe(string value) -> string {
-            return value == null ? "null" : "\"" + value + "\"";
-        }
-
-        // For a type without a text, such as an enum.
-        private func describe<T>(T value) -> string {
-            return null;
-        }
-
-        @external_host
-        private func add_text(string text);
-
-        // The texts are null if the type has none. This is also true for the next function.
-        @external_host
-        private func add_difference(string value, string expected);
-
-        @external_host
-        private func add_equality(string value);
-
-        @external_host
-        private func add_distance(string value, string expected, string tolerance);
-
-        // Every check returns whether it has succeeded. The test continues after a failure.
-        func expect(bool condition, string text = "The condition is false.") -> bool {
-            if (!condition) {
-                add_text(text);
-            }
-
-            return condition;
-        }
-
-        func expect_equal<T>(T value, T expected) -> bool {
-            if (value == expected) {
-                return true;
-            }
-
-            add_difference(describe(value), describe(expected));
-
-            return false;
-        }
-
-        func expect_not_equal<T>(T value, T other) -> bool {
-            if (value == other) {
-                add_equality(describe(value));
-
-                return false;
-            }
-
+    func expect_equal<T>(T value, T expected) -> bool {
+        if (value == expected) {
             return true;
         }
 
-        // Fails if the difference is more than the tolerance, or if one of them is not a number.
-        func expect_near(f64 value, f64 expected, f64 tolerance) -> bool {
-            f64 difference = value > expected ? value - expected : expected - value;
+        add_difference(describe(value), describe(expected));
 
-            // two infinite values are equal, but have no difference
-            if (value == expected || difference <= tolerance) {
-                return true;
-            }
+        return false;
+    }
 
-            add_distance(describe(value), describe(expected), describe(tolerance));
+    func expect_not_equal<T>(T value, T other) -> bool {
+        if (value == other) {
+            add_equality(describe(value));
 
             return false;
         }
 
-        // Always a failure, for what the other checks cannot express.
-        func add_failure(string text) {
-            add_text(text);
+        return true;
+    }
+
+    // Fails if the difference is more than the tolerance, or if one of them is not a number.
+    func expect_near(f64 value, f64 expected, f64 tolerance) -> bool {
+        f64 difference = value > expected ? value - expected : expected - value;
+
+        // two infinite values are equal, but have no difference
+        if (value == expected || difference <= tolerance) {
+            return true;
         }
+
+        add_distance(describe(value), describe(expected), describe(tolerance));
+
+        return false;
+    }
+
+    // Always a failure, for what the other checks cannot express.
+    func add_failure(string text) {
+        add_text(text);
     }
 }

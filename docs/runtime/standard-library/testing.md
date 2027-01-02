@@ -1,6 +1,6 @@
 # Checks for tests
 
-The module `std::testing` checks values in a [test](../testing.md). It is in `testing.shade`.
+The module `test` checks values in a [test](../testing.md). It is in `testing.shade`, and is the only module of the standard library that is not in `std`, so that a check is short to write.
 
 ```shade
 import "$lib/std/testing.shade";
@@ -9,11 +9,11 @@ import "$lib/std/testing.shade";
 func names_are_joined() {
     string name = join("Ada", "Lovelace");
 
-    if (!std::testing::expect(name != null)) {
+    if (!test::expect(name != null)) {
         return;
     }
 
-    std::testing::expect_equal(name, "Ada Lovelace");
+    test::expect_equal(name, "Ada Lovelace");
 }
 ```
 
@@ -56,25 +56,23 @@ func names_are_joined() {
 The checks are written in Shade. Every type with a text has its own `describe`, and every other type uses the generic one, because an ordinary function is [chosen first](../../language/generics/calls.md#overloading) if both fit equally well:
 
 ```shade
-module std {
-    module testing {
-        private func describe(i32 value) -> string { return "" + value; }
-        private func describe(string value) -> string { return value == null ? "null" : "\"" + value + "\""; }
-        // and so on, for every number type, bool and char
-        private func describe<T>(T value) -> string { return null; }
+module test {
+    private func describe(i32 value) -> string { return "" + value; }
+    private func describe(string value) -> string { return value == null ? "null" : "\"" + value + "\""; }
+    // and so on, for every number type, bool and char
+    private func describe<T>(T value) -> string { return null; }
 
-        @external_host
-        private func add_difference(string value, string expected);     // adds a failure to the test
+    @external_host
+    private func add_difference(string value, string expected);     // adds a failure to the test
 
-        func expect_equal<T>(T value, T expected) -> bool {
-            if (value == expected) {
-                return true;
-            }
-
-            add_difference(describe(value), describe(expected));
-
-            return false;
+    func expect_equal<T>(T value, T expected) -> bool {
+        if (value == expected) {
+            return true;
         }
+
+        add_difference(describe(value), describe(expected));
+
+        return false;
     }
 }
 ```

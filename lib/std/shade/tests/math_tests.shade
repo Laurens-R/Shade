@@ -18,73 +18,73 @@ module std {
 
             @test
             func constants() {
-                std::testing::expect_near(pi, 3.141592653589793, tolerance);
-                std::testing::expect_near(pi2, 6.283185307179586, tolerance);
-                std::testing::expect_near(pi_half, 1.5707963267948966, tolerance);
-                std::testing::expect_near(pi_quarter, 0.7853981633974483, tolerance);
-                std::testing::expect_equal(pi_64, 3.141592653589793);
-                std::testing::expect_near(pi2_64, 6.283185307179586, tolerance_64);
-                std::testing::expect_near(pi_half_64, 1.5707963267948966, tolerance_64);
-                std::testing::expect_near(pi_quarter_64, 0.7853981633974483, tolerance_64);
+                test::expect_near(pi, 3.141592653589793, tolerance);
+                test::expect_near(pi2, 6.283185307179586, tolerance);
+                test::expect_near(pi_half, 1.5707963267948966, tolerance);
+                test::expect_near(pi_quarter, 0.7853981633974483, tolerance);
+                test::expect_equal(pi_64, 3.141592653589793);
+                test::expect_near(pi2_64, 6.283185307179586, tolerance_64);
+                test::expect_near(pi_half_64, 1.5707963267948966, tolerance_64);
+                test::expect_near(pi_quarter_64, 0.7853981633974483, tolerance_64);
             }
 
             @test
             func degrees_and_radians() {
                 f32 degrees = 180.0;
                 f32 radians = pi_half;
-                std::testing::expect_near(deg_to_rad(degrees), pi, tolerance);
-                std::testing::expect_near(rad_to_deg(radians), 90.0, 0.0001);
-                std::testing::expect_near(rad_to_deg(deg_to_rad(f32(-30.0))), -30.0, 0.0001);
+                test::expect_near(deg_to_rad(degrees), pi, tolerance);
+                test::expect_near(rad_to_deg(radians), 90.0, 0.0001);
+                test::expect_near(rad_to_deg(deg_to_rad(f32(-30.0))), -30.0, 0.0001);
 
                 f64 degrees_64 = 45.0;
-                std::testing::expect_near(deg_to_rad(degrees_64), pi_quarter_64, tolerance_64);
-                std::testing::expect_near(rad_to_deg(pi_64), 180.0, 0.000000000001);
+                test::expect_near(deg_to_rad(degrees_64), pi_quarter_64, tolerance_64);
+                test::expect_near(rad_to_deg(pi_64), 180.0, 0.000000000001);
             }
 
             @test
             func max_of_signed_integers() {
-                std::testing::expect_equal(max(i8(-100), i8(100)), i8(100));
-                std::testing::expect_equal(max(i8(-1), i8(-2)), i8(-1));
-                std::testing::expect_equal(max(i16(-30000), i16(30000)), i16(30000));
-                std::testing::expect_equal(max(i16(-1), i16(-2)), i16(-1));
-                std::testing::expect_equal(max(i32(-2000000000), i32(2000000000)), i32(2000000000));
-                std::testing::expect_equal(max(i32(7), i32(7)), i32(7));
-                std::testing::expect_equal(max(i64(-9000000000000000000), i64(9000000000000000000)), 9000000000000000000);
-                std::testing::expect_equal(max(i64(-1), i64(-2)), -1);
+                test::expect_equal(max(i8(-100), i8(100)), i8(100));
+                test::expect_equal(max(i8(-1), i8(-2)), i8(-1));
+                test::expect_equal(max(i16(-30000), i16(30000)), i16(30000));
+                test::expect_equal(max(i16(-1), i16(-2)), i16(-1));
+                test::expect_equal(max(i32(-2000000000), i32(2000000000)), i32(2000000000));
+                test::expect_equal(max(i32(7), i32(7)), i32(7));
+                test::expect_equal(max(i64(-9000000000000000000), i64(9000000000000000000)), 9000000000000000000);
+                test::expect_equal(max(i64(-1), i64(-2)), -1);
             }
 
             // The larger numbers would be negative if they were compared as signed ones.
             @test
             func max_of_unsigned_integers() {
-                std::testing::expect_equal(max(u8(100), u8(200)), u8(200));
-                std::testing::expect_equal(max(u16(100), u16(60000)), u16(60000));
-                std::testing::expect_equal(max(u32(100), u32(4000000000)), u32(4000000000));
-                std::testing::expect_equal(max(u64(100), 0xFFFFFFFFFFFFFFFF), 0xFFFFFFFFFFFFFFFF);
+                test::expect_equal(max(u8(100), u8(200)), u8(200));
+                test::expect_equal(max(u16(100), u16(60000)), u16(60000));
+                test::expect_equal(max(u32(100), u32(4000000000)), u32(4000000000));
+                test::expect_equal(max(u64(100), 0xFFFFFFFFFFFFFFFF), 0xFFFFFFFFFFFFFFFF);
             }
 
             @test
             func min_of_signed_integers() {
-                std::testing::expect_equal(min(i8(-100), i8(100)), i8(-100));
-                std::testing::expect_equal(min(i8(-1), i8(-2)), i8(-2));
-                std::testing::expect_equal(min(i16(-30000), i16(30000)), i16(-30000));
-                std::testing::expect_equal(min(i32(-2000000000), i32(2000000000)), i32(-2000000000));
-                std::testing::expect_equal(min(i64(-9000000000000000000), i64(9000000000000000000)), -9000000000000000000);
+                test::expect_equal(min(i8(-100), i8(100)), i8(-100));
+                test::expect_equal(min(i8(-1), i8(-2)), i8(-2));
+                test::expect_equal(min(i16(-30000), i16(30000)), i16(-30000));
+                test::expect_equal(min(i32(-2000000000), i32(2000000000)), i32(-2000000000));
+                test::expect_equal(min(i64(-9000000000000000000), i64(9000000000000000000)), -9000000000000000000);
             }
 
             @test
             func min_of_unsigned_integers() {
-                std::testing::expect_equal(min(u8(100), u8(200)), u8(100));
-                std::testing::expect_equal(min(u16(100), u16(60000)), u16(100));
-                std::testing::expect_equal(min(u32(100), u32(4000000000)), u32(100));
-                std::testing::expect_equal(min(u64(100), 0xFFFFFFFFFFFFFFFF), u64(100));
+                test::expect_equal(min(u8(100), u8(200)), u8(100));
+                test::expect_equal(min(u16(100), u16(60000)), u16(100));
+                test::expect_equal(min(u32(100), u32(4000000000)), u32(100));
+                test::expect_equal(min(u64(100), 0xFFFFFFFFFFFFFFFF), u64(100));
             }
 
             @test
             func min_and_max_of_floating_point_numbers() {
-                std::testing::expect_equal(max(f32(-1.5), f32(0.5)), 0.5);
-                std::testing::expect_equal(min(f32(-1.5), f32(0.5)), -1.5);
-                std::testing::expect_equal(max(f64(-1.5), f64(0.5)), 0.5);
-                std::testing::expect_equal(min(f64(-1.5), f64(0.5)), -1.5);
+                test::expect_equal(max(f32(-1.5), f32(0.5)), 0.5);
+                test::expect_equal(min(f32(-1.5), f32(0.5)), -1.5);
+                test::expect_equal(max(f64(-1.5), f64(0.5)), 0.5);
+                test::expect_equal(min(f64(-1.5), f64(0.5)), -1.5);
             }
 
             // If one of the values is not a number, the result is the second one.
@@ -92,189 +92,189 @@ module std {
             func min_and_max_without_a_number() {
                 f64 nan = sqrt(f64(-1.0));
                 f64 one = 1.0;
-                std::testing::expect_equal(max(nan, one), 1.0);
-                std::testing::expect_equal(min(nan, one), 1.0);
-                std::testing::expect(is_nan(max(one, nan)));
-                std::testing::expect(is_nan(min(one, nan)));
+                test::expect_equal(max(nan, one), 1.0);
+                test::expect_equal(min(nan, one), 1.0);
+                test::expect(is_nan(max(one, nan)));
+                test::expect(is_nan(min(one, nan)));
             }
 
             @test
             func clamp_of_integers() {
-                std::testing::expect_equal(clamp(i8(-100), i8(-10), i8(10)), i8(-10));
-                std::testing::expect_equal(clamp(i16(300), i16(-10), i16(10)), i16(10));
-                std::testing::expect_equal(clamp(i32(5), i32(-10), i32(10)), i32(5));
-                std::testing::expect_equal(clamp(i32(-10), i32(-10), i32(10)), i32(-10));
-                std::testing::expect_equal(clamp(i64(5000000000), i64(-10), i64(10)), 10);
-                std::testing::expect_equal(clamp(u8(250), u8(10), u8(200)), u8(200));
-                std::testing::expect_equal(clamp(u16(5), u16(10), u16(60000)), u16(10));
-                std::testing::expect_equal(clamp(u32(4000000000), u32(10), u32(3000000000)), u32(3000000000));
-                std::testing::expect_equal(clamp(u64(50), u64(10), u64(100)), u64(50));
+                test::expect_equal(clamp(i8(-100), i8(-10), i8(10)), i8(-10));
+                test::expect_equal(clamp(i16(300), i16(-10), i16(10)), i16(10));
+                test::expect_equal(clamp(i32(5), i32(-10), i32(10)), i32(5));
+                test::expect_equal(clamp(i32(-10), i32(-10), i32(10)), i32(-10));
+                test::expect_equal(clamp(i64(5000000000), i64(-10), i64(10)), 10);
+                test::expect_equal(clamp(u8(250), u8(10), u8(200)), u8(200));
+                test::expect_equal(clamp(u16(5), u16(10), u16(60000)), u16(10));
+                test::expect_equal(clamp(u32(4000000000), u32(10), u32(3000000000)), u32(3000000000));
+                test::expect_equal(clamp(u64(50), u64(10), u64(100)), u64(50));
             }
 
             @test
             func clamp_of_floating_point_numbers() {
-                std::testing::expect_equal(clamp(f32(-0.5), f32(0.0), f32(1.0)), 0.0);
-                std::testing::expect_equal(clamp(f32(0.5), f32(0.0), f32(1.0)), 0.5);
-                std::testing::expect_equal(clamp(f32(1.5), f32(0.0), f32(1.0)), 1.0);
-                std::testing::expect_equal(clamp(f64(-0.5), f64(0.0), f64(1.0)), 0.0);
-                std::testing::expect_equal(clamp(f64(0.5), f64(0.0), f64(1.0)), 0.5);
-                std::testing::expect_equal(clamp(f64(1.5), f64(0.0), f64(1.0)), 1.0);
+                test::expect_equal(clamp(f32(-0.5), f32(0.0), f32(1.0)), 0.0);
+                test::expect_equal(clamp(f32(0.5), f32(0.0), f32(1.0)), 0.5);
+                test::expect_equal(clamp(f32(1.5), f32(0.0), f32(1.0)), 1.0);
+                test::expect_equal(clamp(f64(-0.5), f64(0.0), f64(1.0)), 0.0);
+                test::expect_equal(clamp(f64(0.5), f64(0.0), f64(1.0)), 0.5);
+                test::expect_equal(clamp(f64(1.5), f64(0.0), f64(1.0)), 1.0);
             }
 
             @test
             func abs_removes_the_sign() {
                 f64 zero = 0.0;
-                std::testing::expect_equal(abs(f32(-2.5)), 2.5);
-                std::testing::expect_equal(abs(f32(2.5)), 2.5);
-                std::testing::expect_equal(abs(f64(-2.5)), 2.5);
-                std::testing::expect_equal(abs(f64(2.5)), 2.5);
+                test::expect_equal(abs(f32(-2.5)), 2.5);
+                test::expect_equal(abs(f32(2.5)), 2.5);
+                test::expect_equal(abs(f64(-2.5)), 2.5);
+                test::expect_equal(abs(f64(2.5)), 2.5);
                 // 1 divided by -0 would be minus infinity
-                std::testing::expect(1.0 / abs(-zero) > 0.0);
+                test::expect(1.0 / abs(-zero) > 0.0);
             }
 
             @test
             func whole_powers() {
-                std::testing::expect_equal(pow2(f32(-3.0)), 9.0);
-                std::testing::expect_equal(pow2(f64(-3.0)), 9.0);
-                std::testing::expect_equal(pow(f32(2.0), 10), 1024.0);
-                std::testing::expect_equal(pow(f32(-2.0), 3), -8.0);
-                std::testing::expect_equal(pow(f64(2.0), 62), 4611686018427387904.0);
-                std::testing::expect_equal(pow(f64(-1.0), 0xFFFFFFFF), -1.0);
-                std::testing::expect_equal(pow(f64(3.0), 1), 3.0);
-                std::testing::expect_equal(pow(f64(1.5), 3), 3.375);
+                test::expect_equal(pow2(f32(-3.0)), 9.0);
+                test::expect_equal(pow2(f64(-3.0)), 9.0);
+                test::expect_equal(pow(f32(2.0), 10), 1024.0);
+                test::expect_equal(pow(f32(-2.0), 3), -8.0);
+                test::expect_equal(pow(f64(2.0), 62), 4611686018427387904.0);
+                test::expect_equal(pow(f64(-1.0), 0xFFFFFFFF), -1.0);
+                test::expect_equal(pow(f64(3.0), 1), 3.0);
+                test::expect_equal(pow(f64(1.5), 3), 3.375);
             }
 
             @test
             func power_zero_is_one() {
-                std::testing::expect_equal(pow(f32(5.0), 0), 1.0);
-                std::testing::expect_equal(pow(f64(0.0), 0), 1.0);
-                std::testing::expect_equal(pow(sqrt(f64(-1.0)), 0), 1.0);
-                std::testing::expect_equal(pow_real(f64(0.0), f64(0.0)), 1.0);
-                std::testing::expect_equal(pow_real(sqrt(f64(-1.0)), f64(0.0)), 1.0);
+                test::expect_equal(pow(f32(5.0), 0), 1.0);
+                test::expect_equal(pow(f64(0.0), 0), 1.0);
+                test::expect_equal(pow(sqrt(f64(-1.0)), 0), 1.0);
+                test::expect_equal(pow_real(f64(0.0), f64(0.0)), 1.0);
+                test::expect_equal(pow_real(sqrt(f64(-1.0)), f64(0.0)), 1.0);
             }
 
             @test
             func real_powers() {
-                std::testing::expect_near(pow_real(f32(2.0), f32(0.5)), 1.4142135623730951, tolerance);
-                std::testing::expect_near(pow_real(f64(2.0), f64(0.5)), 1.4142135623730951, tolerance_64);
-                std::testing::expect_near(pow_real(f64(4.0), f64(-1.5)), 0.125, tolerance_64);
-                std::testing::expect_near(pow_real(f64(-2.0), f64(3.0)), -8.0, tolerance_64);
+                test::expect_near(pow_real(f32(2.0), f32(0.5)), 1.4142135623730951, tolerance);
+                test::expect_near(pow_real(f64(2.0), f64(0.5)), 1.4142135623730951, tolerance_64);
+                test::expect_near(pow_real(f64(4.0), f64(-1.5)), 0.125, tolerance_64);
+                test::expect_near(pow_real(f64(-2.0), f64(3.0)), -8.0, tolerance_64);
             }
 
             @test
             func roots() {
-                std::testing::expect_equal(sqrt(f32(9.0)), 3.0);
-                std::testing::expect_near(sqrt(f64(2.0)), 1.4142135623730951, tolerance_64);
-                std::testing::expect_near(cbrt(f32(-8.0)), -2.0, tolerance);
-                std::testing::expect_near(cbrt(f64(2.0)), 1.2599210498948732, tolerance_64);
+                test::expect_equal(sqrt(f32(9.0)), 3.0);
+                test::expect_near(sqrt(f64(2.0)), 1.4142135623730951, tolerance_64);
+                test::expect_near(cbrt(f32(-8.0)), -2.0, tolerance);
+                test::expect_near(cbrt(f64(2.0)), 1.2599210498948732, tolerance_64);
             }
 
             @test
             func hypot_does_not_overflow() {
-                std::testing::expect_near(hypot(f32(3.0), f32(-4.0)), 5.0, tolerance);
-                std::testing::expect_near(hypot(f64(3.0), f64(-4.0)), 5.0, tolerance_64);
+                test::expect_near(hypot(f32(3.0), f32(-4.0)), 5.0, tolerance);
+                test::expect_near(hypot(f64(3.0), f64(-4.0)), 5.0, tolerance_64);
                 // the squares of these numbers do not fit
-                std::testing::expect_near(hypot(f32(3e30), f32(4e30)) / f32(1e30), 5.0, tolerance);
-                std::testing::expect_near(hypot(f64(3e200), f64(4e200)) / f64(1e200), 5.0, tolerance_64);
+                test::expect_near(hypot(f32(3e30), f32(4e30)) / f32(1e30), 5.0, tolerance);
+                test::expect_near(hypot(f64(3e200), f64(4e200)) / f64(1e200), 5.0, tolerance_64);
             }
 
             @test
             func exponents() {
-                std::testing::expect_near(exp(f32(0.5)), 1.6487212707001282, tolerance);
-                std::testing::expect_near(exp(f64(0.5)), 1.6487212707001282, tolerance_64);
-                std::testing::expect_near(exp2(f32(3.0)), 8.0, tolerance);
-                std::testing::expect_near(exp2(f64(0.5)), 1.4142135623730951, tolerance_64);
+                test::expect_near(exp(f32(0.5)), 1.6487212707001282, tolerance);
+                test::expect_near(exp(f64(0.5)), 1.6487212707001282, tolerance_64);
+                test::expect_near(exp2(f32(3.0)), 8.0, tolerance);
+                test::expect_near(exp2(f64(0.5)), 1.4142135623730951, tolerance_64);
             }
 
             @test
             func logarithms() {
-                std::testing::expect_near(log(f32(2.0)), 0.6931471805599453, tolerance);
-                std::testing::expect_near(log(f64(2.0)), 0.6931471805599453, tolerance_64);
-                std::testing::expect_near(log2(f32(8.0)), 3.0, tolerance);
-                std::testing::expect_near(log2(f64(10.0)), 3.321928094887362, tolerance_64);
-                std::testing::expect_near(log10(f32(1000.0)), 3.0, tolerance);
-                std::testing::expect_near(log10(f64(2.0)), 0.3010299956639812, tolerance_64);
+                test::expect_near(log(f32(2.0)), 0.6931471805599453, tolerance);
+                test::expect_near(log(f64(2.0)), 0.6931471805599453, tolerance_64);
+                test::expect_near(log2(f32(8.0)), 3.0, tolerance);
+                test::expect_near(log2(f64(10.0)), 3.321928094887362, tolerance_64);
+                test::expect_near(log10(f32(1000.0)), 3.0, tolerance);
+                test::expect_near(log10(f64(2.0)), 0.3010299956639812, tolerance_64);
             }
 
             @test
             func sine_cosine_and_tangent() {
-                std::testing::expect_near(sin(f32(0.5)), 0.479425538604203, tolerance);
-                std::testing::expect_near(sin(f64(0.5)), 0.479425538604203, tolerance_64);
-                std::testing::expect_near(cos(f32(0.5)), 0.8775825618903728, tolerance);
-                std::testing::expect_near(cos(f64(0.5)), 0.8775825618903728, tolerance_64);
-                std::testing::expect_near(tan(f32(0.5)), 0.5463024898437905, tolerance);
-                std::testing::expect_near(tan(f64(0.5)), 0.5463024898437905, tolerance_64);
+                test::expect_near(sin(f32(0.5)), 0.479425538604203, tolerance);
+                test::expect_near(sin(f64(0.5)), 0.479425538604203, tolerance_64);
+                test::expect_near(cos(f32(0.5)), 0.8775825618903728, tolerance);
+                test::expect_near(cos(f64(0.5)), 0.8775825618903728, tolerance_64);
+                test::expect_near(tan(f32(0.5)), 0.5463024898437905, tolerance);
+                test::expect_near(tan(f64(0.5)), 0.5463024898437905, tolerance_64);
             }
 
             @test
             func angle_of_a_sine_cosine_or_tangent() {
-                std::testing::expect_near(asin(f32(0.5)), 0.5235987755982989, tolerance);
-                std::testing::expect_near(asin(f64(0.5)), 0.5235987755982989, tolerance_64);
-                std::testing::expect_near(acos(f32(0.5)), 1.0471975511965979, tolerance);
-                std::testing::expect_near(acos(f64(0.5)), 1.0471975511965979, tolerance_64);
-                std::testing::expect_near(atan(f32(0.5)), 0.4636476090008061, tolerance);
-                std::testing::expect_near(atan(f64(0.5)), 0.4636476090008061, tolerance_64);
+                test::expect_near(asin(f32(0.5)), 0.5235987755982989, tolerance);
+                test::expect_near(asin(f64(0.5)), 0.5235987755982989, tolerance_64);
+                test::expect_near(acos(f32(0.5)), 1.0471975511965979, tolerance);
+                test::expect_near(acos(f64(0.5)), 1.0471975511965979, tolerance_64);
+                test::expect_near(atan(f32(0.5)), 0.4636476090008061, tolerance);
+                test::expect_near(atan(f64(0.5)), 0.4636476090008061, tolerance_64);
             }
 
             // First y, and then x.
             @test
             func atan2_in_each_quarter() {
-                std::testing::expect_near(atan2(f32(1.0), f32(2.0)), 0.4636476090008061, tolerance);
-                std::testing::expect_near(atan2(f64(1.0), f64(1.0)), pi_quarter_64, tolerance_64);
-                std::testing::expect_near(atan2(f64(1.0), f64(-1.0)), 3.0 * pi_quarter_64, tolerance_64);
-                std::testing::expect_near(atan2(f64(-1.0), f64(-1.0)), -3.0 * pi_quarter_64, tolerance_64);
-                std::testing::expect_near(atan2(f64(-1.0), f64(1.0)), -pi_quarter_64, tolerance_64);
-                std::testing::expect_near(atan2(f64(0.0), f64(-1.0)), pi_64, tolerance_64);
+                test::expect_near(atan2(f32(1.0), f32(2.0)), 0.4636476090008061, tolerance);
+                test::expect_near(atan2(f64(1.0), f64(1.0)), pi_quarter_64, tolerance_64);
+                test::expect_near(atan2(f64(1.0), f64(-1.0)), 3.0 * pi_quarter_64, tolerance_64);
+                test::expect_near(atan2(f64(-1.0), f64(-1.0)), -3.0 * pi_quarter_64, tolerance_64);
+                test::expect_near(atan2(f64(-1.0), f64(1.0)), -pi_quarter_64, tolerance_64);
+                test::expect_near(atan2(f64(0.0), f64(-1.0)), pi_64, tolerance_64);
             }
 
             @test
             func hyperbolic_functions() {
-                std::testing::expect_near(sinh(f32(0.5)), 0.5210953054937474, tolerance);
-                std::testing::expect_near(sinh(f64(0.5)), 0.5210953054937474, tolerance_64);
-                std::testing::expect_near(cosh(f32(0.5)), 1.1276259652063807, tolerance);
-                std::testing::expect_near(cosh(f64(0.5)), 1.1276259652063807, tolerance_64);
-                std::testing::expect_near(tanh(f32(0.5)), 0.46211715726000973, tolerance);
-                std::testing::expect_near(tanh(f64(0.5)), 0.46211715726000973, tolerance_64);
-                std::testing::expect_near(asinh(f32(0.5)), 0.48121182505960347, tolerance);
-                std::testing::expect_near(asinh(f64(0.5)), 0.48121182505960347, tolerance_64);
-                std::testing::expect_near(acosh(f32(2.0)), 1.3169578969248166, tolerance);
-                std::testing::expect_near(acosh(f64(2.0)), 1.3169578969248166, tolerance_64);
-                std::testing::expect_near(atanh(f32(0.5)), 0.5493061443340549, tolerance);
-                std::testing::expect_near(atanh(f64(0.5)), 0.5493061443340549, tolerance_64);
+                test::expect_near(sinh(f32(0.5)), 0.5210953054937474, tolerance);
+                test::expect_near(sinh(f64(0.5)), 0.5210953054937474, tolerance_64);
+                test::expect_near(cosh(f32(0.5)), 1.1276259652063807, tolerance);
+                test::expect_near(cosh(f64(0.5)), 1.1276259652063807, tolerance_64);
+                test::expect_near(tanh(f32(0.5)), 0.46211715726000973, tolerance);
+                test::expect_near(tanh(f64(0.5)), 0.46211715726000973, tolerance_64);
+                test::expect_near(asinh(f32(0.5)), 0.48121182505960347, tolerance);
+                test::expect_near(asinh(f64(0.5)), 0.48121182505960347, tolerance_64);
+                test::expect_near(acosh(f32(2.0)), 1.3169578969248166, tolerance);
+                test::expect_near(acosh(f64(2.0)), 1.3169578969248166, tolerance_64);
+                test::expect_near(atanh(f32(0.5)), 0.5493061443340549, tolerance);
+                test::expect_near(atanh(f64(0.5)), 0.5493061443340549, tolerance_64);
             }
 
             @test
             func rounding() {
-                std::testing::expect_equal(floor(f32(-1.5)), -2.0);
-                std::testing::expect_equal(floor(f64(1.5)), 1.0);
-                std::testing::expect_equal(ceil(f32(-1.5)), -1.0);
-                std::testing::expect_equal(ceil(f64(1.5)), 2.0);
-                std::testing::expect_equal(trunc(f32(-1.5)), -1.0);
-                std::testing::expect_equal(trunc(f64(1.5)), 1.0);
+                test::expect_equal(floor(f32(-1.5)), -2.0);
+                test::expect_equal(floor(f64(1.5)), 1.0);
+                test::expect_equal(ceil(f32(-1.5)), -1.0);
+                test::expect_equal(ceil(f64(1.5)), 2.0);
+                test::expect_equal(trunc(f32(-1.5)), -1.0);
+                test::expect_equal(trunc(f64(1.5)), 1.0);
                 // larger than any integer type
-                std::testing::expect_equal(floor(f64(1e300)), 1e300);
+                test::expect_equal(floor(f64(1e300)), 1e300);
             }
 
             @test
             func round_goes_away_from_zero_halfway() {
-                std::testing::expect_equal(round(f32(2.5)), 3.0);
-                std::testing::expect_equal(round(f32(-2.5)), -3.0);
-                std::testing::expect_equal(round(f64(2.5)), 3.0);
-                std::testing::expect_equal(round(f64(-2.5)), -3.0);
-                std::testing::expect_equal(round(f64(2.4)), 2.0);
-                std::testing::expect_equal(round(f64(0.49999999999999994)), 0.0);
+                test::expect_equal(round(f32(2.5)), 3.0);
+                test::expect_equal(round(f32(-2.5)), -3.0);
+                test::expect_equal(round(f64(2.5)), 3.0);
+                test::expect_equal(round(f64(-2.5)), -3.0);
+                test::expect_equal(round(f64(2.4)), 2.0);
+                test::expect_equal(round(f64(0.49999999999999994)), 0.0);
             }
 
             @test
             func values_without_a_result() {
-                std::testing::expect(is_nan(sqrt(f32(-1.0))));
-                std::testing::expect(is_nan(sqrt(f64(-1.0))));
-                std::testing::expect(is_nan(log(f64(-1.0))));
-                std::testing::expect(is_nan(asin(f64(2.0))));
-                std::testing::expect(is_nan(pow_real(f64(-2.0), f64(0.5))));
-                std::testing::expect(is_nan(sin(sqrt(f64(-1.0)))));
-                std::testing::expect(log(f64(0.0)) < -1.7976931348623157e+308);
-                std::testing::expect(exp(f64(1000.0)) > 1.7976931348623157e+308);
+                test::expect(is_nan(sqrt(f32(-1.0))));
+                test::expect(is_nan(sqrt(f64(-1.0))));
+                test::expect(is_nan(log(f64(-1.0))));
+                test::expect(is_nan(asin(f64(2.0))));
+                test::expect(is_nan(pow_real(f64(-2.0), f64(0.5))));
+                test::expect(is_nan(sin(sqrt(f64(-1.0)))));
+                test::expect(log(f64(0.0)) < -1.7976931348623157e+308);
+                test::expect(exp(f64(1000.0)) > 1.7976931348623157e+308);
             }
         }
     }

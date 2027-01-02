@@ -21,11 +21,11 @@ module std {
             func write_and_read_a_text() {
                 std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("text");
                 string path = folder.get("a.txt");
-                std::testing::expect(write_text(path, "h\u{E9}llo\r\n\u{1F600}").is_ok());
-                std::testing::expect_equal(read_text(path).value, "h\u{E9}llo\r\n\u{1F600}");
+                test::expect(write_text(path, "h\u{E9}llo\r\n\u{1F600}").is_ok());
+                test::expect_equal(read_text(path).value, "h\u{E9}llo\r\n\u{1F600}");
                 // the previous contents are replaced
-                std::testing::expect(write_text(path, "b").is_ok());
-                std::testing::expect_equal(read_text(path).value, "b");
+                test::expect(write_text(path, "b").is_ok());
+                test::expect_equal(read_text(path).value, "b");
             }
 
             @test
@@ -33,9 +33,9 @@ module std {
                 std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("append_text");
                 string path = folder.get("a.txt");
                 // it makes the file
-                std::testing::expect(append_text(path, "one").is_ok());
-                std::testing::expect(append_text(path, " two").is_ok());
-                std::testing::expect_equal(read_text(path).value, "one two");
+                test::expect(append_text(path, "one").is_ok());
+                test::expect(append_text(path, " two").is_ok());
+                test::expect_equal(read_text(path).value, "one two");
             }
 
             @test
@@ -48,11 +48,11 @@ module std {
                     bytes[index] = u8(index);
                 }
 
-                std::testing::expect(write_bytes(path, bytes).is_ok());
+                test::expect(write_bytes(path, bytes).is_ok());
                 result<owned u8[]> found = read_bytes(path);
 
-                if (std::testing::expect(found.is_ok(), found.error_text) && std::testing::expect_equal(lengthof(found.value), u64(256))) {
-                    std::testing::expect_equal(describe(found.value, 256), describe(bytes, 256));
+                if (test::expect(found.is_ok(), found.error_text) && test::expect_equal(lengthof(found.value), u64(256))) {
+                    test::expect_equal(describe(found.value, 256), describe(bytes, 256));
                 }
             }
 
@@ -60,12 +60,12 @@ module std {
             func empty_file() {
                 std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("empty");
                 string path = folder.get("a.txt");
-                std::testing::expect(write_text(path, "").is_ok());
-                std::testing::expect_equal(read_text(path).value, "");
+                test::expect(write_text(path, "").is_ok());
+                test::expect_equal(read_text(path).value, "");
                 result<owned u8[]> bytes = read_bytes(path);
 
-                if (std::testing::expect(bytes.value !== null)) {
-                    std::testing::expect_equal(lengthof(bytes.value), u64(0));
+                if (test::expect(bytes.value !== null)) {
+                    test::expect_equal(lengthof(bytes.value), u64(0));
                 }
             }
 
@@ -74,28 +74,28 @@ module std {
                 std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("invalid_text");
                 owned u8[] bytes := { 97, 255, 98 };
                 write_bytes(folder.get("a.txt"), bytes);
-                std::testing::expect_equal(read_text(folder.get("a.txt")).value, "a\u{FFFD}b");
+                test::expect_equal(read_text(folder.get("a.txt")).value, "a\u{FFFD}b");
             }
 
             @test
             func errors_of_complete_files() {
                 std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("errors");
                 result<string> text = read_text(folder.get("none"));
-                std::testing::expect_equal(text.error_code, errors::not_found);
-                std::testing::expect(text.error_text != null);
-                std::testing::expect(text.value == null);
-                std::testing::expect_equal(read_bytes(folder.get("none")).error_code, errors::not_found);
-                std::testing::expect_equal(read_text(folder.path).error_code, errors::is_a_folder);
-                std::testing::expect_equal(write_text(folder.get("none/a.txt"), "a").error_code, errors::not_found);
-                std::testing::expect_equal(write_text(folder.path, "a").error_code, errors::is_a_folder);
+                test::expect_equal(text.error_code, errors::not_found);
+                test::expect(text.error_text != null);
+                test::expect(text.value == null);
+                test::expect_equal(read_bytes(folder.get("none")).error_code, errors::not_found);
+                test::expect_equal(read_text(folder.path).error_code, errors::is_a_folder);
+                test::expect_equal(write_text(folder.get("none/a.txt"), "a").error_code, errors::not_found);
+                test::expect_equal(write_text(folder.path, "a").error_code, errors::is_a_folder);
             }
 
             @test
             func new_file_is_closed() {
                 file closed;
-                std::testing::expect(!closed.is_open());
+                test::expect(!closed.is_open());
                 // closing it again does nothing
-                std::testing::expect(closed.close().is_ok());
+                test::expect(closed.close().is_ok());
             }
 
             @test
@@ -103,20 +103,20 @@ module std {
                 std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("open");
                 write_text(folder.get("a.txt"), "hello");
                 result<file> opened = open(folder.get("a.txt"));
-                std::testing::expect(opened.is_ok(), opened.error_text);
+                test::expect(opened.is_ok(), opened.error_text);
                 file notes <- opened.value;
-                std::testing::expect(notes.is_open());
-                std::testing::expect(notes.close().is_ok());
-                std::testing::expect(!notes.is_open());
+                test::expect(notes.is_open());
+                test::expect(notes.close().is_ok());
+                test::expect(!notes.is_open());
             }
 
             @test
             func mode_read_needs_a_file() {
                 std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("mode_read");
                 file notes;
-                std::testing::expect_equal(notes.open(folder.get("none")).error_code, errors::not_found);
-                std::testing::expect(!notes.is_open());
-                std::testing::expect(!std::filesystem::exists(folder.get("none")));
+                test::expect_equal(notes.open(folder.get("none")).error_code, errors::not_found);
+                test::expect(!notes.is_open());
+                test::expect(!std::filesystem::exists(folder.get("none")));
             }
 
             @test
@@ -125,12 +125,12 @@ module std {
                 string path = folder.get("a.txt");
                 write_text(path, "a long text");
                 file notes;
-                std::testing::expect(notes.open(path, open_mode::write).is_ok());
-                std::testing::expect(notes.write("new").is_ok());
-                std::testing::expect(notes.close().is_ok());
-                std::testing::expect_equal(read_text(path).value, "new");
-                std::testing::expect(notes.open(folder.get("b.txt"), open_mode::write).is_ok());
-                std::testing::expect(std::filesystem::exists(folder.get("b.txt")));
+                test::expect(notes.open(path, open_mode::write).is_ok());
+                test::expect(notes.write("new").is_ok());
+                test::expect(notes.close().is_ok());
+                test::expect_equal(read_text(path).value, "new");
+                test::expect(notes.open(folder.get("b.txt"), open_mode::write).is_ok());
+                test::expect(std::filesystem::exists(folder.get("b.txt")));
             }
 
             @test
@@ -139,13 +139,13 @@ module std {
                 string path = folder.get("a.txt");
                 write_text(path, "one");
                 file notes;
-                std::testing::expect(notes.open(path, open_mode::append).is_ok());
+                test::expect(notes.open(path, open_mode::append).is_ok());
                 notes.write(" two");
                 // also after moving to the start
                 notes.seek(0);
                 notes.write(" three");
                 notes.close();
-                std::testing::expect_equal(read_text(path).value, "one two three");
+                test::expect_equal(read_text(path).value, "one two three");
             }
 
             @test
@@ -153,16 +153,16 @@ module std {
                 std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("mode_update");
                 string path = folder.get("a.txt");
                 file notes;
-                std::testing::expect_equal(notes.open(path, open_mode::update).error_code, errors::not_found);
+                test::expect_equal(notes.open(path, open_mode::update).error_code, errors::not_found);
                 write_text(path, "one\ntwo\n");
-                std::testing::expect(notes.open(path, open_mode::update).is_ok());
-                std::testing::expect_equal(notes.read_line().value, "one");
+                test::expect(notes.open(path, open_mode::update).is_ok());
+                test::expect_equal(notes.read_line().value, "one");
                 notes.write("TWO");
                 notes.seek(0);
-                std::testing::expect_equal(notes.read_line().value, "one");
-                std::testing::expect_equal(notes.read_line().value, "TWO");
+                test::expect_equal(notes.read_line().value, "one");
+                test::expect_equal(notes.read_line().value, "TWO");
                 notes.close();
-                std::testing::expect_equal(read_text(path).value, "one\nTWO\n");
+                test::expect_equal(read_text(path).value, "one\nTWO\n");
             }
 
             @test
@@ -170,11 +170,11 @@ module std {
                 std::filesystem::temporary_folder folder = std::filesystem::temporary_folder("mode_create");
                 string path = folder.get("a.txt");
                 file notes;
-                std::testing::expect(notes.open(path, open_mode::create).is_ok());
+                test::expect(notes.open(path, open_mode::create).is_ok());
                 notes.write("first");
                 notes.close();
-                std::testing::expect_equal(notes.open(path, open_mode::create).error_code, errors::already_exists);
-                std::testing::expect_equal(read_text(path).value, "first");
+                test::expect_equal(notes.open(path, open_mode::create).error_code, errors::already_exists);
+                test::expect_equal(read_text(path).value, "first");
             }
 
             @test
@@ -185,14 +185,14 @@ module std {
                 file data;
                 data.open(folder.get("a.bin"));
                 owned u8[] buffer := u8[3];
-                std::testing::expect_equal(data.read(buffer).value, u64(3));
-                std::testing::expect_equal(describe(buffer, 3), "1 2 3 ");
+                test::expect_equal(data.read(buffer).value, u64(3));
+                test::expect_equal(describe(buffer, 3), "1 2 3 ");
                 // less than the length of the buffer at the end
-                std::testing::expect_equal(data.read(buffer).value, u64(2));
-                std::testing::expect_equal(describe(buffer, 2), "4 5 ");
+                test::expect_equal(data.read(buffer).value, u64(2));
+                test::expect_equal(describe(buffer, 2), "4 5 ");
                 result<u64> nothing = data.read(buffer);
-                std::testing::expect(nothing.is_ok());
-                std::testing::expect_equal(nothing.value, u64(0));
+                test::expect(nothing.is_ok());
+                test::expect_equal(nothing.value, u64(0));
             }
 
             @test
@@ -201,13 +201,13 @@ module std {
                 write_text(folder.get("a.txt"), "one\n\nthree");
                 file notes;
                 notes.open(folder.get("a.txt"));
-                std::testing::expect_equal(notes.read_line().value, "one");
-                std::testing::expect_equal(notes.read_line().value, "");
-                std::testing::expect_equal(notes.read_line().value, "three");
+                test::expect_equal(notes.read_line().value, "one");
+                test::expect_equal(notes.read_line().value, "");
+                test::expect_equal(notes.read_line().value, "three");
                 // the end of the file is not an error
                 result<string> end = notes.read_line();
-                std::testing::expect(end.is_ok());
-                std::testing::expect(end.value == null);
+                test::expect(end.is_ok());
+                test::expect(end.value == null);
             }
 
             @test
@@ -216,13 +216,13 @@ module std {
                 owned u8[] bytes := { 104, 0, 255 };
                 file data;
                 data.open(folder.get("a.bin"), open_mode::write);
-                std::testing::expect(data.write(bytes).is_ok());
-                std::testing::expect(data.write("A").is_ok());
+                test::expect(data.write(bytes).is_ok());
+                test::expect(data.write("A").is_ok());
                 data.close();
                 result<owned u8[]> found = read_bytes(folder.get("a.bin"));
 
-                if (std::testing::expect_equal(lengthof(found.value), u64(4))) {
-                    std::testing::expect_equal(describe(found.value, 4), "104 0 255 65 ");
+                if (test::expect_equal(lengthof(found.value), u64(4))) {
+                    test::expect_equal(describe(found.value, 4), "104 0 255 65 ");
                 }
             }
 
@@ -232,14 +232,14 @@ module std {
                 write_text(folder.get("a.txt"), "0123456789");
                 file notes;
                 notes.open(folder.get("a.txt"));
-                std::testing::expect_equal(notes.position().value, u64(0));
-                std::testing::expect(notes.seek(4).is_ok());
-                std::testing::expect_equal(notes.position().value, u64(4));
-                std::testing::expect(notes.seek(3, seek_origin::current).is_ok());
-                std::testing::expect_equal(notes.read_line().value, "789");
-                std::testing::expect(notes.seek(-2, seek_origin::end).is_ok());
-                std::testing::expect_equal(notes.position().value, u64(8));
-                std::testing::expect_equal(notes.read_line().value, "89");
+                test::expect_equal(notes.position().value, u64(0));
+                test::expect(notes.seek(4).is_ok());
+                test::expect_equal(notes.position().value, u64(4));
+                test::expect(notes.seek(3, seek_origin::current).is_ok());
+                test::expect_equal(notes.read_line().value, "789");
+                test::expect(notes.seek(-2, seek_origin::end).is_ok());
+                test::expect_equal(notes.position().value, u64(8));
+                test::expect_equal(notes.read_line().value, "89");
             }
 
             @test
@@ -248,8 +248,8 @@ module std {
                 write_text(folder.get("a.txt"), "0123456789");
                 file notes;
                 notes.open(folder.get("a.txt"));
-                std::testing::expect_equal(notes.seek(-1).error_code, errors::invalid_position);
-                std::testing::expect_equal(notes.seek(-11, seek_origin::end).error_code, errors::invalid_position);
+                test::expect_equal(notes.seek(-1).error_code, errors::invalid_position);
+                test::expect_equal(notes.seek(-11, seek_origin::end).error_code, errors::invalid_position);
             }
 
             @test
@@ -258,12 +258,12 @@ module std {
                 string path = folder.get("a.txt");
                 file notes;
                 notes.open(path, open_mode::write);
-                std::testing::expect_equal(notes.size().value, u64(0));
+                test::expect_equal(notes.size().value, u64(0));
                 notes.write("hello");
-                std::testing::expect_equal(notes.size().value, u64(5));
-                std::testing::expect(notes.flush().is_ok());
+                test::expect_equal(notes.size().value, u64(5));
+                test::expect(notes.flush().is_ok());
                 // another reader sees it, although the file is still open
-                std::testing::expect_equal(read_text(path).value, "hello");
+                test::expect_equal(read_text(path).value, "hello");
             }
 
             @test
@@ -272,9 +272,9 @@ module std {
                 file notes;
                 notes.open(folder.get("a.txt"), open_mode::write);
                 notes.write("first");
-                std::testing::expect(notes.open(folder.get("b.txt"), open_mode::write).is_ok());
-                std::testing::expect_equal(read_text(folder.get("a.txt")).value, "first");
-                std::testing::expect(notes.is_open());
+                test::expect(notes.open(folder.get("b.txt"), open_mode::write).is_ok());
+                test::expect_equal(read_text(folder.get("a.txt")).value, "first");
+                test::expect(notes.is_open());
             }
 
             @test
@@ -288,7 +288,7 @@ module std {
                     notes.write("written");
                 }
 
-                std::testing::expect_equal(read_text(path).value, "written");
+                test::expect_equal(read_text(path).value, "written");
             }
 
             @test
@@ -298,10 +298,10 @@ module std {
                 file notes;
                 notes.open(path, open_mode::write);
                 file moved <- notes;
-                std::testing::expect(moved.is_open());
+                test::expect(moved.is_open());
                 moved.write("moved");
                 moved.close();
-                std::testing::expect_equal(read_text(path).value, "moved");
+                test::expect_equal(read_text(path).value, "moved");
             }
         }
     }

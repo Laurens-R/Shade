@@ -11,7 +11,7 @@ The proposals are suggestions from the agent, not decisions.
 | Nr | Question | Proposal | Raised |
 |---|---|---|---|
 
-The [tests in Shade](../docs/runtime/testing.md), with the module [`std::testing`](../docs/runtime/standard-library/testing.md), have the answers to Q543 to Q547. The user approved the design on 2027-01-02, and it was built on the same day, see [progress.md](progress.md). They decided that a folder runs every `.shade` file, because `@test` already says what a test is, and that all tests of a file share one `runtime`: a test that ends it is a finding by itself, and a new one for each test is overkill.
+The [tests in Shade](../docs/runtime/testing.md), with the module [`test`](../docs/runtime/standard-library/testing.md), have the answers to Q543 to Q547. The user approved the design on 2027-01-02, and it was built on the same day, see [progress.md](progress.md). They decided that a folder runs every `.shade` file, because `@test` already says what a test is, and that all tests of a file share one `runtime`: a test that ends it is a finding by itself, and a new one for each test is overkill.
 
 The [language](../docs/language/types/simd.md), the [parser](../docs/compiler/parser/simd.md) and the [code generation](../docs/compiler/code-generation/simd.md) for SIMD have the answers to Q510 to Q523. The design was written and approved by the user on 2027-01-01, and is being built.
 

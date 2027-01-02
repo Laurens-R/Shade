@@ -37,72 +37,72 @@ module std {
 
             @test
             func join_two_paths() {
-                std::testing::expect_equal(join("a/b", "c.txt"), "a/b/c.txt");
-                std::testing::expect_equal(join("a/b/", "c.txt"), "a/b/c.txt");
-                std::testing::expect_equal(join("", "c.txt"), "c.txt");
-                std::testing::expect_equal(join("h\u{E9}", "\u{1F600}"), "h\u{E9}/\u{1F600}");
+                test::expect_equal(join("a/b", "c.txt"), "a/b/c.txt");
+                test::expect_equal(join("a/b/", "c.txt"), "a/b/c.txt");
+                test::expect_equal(join("", "c.txt"), "c.txt");
+                test::expect_equal(join("h\u{E9}", "\u{1F600}"), "h\u{E9}/\u{1F600}");
 
                 string current = get_current_folder().value;
-                std::testing::expect_equal(join("a", current), current);
+                test::expect_equal(join("a", current), current);
             }
 
             @test
             func parent_of_a_path() {
-                std::testing::expect_equal(parent("a/b/c.txt"), "a/b");
-                std::testing::expect_equal(parent("a/b/"), "a");
-                std::testing::expect_equal(parent("/a"), "/");
-                std::testing::expect_equal(parent("/"), "");
-                std::testing::expect_equal(parent("a"), "");
-                std::testing::expect_equal(parent(""), "");
+                test::expect_equal(parent("a/b/c.txt"), "a/b");
+                test::expect_equal(parent("a/b/"), "a");
+                test::expect_equal(parent("/a"), "/");
+                test::expect_equal(parent("/"), "");
+                test::expect_equal(parent("a"), "");
+                test::expect_equal(parent(""), "");
             }
 
             @test
             func file_name_of_a_path() {
-                std::testing::expect_equal(file_name("a/b/c.txt"), "c.txt");
-                std::testing::expect_equal(file_name("a/b/"), "b");
-                std::testing::expect_equal(file_name("c"), "c");
-                std::testing::expect_equal(file_name("/"), "");
-                std::testing::expect_equal(file_name(""), "");
+                test::expect_equal(file_name("a/b/c.txt"), "c.txt");
+                test::expect_equal(file_name("a/b/"), "b");
+                test::expect_equal(file_name("c"), "c");
+                test::expect_equal(file_name("/"), "");
+                test::expect_equal(file_name(""), "");
             }
 
             @test
             func extension_of_a_path() {
-                std::testing::expect_equal(extension("a/b/c.txt"), ".txt");
-                std::testing::expect_equal(extension("c.tar.gz"), ".gz");
-                std::testing::expect_equal(extension("a.b/"), ".b");
-                std::testing::expect_equal(extension("a.b/c"), "");
-                std::testing::expect_equal(extension("c"), "");
-                std::testing::expect_equal(extension(".c"), "");
+                test::expect_equal(extension("a/b/c.txt"), ".txt");
+                test::expect_equal(extension("c.tar.gz"), ".gz");
+                test::expect_equal(extension("a.b/"), ".b");
+                test::expect_equal(extension("a.b/c"), "");
+                test::expect_equal(extension("c"), "");
+                test::expect_equal(extension(".c"), "");
             }
 
             @test
             func absolute_path() {
                 string current = get_current_folder().value;
-                std::testing::expect_equal(absolute("none/../x/./y").value, join(current, "x/y"));
-                std::testing::expect_equal(absolute(join(current, "none")).value, join(current, "none"));
-                std::testing::expect_equal(absolute("").error_code, errors::not_found);
+                test::expect_equal(absolute("none/../x/./y").value, join(current, "x/y"));
+                test::expect_equal(absolute(join(current, "none")).value, join(current, "none"));
+                test::expect_equal(absolute("").error_code, errors::not_found);
             }
 
             @test
             func folders_of_the_system() {
                 result<string> current = get_current_folder();
                 result<string> temporary = get_temporary_folder();
-                std::testing::expect(current.is_ok(), current.error_text);
-                std::testing::expect(temporary.is_ok(), temporary.error_text);
-                std::testing::expect_equal(get_info(current.value).value.kind, file_kind::folder);
-                std::testing::expect_equal(get_info(temporary.value).value.kind, file_kind::folder);
+                test::expect(current.is_ok(), current.error_text);
+                test::expect(temporary.is_ok(), temporary.error_text);
+                test::expect_equal(get_info(current.value).value.kind, file_kind::folder);
+                test::expect_equal(get_info(temporary.value).value.kind, file_kind::folder);
             }
 
             @test
             func exists_for_files_and_folders() {
                 temporary_folder folder = temporary_folder("exists");
                 add_files(folder);
-                std::testing::expect(exists(folder.get("a.txt")));
-                std::testing::expect(exists(folder.get("d")));
-                std::testing::expect(exists(folder.get("d/")));
-                std::testing::expect(!exists(folder.get("none")));
-                std::testing::expect(!exists(folder.get("a.txt/none")));
-                std::testing::expect(!exists(""));
+                test::expect(exists(folder.get("a.txt")));
+                test::expect(exists(folder.get("d")));
+                test::expect(exists(folder.get("d/")));
+                test::expect(!exists(folder.get("none")));
+                test::expect(!exists(folder.get("a.txt/none")));
+                test::expect(!exists(""));
             }
 
             @test
@@ -111,27 +111,27 @@ module std {
                 add_files(folder);
                 result<file_info> info = get_info(folder.get("a.txt"));
                 f64 age = std::time::subtract(std::time::get_timestamp(), info.value.changed).in_hours();
-                std::testing::expect(info.is_ok(), info.error_text);
-                std::testing::expect_equal(info.value.kind, file_kind::file);
-                std::testing::expect_equal(info.value.size, u64(5));
-                std::testing::expect_near(age, 0.0, 1.0);
+                test::expect(info.is_ok(), info.error_text);
+                test::expect_equal(info.value.kind, file_kind::file);
+                test::expect_equal(info.value.size, u64(5));
+                test::expect_near(age, 0.0, 1.0);
             }
 
             @test
             func info_of_a_folder() {
                 temporary_folder folder = temporary_folder("info_of_a_folder");
                 result<file_info> info = get_info(folder.path);
-                std::testing::expect(info.is_ok(), info.error_text);
-                std::testing::expect_equal(info.value.kind, file_kind::folder);
-                std::testing::expect_equal(info.value.size, u64(0));
+                test::expect(info.is_ok(), info.error_text);
+                test::expect_equal(info.value.kind, file_kind::folder);
+                test::expect_equal(info.value.size, u64(0));
             }
 
             @test
             func info_of_nothing() {
                 temporary_folder folder = temporary_folder("info_of_nothing");
                 result<file_info> info = get_info(folder.get("none"));
-                std::testing::expect_equal(info.error_code, errors::not_found);
-                std::testing::expect(info.error_text != null);
+                test::expect_equal(info.error_code, errors::not_found);
+                test::expect(info.error_text != null);
             }
 
             @test
@@ -140,13 +140,13 @@ module std {
                 add_files(folder);
                 // in the order of their bytes, so capitals come first
                 std::files::write_text(folder.get("B.txt"), "");
-                std::testing::expect_equal(describe_contents(folder.path, false), "B.txt|a.txt|d|");
-                std::testing::expect_equal(describe_contents(folder.path, true), "B.txt|a.txt|d|d/e|d/e/two.txt|d/one.txt|");
+                test::expect_equal(describe_contents(folder.path, false), "B.txt|a.txt|d|");
+                test::expect_equal(describe_contents(folder.path, true), "B.txt|a.txt|d|d/e|d/e/two.txt|d/one.txt|");
 
                 result<owned string[]> found = list(folder.get("d"));
 
-                if (std::testing::expect_equal(lengthof(found.value), u64(2))) {
-                    std::testing::expect_equal(found.value[0], folder.get("d/e"));
+                if (test::expect_equal(lengthof(found.value), u64(2))) {
+                    test::expect_equal(found.value[0], folder.get("d/e"));
                 }
             }
 
@@ -154,10 +154,10 @@ module std {
             func list_an_empty_folder() {
                 temporary_folder folder = temporary_folder("list_empty");
                 result<owned string[]> found = list(folder.path);
-                std::testing::expect(found.is_ok(), found.error_text);
+                test::expect(found.is_ok(), found.error_text);
 
-                if (std::testing::expect(found.value !== null)) {
-                    std::testing::expect_equal(lengthof(found.value), u64(0));
+                if (test::expect(found.value !== null)) {
+                    test::expect_equal(lengthof(found.value), u64(0));
                 }
             }
 
@@ -165,52 +165,52 @@ module std {
             func list_without_a_folder() {
                 temporary_folder folder = temporary_folder("list_errors");
                 add_files(folder);
-                std::testing::expect_equal(list(folder.get("none")).error_code, errors::not_found);
-                std::testing::expect_equal(list(folder.get("a.txt")).error_code, errors::not_a_folder);
+                test::expect_equal(list(folder.get("none")).error_code, errors::not_found);
+                test::expect_equal(list(folder.get("a.txt")).error_code, errors::not_a_folder);
             }
 
             @test
             func create_folders() {
                 temporary_folder folder = temporary_folder("create");
                 add_files(folder);
-                std::testing::expect(create_folder(folder.get("x/y/z")).is_ok());
-                std::testing::expect_equal(get_info(folder.get("x/y/z")).value.kind, file_kind::folder);
+                test::expect(create_folder(folder.get("x/y/z")).is_ok());
+                test::expect_equal(get_info(folder.get("x/y/z")).value.kind, file_kind::folder);
                 // it exists already
-                std::testing::expect(create_folder(folder.get("x/y/z")).is_ok());
-                std::testing::expect_equal(create_folder(folder.get("a.txt")).error_code, errors::already_exists);
-                std::testing::expect_equal(read(folder.get("a.txt")), "hello");
+                test::expect(create_folder(folder.get("x/y/z")).is_ok());
+                test::expect_equal(create_folder(folder.get("a.txt")).error_code, errors::already_exists);
+                test::expect_equal(read(folder.get("a.txt")), "hello");
             }
 
             @test
             func copy_a_file() {
                 temporary_folder folder = temporary_folder("copy_file");
                 add_files(folder);
-                std::testing::expect(copy(folder.get("a.txt"), folder.get("b.txt")).is_ok());
-                std::testing::expect_equal(read(folder.get("a.txt")), "hello");
-                std::testing::expect_equal(read(folder.get("b.txt")), "hello");
-                std::testing::expect_equal(copy(folder.get("none"), folder.get("c.txt")).error_code, errors::not_found);
+                test::expect(copy(folder.get("a.txt"), folder.get("b.txt")).is_ok());
+                test::expect_equal(read(folder.get("a.txt")), "hello");
+                test::expect_equal(read(folder.get("b.txt")), "hello");
+                test::expect_equal(copy(folder.get("none"), folder.get("c.txt")).error_code, errors::not_found);
             }
 
             @test
             func copy_only_replaces_if_asked() {
                 temporary_folder folder = temporary_folder("copy_replace");
                 add_files(folder);
-                std::testing::expect_equal(copy(folder.get("a.txt"), folder.get("d/one.txt")).error_code, errors::already_exists);
-                std::testing::expect_equal(read(folder.get("d/one.txt")), "1");
-                std::testing::expect(copy(folder.get("a.txt"), folder.get("d/one.txt"), true).is_ok());
-                std::testing::expect_equal(read(folder.get("d/one.txt")), "hello");
-                std::testing::expect_equal(copy(folder.get("a.txt"), folder.get("d"), true).error_code, errors::is_a_folder);
-                std::testing::expect_equal(copy(folder.get("d"), folder.get("a.txt"), true).error_code, errors::not_a_folder);
+                test::expect_equal(copy(folder.get("a.txt"), folder.get("d/one.txt")).error_code, errors::already_exists);
+                test::expect_equal(read(folder.get("d/one.txt")), "1");
+                test::expect(copy(folder.get("a.txt"), folder.get("d/one.txt"), true).is_ok());
+                test::expect_equal(read(folder.get("d/one.txt")), "hello");
+                test::expect_equal(copy(folder.get("a.txt"), folder.get("d"), true).error_code, errors::is_a_folder);
+                test::expect_equal(copy(folder.get("d"), folder.get("a.txt"), true).error_code, errors::not_a_folder);
             }
 
             @test
             func copy_a_folder() {
                 temporary_folder folder = temporary_folder("copy_folder");
                 add_files(folder);
-                std::testing::expect(copy(folder.get("d"), folder.get("f")).is_ok());
-                std::testing::expect_equal(describe_contents(folder.get("f"), true), "e|e/two.txt|one.txt|");
-                std::testing::expect_equal(read(folder.get("f/e/two.txt")), "22");
-                std::testing::expect_equal(copy(folder.get("d"), folder.get("d/e/f")).error_code, errors::inside_itself);
+                test::expect(copy(folder.get("d"), folder.get("f")).is_ok());
+                test::expect_equal(describe_contents(folder.get("f"), true), "e|e/two.txt|one.txt|");
+                test::expect_equal(read(folder.get("f/e/two.txt")), "22");
+                test::expect_equal(copy(folder.get("d"), folder.get("d/e/f")).error_code, errors::inside_itself);
             }
 
             @test
@@ -220,74 +220,74 @@ module std {
                 create_folder(folder.get("f"));
                 std::files::write_text(folder.get("f/one.txt"), "old");
                 std::files::write_text(folder.get("f/other.txt"), "stays");
-                std::testing::expect_equal(copy(folder.get("d"), folder.get("f")).error_code, errors::already_exists);
-                std::testing::expect(copy(folder.get("d"), folder.get("f"), true).is_ok());
-                std::testing::expect_equal(describe_contents(folder.get("f"), true), "e|e/two.txt|one.txt|other.txt|");
-                std::testing::expect_equal(read(folder.get("f/one.txt")), "1");
-                std::testing::expect_equal(read(folder.get("f/other.txt")), "stays");
+                test::expect_equal(copy(folder.get("d"), folder.get("f")).error_code, errors::already_exists);
+                test::expect(copy(folder.get("d"), folder.get("f"), true).is_ok());
+                test::expect_equal(describe_contents(folder.get("f"), true), "e|e/two.txt|one.txt|other.txt|");
+                test::expect_equal(read(folder.get("f/one.txt")), "1");
+                test::expect_equal(read(folder.get("f/other.txt")), "stays");
             }
 
             @test
             func move_a_file() {
                 temporary_folder folder = temporary_folder("move_file");
                 add_files(folder);
-                std::testing::expect(move(folder.get("a.txt"), folder.get("d/b.txt")).is_ok());
-                std::testing::expect(!exists(folder.get("a.txt")));
-                std::testing::expect_equal(read(folder.get("d/b.txt")), "hello");
-                std::testing::expect_equal(move(folder.get("none"), folder.get("c.txt")).error_code, errors::not_found);
+                test::expect(move(folder.get("a.txt"), folder.get("d/b.txt")).is_ok());
+                test::expect(!exists(folder.get("a.txt")));
+                test::expect_equal(read(folder.get("d/b.txt")), "hello");
+                test::expect_equal(move(folder.get("none"), folder.get("c.txt")).error_code, errors::not_found);
             }
 
             @test
             func move_only_replaces_if_asked() {
                 temporary_folder folder = temporary_folder("move_replace");
                 add_files(folder);
-                std::testing::expect_equal(move(folder.get("a.txt"), folder.get("d/one.txt")).error_code, errors::already_exists);
-                std::testing::expect_equal(read(folder.get("a.txt")), "hello");
-                std::testing::expect_equal(read(folder.get("d/one.txt")), "1");
-                std::testing::expect(move(folder.get("a.txt"), folder.get("d/one.txt"), true).is_ok());
-                std::testing::expect(!exists(folder.get("a.txt")));
-                std::testing::expect_equal(read(folder.get("d/one.txt")), "hello");
+                test::expect_equal(move(folder.get("a.txt"), folder.get("d/one.txt")).error_code, errors::already_exists);
+                test::expect_equal(read(folder.get("a.txt")), "hello");
+                test::expect_equal(read(folder.get("d/one.txt")), "1");
+                test::expect(move(folder.get("a.txt"), folder.get("d/one.txt"), true).is_ok());
+                test::expect(!exists(folder.get("a.txt")));
+                test::expect_equal(read(folder.get("d/one.txt")), "hello");
             }
 
             @test
             func move_a_folder() {
                 temporary_folder folder = temporary_folder("move_folder");
                 add_files(folder);
-                std::testing::expect_equal(move(folder.get("d"), folder.get("d/e/f")).error_code, errors::inside_itself);
-                std::testing::expect(move(folder.get("d"), folder.get("f")).is_ok());
-                std::testing::expect(!exists(folder.get("d")));
-                std::testing::expect_equal(describe_contents(folder.get("f"), true), "e|e/two.txt|one.txt|");
+                test::expect_equal(move(folder.get("d"), folder.get("d/e/f")).error_code, errors::inside_itself);
+                test::expect(move(folder.get("d"), folder.get("f")).is_ok());
+                test::expect(!exists(folder.get("d")));
+                test::expect_equal(describe_contents(folder.get("f"), true), "e|e/two.txt|one.txt|");
 
                 // a folder is never replaced
                 create_folder(folder.get("g"));
-                std::testing::expect(!move(folder.get("f"), folder.get("g"), true).is_ok());
-                std::testing::expect(exists(folder.get("f/one.txt")));
+                test::expect(!move(folder.get("f"), folder.get("g"), true).is_ok());
+                test::expect(exists(folder.get("f/one.txt")));
             }
 
             @test
             func remove_a_file_or_empty_folder() {
                 temporary_folder folder = temporary_folder("remove");
                 add_files(folder);
-                std::testing::expect(remove(folder.get("a.txt")).is_ok());
-                std::testing::expect(!exists(folder.get("a.txt")));
-                std::testing::expect_equal(remove(folder.get("a.txt")).error_code, errors::not_found);
-                std::testing::expect_equal(remove(folder.get("d")).error_code, errors::folder_not_empty);
-                std::testing::expect(exists(folder.get("d/one.txt")));
+                test::expect(remove(folder.get("a.txt")).is_ok());
+                test::expect(!exists(folder.get("a.txt")));
+                test::expect_equal(remove(folder.get("a.txt")).error_code, errors::not_found);
+                test::expect_equal(remove(folder.get("d")).error_code, errors::folder_not_empty);
+                test::expect(exists(folder.get("d/one.txt")));
                 create_folder(folder.get("empty"));
-                std::testing::expect(remove(folder.get("empty")).is_ok());
-                std::testing::expect(!exists(folder.get("empty")));
+                test::expect(remove(folder.get("empty")).is_ok());
+                test::expect(!exists(folder.get("empty")));
             }
 
             @test
             func remove_everything() {
                 temporary_folder folder = temporary_folder("remove_all");
                 add_files(folder);
-                std::testing::expect(remove_all(folder.get("d")).is_ok());
-                std::testing::expect_equal(describe_contents(folder.path, true), "a.txt|");
-                std::testing::expect(remove_all(folder.get("a.txt")).is_ok());
-                std::testing::expect_equal(describe_contents(folder.path, true), "");
+                test::expect(remove_all(folder.get("d")).is_ok());
+                test::expect_equal(describe_contents(folder.path, true), "a.txt|");
+                test::expect(remove_all(folder.get("a.txt")).is_ok());
+                test::expect_equal(describe_contents(folder.path, true), "");
                 // there is nothing, which is not an error
-                std::testing::expect(remove_all(folder.get("none")).is_ok());
+                test::expect(remove_all(folder.get("none")).is_ok());
             }
         }
     }

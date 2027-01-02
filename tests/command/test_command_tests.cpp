@@ -63,19 +63,19 @@ module geometry {
 
     @test
     func area_of_a_rectangle() {
-        std::testing::expect_equal(area(3, 4), 12);
+        test::expect_equal(area(3, 4), 12);
     }
 
     @test
     func area_of_nothing() {
-        std::testing::expect_equal(area(0, 0), 0);
+        test::expect_equal(area(0, 0), 0);
     }
 }
 )");
     constexpr std::string_view output = R"([----------] 2 tests from geometry.shade
 [ RUN      ] geometry::area_of_a_rectangle
 geometry.shade:10: The value is 7, and 12 was expected.
-    std::testing::expect_equal(area(3, 4), 12);
+    test::expect_equal(area(3, 4), 12);
 [  FAILED  ] geometry::area_of_a_rectangle (0 ms)
 [ RUN      ] geometry::area_of_nothing
 [       OK ] geometry::area_of_nothing (0 ms)
@@ -92,7 +92,7 @@ geometry.shade:10: The value is 7, and 12 was expected.
 //the tests share the variables of the modules, and `main` does not run
 TEST(test_command, tests_that_pass) {
     const tested_folder folder;
-    folder.expect_output_in_both_builds("i32 count = 1;\n@test func a() { count++; }\n@test func b() { std::testing::expect_equal(count, 2); }\nfunc main() { exit 5; }", 0, R"([----------] 2 tests from a.shade
+    folder.expect_output_in_both_builds("i32 count = 1;\n@test func a() { count++; }\n@test func b() { test::expect_equal(count, 2); }\nfunc main() { exit 5; }", 0, R"([----------] 2 tests from a.shade
 [ RUN      ] a
 [       OK ] a (0 ms)
 [ RUN      ] b
@@ -105,12 +105,12 @@ TEST(test_command, tests_that_pass) {
 
 TEST(test_command, runtime_error_in_a_test) {
     const tested_folder folder;
-    folder.expect_output_in_both_builds("i32 zero = 0;\n@test func a() { }\n@test func b() {\nstd::testing::expect(false, \"first\");\nzero = 1 / zero; }\n@test func c() { }\n@test func d() { }", 1, R"([----------] 4 tests from a.shade
+    folder.expect_output_in_both_builds("i32 zero = 0;\n@test func a() { }\n@test func b() {\ntest::expect(false, \"first\");\nzero = 1 / zero; }\n@test func c() { }\n@test func d() { }", 1, R"([----------] 4 tests from a.shade
 [ RUN      ] a
 [       OK ] a (0 ms)
 [ RUN      ] b
 a.shade:5: first
-    std::testing::expect(false, "first");
+    test::expect(false, "first");
 a.shade:6: An integer is divided by zero.
     zero = 1 / zero; }
 [  FAILED  ] b (0 ms)
@@ -174,15 +174,15 @@ TEST(test_command, program_ends_before_the_tests) {
 
 TEST(test_command, failures_outside_the_tests) {
     const tested_folder folder;
-    folder.expect_output_in_both_builds("struct s { i32 x; destructor() {\nstd::testing::expect(false); } }\ns value;\nstd::testing::expect_equal(1, 2);\n@test func a() { std::testing::add_failure(\"wrong\"); }", 1, R"([----------] 1 test from a.shade
+    folder.expect_output_in_both_builds("struct s { i32 x; destructor() {\ntest::expect(false); } }\ns value;\ntest::expect_equal(1, 2);\n@test func a() { test::add_failure(\"wrong\"); }", 1, R"([----------] 1 test from a.shade
 a.shade:5: The value is 1, and 2 was expected.
-    std::testing::expect_equal(1, 2);
+    test::expect_equal(1, 2);
 [ RUN      ] a
 a.shade:6: wrong
-    @test func a() { std::testing::add_failure("wrong"); }
+    @test func a() { test::add_failure("wrong"); }
 [  FAILED  ] a (0 ms)
 a.shade:3: The condition is false.
-    std::testing::expect(false); } }
+    test::expect(false); } }
 
 [==========] 1 test from 1 file ran. (0 ms)
 [  PASSED  ] 0 tests.
@@ -301,11 +301,11 @@ TEST(test_command, file_that_cannot_be_read) {
 TEST(test_command, check_in_an_imported_file) {
     const tested_folder folder;
     folder.add("a.shade", "import \"b.shade\";\n@test func a() { check(); }");
-    folder.add("b.shade", add_import("func check() {\n\tstd::testing::expect(false);\r\n}"));
+    folder.add("b.shade", add_import("func check() {\n\ttest::expect(false);\r\n}"));
     folder.expect_output({"/a.shade"}, 1, R"([----------] 1 test from a.shade
 [ RUN      ] a
 b.shade:3: The condition is false.
-    std::testing::expect(false);
+    test::expect(false);
 [  FAILED  ] a (0 ms)
 
 [==========] 1 test from 1 file ran. (0 ms)

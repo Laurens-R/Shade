@@ -181,7 +181,7 @@ A function with `@test` is a *test*. [`shade --test`](../runtime/testing.md) run
 module geometry {
     @test
     func area_of_a_rectangle() {
-        std::testing::expect_equal(area(3, 4), 12);
+        test::expect_equal(area(3, 4), 12);
     }
 }
 ```
@@ -193,7 +193,7 @@ module geometry {
 - A test can be next to the code that it tests, or in another file that imports that code. A module can be [opened again](modules.md#defining-a-module) there, so that the test can use the `private` declarations of the module. The `private` members of a struct can only be used in that struct, also by a test.
 - Every build checks the code of a test, and reports the errors in it. Only the program that the command makes for running tests contains it.
 
-The module [`std::testing`](../runtime/standard-library/testing.md) has the functions that check a value.
+The module [`test`](../runtime/standard-library/testing.md) has the functions that check a value.
 
 ## Errors
 
