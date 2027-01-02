@@ -86,6 +86,11 @@ const tests: Record<string, (document: vscode.TextDocument) => Promise<void>> = 
         assert.equal(await run_program('shade.run'), 0);
         await vscode.window.showTextDocument(document);
     },
+    'run a file of the file tree that is not open': async () => {
+        await add_file('closed.shade', 'exit 7;\n');
+        assert.equal(await run_program('shade.run', get_uri('closed.shade')), 7);
+        assert.equal(await run_program('shade.runDebugBuild', get_uri('closed.shade')), 7);
+    },
     'dumps open in tabs of their own': async (document) => {
         await vscode.commands.executeCommand('shade.dumpAst', document.uri);
         assert.match((await wait_for_tab('main.shade: AST')).getText(), /function get_size/);

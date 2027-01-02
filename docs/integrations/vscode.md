@@ -101,15 +101,15 @@ The extension asks the editor to watch `**/*.shade`, and the language client pas
 
 | Command | Runs | Shortcut |
 |---|---|---|
-| *Shade: Run* | `shade <file>` | Ctrl+F5 |
-| *Shade: Run Debug Build* | `shade --debug <file>` | F5 |
+| *Shade: Run (Release)* | `shade <file>` | Ctrl+F5 |
+| *Shade: Run (Debug)* | `shade --debug <file>` | F5 |
 | *Shade: Run Unit Tests* | `shade --test <file>`, see [Running unit tests](#running-unit-tests) | |
 | *Shade: Run Unit Tests (Debug)* | `shade --test --debug <file>` | |
 
-- All four are in the menu of the run button at the top right of a `.shade` file, and in the list of commands. *Shade: Run* is the first one, so it is what the button does, until the user chooses another one from its menu: the editor then remembers that one for the button.
-- All except *Run Debug Build* are also in the [menu of the right mouse button](#the-menu-of-the-right-mouse-button).
+- All four are in the menu of the run button at the top right of a `.shade` file, and in the list of commands. *Shade: Run (Release)* is the first one, so it is what the button does, until the user chooses another one from its menu: the editor then remembers that one for the button.
+- They are also in the [menu of the right mouse button](#the-menu-of-the-right-mouse-button). *Run (Release)* and *Run (Debug)* are in that of a `.shade` file in the file tree too.
 - The shortcuts are those that the editor already has for running without and with debugging. They only have this meaning in a `.shade` file.
-- The file is the one in the active editor, or the one in which the menu was opened. If another open file imports it, the editor checks it as a part of that program. It can then have errors when it is run by itself, although the editor shows none.
+- The file is the one in the active editor, or the one in or on which the menu was opened. A file in the file tree does not have to be open. If another open file imports it, the editor checks it as a part of that program. It can then have errors when it is run by itself, although the editor shows none.
 - All changed `.shade` files are saved first, because `shade` reads them from the disk. If the file that must run has never been saved, the editor asks for its name. If the user cancels that, nothing runs.
 - The program runs as a task, in a terminal of the editor. It can therefore read input, and the user can stop it. If it still runs when it is started again, the editor asks what to do.
 - The path and the arguments are given to the process directly, and not through a shell, so spaces and quotes in a path need no attention.
@@ -121,7 +121,7 @@ The extension asks the editor to watch `**/*.shade`, and the language client pas
 *Run Unit Tests* and *Run Unit Tests (Debug)* run the [tests](../runtime/testing.md) in the file. Everything else is the same as for running a program: saving first, the task in a terminal, and the current folder.
 
 - The results are in the terminal, as `shade` writes them. The place of a failure, such as `src/geometry.shade:10`, is a link there.
-- *Run Unit Tests* makes a release build, as *Run* does. *Run Unit Tests (Debug)* makes a debug build, which also finds [blocks that are not released](../runtime/testing.md#running-the-tests-of-a-file).
+- *Run Unit Tests* makes a release build, as *Run (Release)* does. *Run Unit Tests (Debug)* makes a debug build, which also finds [blocks that are not released](../runtime/testing.md#running-the-tests-of-a-file).
 - Only the tests in that file run, and not those in the files that it imports.
 - The commands are there for every `.shade` file, also for one without tests, because the extension has no knowledge of the program. `shade` then writes that there are no tests.
 - A run of the program and a run of its tests are different tasks, and so are the two builds, so they can run at the same time.
@@ -142,10 +142,10 @@ The menu that opens with a right click in a `.shade` file, which also has *Go to
 
 | Group | Commands |
 |---|---|
-| running | *Run*, *Run Unit Tests*, *Run Unit Tests (Debug)* |
+| running | *Run (Release)*, *Run (Debug)*, *Run Unit Tests*, *Run Unit Tests (Debug)* |
 | [dumps](#showing-the-ast-and-bytecode) | *Dump AST*, *Dump Bytecode (Debug)*, *Dump Bytecode (Release)* |
 
-The menu of a folder in the file tree gets the group for running, with only *Run Unit Tests* and *Run Unit Tests (Debug)*, see [Running the unit tests of a folder](#running-the-unit-tests-of-a-folder). That of a file in the tree does not change.
+The menu of a folder in the file tree gets the group for running, with only *Run Unit Tests* and *Run Unit Tests (Debug)*, see [Running the unit tests of a folder](#running-the-unit-tests-of-a-folder). That of a `.shade` file in the tree gets this group with only *Run (Release)* and *Run (Debug)*. If several files are selected, only the one that was clicked on runs. The menu of any other file does not change.
 
 The commands for running are grey in a folder that is [not trusted](#settings).
 
@@ -227,3 +227,4 @@ The connection itself is already tested in [`tests/lsp`](lsp.md#tests).
 6. *Run* in the menu of the right mouse button
 7. *Run Unit Tests* and *Run Unit Tests (Debug)*, after [`shade --test`](../runtime/testing.md#order-of-building) for a file
 8. The same two commands for a folder in the file tree
+9. *Run (Release)* and *Run (Debug)* in both menus: in a file, and for a `.shade` file in the file tree

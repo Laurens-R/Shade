@@ -53,14 +53,14 @@
         "commands": [
             {
                 "command": "shade.run",
-                "title": "Run",
+                "title": "Run (Release)",
                 "category": "Shade",
                 "icon": "$(play)",
                 "enablement": "isWorkspaceTrusted"
             },
             {
                 "command": "shade.runDebugBuild",
-                "title": "Run Debug Build",
+                "title": "Run (Debug)",
                 "category": "Shade",
                 "icon": "$(debug-alt)",
                 "enablement": "isWorkspaceTrusted"
@@ -130,14 +130,19 @@
                     "group": "shade_1_run@1"
                 },
                 {
-                    "command": "shade.runUnitTests",
+                    "command": "shade.runDebugBuild",
                     "when": "resourceLangId == shade",
                     "group": "shade_1_run@2"
                 },
                 {
-                    "command": "shade.runUnitTestsDebug",
+                    "command": "shade.runUnitTests",
                     "when": "resourceLangId == shade",
                     "group": "shade_1_run@3"
+                },
+                {
+                    "command": "shade.runUnitTestsDebug",
+                    "when": "resourceLangId == shade",
+                    "group": "shade_1_run@4"
                 },
                 {
                     "command": "shade.dumpAst",
@@ -156,6 +161,16 @@
                 }
             ],
             "explorer/context": [
+                {
+                    "command": "shade.run",
+                    "when": "!explorerResourceIsFolder && resourceLangId == shade && resourceScheme == file",
+                    "group": "shade_1_run@1"
+                },
+                {
+                    "command": "shade.runDebugBuild",
+                    "when": "!explorerResourceIsFolder && resourceLangId == shade && resourceScheme == file",
+                    "group": "shade_1_run@2"
+                },
                 {
                     "command": "shade.runUnitTests",
                     "when": "explorerResourceIsFolder && resourceScheme == file",

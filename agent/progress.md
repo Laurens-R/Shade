@@ -397,3 +397,6 @@ A review of the code by a subagent then found mistakes that no test had noticed.
 **Benchmarks for `std::hashing` and `std::math`, 2027-01-02:** at the request of the user, `hashing_benchmarks.shade` and `math_benchmarks.shade` are written. The results are in [performance.md](performance.md). All 355 tests in Shade pass in release, with and without `--debug`. Not committed yet.
 
 **Benchmark for SIMD, 2027-01-02:** at the request of the user, `simd_benchmarks.shade` compares calculations with one number at a time to `simd128` and `simd256`. The results are in [performance.md](performance.md). Checked once that the three versions of each calculation give the same numbers. All 355 tests in Shade pass in release, with and without `--debug`. Not committed yet.
+
+
+**Run in the menus of the extension, 2027-01-02:** at the request of the user, *Run* and *Run Debug Build* are now *Run (Release)* and *Run (Debug)*. Both are in the menu of the right mouse button in a file, and in that of a `.shade` file in the file tree, see the [design](../docs/integrations/vscode.md#the-menu-of-the-right-mouse-button). `npm test` and `npm run test:editor` with VSCodium pass. The menus themselves have not been looked at. Not committed yet.
