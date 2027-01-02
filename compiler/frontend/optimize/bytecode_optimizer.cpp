@@ -18,6 +18,14 @@
 #include "branches/select_maker.hpp"
 #include "branches/unreachable_block_remover.hpp"
 #include "function_rewriter.hpp"
+#include "loops/calculation_mover.hpp"
+#include "loops/counted_check_remover.hpp"
+#include "loops/counted_loops.hpp"
+#include "loops/loop_check_mover.hpp"
+#include "loops/loop_structure.hpp"
+#include "loops/loop_swapper.hpp"
+#include "loops/loop_unroller.hpp"
+#include "loops/round_joiner.hpp"
 #include "repeated/repetition_remover.hpp"
 #include "texts/text_count_remover.hpp"
 #include "unused/overwritten_store_remover.hpp"
@@ -65,6 +73,17 @@ namespace shade {
         p_call_replacer.run(number, get_room());
         check_pass(p_program, function, "call_replacer");
         update_size(function);
+        optimize_values(function);
+        repetition_remover::run(function);
+        check_pass(p_program, function, "repetition_remover");
+        optimize_loops(function);
+        text_count_remover::run(p_program, function);
+        check_pass(p_program, function, "text_count_remover");
+        remove_unused_code(function);
+        update_size(function);
+    }
+
+    void bytecode_optimizer::optimize_values(bytecode_function &function) {
         copy_divider::run(function, get_room().get_smallest());
         check_pass(p_program, function, "copy_divider");
         update_size(function);
@@ -85,11 +104,66 @@ namespace shade {
         check_pass(p_program, function, "unreachable_block_remover");
         block_joiner::run(function);
         check_pass(p_program, function, "block_joiner");
-        repetition_remover::run(function);
-        check_pass(p_program, function, "repetition_remover");
-        text_count_remover::run(p_program, function);
-        check_pass(p_program, function, "text_count_remover");
-        remove_unused_code(function);
+    }
+
+    void bytecode_optimizer::optimize_loops(bytecode_function &function) {
+        if (!loop_structure::can_have_loops(function)) {
+            return;
+        }
+
+        update_size(function);
+        loop_structure loops(function, get_room().get_smallest());
+        check_pass(p_program, function, "loop_structure");
+        counted_loops counted(function, loops);
+
+        counted_check_remover::run(function, loops, counted);
+        check_pass(p_program, function, "counted_check_remover");
+        loop_check_mover::run(function, loops, counted);
+        check_pass(p_program, function, "loop_check_mover");
+
+        //each pair of loops is swapped at most once, because that makes the steps of the inner one smaller
+        while (loop_swapper::run(function, loops, counted)) {
+            check_pass(p_program, function, "loop_swapper");
+            loops = loop_structure(function, 0);
+            counted = counted_loops(function, loops);
+        }
+
+        calculation_mover::run(function, loops);
+        check_pass(p_program, function, "calculation_mover");
+        update_size(function);
+
+        if (loop_unroller::run(function, loops, counted, get_room().get_smallest())) {
+            check_pass(p_program, function, "loop_unroller");
+            update_size(function);
+            //the indexes must be constants before an array can be divided
+            value_simplifier::run(p_program, function, get_room().get_smallest());
+            check_pass(p_program, function, "value_simplifier");
+            update_size(function);
+            optimize_values(function);
+        }
+    }
+
+    void bytecode_optimizer::join_rounds(bytecode_function &function) {
+        if (!loop_structure::can_have_loops(function)) {
+            return;
+        }
+
+        p_function_size = bytecode_size::get_size(function);
+        loop_structure loops(function, get_room().get_smallest());
+        check_pass(p_program, function, "loop_structure");
+        update_size(function);
+        const counted_loops counted(function, loops);
+
+        if (round_joiner::run(function, loops, counted, get_room().get_smallest())) {
+            check_pass(p_program, function, "round_joiner");
+            //each round has a comparison without a use, and a jump to the next block
+            block_joiner::run(function);
+            check_pass(p_program, function, "block_joiner");
+            unused_code_remover::run(function);
+            check_pass(p_program, function, "unused_code_remover");
+        }
+
+        function_rewriter::renumber(function);
         update_size(function);
     }
 
@@ -134,6 +208,12 @@ namespace shade {
         unused_function_remover::run(program);
         optimizer.remove_unused_variables();
         unused_data_remover::run(program);
+        //the other passes made the functions smaller, and removed some of them
+        optimizer.p_program_size = bytecode_size::get_size(program);
+
+        for (auto &function : program.functions) {
+            optimizer.join_rounds(function);
+        }
 
         return optimizer.p_call_replacer.get_remaining_macro_calls();
     }

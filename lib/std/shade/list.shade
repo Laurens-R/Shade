@@ -74,6 +74,16 @@ module std {
                 return true;
             }
 
+            @macro
+            func last() -> ref T {
+                return cursor > 0 ? data[cursor - 1] : null;
+            }
+
+            @macro
+            func first() -> ref T {
+                return cursor > 0 ? data[0] : null;
+            }
+
             func add(const ref T element) {
                 if(cursor == (size)) {
                     grow();
@@ -128,6 +138,11 @@ module std {
                 }
 
                 return true;
+            }
+
+            @macro
+            func remove_last() -> bool {
+                return remove(cursor - 1);
             }
 
             func clear() {

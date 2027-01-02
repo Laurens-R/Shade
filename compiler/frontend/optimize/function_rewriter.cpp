@@ -92,6 +92,13 @@ namespace shade {
             function.targets = std::move(targets);
         }
 
+        /// Also changes targets that are not used anymore, which makes no difference.
+        void change_targets(bytecode_function &function, const std::vector<block_number> &new_numbers) {
+            for (auto &target : function.targets) {
+                target.block = new_numbers[get_index(target.block)];
+            }
+        }
+
         void renumber_slots(bytecode_function &function) {
             if (function.slots.empty()) {
                 return;
@@ -153,6 +160,20 @@ namespace shade {
         }
     }
 
+    void function_rewriter::order_blocks(bytecode_function &function, const std::span<const block_number> order) {
+        std::vector<block_number> new_numbers(function.blocks.size());
+        std::vector<bytecode_block> blocks;
+        blocks.reserve(order.size());
+
+        for (const auto block : order) {
+            new_numbers[get_index(block)] = create_number<block_number>(blocks.size());
+            blocks.push_back(std::move(function.blocks[get_index(block)]));
+        }
+
+        function.blocks = std::move(blocks);
+        change_targets(function, new_numbers);
+    }
+
     void function_rewriter::keep_blocks(bytecode_function &function, const std::vector<bool> &is_kept) {
         std::vector<block_number> new_numbers(function.blocks.size());
         std::vector<bytecode_block> blocks;
@@ -165,11 +186,7 @@ namespace shade {
         }
 
         function.blocks = std::move(blocks);
-
-        //also changes targets that are not used anymore, which makes no difference
-        for (auto &target : function.targets) {
-            target.block = new_numbers[get_index(target.block)];
-        }
+        change_targets(function, new_numbers);
     }
 
     void function_rewriter::renumber(bytecode_function &function) {

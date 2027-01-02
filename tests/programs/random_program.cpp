@@ -26,6 +26,7 @@ namespace {
 @external_host func record_text(const string value);
 @external_host func pass_object(owned ref object value) -> owned ref object;
 i32 calls_left = 200;
+func pass_number(i32 value) -> i32 { if (calls_left < -1000) { record(0); record(1); record(2); return pass_number(value - 1) + pass_number(1); } return value; }
 enum color { red, green, blue, white }
 struct point {
     i32 x = 1; u8 small = 2; f64 number = 0.5; string name = "p"; i64[4] list = { 5, 6, 7, 8 };
@@ -595,6 +596,65 @@ void random_program::add_loop_over_array(const size_t depth) {
     restore(counts);
 }
 
+void random_program::add_loops_over_grid() {
+    constexpr size_t row_count = 5;
+    constexpr size_t column_count = 3;
+    const auto number = p_name_count++;
+    const auto type = choose({"i32", "i64", "f64", "u8"});
+    const bool is_dynamic = has_chance(40);
+
+    //a limit that the compiler does not know is the length, or comes from a function
+    const auto create_header = [&](const std::string &name, const size_t end, const std::string &length) {
+        const bool is_unsigned = has_chance(25);
+        const auto counter_type = is_unsigned ? std::string("u64") : choose({"i32", "i64", "i8"});
+        const size_t start = get_below(3);
+        const auto known_limit = std::to_string(end + (has_chance(3) ? 1 : 0) - (has_chance(25) ? 1 : 0));
+        const auto limit = has_chance(60) ? known_limit : is_unsigned && !length.empty() ? length : std::format("{}(pass_number({}))", counter_type, known_limit);
+
+        return std::format("for ({0} {1} = {2}; {1} < {3}; {4})", counter_type, name, start, limit, has_chance(80) ? "++" + name : std::format("{} += 2", name));
+    };
+
+    const auto grid = std::format("grid_{}", number);
+    const auto other = std::format("other_{}", number);
+    const auto line = std::format("line_{}", number);
+    const auto x = std::format("x_{}", number);
+    const auto y = std::format("y_{}", number);
+    const auto total = std::format("total_{}", number);
+    const auto row_length = is_dynamic ? std::format("lengthof({})", grid) : std::string();
+
+    for (const auto &name : {grid, other}) {
+        p_source += is_dynamic ? std::format("owned {0}[][{2}] {1} := {0}[pass_number({3})][{2}];\n", type, name, column_count, row_count) : std::format("{0}[{3}][{2}] {1};\n", type, name, column_count, row_count);
+    }
+
+    p_source += std::format("{}[{}] {};\n{} {} = {};\n", type, row_count, line, type, total, has_chance(50) ? "0" : "1");
+    p_source += std::format("for (i32 {1} = 0; {1} < {3}; ++{1}) {{ for (i32 {0} = 0; {0} < {2}; ++{0}) {{ {4}[{1}][{0}] = {5}({1} * 7 + {0} + 1); }} }}\n", x, y, column_count, row_count, grid, type);
+
+    const auto element = std::format("{}[{}][{}]", grid, y, x);
+    const auto other_element = std::format("{}[{}][{}]", other, y, x);
+    const auto outer = create_header(has_chance(60) ? x : y, 0, "");
+    const bool is_column_first = outer.contains(" " + x + " ");
+    const auto outer_header = is_column_first ? create_header(x, column_count, "") : create_header(y, row_count, row_length);
+    const auto inner_header = is_column_first ? create_header(y, row_count, row_length) : create_header(x, column_count, "");
+
+    p_source += std::format("{} {{\n{} {{\n", outer_header, inner_header);
+
+    for (size_t count = 1 + get_below(2); count > 0; --count) {
+        switch (get_below(8)) {
+            case 0: p_source += std::format("{} += {};\n", total, element); break;
+            case 1: p_source += std::format("{} = {} * {} + 1;\n", total, total, element); break;
+            case 2: p_source += std::format("{} += {} * {}(calls_left);\n", other_element, element, type); break;
+            case 3: p_source += std::format("{0} = {0} * 3 + {1}({2});\n", element, type, x); break;
+            case 4: p_source += std::format("{}[{}] += {};\n", line, y, element); break;
+            case 5: p_source += std::format("if ({} > 9) {{ {}; }}\n", element, choose({"break", "continue", "record(5)"})); break;
+            case 6: p_source += std::format("{}[{} {} 1] = {};\n", line, y, has_chance(50) ? "+" : "-", element); break;
+            default: p_source += std::format("{} += {} / {}(calls_left + 300) + {};\n", total, element, type, other_element); break;
+        }
+    }
+
+    p_source += std::format("}}\n{}}}\n", has_chance(20) ? "record(6);\n" : "");
+    p_source += std::format("for (i32 {0} = 0; {0} < {1}; ++{0}) {{ record_number(f64({2}[{0}])); record_number(f64({3}[{0}][1])); record_number(f64({4}[{0}][2])); }}\nrecord_number(f64({5}));\n", y, row_count, line, grid, other, total);
+}
+
 void random_program::add_jump() {
     if (p_loop_depth > 0 && has_chance(70)) {
         p_source += std::format("if ({}) {{ {}; }}\n", create_condition(2), choose({"break", "continue"}));
@@ -618,6 +678,11 @@ void random_program::add_statement(const size_t depth) {
 
     if (has_chance(8)) {
         add_pixel();
+        return;
+    }
+
+    if (has_chance(6)) {
+        add_loops_over_grid();
         return;
     }
 

@@ -12,24 +12,11 @@
 
 #include <shared/bytecode/opcode.hpp>
 
+#include "../integer_bits.hpp"
+
 namespace shade {
     namespace {
         constexpr size_t maximum_operand_count = 2;
-
-        constexpr size_t get_bit_count(const bytecode_type type) {
-            return get_size(type) * 8;
-        }
-
-        /// Keeps the bits that belong to the type.
-        constexpr uint64_t limit_to_type(const uint64_t value, const bytecode_type type) {
-            return value & (std::numeric_limits<uint64_t>::max() >> (64 - get_bit_count(type)));
-        }
-
-        constexpr int64_t read_signed(const uint64_t value, const bytecode_type type) {
-            const size_t unused_bit_count = 64 - get_bit_count(type);
-
-            return static_cast<int64_t>(value << unused_bit_count) >> unused_bit_count;
-        }
 
         std::optional<uint64_t> divide(const opcode operation, const uint64_t left, const uint64_t right, const bytecode_type type) {
             if (right == 0) {

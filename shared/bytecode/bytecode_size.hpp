@@ -15,6 +15,8 @@ namespace shade {
     class bytecode_size {
         public:
             static size_t get_size(const bytecode_function &function);
+            /// The size of one of the blocks of the function.
+            static size_t get_size(const bytecode_function &function, const bytecode_block &block);
             /// What the function counts for in the size of its program, which is more than its own size.
             static size_t get_size_in_program(const bytecode_function &function);
             static size_t get_size(const bytecode_program &program);

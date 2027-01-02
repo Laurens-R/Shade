@@ -90,6 +90,8 @@ Two programs write fields that a constructor then assigns again: an array of col
 
 Three programs copy small structs: a sum of points that are passed by value, an array of structs that are read, changed and written back, and one with 16 fields of one byte. They show what [copies of structs](optimizer.md#copies-of-structs) cost.
 
+Several programs consist of loops: over arrays, with calculations that are the same in each round, over the columns of a `T[n][m]`, and over objects in another order than in memory. They show what the changes to [loops](optimizer.md#measuring-loops) give.
+
 Each program gets a preserved function that returns its result. Without it, nothing would read the result, and the optimizer would remove the calculation.
 
 ### Requirements

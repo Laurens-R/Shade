@@ -2,10 +2,12 @@
 // Created by Laurens Ruijtenberg on 26/12/2026.
 //
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -85,6 +87,11 @@ namespace {
         return {.description = std::move(description), .values = std::move(recorded_values)};
     }
 
+    /// This error can come at another depth in a release build, see /docs/compiler/optimizer.md#1-calls. Only what happens before it is the same.
+    bool calls_are_too_deep(const program_result &result) {
+        return result.description.ends_with("There is no room left for another call.");
+    }
+
     /// What a program tells the host and how it ends must not depend on the optimizer. The programs that only differ in this way are the reason for a test of a pass.
     void expect_same_results(const uint64_t first_seed, const size_t count) {
         for (uint64_t seed = first_seed; seed < first_seed + count; ++seed) {
@@ -95,6 +102,13 @@ namespace {
             ASSERT_TRUE(expected.description.starts_with("exit code") || expected.description.starts_with("runtime error")) << "seed " << seed << ": " << expected.description << "\n" << source;
 
             const auto result = run_program(source, false);
+
+            if (calls_are_too_deep(expected) || calls_are_too_deep(result)) {
+                const size_t count = std::min(result.values.size(), expected.values.size());
+                ASSERT_TRUE(std::ranges::equal(std::span(result.values).first(count), std::span(expected.values).first(count))) << "seed " << seed << "\n" << source;
+                continue;
+            }
+
             ASSERT_EQ(result.description, expected.description) << "seed " << seed << "\n" << source;
             ASSERT_EQ(result.values, expected.values) << "seed " << seed << "\n" << source;
         }

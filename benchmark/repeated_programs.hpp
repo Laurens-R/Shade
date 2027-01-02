@@ -15,7 +15,7 @@ namespace shade::benchmarks {
         std::string_view source;
     };
 
-    extern const std::array<repeated_program, 22> repeated_programs;
+    extern const std::array<repeated_program, 32> repeated_programs;
 } // shade::benchmarks
 
 #endif //SHADE_REPEATED_PROGRAMS_HPP

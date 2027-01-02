@@ -149,50 +149,158 @@ TEST(bytecode_optimizer, calculation_with_arrays) {
     check_null %2 at 0:2
     %4 = simd_splat f32x4 %0
     %5 = constant i64 0
-    jump block 1(%5)
+    %6 = less_unsigned i64 %5, %3
+    branch %6, block 1, block 4(%5)
 
-  block 1 (%6: i64):
-    %7 = less_unsigned i64 %6, %3
-    branch %7, block 2, block 3
+  block 1:
+    %7 = constant i64 3
+    %8 = subtract i64 %3, %7
+    %9 = subtract i64 %3, %5
+    %10 = less_unsigned i64 %7, %9
+    branch %10, block 2(%5), block 4(%5)
 
-  block 2:
-    %8 = element_address %2, %6, 16
-    %9 = load f32x4 %8, 0
-    %10 = simd_float_multiply f32x4 %9, %4
-    store f32x4 %8, 0, %10
-    %11 = constant i64 1
-    %12 = add i64 %6, %11
-    jump block 1(%12)
+  block 2 (%11: i64):
+    %12 = less_unsigned i64 %11, %8
+    branch %12, block 3, block 4(%11)
 
   block 3:
+    %13 = element_address %2, %11, 16
+    %14 = load f32x4 %13, 0
+    %15 = simd_float_multiply f32x4 %14, %4
+    store f32x4 %13, 0, %15
+    %16 = constant i64 1
+    %17 = add i64 %11, %16
+    %18 = element_address %2, %17, 16
+    %19 = load f32x4 %18, 0
+    %20 = simd_float_multiply f32x4 %19, %4
+    store f32x4 %18, 0, %20
+    %21 = constant i64 1
+    %22 = add i64 %17, %21
+    %23 = element_address %2, %22, 16
+    %24 = load f32x4 %23, 0
+    %25 = simd_float_multiply f32x4 %24, %4
+    store f32x4 %23, 0, %25
+    %26 = constant i64 1
+    %27 = add i64 %22, %26
+    %28 = element_address %2, %27, 16
+    %29 = load f32x4 %28, 0
+    %30 = simd_float_multiply f32x4 %29, %4
+    store f32x4 %28, 0, %30
+    %31 = constant i64 1
+    %32 = add i64 %27, %31
+    jump block 2(%32)
+
+  block 4 (%33: i64):
+    %34 = less_unsigned i64 %33, %3
+    branch %34, block 5, block 6
+
+  block 5:
+    %35 = element_address %2, %33, 16
+    %36 = load f32x4 %35, 0
+    %37 = simd_float_multiply f32x4 %36, %4
+    store f32x4 %35, 0, %37
+    %38 = constant i64 1
+    %39 = add i64 %33, %38
+    jump block 4(%39)
+
+  block 6:
     return
 )");
-    EXPECT_EQ(optimize("simd128<f32>[4] a; simd128<f32>[4] b; @preserve func test() {\na = a * b + a; }", "test"), R"(
+    EXPECT_EQ(optimize("simd128<f32>[16] a; simd128<f32>[16] b; @preserve func test() {\na = a * b + a; }", "test"), R"(
 
   block 0:
     %0 = variable_address 0
-    %1 = constant i64 4
+    %1 = constant i64 16
     %2 = variable_address 1
     %3 = constant i64 0
+    %4 = constant i64 16
+    %5 = constant i64 3
+    %6 = subtract i64 %4, %5
     jump block 1(%3)
 
-  block 1 (%4: i64):
-    %5 = less_unsigned i64 %4, %1
-    branch %5, block 2, block 3
+  block 1 (%7: i64):
+    %8 = less_unsigned i64 %7, %6
+    branch %8, block 2, block 3(%7)
 
   block 2:
-    %6 = element_address %0, %4, 16
+    %9 = element_address %0, %7, 16
+    %10 = load f32x4 %9, 0
+    %11 = element_address %2, %7, 16
+    %12 = load f32x4 %11, 0
+    %13 = simd_float_multiply f32x4 %10, %12
+    %14 = simd_float_add f32x4 %13, %10
+    store f32x4 %9, 0, %14
+    %15 = constant i64 1
+    %16 = add i64 %7, %15
+    %17 = element_address %0, %16, 16
+    %18 = load f32x4 %17, 0
+    %19 = element_address %2, %16, 16
+    %20 = load f32x4 %19, 0
+    %21 = simd_float_multiply f32x4 %18, %20
+    %22 = simd_float_add f32x4 %21, %18
+    store f32x4 %17, 0, %22
+    %23 = constant i64 1
+    %24 = add i64 %16, %23
+    %25 = element_address %0, %24, 16
+    %26 = load f32x4 %25, 0
+    %27 = element_address %2, %24, 16
+    %28 = load f32x4 %27, 0
+    %29 = simd_float_multiply f32x4 %26, %28
+    %30 = simd_float_add f32x4 %29, %26
+    store f32x4 %25, 0, %30
+    %31 = constant i64 1
+    %32 = add i64 %24, %31
+    %33 = element_address %0, %32, 16
+    %34 = load f32x4 %33, 0
+    %35 = element_address %2, %32, 16
+    %36 = load f32x4 %35, 0
+    %37 = simd_float_multiply f32x4 %34, %36
+    %38 = simd_float_add f32x4 %37, %34
+    store f32x4 %33, 0, %38
+    %39 = constant i64 1
+    %40 = add i64 %32, %39
+    jump block 1(%40)
+
+  block 3 (%41: i64):
+    %42 = less_unsigned i64 %41, %1
+    branch %42, block 4, block 5
+
+  block 4:
+    %43 = element_address %0, %41, 16
+    %44 = load f32x4 %43, 0
+    %45 = element_address %2, %41, 16
+    %46 = load f32x4 %45, 0
+    %47 = simd_float_multiply f32x4 %44, %46
+    %48 = simd_float_add f32x4 %47, %44
+    store f32x4 %43, 0, %48
+    %49 = constant i64 1
+    %50 = add i64 %41, %49
+    jump block 3(%50)
+
+  block 5:
+    return
+)");
+}
+
+//see /docs/compiler/optimizer.md#loops-with-few-rounds
+TEST(bytecode_optimizer, calculation_with_a_small_array_has_no_loop) {
+    EXPECT_EQ(optimize("simd128<f32>[2] a; simd128<f32>[2] b; @preserve func test() {\na = a * b + a; }", "test"), R"(
+
+  block 0:
+    %0 = variable_address 0
+    %1 = variable_address 1
+    %2 = load f32x4 %0, 0
+    %3 = load f32x4 %1, 0
+    %4 = simd_float_multiply f32x4 %2, %3
+    %5 = simd_float_add f32x4 %4, %2
+    store f32x4 %0, 0, %5
+    %6 = offset_address %0, 16
     %7 = load f32x4 %6, 0
-    %8 = element_address %2, %4, 16
+    %8 = offset_address %1, 16
     %9 = load f32x4 %8, 0
     %10 = simd_float_multiply f32x4 %7, %9
     %11 = simd_float_add f32x4 %10, %7
     store f32x4 %6, 0, %11
-    %12 = constant i64 1
-    %13 = add i64 %4, %12
-    jump block 1(%13)
-
-  block 3:
     return
 )");
 }

@@ -159,7 +159,7 @@ func scale(simd128<f32>[] items, f32 factor) {
 }
 ```
 
-The loop, after the optimizer:
+The loop, after the optimizer. It does the rounds that are left after the ones that are put [together](../optimizer.md#rounds-together):
 
 ```text
   block 1 (%4: i64):

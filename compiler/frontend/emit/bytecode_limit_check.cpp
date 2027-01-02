@@ -19,6 +19,7 @@
 
 #include "../ast/ast_node.hpp"
 #include "../compile_context.hpp"
+#include "../compile_options.hpp"
 #include "../compiler_exception.hpp"
 #include "../meta/function_definition.hpp"
 #include "../meta/module_definition.hpp"
@@ -28,9 +29,11 @@
 #include "../meta/type_definition.hpp"
 #include "../meta/variable_definition.hpp"
 #include "bytecode_emitter.hpp"
+#include "definition_numbers.hpp"
 #include "function_context.hpp"
 #include "lifetimes/step_function_emitter.hpp"
 #include "struct_function_emitter.hpp"
+#include "tested_functions.hpp"
 #include "texts/share_function_emitter.hpp"
 
 namespace shade {
@@ -99,7 +102,11 @@ namespace shade {
 
     void bytecode_limit_check::check(compile_context &context, const bytecode_program &program) {
         auto &structure = context.get_program_structure();
-        const auto functions = bytecode_emitter::get_functions(structure);
+        const definition_numbers numbers;
+        const tested_functions tested(context.get_source_table(), numbers, {.is_test_build = program.is_test_build});
+        auto functions = bytecode_emitter::get_functions(structure);
+        //the emitter does the same, so the index of each one is its number
+        std::erase_if(functions, [&](const function_definition *const function) { return tested.is_left_out(*function); });
 
         for (size_t index = 0; index < functions.size(); ++index) {
             const size_t size = bytecode_size::get_size(program.functions[index]);

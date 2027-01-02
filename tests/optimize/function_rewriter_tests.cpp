@@ -2,12 +2,14 @@
 // Created by Laurens Ruijtenberg on 26/12/2026.
 //
 
+#include <array>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include <compiler/frontend/optimize/function_rewriter.hpp>
 #include <shared/bytecode/bytecode_function.hpp>
+#include <shared/bytecode/bytecode_number.hpp>
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/runtime_function.hpp>
 #include <tests/bytecode/built_function.hpp>
@@ -34,6 +36,32 @@ TEST(function_rewriter, registers_of_a_call_keep_following_each_other) {
   block 0:
     %0, %1 = call 1 at 0:12
     return %1
+)");
+}
+
+TEST(function_rewriter, blocks_in_another_order) {
+    built_function test({.parameters = {bytecode_type::boolean}});
+    auto &builder = test.builder;
+    const auto left = builder.add_block();
+    const auto right = builder.add_block();
+    builder.block_ends.branch(test.parameter(0), {left}, {right});
+    builder.set_block(left);
+    builder.block_ends.jump(right);
+    builder.set_block(right);
+    builder.block_ends.return_values();
+
+    expect_optimized(test.program, [](bytecode_function &function) {
+        function_rewriter::order_blocks(function, std::array{shade::block_number{0}, shade::block_number{2}, shade::block_number{1}});
+    }, R"(
+
+  block 0 (%0: bool):
+    branch %0, block 2, block 1
+
+  block 1:
+    return
+
+  block 2:
+    jump block 1
 )");
 }
 

@@ -16,6 +16,7 @@
 #include "../register_definitions.hpp"
 #include "../register_replacements.hpp"
 #include "calculation_reuser.hpp"
+#include "compared_check_remover.hpp"
 #include "equal_instructions.hpp"
 #include "known_check_remover.hpp"
 #include "load_reuser.hpp"
@@ -40,6 +41,7 @@ namespace shade {
         equal_instructions equal(function, dominance, count_instructions(function));
         calculation_reuser calculations(function, equal);
         repeated_check_remover checks(equal);
+        compared_check_remover compared_checks(function, definitions, dominance);
         load_reuser loads(function, definitions);
         instruction_removals removals(function);
         register_replacements replacements(function.register_types.size());
@@ -48,6 +50,7 @@ namespace shade {
         for (const auto number : dominance.get_tree_ordered_blocks()) {
             const auto &block = function.blocks[get_index(number)];
             loads.forget_all();
+            compared_checks.start_block(number);
 
             for (size_t index = 0; index < block.instructions.size(); ++index) {
                 const auto &instruction = block.instructions[index];
@@ -56,7 +59,7 @@ namespace shade {
                     operand = replacements.get(operand);
                 }
 
-                if (known_check_remover::can_remove(function, definitions, instruction) || checks.can_remove(instruction, number)) {
+                if (known_check_remover::can_remove(function, definitions, instruction) || compared_checks.can_remove(instruction) || checks.can_remove(instruction, number)) {
                     removals.add(number, index);
                     continue;
                 }
@@ -72,6 +75,8 @@ namespace shade {
                     removals.add(number, index);
                 }
             }
+
+            compared_checks.end_block(number);
         }
 
         replacements.apply(function);

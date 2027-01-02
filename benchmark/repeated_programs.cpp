@@ -5,7 +5,7 @@
 #include "repeated_programs.hpp"
 
 namespace shade::benchmarks {
-    const std::array<repeated_program, 22> repeated_programs = {{
+    const std::array<repeated_program, 32> repeated_programs = {{
         {"calculations", R"(
             func calculate(i32 count) -> i32 {
                 i32 total = 0;
@@ -355,6 +355,158 @@ namespace shade::benchmarks {
             }
             owned small[] items := small[256];
             i32 result = run(items, 4000);
+        )"},
+        {"sum of an array with its length as the limit", R"(
+            func sum(const i64[] items) -> i64 {
+                i64 total = 0;
+                for (u64 i = 0; i < lengthof(items); ++i) { total += items[i]; }
+                return total;
+            }
+            func run(i64[] items, i32 count) -> i64 {
+                i64 total = 0;
+                for (i32 round = 0; round < count; ++round) {
+                    items[round % 1024] = i64(round);
+                    total += sum(items);
+                }
+                return total;
+            }
+            owned i64[] items := i64[1024];
+            i64 result = run(items, 2000);
+        )"},
+        {"sum of an array with foreach", R"(
+            func sum(const i64[] items) -> i64 {
+                i64 total = 0;
+                foreach (i64 item in items) { total += item; }
+                return total;
+            }
+            func run(i64[] items, i32 count) -> i64 {
+                i64 total = 0;
+                for (i32 round = 0; round < count; ++round) {
+                    items[round % 1024] = i64(round);
+                    total += sum(items);
+                }
+                return total;
+            }
+            owned i64[] items := i64[1024];
+            i64 result = run(items, 2000);
+        )"},
+        {"sum of an array with a constant limit", R"(
+            func run(i32 count) -> i64 {
+                i64[1024] items;
+                i64 total = 0;
+                for (i32 round = 0; round < count; ++round) {
+                    items[round % 1024] = i64(round);
+                    for (i32 i = 0; i < 1024; ++i) { total += items[i]; }
+                }
+                return total;
+            }
+            i64 result = run(2000);
+        )"},
+        {"the same calculation in each round", R"(
+            func scale(f64[] items, f64 width, f64 height) {
+                for (u64 i = 0; i < lengthof(items); ++i) { items[i] = items[i] * 0.5 + width / height; }
+            }
+            func run(f64[] items, i32 count) -> f64 {
+                for (i32 round = 0; round < count; ++round) { scale(items, f64(round), 3.0); }
+                return items[3] + items[1023];
+            }
+            owned f64[] items := f64[1024];
+            i64 result = i64(run(items, 2000));
+        )"},
+        {"the same calculation in each round, with a call", R"(
+            func scale(f64[] items, f64 width, f64 height, ref func(f64) -> f64 change) {
+                for (u64 i = 0; i < lengthof(items); ++i) { items[i] = change(items[i]) + width / height; }
+            }
+            func run(f64[] items, i32 count, f64 factor) -> f64 {
+                for (i32 round = 0; round < count; ++round) { scale(items, f64(round), 3.0, (f64 x) -> f64 { return x * factor; }); }
+                return items[3] + items[1023];
+            }
+            owned f64[] items := f64[1024];
+            i64 result = i64(run(items, 1000, 0.5));
+        )"},
+        {"a small local array", R"(
+            func calculate(i32 start) -> i32 {
+                i32[4] parts;
+                for (i32 i = 0; i < 4; ++i) { parts[i] = start * (i + 1); }
+                i32 total = 0;
+                for (i32 i = 0; i < 4; ++i) { total += parts[i] ^ i; }
+                return total;
+            }
+            func run(i32 count) -> i32 {
+                i32 total = 0;
+                for (i32 i = 0; i < count; ++i) { total += calculate(i); }
+                return total;
+            }
+            i32 result = run(300000);
+        )"},
+        {"columns of a small grid", R"(
+            func sum(const i64[][64] grid) -> i64 {
+                i64 total = 0;
+                for (i32 x = 0; x < 64; ++x) {
+                    for (u64 y = 0; y < lengthof(grid); ++y) { total += grid[y][x]; }
+                }
+                return total;
+            }
+            func run(i64[][64] grid, i32 count) -> i64 {
+                i64 total = 0;
+                for (i32 round = 0; round < count; ++round) {
+                    grid[round % 64][3] = i64(round);
+                    total += sum(grid);
+                }
+                return total;
+            }
+            owned i64[][64] grid := i64[64][64];
+            i64 result = run(grid, 500);
+        )"},
+        {"columns of a large grid", R"(
+            func sum(const i64[][2048] grid) -> i64 {
+                i64 total = 0;
+                for (i32 x = 0; x < 2048; ++x) {
+                    for (u64 y = 0; y < lengthof(grid); ++y) { total += grid[y][x]; }
+                }
+                return total;
+            }
+            owned i64[][2048] grid := i64[2048][2048];
+            grid[5][7] = 3;
+            i64 result = sum(grid) + sum(grid);
+        )"},
+        {"objects in another order, few", R"(
+            struct node {
+                i64 value; i64[7] other;
+                constructor(i64 number) { value = number; }
+            }
+            func sum(const ref node[] nodes) -> i64 {
+                i64 total = 0;
+                for (u64 i = 0; i < lengthof(nodes); ++i) { total += nodes[i].value; }
+                return total;
+            }
+            func run(i32 size, i32 count) -> i64 {
+                owned ref node[] nodes := owned ref node[size];
+                for (i32 i = 0; i < size; ++i) { nodes[i32(i64(i) * 7919 % i64(size))] := new node(i64(i)); }
+                i64 total = 0;
+                for (i32 round = 0; round < count; ++round) { total += sum(nodes); }
+                return total;
+            }
+            i64 result = run(500, 4000);
+        )"},
+        {"objects in another order, many", R"(
+            struct node {
+                i64 value; i64[7] other;
+                constructor(i64 number) { value = number; }
+            }
+            func sum(const ref node[] nodes) -> i64 {
+                i64 total = 0;
+                for (u64 i = 0; i < lengthof(nodes); ++i) { total += nodes[i].value; }
+                return total;
+            }
+            func run(i32 size, i32 count) -> i64 {
+                owned ref node[] nodes := owned ref node[size];
+                for (i32 i = 0; i < size; ++i) { nodes[i32(i64(i) * 7919 % i64(size))] := new node(i64(i)); }
+                i64 total = 0;
+                for (i32 round = 0; round < count; ++round) { total += sum(nodes); }
+                return total;
+            }
+            i64 result = run(400000, 20);
         )"}
     }};
 } // shade::benchmarks

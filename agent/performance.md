@@ -356,6 +356,71 @@ Measured on 2026-12-27 on the Mac (ARM64, release), in ms, all with the optimize
 
 Lists of lists became one list (`grouped_values`), the size of a function is counted less often, and the passes for branches skip functions with one block. This saved 13% for the mixed program, from 185 to 162 ns for each instruction.
 
+## Loops
+
+Measured on 2027-01-02 on the Mac (ARM64, release), for the changes to [loops](../docs/compiler/optimizer.md#8-loops) in the optimizer. "Before" is the same executable with these passes off, because the place of code in memory makes one program differ by 40% between two executables. In ms, the fastest of 4 runs.
+
+| Program | Before | After | |
+|---|---|---|---|
+| a small local array | 2.122 | 0.273 | 7.8 times as fast |
+| columns of a large grid | 29.21 | 3.86 | 7.6 times |
+| columns of a small grid | 2.031 | 0.791 | 2.6 times |
+| the same calculation in each round | 1.417 | 0.645 | 2.2 times |
+| sum of an array, with `foreach` or its length as the limit | 1.221 | 0.660 | 1.8 times |
+| sum of an array with a constant limit | 1.578 | 0.906 | 1.7 times |
+| small structs that are read, changed and written back | 0.683 | 0.401 | 1.7 times |
+| objects in another order, few | 1.316 | 0.775 | 1.7 times |
+| a sum of small structs by value | 0.319 | 0.202 | 1.6 times |
+| the same points as an alias of `simd128`, also with a method | 0.484, 0.501 | 0.311, 0.316 | 1.6 times |
+| small functions | 1.288 | 0.854 | 1.5 times |
+| arrays and structs | 0.640 | 0.434 | 1.5 times |
+| new values for an array of colors | 2.298 | 1.693 | 26% less |
+| objects in another order, many | 79.4 | 58.7 | 26% less, but differs by 15% between runs |
+| points with four fields | 0.733 | 0.556 | 24% less |
+| one of sixteen small fields | 1.326 | 1.039 | 22% less |
+| numbers one at a time, or as a calculation with arrays | 1.458, 0.242 | 1.211, 0.202 | 17% less |
+| calculations, also in an `if` | 2.671, 1.789 | 2.241, 1.514 | 16% less |
+| the largest number, both programs | 2.858, 2.854 | 2.657, 2.665 | 7% less |
+| the same numbers with `simd128` and `simd256` | 0.520, 0.321 | 0.482, 0.302 | 6% to 7% less |
+| sorting | 1.096 | 1.074 | 2% less |
+| strings, lambdas, owned objects, new objects, a loop with a call | | | the same |
+
+### Without one of the passes
+
+| Without | Programs that become slower |
+|---|---|
+| `round_joiner` | most: sums of an array 1.85 times, small structs 1.6, small functions 1.5, calculations 1.2 |
+| `loop_swapper` | columns of a large grid 7.5 times, of a small one 1.5 |
+| `loop_check_mover` | columns of a large grid 7.4 times, points with four fields 1.3, small structs up to 1.15 |
+| `counted_check_remover` | columns of a large grid 7.4 times, of a small one 1.5, sum with a constant limit 1.4, arrays and structs 1.25 |
+| `loop_unroller` | a small local array 4.5 times |
+| `calculation_mover` | the same calculation in each round 1.36 times, a sum of small structs 1.28. The large grid also takes 1.4 times as long. |
+| `compared_check_remover` | none |
+
+Moving calculations out of loops with a call too makes no difference: 2.038 and 2.042 ms for the program that was made for it, and at most 2% for the others.
+
+### Prefetching
+
+Built, measured and removed again. In ms, with a `prefetch` of objects that an array refers to, for the distance in rounds:
+
+| Program | Without | 4 | 8 | 16 | 32 |
+|---|---|---|---|---|---|
+| objects in another order, few | 1.23 | 1.87 | 1.85 | 1.85 | 1.85 |
+| objects in another order, many | 65.6 to 77.0 | 89.9 | 75.6 | 71.8 | 71.6 |
+
+For large steps, the columns of a large grid take 29.3 ms without it, and 29.4 to 30.0 with it, if the loops are not swapped.
+
+### Compile time
+
+Mixed program of 50,000 lines, from source to a program that can run, in ns for each line. The fastest of 4 runs.
+
+| | Without the optimizer | With the optimizer |
+|---|---|---|
+| before | 4,372 | 4,914 (12% more) |
+| after | 4,372 | 5,443 (24% more) |
+
+This is above the guideline of 15%. It is not one cause: checks, calculations and swapping take about 2.5% of the total, `loop_unroller` with its second run of pass 2 and 3 about 4%, and `round_joiner` 3.5%. A `maximum_joined_round_size` of 32 saves only 1.5%. By kind of program, calculations take 32% longer than before, structs and arrays 23%, and the others 4% or less.
+
 ## `std::collections::set`
 
 Measured on 2027-01-02 on the Mac (ARM64, release) with `benchmark.shade`, in ns for each operation, with `u64` keys in a scattered order. The loop itself takes 1.9 of it. "Before" called the host for each number. "After" uses the `hash_fast` for numbers, which is written in Shade.
@@ -458,6 +523,134 @@ One `insert`, measured once. Removing the last element again is a part of it, an
 - `get` cannot be distinguished from reading an array. About 1.9 of both is the loop and `keep`.
 - `set` and `remove` first returned a `std::result`, which contains a `string`. With 1,000 numbers, `set` then took 14.6, and `remove` and `add` together 18.3. Without any result, `set` takes as long as with a `bool`.
 - Growing costs 1.4 to 2.1 for each number, and 12 to 17 for each text. Giving the number of elements to the constructor avoids it.
+
+## `std::collections::double_linked_list`
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/double_linked_list_benchmarks.shade`. Median in ns for each operation, from one run while no other build or test was running.
+
+Numbers, reading all of them: median time by number of elements:
+
+| Benchmark | 10 | 1000 | 100000 | 1000000 |
+|---|---|---|---|---|
+| list, in order | 1.97 | 2.02 | 2.03 | 2.02 |
+| one allocation for each node, in order | 2.01 | 2.03 | 2.14 | 2.47 |
+| linked list, in order | 10.35 | 9.59 | 9.62 | 9.69 |
+| linked list, backwards | 9.43 | 8.12 | 8.21 | 8.76 |
+| linked list, scattered in memory | 10.42 | 9.29 | 12.37 | 105.68 |
+
+Numbers, adding and removing: median time by number of elements:
+
+| Benchmark | 10 | 1000 | 100000 | 1000000 |
+|---|---|---|---|---|
+| list, add to a new one | 5.31 | 2.70 | 2.63 | 2.49 |
+| one allocation for each node, new | 65.33 | 59.11 | 60.71 | 63.51 |
+| add_last to a new linked list | 23.09 | 11.38 | 11.32 | 11.87 |
+| remove_first and add_last | 15.41 | 14.66 | 15.06 | 15.64 |
+| insert_after and remove | 16.25 | 15.59 | 15.69 | 15.70 |
+
+Texts: median time by number of elements:
+
+| Benchmark | 10 | 1000 | 100000 |
+|---|---|---|---|
+| in order | 15.74 | 14.26 | 15.29 |
+| add_last to a new linked list | 80.65 | 22.52 | 23.83 |
+| insert_after and remove | 19.94 | 18.34 | 19.20 |
+
+- Adding is about 5 times as fast as with one allocation for each node, which includes releasing them.
+- The rows about reading are from before `get`, `get_next` and `get_previous` found the node once and became a `@macro`. Measured again on the same day, two rounds for each, in turns (before / after):
+
+| Reading | 1,000 | 100,000 |
+|---|---|---|
+| in order | 8.6, 8.7 / 5.5, 5.5 | 8.7, 8.7 / 5.7, 5.7 |
+| backwards | 7.8, 7.8 / 4.8, 4.8 | 7.9, 7.9 / 5.3, 5.2 |
+| scattered in memory | 8.4, 8.4 / 5.6, 5.6 | 11.8, 11.9 / 10.2, 11.2 |
+
+- Following the references of nodes with their own allocation takes 2.0, so reading in order is still almost 3 times slower. What is left is mostly finding the block, which is the price of elements that never move. The allocated nodes were made in order and are read without checks, which is their best case.
+- Only one lookup without `@macro` takes 6.4 to 6.6 in order, and only `@macro` 6.6 to 7.1. A shared private method for the check was slower than writing it in all three.
+
+## `std::collections::heap`
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/heap_benchmarks.shade`. Median in ns for each operation, from one run while no other build or test was running.
+
+Numbers: median time by number of elements:
+
+| Benchmark | 10 | 1000 | 100000 | 1000000 |
+|---|---|---|---|---|
+| add to a new heap | 8.77 | 9.08 | 10.05 | 9.75 |
+| add to a new heap, largest one first | 10.09 | 16.97 | 27.57 | 31.83 |
+| new heap from an array | 12.08 | 4.83 | 5.39 | 5.54 |
+| remove_first and add | 19.07 | 47.84 | 87.04 | 115.37 |
+| new heap from an array, remove all | 20.54 | 41.85 | 75.26 | 108.48 |
+| fill an array, quicksort | 9.19 | 19.93 | 68.93 | 81.63 |
+
+Add all, remove all: median time by number of elements:
+
+| Benchmark | 10 | 1000 | 100000 |
+|---|---|---|---|
+| number | 18.34 | 47.30 | 79.48 |
+| struct of 16 bytes with its own order | 15.94 | 43.35 | 86.78 |
+| text | 68.07 | 186.03 | 421.25 |
+
+- An order of its own, as a struct with `is_before`, costs almost nothing.
+- Sorting an array is faster if nothing is added in between.
+
+## `std::collections::priority_queue`
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/priority_queue_benchmarks.shade`. Median in ns for each operation, from one run while no other build or test was running.
+
+Numbers: median time by number of values:
+
+| Benchmark | 10 | 1000 | 100000 | 1000000 |
+|---|---|---|---|---|
+| add to a new queue | 10.80 | 12.03 | 12.94 | 12.95 |
+| remove_first and add | 21.86 | 77.00 | 134.77 | 215.69 |
+| add all, remove all | 22.57 | 68.07 | 133.54 | 182.30 |
+| add all, remove all, 3 priorities | 21.48 | 61.76 | 109.87 | 138.60 |
+| heap, add all, remove all | 15.32 | 40.17 | 75.16 | 104.58 |
+
+Texts: median time by number of values:
+
+| Benchmark | 10 | 1000 | 100000 |
+|---|---|---|---|
+| add all, remove all | 119.50 | 250.76 | 399.00 |
+
+- From 1,000 values, it takes about 1.7 times as long as a heap with only numbers. An element has 24 bytes instead of 8.
+
+## `std::collections::red_black_tree`
+
+Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/benchmarks/red_black_tree_benchmarks.shade`. Median in ns for each operation, from one run while no other build or test was running.
+
+Numbers as keys: median time by number of keys:
+
+| Benchmark | 10 | 1000 | 100000 | 500000 |
+|---|---|---|---|---|
+| dictionary, get, found | 6.36 | 8.53 | 12.76 | 23.04 |
+| get, found | 8.71 | 58.31 | 79.50 | 84.52 |
+| get, not found | 11.98 | 59.20 | 80.35 | 87.17 |
+| set, replace a value | 7.90 | 56.36 | 87.36 | 97.70 |
+| remove and set | 50.76 | 167.63 | 205.94 | 215.49 |
+| dictionary, set in a new one | 22.64 | 23.48 | 48.56 | 63.42 |
+| set in a new tree | 21.60 | 71.31 | 106.70 | 114.35 |
+| set in a new tree, keys in order | 30.10 | 107.88 | 211.74 | 268.34 |
+
+Numbers in order: median time by number of keys:
+
+| Benchmark | 10 | 1000 | 100000 | 500000 |
+|---|---|---|---|---|
+| keys, for each key | 10.06 | 10.77 | 16.40 | 112.84 |
+| get_key_after, every key in order | 10.53 | 53.46 | 93.69 | 196.00 |
+| get_key_after, scattered | 10.75 | 55.40 | 81.18 | 86.94 |
+| get_smallest_key | 4.88 | 17.05 | 35.31 | 41.72 |
+
+Texts as keys: median time by number of keys:
+
+| Benchmark | 10 | 1000 | 100000 |
+|---|---|---|---|
+| get, found | 37.57 | 161.92 | 355.10 |
+| set in a new tree | 60.12 | 210.13 | 410.25 |
+
+- From 1,000 keys, `get` takes 4 to 7 times as long as that of a dictionary. Use the tree only if the order matters.
+- `keys` is the fastest way to visit all keys in order.
 
 ## `std::sorting`
 

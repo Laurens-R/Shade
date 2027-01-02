@@ -84,7 +84,7 @@ A *pass* is one kind of change to a function. The result of the program must be 
 
 ## Order
 
-The functions are optimized in the order of their calls: a function comes after the ones that it calls. What is put at the place of a call has then been optimized already, so each pass runs once for each function. If functions call each other in a circle, the one with the lowest number comes first.
+The functions are optimized in the order of their calls: a function comes after the ones that it calls. What is put at the place of a call has then been optimized already, so each pass runs once for each function. Only after a [loop with few rounds](#loops-with-few-rounds) is replaced do pass 2 and 3 run a second time. If functions call each other in a circle, the one with the lowest number comes first.
 
 | # | Pass | Folder in `compiler/frontend/optimize` |
 |---|---|---|
@@ -95,6 +95,8 @@ The functions are optimized in the order of their calls: a function comes after 
 | 5 | [Counting of texts](#5-counting-of-texts) | `texts` |
 | 6 | [Code without a use](#6-code-without-a-use) | `unused` |
 | 7 | [Functions without a use](#7-functions-without-a-use), for the whole program: before pass 1, and again after pass 6 of the last function | `unused` |
+| 8 | [Loops](#8-loops), between pass 4 and 5 | `loops` |
+| 9 | [Rounds together](#9-rounds-together), once for each function after the last pass 7 | `loops` |
 
 ## Files
 
@@ -109,6 +111,7 @@ The functions are optimized in the order of their calls: a function comes after 
 | | `memory_places` | Which bytes an instruction reads or writes, and whether two places can overlap. `load_reuser` and `overwritten_store_remover` use it. |
 | | `joined_comparison` | Whether the backend can make one operation of a comparison and the `branch` or `select` after it |
 | | `instruction_removals`, `added_constants` | Instructions that a pass removes, and constants that it adds |
+| | `integer_bits` | Reading the bits of a constant as a number of its type |
 | `calls` | `call_order` | The order of the functions, and which ones call each other in a circle. `circle_finder` in `shared/utils` finds the circles, because the [code analysis](code-analysis.md#macros-that-call-themselves) needs them too. |
 | | `call_replacer` | Puts a function at the place of its call |
 | | `code_room`, `remaining_macro_call` | How much code can still be added, and a call of a macro that stays |
@@ -140,6 +143,19 @@ The functions are optimized in the order of their calls: a function comes after 
 | | `load_reuser` | Equal `load`s, and a `load` after a `store` |
 | | `repeated_check_remover` | A check that has already been done |
 | | `known_check_remover` | A check that can never fail because of its operands |
+| | `compared_check_remover` | A `check_bounds` that a `branch` has already decided |
+| `loops` | `loop_structure` | The loops of a function with their blocks, from the inside to the outside, and the block that enters each one |
+| | `counted_loops` | The counter, start, limit and step of each counted loop |
+| | `address_steps` | How many bytes an address moves for each round. It follows at most `maximum_address_calculations` instructions. `swappable_loops` uses it. |
+| | `index_ranges` | The values that an index can have in a counted loop. `counted_check_remover` and `swappable_loops` use it. |
+| | `counted_check_remover` | A `check_bounds` that the counter can never fail |
+| | `loop_check_mover` | Checks that are only needed before the loop |
+| | `swappable_loops` | Whether two loops inside each other can be swapped, and whether that helps |
+| | `loop_swapper` | Two loops inside each other that are swapped |
+| | `calculation_mover` | Calculations that are only needed once |
+| | `round_copier` | A copy of one round. `loop_unroller` and `round_joiner` use it. |
+| | `loop_unroller` | A loop that is replaced by its rounds |
+| | `round_joiner` | Several rounds with one condition |
 | `texts` | `text_count_remover` | Pairs of "share a text" and "release a text" |
 | `unused` | `unused_code_remover` | Instructions and block parameters |
 | | `overwritten_store_remover` | Writes to memory that is written again before something can read it |
@@ -358,6 +374,7 @@ A check is removed if it can never fail:
 | every check | the same check with the same operands has always run before it. The first one reports the error, so the position does not change. |
 | `check_null` | the address comes from a slot, a variable of a module, a text or a function |
 | `check_bounds` | the index and length are constants, and the index fits |
+| `check_bounds` | it only runs if a `less_unsigned` of the same index and length was true: the `branch` on it dominates the check through its first side, and nothing else continues with that block |
 | `check_divisor` | the divisor is a constant other than 0 |
 | `check` | the value is the constant `true` |
 
@@ -517,6 +534,137 @@ See [What a release build removes](../runtime/host-interface.md#what-a-release-b
 
 This runs after the second time of the pass above. The functions that it changed then get [pass 6](#6-code-without-a-use) again, because the values can now be without a use. That can remove the last use of a function or of another variable, so the two are repeated until nothing is removed, and at most `maximum_unused_removal_rounds` times, a constant in `shared/limits.hpp`. The first value is 4. Most programs need one round. `unused_data_remover` runs once, after the last one.
 
+### 8. Loops
+
+This pass runs between pass 4 and 5. In a *loop*, a block goes back to an earlier one that [dominates](code-generation/code-organisation.md#the-bytecode) it. That earlier block is the *first block* of the loop, and every block on a path between the two belongs to it. One time through the loop is a *round*. Inner loops come before the loops around them.
+
+The classes run in this order, because each one needs the ones before it:
+
+| # | Class | What it does |
+|---|---|---|
+| 1 | `counted_check_remover` | Removes a `check_bounds` that the counter can never fail |
+| 2 | `loop_check_mover` | Moves a check to before the loop |
+| 3 | `loop_swapper` | Swaps two loops inside each other |
+| 4 | `calculation_mover` | Moves calculations to before the loop |
+| 5 | `loop_unroller` | Replaces a loop with few rounds by its rounds |
+
+What moves to before a loop is put at the end of the only block that enters it. If there are several, or if that block also continues somewhere else, `loop_structure` first puts a new block in between.
+
+#### Counted loops
+
+Most of these classes only change a *counted loop*. All of this must be true:
+
+- One block of the loop goes back to the first block.
+- The first block has an integer parameter, the *counter*. The block that goes back passes the counter plus a constant larger than 0, the *step*.
+- The first block ends with a `branch` on `less_signed` or `less_unsigned` of the counter and a *limit*. The loop continues if it is true.
+- The value with which the counter starts and the limit come from before the loop.
+- The counter cannot wrap around: the step is 1, or the start and the limit are constants for which it does not happen.
+
+The number of rounds is therefore known before the first one, and the loop always ends, unless something in a round does not.
+
+#### Checks of an index
+
+`counted_check_remover` removes `check_bounds index, length` if the block is only reached when the condition of the loop was true, and one of these is true:
+
+| Counter | Length |
+|---|---|
+| starts at a constant of 0 or more, with a constant limit. The index is the counter plus a constant, possibly extended to an `i64`, and always stays from 0 up to the length. | a constant |
+| an `i64` that starts at a constant of 0 or more, and is the index itself | the same register as the limit |
+
+The loop can also be further out: in the inner loop of `a[y][x]`, both indexes are checked this way.
+
+A check that directly follows from a comparison needs no loop, so [pass 4](#4-equal-calculations-and-checks) removes it. This is `i < lengthof(a)` with a `u64`, also in an `if`.
+
+#### Checks before the loop
+
+A check of which each operand is a constant or comes from before the loop gives the same result in each round, so it is only needed in the first one. `loop_check_mover` moves it if it is the first thing in the loop that a program can notice. Only instructions that just give a result, and checks that are moved as well, can come before it. The first error then stays the same, and no path gets a check that it did not have.
+
+- This always holds for the first block of the loop, which every entry runs. An example is the `check_null` for `lengthof(a)`.
+- It also holds for the block after it, if the condition is certainly true in the first round because the start and the limit are constants.
+- Otherwise the loop could have no rounds, and the check stays where it is.
+
+#### Swapped loops
+
+A `T[n][m]` stores its rows after each other. A loop that goes through the rows inside one that goes through the elements takes a large step in memory each time:
+
+```shade
+for (i32 x = 0; x < 64; x++) {
+    for (i32 y = 0; y < 64; y++) {
+        total += a[y][x];           // the next row each time
+    }
+}
+```
+
+`loop_swapper` swaps the counters with their start, limit and step. The inner loop then goes through one row, as if `y` was the outer loop. All of this must be true:
+
+- Both are counted loops, and the start and limit of the inner one come from before the outer one. Nothing uses a counter after its loop.
+- The outer loop only contains the inner one and instructions with the [effect](#changes-to-the-bytecode) `none`. Those that the inner loop needs are moved into it.
+- No check, call, `exit` or `return` is left in the two, and only their first blocks leave them.
+- Each other parameter of the two loops is a sum of integers: every round only replaces it by an `add`, `multiply`, `bitwise_and`, `bitwise_or` or `bitwise_xor` of itself with something else, always the same one, and uses it for nothing else. The order then makes no difference. For **floating point** it does, so these loops stay.
+- Each `store` writes another element for each pair of counters. That is certain if the start and limit of both loops are constants, and a complete row is not larger than the distance to the next one.
+- Each `store` and every other access to memory are certainly [in other memory](#what-a-pass-may-assume), or use the same address. Two parameters with a `ref` or `T[]` can refer to the same memory, so these loops stay.
+- For every `load` and `store`, the step of the inner counter in memory is larger than that of the outer one.
+
+The order in which memory is written changes. Nobody can notice that: without a check, call or end in the loops, the host only sees the memory after both.
+
+#### Calculations before the loop
+
+`calculation_mover` moves an instruction to before the loop if its effect is `none` and all its operands come from before the loop, or are moved too. It can then run although the loop has no rounds, which nobody can notice.
+
+These stay:
+
+- **Integer divisions and remainders**, unless the divisor is a constant other than 0. Otherwise the result is [undefined](code-generation/bytecode.md#division), and the `check_divisor` stays behind.
+- **[Known values](code-generation/backend.md#known-values)**, such as an integer `constant` or an `offset_address`, unless something that is moved needs them. The backend makes them again at each use, so moving them gives nothing. A `constant` of floating point does move.
+- **A comparison** that only the `branch` or `select` directly after it uses, see [Limits](#limits).
+- **Everything in a loop with a call.** The backend saves and loads each value in a register around every call. Whether moving is still faster is [measured](#measuring-loops), and the user decides.
+- **More than `maximum_moved_calculations`** for each loop, because each of them needs a register during the complete loop.
+
+#### Loops with few rounds
+
+`loop_unroller` replaces a counted loop by its rounds, one after the other, if:
+
+- the start and the limit are constants, and there are at most `maximum_unrolled_rounds` rounds
+- all rounds together are at most `maximum_unrolled_size`, and there is room for them in the [largest size](code-generation/limits.md) of the function and the program
+- only its first block leaves the loop. A `break` therefore keeps it, but a `return` or `exit` does not.
+
+In each round, the counter is a `constant`. All effects keep their order, so checks and calls are allowed. The loop certainly ends, so this does not conflict with [loops without an end](#what-a-program-can-notice).
+
+If at least one loop was replaced, `value_simplifier` runs for the function, and then pass 2 and 3 once more. The indexes must be constants before pass 2 can put the elements of a local array in registers. This is the only exception to "each pass runs once for each function", and it never happens twice: the second time, `loop_unroller` does not run.
+
+### 9. Rounds together
+
+This pass runs once for each function, after everything else, when pass 7 has removed the last function. A function that was put at the place of its call would otherwise get this change twice, and would look larger than it is when that is decided.
+
+#### Rounds together
+
+Each round of a small loop also has a comparison, a `branch` and a jump. `round_joiner` puts `joined_round_count` rounds after each other, with one condition:
+
+```text
+before:                         after:
+  while counter < limit           if there are at least 4 rounds
+    round                           while counter < limit - 3 * step
+                                      round, round, round, round
+                                  while counter < limit
+                                    round
+```
+
+- It must be a counted loop without another loop, without a call, and with a size of at most `maximum_joined_round_size`. Only its first block may leave it.
+- `limit - 3 * step` is calculated once, before the loop. That is only done if the distance from the start to the limit is large enough, so it cannot wrap around.
+- The second loop is the original one. It does the rounds that are left, and what comes after the loop does not change.
+- Afterwards, `block_joiner` makes one block of the rounds, and `unused_code_remover` removes the comparisons that decided nothing.
+- All effects keep their order, so checks are allowed, and a sum of floating-point numbers gives the same result.
+- It stays as it is if there is no room in the [largest size](code-generation/limits.md) of the function or the program.
+
+#### Prefetching
+
+An instruction that asks the processor for memory that is needed a few rounds later was built and measured on an Apple M2, and is **not** part of the optimizer. For objects that an array refers to, it made the loop slower, for a few objects and for more than fit in any cache, at each of the distances 4, 8, 16 and 32. For large steps through memory, it made no difference. This processor already does both by itself.
+
+### What stays in a loop
+
+- **A check of an index with a limit that has nothing to do with the array**, such as `i < n`. It can fail halfway, after other effects.
+- **A `load`**, such as the length of an array in a field. See [Later](#later).
+- **Loops that count down**, or with `<=` or `!=` as their condition. They are not counted loops.
+
 ## Example
 
 This is the result for `sum` in [Translation](code-generation/translation.md#example):
@@ -643,6 +791,40 @@ The times for each element, in ns on ARM64:
 - The last row is accepted: it is a rare struct, and the same struct becomes faster if all its fields change, from 4.0 to 2.7.
 - The time from source to a program that can run does not change measurably for the mixed program, with each of the three limits. Storing the bytecode of `large_program.shade` takes almost 3% longer.
 
+### Measuring loops
+
+The [repeated programs](benchmarks.md#repeated-programs) get these programs:
+
+- the sum of an array with `i < lengthof(a)`, with `foreach`, and with a constant limit
+- a calculation with the same two numbers in each round, in a loop with and without a call
+- a local array of 4 numbers, with a loop that fills it and one that reads it
+- the sum of a `T[n][m]` by column, for one that fits in the fastest cache and one that does not fit in any
+- the sum of a field of objects that are in memory in another order than in the array, for a few objects and for more than fit in any cache
+
+Each class is measured with and without it, and the numbers in `shared/limits.hpp` with these values:
+
+| Limit | Value | Also measured | Result |
+|---|---|---|---|
+| `maximum_moved_calculations` | 8 | 4, 16 | No difference. |
+| `maximum_unrolled_rounds` | 8 | 4, 16 | No difference. |
+| `maximum_unrolled_size` | 128 | 64, 256 | With 64, the local array is almost four times slower. 256 makes no difference. |
+| `joined_round_count` | 4 | 2, 8 | 2 gains less. 8 is a little faster for larger rounds, but slower for the sum of an array, and twice as large. |
+| `maximum_joined_round_size` | 64 | 16, 32, 48, 96, 128 | With 16, no loop qualifies. 32 helps the sums, and 64 also the loops with calculations. More makes no difference. |
+
+Results on an Apple M2, each time without one class and with all others:
+
+- `round_joiner` gives the most: without it, loops over an array, small structs and calculations take 1.2 to 1.9 times as long.
+- The rows of a large `T[n][m]` are read by column 7.5 times as fast with `loop_swapper`. `loop_check_mover` is needed for that, because a check that stays prevents swapping.
+- A local array of 4 numbers is 4.5 times as fast with `loop_unroller`.
+- `calculation_mover` only helps together with `round_joiner`, because the processor otherwise does the calculation beside the rest of the round. A loop with a division then takes 26% less.
+- `compared_check_remover` makes no difference in these programs, because `counted_check_remover` removes the same checks of their loops. It is the only one for a check in an `if`.
+- In loops with a call, moving calculations makes no difference.
+
+All numbers are in [performance.md](../../agent/performance.md#loops).
+
+- All programs that existed before must stay as fast, also `lambdas` and `small functions`.
+- The time from source to a program that can run is measured for the mixed program after each step. The guideline stays 15%. It is not a hard rule: if it is exceeded, that is reported with the measurements, and the user decides whether something changes.
+
 ## Order of building
 
 Each step is complete with its tests and a measurement before the next one starts.
@@ -657,6 +839,11 @@ Each step is complete with its tests and a measurement before the next one start
 8. Overwritten stores: first `memory_places`, with `load_reuser` giving the same results as before, and then `overwritten_store_remover` with the measurement.
 9. Functions without a use: first `@preserve`, in the parser, in [`preserved_definitions`](code-generation/code-organisation.md#preserved-definitions), and as a property of the function and the struct. Then the changes to the [description of a struct](code-generation/objects-and-ownership.md#in-the-bytecode), its verifier and the errors of the host interface. Then `exchanged_types` and the new rule in `unused_function_remover`, before pass 1 and after pass 6. Then the C functions, and then `unused_variable_remover`. The measurement is last.
 10. Copies of structs: first the three programs for the measurement, then `copied_parts`, and then `copy_divider` with the measurement.
+11. Checks in loops: first the programs for the measurement, then `compared_check_remover`, `loop_structure`, `counted_loops`, `counted_check_remover` and `loop_check_mover`.
+12. `calculation_mover`, with the measurement of loops with a call.
+13. `loop_unroller` with the second run of pass 2 and 3, and then `round_joiner`.
+14. `address_steps` and `loop_swapper`.
+15. Prefetching, only if the measurement shows a gain. It did not, see [Prefetching](#prefetching).
 
 ## Tests
 
@@ -742,12 +929,29 @@ For the [copies of structs](#copies-of-structs), these tests are needed:
 - `tests/programs`: structs with each type of field and with a `bool`, a `ref`, a `string`, an enum and a `T[n]`, which are copied, moved, compared, and passed by value. Also a swap, a copy to itself, a struct that the host sees after an error between two copies, and NaN with other bits than usual, which must stay the same.
 - `random_programs`: variables of a struct type that are copied, changed, and read from and written to an array
 
+For [loops](#8-loops) and [rounds together](#9-rounds-together), these tests are needed:
+
+- `loop_structure`: loops inside and after each other, two blocks that go back, several blocks that enter a loop, and a block without a path to it
+- `counted_loops`: each condition of the list, with a step of 1 and more, and a limit for which the counter would just wrap around
+- `compared_check_remover`: a comparison in a loop and in an `if`. What must not change: the other side of the `branch`, a block that something else continues with too, `less_signed`, and another length.
+- `counted_check_remover`: an index that just fits and one that is one too large, with a distance, a start below 0, a smaller type that is extended, and a check after the loop
+- `loop_check_mover`: a check in the first block and in the one after it. What must not change: a `store`, call or other check before it, a loop that could have no rounds, and an operand from the loop.
+- `loop_swapper`: the example, and each condition of which one is not true. Also a sum of floating-point numbers, two parameters that could overlap, and an array that is read and written at the same element and at another one.
+- `calculation_mover`: one and two loops outwards, a division by a constant, by 0 and by a parameter, a floating-point constant, a comparison, a loop with a call, and one more than the limit
+- `loop_unroller`: 0 rounds, 1 round, the most that is allowed and one more, a value that is used after the loop, a loop in a loop, a `break`, a `return`, a check that fails in the second round, and the largest function that still fits
+- `round_joiner`: 0 rounds up to twice `joined_round_count`, a limit that is the smallest or largest value of its type, a start above the limit, a signed and an unsigned counter, and the largest function that still fits
+- `bytecode_optimizer`: no slot is left for a small local array that is filled and read by two loops, and a function that is put at two places has its rounds joined once in each
+- `tests/programs`: every kind of loop with a runtime error in the first, a middle and the last round, after which the host reads the memory. Also a `foreach` that replaces its array, and objects that are null or released.
+- `random_programs`: loops inside each other with constant and unknown limits, over `T[n]`, `T[n][m]` and `T[]`
+
 ## Later
 
 These are not part of the first version. Each one needs a measurement that shows its use, and its own design:
 
-- a constant that does not fit in an instruction, which a loop now makes again in each round, in a register before the loop
-- moving calculations and checks out of a loop, and removing the checks of an index that a loop keeps within its bounds
+- a constant that does not fit in an instruction, which a loop now makes again in each round, in a register before the loop. This needs a change to the [backend](code-generation/backend.md#known-values).
+- moving a `load` out of a loop, such as the length of an array in a field
+- dividing loops into blocks that fit in the cache, and joining loops after each other
+- counted loops that count down, or have another condition
 - small structs in registers as the parameters and results of a call that stays, and the captured variables of a lambda
 - equal `load`s in different blocks
 - a `store` that is overwritten in every block that follows, and one in a slot that is not read anymore before the function returns

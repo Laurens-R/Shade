@@ -39,6 +39,15 @@ namespace shade {
 
             void optimize_function(function_number number);
 
+            /// Pass 2 and 3.
+            void optimize_values(bytecode_function &function);
+
+            /// Pass 8, which runs between pass 4 and 5.
+            void optimize_loops(bytecode_function &function);
+
+            /// Pass 9, for a function that is otherwise finished.
+            void join_rounds(bytecode_function &function);
+
             /// Pass 6, which also gives what is left of the function new numbers.
             void remove_unused_code(bytecode_function &function) const;
 

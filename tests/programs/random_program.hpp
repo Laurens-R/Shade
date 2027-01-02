@@ -172,6 +172,9 @@ class random_program {
 
         void add_loop_over_array(size_t depth);
 
+        /// Two loops inside each other over a few small arrays, in one of both orders. The counters, limits and steps differ, and an index can be out of bounds.
+        void add_loops_over_grid();
+
         void add_jump();
 
         void add_statement(size_t depth);

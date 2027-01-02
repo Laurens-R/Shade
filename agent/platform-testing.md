@@ -40,6 +40,7 @@ Update this table in the same change as the code or the test run. It is how one 
 | `backend`, steps 1 to 5 of the [order of building](../docs/compiler/code-generation/backend.md#order-of-building) | 132 tests passed on 2026-12-23 | never built. On the Mac, the code and the tests are compiled only. |
 | AVX for every program, and copying small structs without a call | all 4481 tests passed on 2027-01-02, in debug and release, not committed yet | compiled only. Run `float_operations.*`, `conversion_operations.*`, `comparison_operations.*`, `memory_lowering.*` and `program_entry.*` first: every program now uses the AVX form of the floating-point instructions, and `vmovups` for 16 bytes. |
 | Small structs in registers | all 4521 tests passed on 2027-01-02, in debug and release, not committed yet | compiled only. Run `copied_struct_programs.*` and `*random_programs*` first: the optimizer is the same for both, but structs now give more `load`s, `store`s and registers. |
+| bindings in `lib/vendor` | all 44 tests in `lib/vendor/macos/tests` passed on 2027-01-02, not committed yet. Those in `lib/vendor/win32/tests` are compiled only. | never run. Use `shade --test lib/vendor/win32/tests`, with and without `--debug`. Compare a size or constant that fails with the headers of Windows. |
 
 Write in a cell: the result, the date and the commit. For x64 code that has only been compiled, write `compiled only`. Never write that x64 works because the tests on macOS pass.
 

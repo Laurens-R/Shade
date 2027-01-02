@@ -622,7 +622,32 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/optimize/instruction_effects.hpp
         compiler/frontend/optimize/instruction_removals.cpp
         compiler/frontend/optimize/instruction_removals.hpp
+        compiler/frontend/optimize/integer_bits.hpp
         compiler/frontend/optimize/joined_comparison.hpp
+        compiler/frontend/optimize/loops/address_steps.cpp
+        compiler/frontend/optimize/loops/address_steps.hpp
+        compiler/frontend/optimize/loops/calculation_mover.cpp
+        compiler/frontend/optimize/loops/calculation_mover.hpp
+        compiler/frontend/optimize/loops/counted_check_remover.cpp
+        compiler/frontend/optimize/loops/counted_check_remover.hpp
+        compiler/frontend/optimize/loops/counted_loops.cpp
+        compiler/frontend/optimize/loops/counted_loops.hpp
+        compiler/frontend/optimize/loops/index_ranges.cpp
+        compiler/frontend/optimize/loops/index_ranges.hpp
+        compiler/frontend/optimize/loops/loop_check_mover.cpp
+        compiler/frontend/optimize/loops/loop_check_mover.hpp
+        compiler/frontend/optimize/loops/loop_structure.cpp
+        compiler/frontend/optimize/loops/loop_structure.hpp
+        compiler/frontend/optimize/loops/loop_swapper.cpp
+        compiler/frontend/optimize/loops/loop_swapper.hpp
+        compiler/frontend/optimize/loops/loop_unroller.cpp
+        compiler/frontend/optimize/loops/loop_unroller.hpp
+        compiler/frontend/optimize/loops/round_copier.cpp
+        compiler/frontend/optimize/loops/round_copier.hpp
+        compiler/frontend/optimize/loops/round_joiner.cpp
+        compiler/frontend/optimize/loops/round_joiner.hpp
+        compiler/frontend/optimize/loops/swappable_loops.cpp
+        compiler/frontend/optimize/loops/swappable_loops.hpp
         compiler/frontend/optimize/memory_places.cpp
         compiler/frontend/optimize/memory_places.hpp
         compiler/frontend/optimize/register_definitions.cpp
@@ -631,6 +656,8 @@ SET( LIB_SHADE_COMPILER
         compiler/frontend/optimize/register_replacements.hpp
         compiler/frontend/optimize/repeated/calculation_reuser.cpp
         compiler/frontend/optimize/repeated/calculation_reuser.hpp
+        compiler/frontend/optimize/repeated/compared_check_remover.cpp
+        compiler/frontend/optimize/repeated/compared_check_remover.hpp
         compiler/frontend/optimize/repeated/equal_instructions.cpp
         compiler/frontend/optimize/repeated/equal_instructions.hpp
         compiler/frontend/optimize/repeated/known_check_remover.cpp
@@ -1173,11 +1200,22 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/optimize/calls/call_replacer_tests.cpp
         tests/optimize/function_rewriter_tests.cpp
         tests/optimize/instruction_removals_tests.cpp
+        tests/optimize/loops/address_steps_tests.cpp
+        tests/optimize/loops/built_loop.hpp
+        tests/optimize/loops/calculation_mover_tests.cpp
+        tests/optimize/loops/counted_check_remover_tests.cpp
+        tests/optimize/loops/counted_loops_tests.cpp
+        tests/optimize/loops/loop_check_mover_tests.cpp
+        tests/optimize/loops/loop_structure_tests.cpp
+        tests/optimize/loops/loop_swapper_tests.cpp
+        tests/optimize/loops/loop_unroller_tests.cpp
+        tests/optimize/loops/round_joiner_tests.cpp
         tests/optimize/memory_places_tests.cpp
         tests/optimize/optimized_function.hpp
         tests/optimize/register_definitions_tests.cpp
         tests/optimize/register_replacements_tests.cpp
         tests/optimize/repeated/calculation_reuser_tests.cpp
+        tests/optimize/repeated/compared_check_remover_tests.cpp
         tests/optimize/repeated/equal_instructions_tests.cpp
         tests/optimize/repeated/known_check_remover_tests.cpp
         tests/optimize/repeated/load_reuser_tests.cpp
@@ -1294,6 +1332,7 @@ add_executable(tests tests/lang/namespace_tests.cpp
         tests/programs/large_program_tests.cpp
         tests/programs/large_value_programs_tests.cpp
         tests/programs/lifetime_programs_tests.cpp
+        tests/programs/loop_programs_tests.cpp
         tests/programs/lost_target_programs_tests.cpp
         tests/programs/macro_programs_tests.cpp
         tests/programs/module_lifetime_programs_tests.cpp

@@ -108,6 +108,18 @@ namespace shade::limits {
     inline constexpr size_t maximum_overwritten_ranges = 32;
     /// The number of parts in which one copy of a struct is divided, to keep the struct in registers.
     inline constexpr size_t maximum_copied_parts = 16;
+    /// The number of calculations that move from one loop to before it. Each of them needs a register during the complete loop.
+    inline constexpr size_t maximum_moved_calculations = 8;
+    /// The number of rounds of a loop that is replaced by its rounds.
+    inline constexpr size_t maximum_unrolled_rounds = 8;
+    /// The instructions and operands of all rounds of such a loop together.
+    inline constexpr size_t maximum_unrolled_size = 128;
+    /// How many rounds of a small loop run with a single condition.
+    inline constexpr size_t joined_round_count = 4;
+    /// The instructions and operands of one round of such a loop.
+    inline constexpr size_t maximum_joined_round_size = 64;
+    /// The number of calculations that are followed to find how far an address moves for each round. An address normally needs less than ten.
+    inline constexpr size_t maximum_address_calculations = 32;
 
     //what the platforms can do, which the limits above must respect
 

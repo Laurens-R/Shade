@@ -54,6 +54,14 @@ TEST(bytecode_limit_check, function) {
     EXPECT_EQ(get_errors("func test() {\ni32 a;\n" + repeat("a = 1;", largest_count + 1) + "\n}"), "4:1 The function `test` is too large. The size is " + std::to_string((largest_count + 1) * assignment_size + other_size) + ", and at most 32768 is possible.\n");
 }
 
+//the test is not in the bytecode, so the functions after it have another number than in the source
+TEST(bytecode_limit_check, function_after_a_test_that_is_left_out) {
+    const auto errors = get_errors("@test func first() { }\nfunc second() {\ni32 a;\n" + repeat("a = 1;", maximum_size / assignment_size + 1) + "\n}");
+
+    EXPECT_TRUE(errors.starts_with("5:1 The function `second` is too large.")) << errors;
+    EXPECT_EQ(errors.find("first"), std::string::npos) << errors;
+}
+
 //the name and the place of the function around it mean nothing to the user
 TEST(bytecode_limit_check, external_function_as_a_value) {
     std::string parameters = "string a0";

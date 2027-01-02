@@ -17,16 +17,24 @@ namespace shade {
         size_t size = 0;
 
         for (const auto &block : function.blocks) {
-            for (const auto &instruction : block.instructions) {
-                size += 1 + size_t{instruction.operand_count};
+            size += get_size(function, block);
+        }
 
-                if (instruction.operation == opcode::simd_shuffle && shade::get_size(instruction.type) == 32) {
-                    size += limits::additional_shuffle_size;
-                }
+        return size;
+    }
 
-                for (const auto &target : get_targets(function, instruction)) {
-                    size += target.argument_count;
-                }
+    size_t bytecode_size::get_size(const bytecode_function &function, const bytecode_block &block) {
+        size_t size = 0;
+
+        for (const auto &instruction : block.instructions) {
+            size += 1 + size_t{instruction.operand_count};
+
+            if (instruction.operation == opcode::simd_shuffle && shade::get_size(instruction.type) == 32) {
+                size += limits::additional_shuffle_size;
+            }
+
+            for (const auto &target : get_targets(function, instruction)) {
+                size += target.argument_count;
             }
         }
 
