@@ -374,3 +374,7 @@ A review of the code by a subagent then found mistakes that no test had noticed.
 - The error code 50002 of the framework became 5002, because `std::collections` has the range 5000 to 5999, in which `list` already used 5001.
 - `get` returns a `ref` that is null if the key is not there, and not a `result` as in the framework. The user decided this.
 - Not committed yet.
+
+**Benchmarks for `vec2f`, `vec4f`, `matrix4f` and `quaternion4f`, 2027-01-02:** written in Shade at the request of the user, one file for each in `lib/std/shade/benchmarks`. The results are in [performance.md](performance.md). `matrix4f.shade` and `quaternion4f.shade` have no document under `docs/runtime/standard-library` yet. Not committed yet.
+
+**`vec2f` by reference, 2027-01-02:** the user asked to make `vec2f` faster. Its functions and methods now take vectors as `const ref`, which makes most of them 1.5 to 5 times as fast, see [performance.md](performance.md). Nothing changes for a caller. The rest of the time is mostly the call to `memmove` for each `copy_memory`, which is the [design of the backend](../docs/compiler/code-generation/backend.md). That was not changed. Not committed yet.

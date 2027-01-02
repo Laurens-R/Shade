@@ -122,6 +122,7 @@ cmake-build-release/shade lib/std/shade/benchmarks/set_benchmarks.shade
 ```
 
 - Such a file imports its library with `../`, as the [tests](../testing.md) do, so that it measures the source and not the copy in the lib folder.
+- It uses every result completely. A result with several numbers, such as a vector, is stored in an array, because `keep` with only one of its numbers would let the optimizer leave out the others.
 - It starts everything in `main`. A run of the tests in a folder does not call that, so it does not start the benchmarks.
 
 ## Tests

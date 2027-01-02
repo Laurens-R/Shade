@@ -1,0 +1,276 @@
+import "$lib/std/benchmark.shade";
+import "../vec2f.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module math {
+        // Each result is stored completely, so that no part of a calculation is left out. Reading and storing are part of the time: the rows that only copy show how much that is.
+        module vec2f_benchmarks {
+            // Everything fits in the fastest cache.
+            private const u64 count = 256;
+
+            // A different number from 0 to 1 for each seed.
+            private func create_number(const u64 seed) -> f32 {
+                const u64 bits = (seed + 1) * 0x9E3779B97F4A7C15;
+
+                return f32(bits >> 40) / 16777216.0;
+            }
+
+            private func create_numbers() -> owned f32[] {
+                owned f32[] numbers := f32[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    numbers[index] = create_number(index);
+                }
+
+                return numbers;
+            }
+
+            // Each number is from -10 to 10. Another `start` gives other vectors.
+            private func create_vectors(const u64 start) -> owned vec2f[] {
+                owned vec2f[] vectors := vec2f[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    const u64 seed = start + index * 2;
+                    vectors[index] = {
+                        x = create_number(seed) * 20.0 - 10.0,
+                        y = create_number(seed + 1) * 20.0 - 10.0
+                    };
+                }
+
+                return vectors;
+            }
+
+            func measure_calculating() {
+                owned vec2f[] vectors <- create_vectors(0);
+                owned vec2f[] others <- create_vectors(5000);
+                owned f32[] numbers <- create_numbers();
+                owned vec2f[] vector_results := vec2f[count];
+                owned f32[] number_results := f32[count];
+
+                benchmark::start_table("vec2f: calculating");
+
+                benchmark::run("only copying", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = vectors[index];
+                    }
+                }, count);
+
+                benchmark::run("add(a, b)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = add(vectors[index], others[index]);
+                    }
+                }, count);
+
+                benchmark::run("mul(a, b)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = mul(vectors[index], others[index]);
+                    }
+                }, count);
+
+                benchmark::run("div(a, b)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = div(vectors[index], others[index]);
+                    }
+                }, count);
+
+                benchmark::run("mul(v, factor)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = mul(vectors[index], numbers[index]);
+                    }
+                }, count);
+
+                benchmark::run("dot(a, b)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        number_results[index] = dot(vectors[index], others[index]);
+                    }
+                }, count);
+
+                benchmark::run("cross(a, b)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        number_results[index] = cross(vectors[index], others[index]);
+                    }
+                }, count);
+
+                benchmark::run("lerp(a, b, t)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = lerp(vectors[index], others[index], numbers[index]);
+                    }
+                }, count);
+            }
+
+            func measure_lengths() {
+                owned vec2f[] vectors <- create_vectors(0);
+                owned vec2f[] others <- create_vectors(5000);
+                owned f32[] numbers <- create_numbers();
+                owned f32[] number_results := f32[count];
+                owned vec2f[] vector_results := vec2f[count];
+
+                benchmark::start_table("vec2f: length and distance");
+
+                benchmark::run("v.length_squared()", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        number_results[index] = vectors[index].length_squared();
+                    }
+                }, count);
+
+                benchmark::run("v.length()", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        number_results[index] = vectors[index].length();
+                    }
+                }, count);
+
+                benchmark::run("distance(a, b)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        number_results[index] = distance(vectors[index], others[index]);
+                    }
+                }, count);
+
+                benchmark::run("v.normalize()", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = vectors[index].normalize();
+                    }
+                }, count);
+
+                benchmark::run("v.with_length(length)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = vectors[index].with_length(numbers[index]);
+                    }
+                }, count);
+
+                benchmark::run("v.limit_length(largest)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = vectors[index].limit_length(numbers[index] * 20.0);
+                    }
+                }, count);
+            }
+
+            func measure_angles() {
+                owned vec2f[] vectors <- create_vectors(0);
+                owned vec2f[] others <- create_vectors(5000);
+                owned f32[] numbers <- create_numbers();
+                owned f32[] number_results := f32[count];
+                owned vec2f[] vector_results := vec2f[count];
+
+                benchmark::start_table("vec2f: angles");
+
+                benchmark::run("v.angle()", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        number_results[index] = vectors[index].angle();
+                    }
+                }, count);
+
+                benchmark::run("angle_between(a, b)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        number_results[index] = angle_between(vectors[index], others[index]);
+                    }
+                }, count);
+
+                benchmark::run("v.rotate(angle)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = vectors[index].rotate(numbers[index]);
+                    }
+                }, count);
+
+                benchmark::run("vec2f_from_angle(angle)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = vec2f_from_angle(numbers[index]);
+                    }
+                }, count);
+            }
+
+            func measure_moving() {
+                owned vec2f[] vectors <- create_vectors(0);
+                owned vec2f[] others <- create_vectors(5000);
+                owned f32[] numbers <- create_numbers();
+                owned vec2f[] vector_results := vec2f[count];
+
+                benchmark::start_table("vec2f: moving and mirroring");
+
+                benchmark::run("v.move_towards(target, distance)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = vectors[index].move_towards(others[index], numbers[index] * 20.0);
+                    }
+                }, count);
+
+                benchmark::run("v.project(onto)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = vectors[index].project(others[index]);
+                    }
+                }, count);
+
+                benchmark::run("v.reject(onto)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = vectors[index].reject(others[index]);
+                    }
+                }, count);
+
+                benchmark::run("v.reflect(normal)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = vectors[index].reflect(others[index]);
+                    }
+                }, count);
+            }
+
+            func measure_numbers() {
+                owned vec2f[] vectors <- create_vectors(0);
+                owned vec2f[] others <- create_vectors(5000);
+                owned f32[] numbers <- create_numbers();
+                owned vec2f[] vector_results := vec2f[count];
+                owned bool[] bool_results := bool[count];
+
+                benchmark::start_table("vec2f: each number separately, and comparing");
+
+                benchmark::run("min(a, b)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = min(vectors[index], others[index]);
+                    }
+                }, count);
+
+                benchmark::run("clamp(v, lower, upper)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = clamp(vectors[index], { x = -5.0, y = -5.0 }, { x = 5.0, y = 5.0 });
+                    }
+                }, count);
+
+                benchmark::run("abs(v)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = abs(vectors[index]);
+                    }
+                }, count);
+
+                benchmark::run("floor(v)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = floor(vectors[index]);
+                    }
+                }, count);
+
+                benchmark::run("round(v)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = round(vectors[index]);
+                    }
+                }, count);
+
+                benchmark::run("v.equals(other)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        bool_results[index] = vectors[index].equals(others[index]);
+                    }
+                }, count);
+
+                benchmark::run("v.is_near(other, distance)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        bool_results[index] = vectors[index].is_near(others[index], numbers[index] * 20.0);
+                    }
+                }, count);
+            }
+        }
+    }
+}
+
+func main() {
+    std::math::vec2f_benchmarks::measure_calculating();
+    std::math::vec2f_benchmarks::measure_lengths();
+    std::math::vec2f_benchmarks::measure_angles();
+    std::math::vec2f_benchmarks::measure_moving();
+    std::math::vec2f_benchmarks::measure_numbers();
+}

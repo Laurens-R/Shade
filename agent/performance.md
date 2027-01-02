@@ -413,3 +413,85 @@ Measured on 2027-01-02 on the Mac (ARM64, release) with `shade lib/std/shade/ben
 
 - `get` first returned a `std::result`, as in the framework, and took 30.0 with 1,000 numbers. The user chose a `ref` that is null for a missing key. A struct with a `string` takes about 11 more to return than one without, also if the text is null.
 - Moving the hash table of `set` to `key_table.shade` did not change `has` and `add` by more than the difference between two measurements. `remove` and `add` together became about 12% slower (1,000 numbers: 29.5 / 30.6 before, 34.4 / 35.7 after). Making the methods of the table a `@macro` did not help.
+
+## Vectors, matrices and quaternions
+
+Measured twice on 2027-01-02 on the Mac (ARM64, release), with the four files in `lib/std/shade/benchmarks`. Median in ns for each operation over 256 values, with reading and storing.
+
+| | `vec2f` | `vec4f` |
+|---|---|---|
+| only copying | 2.4 / 2.4 | 0.9 / 1.0 |
+| add(a, b) | 2.8 / 2.7 | 1.2 / 1.2 |
+| mul(a, b) | 2.7 / 2.7 | 1.2 / 1.2 |
+| div(a, b) | 2.7 / 2.8 | 1.3 / 1.2 |
+| mul(v, factor) | 2.7 / 2.7 | 1.3 / 1.3 |
+| dot(a, b) | 1.4 / 1.4 | 1.2 / 1.2 |
+| cross(a, b) | 1.4 / 1.4 | 2.1 / 2.1 |
+| lerp(a, b, t) | 3.3 / 3.3 | 1.8 / 1.8 |
+| v.length_squared() | 1.0 / 1.0 | 1.0 / 1.0 |
+| v.length() | 2.8 / 2.8 | 1.1 / 1.1 |
+| distance(a, b) | 3.3 / 3.4 | 1.4 / 1.4 |
+| v.normalize() | 4.8 / 4.8 | 1.3 / 1.3 |
+| v.with_length(length) | 5.1 / 5.2 | 1.7 / 1.7 |
+| v.limit_length(largest) | 8.0 / 8.2 | 2.0 / 1.9 |
+| v.angle() | 5.5 / 5.6 |  |
+| angle_between(a, b) | 11.4 / 11.3 | 12.7 / 12.7 |
+| v.rotate(angle) | 10.9 / 11.0 |  |
+| vec2f_from_angle(angle) | 10.0 / 10.1 |  |
+| v.move_towards(target, distance) | 11.8 / 11.8 | 2.3 / 2.3 |
+| v.project(onto) | 6.0 / 6.1 | 1.8 / 1.8 |
+| v.reject(onto) | 6.3 / 6.4 | 1.9 / 1.9 |
+| v.reflect(normal) | 3.0 / 3.2 | 1.5 / 1.5 |
+| min(a, b) | 2.8 / 2.8 | 1.3 / 1.3 |
+| clamp(v, lower, upper) | 2.7 / 2.8 | 1.4 / 1.4 |
+| abs(v) | 2.7 / 2.8 | 1.0 / 1.0 |
+| floor(v) | 5.4 / 5.4 | 0.9 / 1.0 |
+| round(v) | 5.5 / 5.5 | 1.7 / 1.7 |
+| v.equals(other) | 1.5 / 1.5 | 1.3 / 1.3 |
+| v.is_near(other, distance) | 3.9 / 4.0 | 1.9 / 1.9 |
+
+| `matrix4f` | |
+|---|---|
+| only copying a matrix | 2.6 / 2.6 |
+| mul(a, b) | 6.0 / 5.9 |
+| m.transpose() | 4.0 / 3.6 |
+| m.determinant() | 4.1 / 4.1 |
+| m.inverse() | 10.4 / 10.0 |
+| m.equals(other) | 1.9 / 1.9 |
+| only copying a vector | 0.9 / 1.0 |
+| mul(m, v) | 1.7 / 1.7 |
+| m.transform_point(point) | 1.6 / 1.6 |
+| m.transform_direction(direction) | 1.5 / 1.6 |
+| matrix4f_translation(x, y, z) | 3.6 / 3.7 |
+| matrix4f_scaling(x, y, z) | 3.3 / 3.4 |
+| matrix4f_rotation_x(angle) | 11.6 / 11.6 |
+| matrix4f_rotation(axis, angle) | 14.4 / 14.4 |
+| matrix4f_look_at(eye, target, up) | 19.8 / 19.9 |
+| matrix4f_perspective(...) | 8.4 / 8.6 |
+| matrix4f_orthographic(...) | 4.2 / 4.2 |
+
+| `quaternion4f` | |
+|---|---|
+| only copying | 0.9 / 1.0 |
+| mul(a, b) | 3.0 / 3.0 |
+| q.rotate(v) | 3.6 / 3.5 |
+| q.normalize() | 1.4 / 1.4 |
+| q.conjugate() | 1.0 / 1.0 |
+| q.inverse() | 1.5 / 1.4 |
+| dot(a, b) | 1.2 / 1.2 |
+| q.equals(other) | 1.3 / 1.3 |
+| lerp(a, b, t) | 2.8 / 2.8 |
+| slerp(a, b, t) | 29.7 / 29.4 |
+| angle_between(a, b) | 7.1 / 7.0 |
+| quaternion4f_rotation_x(angle) | 8.2 / 8.0 |
+| quaternion4f_rotation(axis, angle) | 9.7 / 9.6 |
+| quaternion4f_between(from, to) | 5.6 / 5.5 |
+| quaternion4f_from_matrix(m) | 3.6 / 3.5 |
+| q.to_matrix() | 6.1 / 6.1 |
+| q.axis() | 1.7 / 1.7 |
+| q.angle() | 7.4 / 7.2 |
+
+- The times of `vec2f` are from after its parameters became `const ref`. Before, `add` took 5.9, `dot` 4.1, `distance` 8.6, `v.move_towards` 23.4 and `v.reflect` 15.0.
+- What is left of the difference with `vec4f` is mostly `copy_memory`. The backend makes a call to `memmove` of it, also for 8 bytes, and a `vec2f` that is a result is first made on the stack and then copied. An `add` into an array without that copy takes 2.1, against 2.7 in the library.
+- SIMD for the calculation itself does not help a `vec2f` of 8 bytes: putting the numbers in a `simd128` and taking them out again takes 2.4. A `vec2f` of 16 bytes that is an alias of `simd128<f32>` takes 1.8, but is twice as large, and no longer has the layout of two `f32`.
+- For `vec4f` and `quaternion4f`, the slowest ones are those that call the host for a sine, cosine or arc tangent, such as `slerp` and `angle_between`. `matrix4f_look_at` (19.9) has no such call.

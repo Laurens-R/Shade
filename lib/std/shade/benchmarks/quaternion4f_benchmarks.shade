@@ -1,0 +1,214 @@
+import "$lib/std/benchmark.shade";
+import "../quaternion4f.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module math {
+        // Each result is stored completely, so that no part of a calculation is left out. Reading and storing are part of the time: the rows that only copy show how much that is.
+        module quaternion4f_benchmarks {
+            // Everything fits in the fastest cache.
+            private const u64 count = 256;
+
+            // A different number from 0 to 1 for each seed.
+            private func create_number(const u64 seed) -> f32 {
+                const u64 bits = (seed + 1) * 0x9E3779B97F4A7C15;
+
+                return f32(bits >> 40) / 16777216.0;
+            }
+
+            private func create_numbers() -> owned f32[] {
+                owned f32[] numbers := f32[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    numbers[index] = create_number(index);
+                }
+
+                return numbers;
+            }
+
+            // Each number is from -10 to 10. Another `start` gives other vectors.
+            private func create_vectors(const u64 start) -> owned vec4f[] {
+                owned vec4f[] vectors := vec4f[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    const u64 seed = start + index * 4;
+                    vectors[index] = {
+                        x = create_number(seed) * 20.0 - 10.0,
+                        y = create_number(seed + 1) * 20.0 - 10.0,
+                        z = create_number(seed + 2) * 20.0 - 10.0,
+                        w = create_number(seed + 3) * 20.0 - 10.0
+                    };
+                }
+
+                return vectors;
+            }
+
+            private func create_rotations(const u64 start) -> owned quaternion4f[] {
+                owned vec4f[] axes <- create_vectors(start);
+                owned quaternion4f[] rotations := quaternion4f[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    // up to 3, which is almost half a turn
+                    rotations[index] = quaternion4f_rotation(axes[index], create_number(start + index) * 3.0);
+                }
+
+                return rotations;
+            }
+
+            func measure_calculating() {
+                owned vec4f[] vectors <- create_vectors(0);
+                owned quaternion4f[] rotations <- create_rotations(0);
+                owned quaternion4f[] other_rotations <- create_rotations(5000);
+                owned quaternion4f[] rotation_results := quaternion4f[count];
+                owned vec4f[] vector_results := vec4f[count];
+                owned f32[] number_results := f32[count];
+                owned bool[] bool_results := bool[count];
+
+                benchmark::start_table("quaternion4f: calculating");
+
+                benchmark::run("only copying", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        rotation_results[index] = rotations[index];
+                    }
+                }, count);
+
+                benchmark::run("mul(a, b)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        rotation_results[index] = mul(rotations[index], other_rotations[index]);
+                    }
+                }, count);
+
+                benchmark::run("q.rotate(v)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = rotations[index].rotate(vectors[index]);
+                    }
+                }, count);
+
+                benchmark::run("q.normalize()", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        rotation_results[index] = rotations[index].normalize();
+                    }
+                }, count);
+
+                benchmark::run("q.conjugate()", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        rotation_results[index] = rotations[index].conjugate();
+                    }
+                }, count);
+
+                benchmark::run("q.inverse()", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        rotation_results[index] = rotations[index].inverse();
+                    }
+                }, count);
+
+                benchmark::run("dot(a, b)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        number_results[index] = dot(rotations[index], other_rotations[index]);
+                    }
+                }, count);
+
+                benchmark::run("q.equals(other)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        bool_results[index] = rotations[index].equals(other_rotations[index]);
+                    }
+                }, count);
+            }
+
+            func measure_between() {
+                owned f32[] numbers <- create_numbers();
+                owned quaternion4f[] rotations <- create_rotations(0);
+                owned quaternion4f[] other_rotations <- create_rotations(5000);
+                owned quaternion4f[] rotation_results := quaternion4f[count];
+                owned f32[] number_results := f32[count];
+
+                benchmark::start_table("quaternion4f: between two rotations");
+
+                benchmark::run("lerp(a, b, t)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        rotation_results[index] = lerp(rotations[index], other_rotations[index], numbers[index]);
+                    }
+                }, count);
+
+                benchmark::run("slerp(a, b, t)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        rotation_results[index] = slerp(rotations[index], other_rotations[index], numbers[index]);
+                    }
+                }, count);
+
+                benchmark::run("angle_between(a, b)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        number_results[index] = angle_between(rotations[index], other_rotations[index]);
+                    }
+                }, count);
+            }
+
+            func measure_making() {
+                owned vec4f[] vectors <- create_vectors(0);
+                owned vec4f[] others <- create_vectors(5000);
+                owned f32[] numbers <- create_numbers();
+                owned quaternion4f[] rotations <- create_rotations(0);
+                owned matrix4f[] rotation_matrices := matrix4f[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    rotation_matrices[index] = rotations[index].to_matrix();
+                }
+
+                owned quaternion4f[] rotation_results := quaternion4f[count];
+                owned matrix4f[] matrix_results := matrix4f[count];
+                owned vec4f[] vector_results := vec4f[count];
+                owned f32[] number_results := f32[count];
+
+                benchmark::start_table("quaternion4f: making and converting");
+
+                benchmark::run("quaternion4f_rotation_x(angle)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        rotation_results[index] = quaternion4f_rotation_x(numbers[index]);
+                    }
+                }, count);
+
+                benchmark::run("quaternion4f_rotation(axis, angle)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        rotation_results[index] = quaternion4f_rotation(vectors[index], numbers[index]);
+                    }
+                }, count);
+
+                benchmark::run("quaternion4f_between(from, to)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        rotation_results[index] = quaternion4f_between(vectors[index], others[index]);
+                    }
+                }, count);
+
+                benchmark::run("quaternion4f_from_matrix(m)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        rotation_results[index] = quaternion4f_from_matrix(rotation_matrices[index]);
+                    }
+                }, count);
+
+                benchmark::run("q.to_matrix()", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        matrix_results[index] = rotations[index].to_matrix();
+                    }
+                }, count);
+
+                benchmark::run("q.axis()", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = rotations[index].axis();
+                    }
+                }, count);
+
+                benchmark::run("q.angle()", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        number_results[index] = rotations[index].angle();
+                    }
+                }, count);
+            }
+        }
+    }
+}
+
+func main() {
+    std::math::quaternion4f_benchmarks::measure_calculating();
+    std::math::quaternion4f_benchmarks::measure_between();
+    std::math::quaternion4f_benchmarks::measure_making();
+}

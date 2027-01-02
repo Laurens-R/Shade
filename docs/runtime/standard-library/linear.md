@@ -14,6 +14,7 @@ struct vec2f {
 - Structs have no operators, so calculating and comparing are methods and functions. None of them changes a vector: each returns a new value. The methods therefore also work on a `const` vector.
 - It is a method if it is about one vector, as in `velocity.limit_length(5.0)`. It is a function in the module if the vectors are equal partners, as in `distance(a, b)`, if it makes a vector, or if it has the same name as a [function for numbers](math.md).
 - A vector can be written as a list: `add(position, { x = 1.0, y = 0.0 })`.
+- Every vector is a `const ref` parameter. Copying it would take longer than most of the calculations.
 - Angles are in radians. They go from the x-axis to the y-axis, which is counterclockwise if y points up, and clockwise if it points down, as on a screen.
 
 In the tables, `v` is the vector that a method is called on.
@@ -150,3 +151,7 @@ The functions `min(a, b)`, `max(a, b)`, `clamp(v, lower, upper)`, `abs(v)`, `flo
 ## Tests
 
 `tests/standard_library` tests each function and method, with a `const` vector, (0, 0), very large and very small vectors, all four quarters of the circle, and both ends of `lerp` and `move_towards`.
+
+## Benchmarks
+
+`vec2f_benchmarks.shade` and `vec4f_benchmarks.shade` in [`lib/std/shade/benchmarks`](benchmark.md#benchmarks-of-the-standard-library) measure the functions and methods over 256 vectors. Functions that do the same work as another one are left out, such as `sub` and `ceil`. The rows that only copy show how much of a time is reading and storing.

@@ -1,0 +1,199 @@
+import "$lib/std/benchmark.shade";
+import "../matrix4f.shade";
+
+// Run it without `--debug`. Everything starts in `main`, which a run of the tests in this folder does not call.
+module std {
+    module math {
+        // Each result is stored completely, so that no part of a calculation is left out. Reading and storing are part of the time: the rows that only copy show how much that is.
+        module matrix4f_benchmarks {
+            // Everything fits in the fastest cache.
+            private const u64 count = 256;
+
+            // A different number from 0 to 1 for each seed.
+            private func create_number(const u64 seed) -> f32 {
+                const u64 bits = (seed + 1) * 0x9E3779B97F4A7C15;
+
+                return f32(bits >> 40) / 16777216.0;
+            }
+
+            private func create_numbers() -> owned f32[] {
+                owned f32[] numbers := f32[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    numbers[index] = create_number(index);
+                }
+
+                return numbers;
+            }
+
+            // Each number is from -10 to 10. Another `start` gives other vectors.
+            private func create_vectors(const u64 start) -> owned vec4f[] {
+                owned vec4f[] vectors := vec4f[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    const u64 seed = start + index * 4;
+                    vectors[index] = {
+                        x = create_number(seed) * 20.0 - 10.0,
+                        y = create_number(seed + 1) * 20.0 - 10.0,
+                        z = create_number(seed + 2) * 20.0 - 10.0,
+                        w = create_number(seed + 3) * 20.0 - 10.0
+                    };
+                }
+
+                return vectors;
+            }
+
+            // Without a special form, so that every number counts.
+            private func create_matrices(const u64 start) -> owned matrix4f[] {
+                owned vec4f[] columns <- create_vectors(start);
+                owned matrix4f[] matrices := matrix4f[count];
+
+                for (u64 index = 0; index < count; ++index) {
+                    matrices[index] = {
+                        column_0 = columns[index],
+                        column_1 = columns[(index + 1) % count],
+                        column_2 = columns[(index + 2) % count],
+                        column_3 = columns[(index + 3) % count]
+                    };
+                }
+
+                return matrices;
+            }
+
+            func measure_calculating() {
+                owned matrix4f[] matrices <- create_matrices(0);
+                owned matrix4f[] other_matrices <- create_matrices(700);
+                owned matrix4f[] matrix_results := matrix4f[count];
+                owned f32[] number_results := f32[count];
+                owned bool[] bool_results := bool[count];
+
+                benchmark::start_table("matrix4f: calculating");
+
+                benchmark::run("only copying a matrix", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        matrix_results[index] = matrices[index];
+                    }
+                }, count);
+
+                benchmark::run("mul(a, b)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        matrix_results[index] = mul(matrices[index], other_matrices[index]);
+                    }
+                }, count);
+
+                benchmark::run("m.transpose()", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        matrix_results[index] = matrices[index].transpose();
+                    }
+                }, count);
+
+                benchmark::run("m.determinant()", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        number_results[index] = matrices[index].determinant();
+                    }
+                }, count);
+
+                benchmark::run("m.inverse()", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        matrix_results[index] = matrices[index].inverse();
+                    }
+                }, count);
+
+                benchmark::run("m.equals(other)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        bool_results[index] = matrices[index].equals(other_matrices[index]);
+                    }
+                }, count);
+            }
+
+            func measure_vectors() {
+                owned vec4f[] vectors <- create_vectors(0);
+                owned matrix4f[] matrices <- create_matrices(0);
+                owned vec4f[] vector_results := vec4f[count];
+
+                benchmark::start_table("matrix4f: with a vector");
+
+                benchmark::run("only copying a vector", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = vectors[index];
+                    }
+                }, count);
+
+                benchmark::run("mul(m, v)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = mul(matrices[index], vectors[index]);
+                    }
+                }, count);
+
+                benchmark::run("m.transform_point(point)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = matrices[index].transform_point(vectors[index]);
+                    }
+                }, count);
+
+                benchmark::run("m.transform_direction(direction)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        vector_results[index] = matrices[index].transform_direction(vectors[index]);
+                    }
+                }, count);
+            }
+
+            func measure_making() {
+                owned vec4f[] vectors <- create_vectors(0);
+                owned vec4f[] others <- create_vectors(5000);
+                owned f32[] numbers <- create_numbers();
+                owned matrix4f[] matrix_results := matrix4f[count];
+
+                benchmark::start_table("matrix4f: making");
+
+                benchmark::run("matrix4f_translation(x, y, z)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        matrix_results[index] = matrix4f_translation(numbers[index], numbers[index], numbers[index]);
+                    }
+                }, count);
+
+                benchmark::run("matrix4f_scaling(x, y, z)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        matrix_results[index] = matrix4f_scaling(numbers[index], numbers[index], numbers[index]);
+                    }
+                }, count);
+
+                benchmark::run("matrix4f_rotation_x(angle)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        matrix_results[index] = matrix4f_rotation_x(numbers[index]);
+                    }
+                }, count);
+
+                benchmark::run("matrix4f_rotation(axis, angle)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        matrix_results[index] = matrix4f_rotation(vectors[index], numbers[index]);
+                    }
+                }, count);
+
+                benchmark::run("matrix4f_look_at(eye, target, up)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        matrix_results[index] = matrix4f_look_at(vectors[index], others[index], { 0.0, 1.0, 0.0, 0.0 });
+                    }
+                }, count);
+
+                benchmark::run("matrix4f_perspective(...)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        matrix_results[index] = matrix4f_perspective(numbers[index] + 0.5, 1.5, 0.1, 100.0);
+                    }
+                }, count);
+
+                benchmark::run("matrix4f_orthographic(...)", () {
+                    for (u64 index = 0; index < count; ++index) {
+                        matrix_results[index] = matrix4f_orthographic(-numbers[index], numbers[index] + 1.0, -1.0, 1.0, 0.1, 100.0);
+                    }
+                }, count);
+            }
+        }
+    }
+}
+
+func main() {
+    std::math::matrix4f_benchmarks::measure_calculating();
+    std::math::matrix4f_benchmarks::measure_vectors();
+    std::math::matrix4f_benchmarks::measure_making();
+}

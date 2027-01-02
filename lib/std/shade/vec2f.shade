@@ -3,6 +3,7 @@ import "$lib/std/math.shade";
 module std {
     module math {
         // No method changes the vector itself.
+        // Vectors are passed by reference, because copying a struct to a parameter takes longer than most of these calculations.
         struct vec2f {
             f32 x;
             f32 y;
@@ -99,7 +100,7 @@ module std {
             }
 
             @macro
-            func rotate_around(const vec2f center, const f32 angle) -> vec2f {
+            func rotate_around(const ref vec2f center, const f32 angle) -> vec2f {
                 return add(center, sub(this, center).rotate(angle));
             }
 
@@ -109,7 +110,7 @@ module std {
 
             // Moves at most this distance, and never past `target`.
             @macro
-            func move_towards(const vec2f target, const f32 distance) -> vec2f {
+            func move_towards(const ref vec2f target, const f32 distance) -> vec2f {
                 const vec2f path = sub(target, this);
 
                 if (path.length_64() <= f64(distance)) {
@@ -121,7 +122,7 @@ module std {
 
             // The part in the direction of `onto`. (0, 0) if `onto` is (0, 0).
             @macro
-            func project(const vec2f onto) -> vec2f {
+            func project(const ref vec2f onto) -> vec2f {
                 const vec2f direction = onto.normalize();
 
                 return mul(direction, dot(this, direction));
@@ -129,13 +130,13 @@ module std {
 
             // The rest after `project`, at a right angle to `onto`.
             @macro
-            func reject(const vec2f onto) -> vec2f {
+            func reject(const ref vec2f onto) -> vec2f {
                 return sub(this, project(onto));
             }
 
             // The vector after it bounces off a wall. `normal` is at a right angle to the wall, and must have length 1.
             @macro
-            func reflect(const vec2f normal) -> vec2f {
+            func reflect(const ref vec2f normal) -> vec2f {
                 return sub(this, mul(normal, 2.0 * dot(this, normal)));
             }
 
@@ -144,13 +145,13 @@ module std {
             */
 
             @macro
-            func equals(const vec2f other) -> bool {
+            func equals(const ref vec2f other) -> bool {
                 return x == other.x && y == other.y;
             }
 
             // Whether the distance is at most this much. Better after a calculation, because that can round.
             @macro
-            func is_near(const vec2f other, const f32 distance) -> bool {
+            func is_near(const ref vec2f other, const f32 distance) -> bool {
                 return sub(other, this).length_64() <= f64(distance);
             }
         }
@@ -178,7 +179,7 @@ module std {
         }
 
         @macro
-        func add(const vec2f a, const vec2f b) -> vec2f {
+        func add(const ref vec2f a, const ref vec2f b) -> vec2f {
             return {
                 x = a.x + b.x,
                 y = a.y + b.y
@@ -186,7 +187,7 @@ module std {
         }
 
         @macro
-        func sub(const vec2f a, const vec2f b) -> vec2f {
+        func sub(const ref vec2f a, const ref vec2f b) -> vec2f {
             return {
                 x = a.x - b.x,
                 y = a.y - b.y
@@ -194,7 +195,7 @@ module std {
         }
 
         @macro
-        func mul(const vec2f a, const vec2f b) -> vec2f {
+        func mul(const ref vec2f a, const ref vec2f b) -> vec2f {
             return {
                 x = a.x * b.x,
                 y = a.y * b.y
@@ -202,7 +203,7 @@ module std {
         }
 
         @macro
-        func div(const vec2f a, const vec2f b) -> vec2f {
+        func div(const ref vec2f a, const ref vec2f b) -> vec2f {
             return {
                 x = a.x / b.x,
                 y = a.y / b.y
@@ -210,7 +211,7 @@ module std {
         }
 
         @macro
-        func mul(const vec2f v, const f32 factor) -> vec2f {
+        func mul(const ref vec2f v, const f32 factor) -> vec2f {
             return {
                 x = v.x * factor,
                 y = v.y * factor
@@ -218,7 +219,7 @@ module std {
         }
 
         @macro
-        func div(const vec2f v, const f32 divisor) -> vec2f {
+        func div(const ref vec2f v, const f32 divisor) -> vec2f {
             return {
                 x = v.x / divisor,
                 y = v.y / divisor
@@ -227,35 +228,35 @@ module std {
 
         // 0 if the vectors are at a right angle.
         @macro
-        func dot(const vec2f a, const vec2f b) -> f32 {
+        func dot(const ref vec2f a, const ref vec2f b) -> f32 {
             return a.x * b.x + a.y * b.y;
         }
 
         // Positive if the angle from `a` to `b` is.
         @macro
-        func cross(const vec2f a, const vec2f b) -> f32 {
+        func cross(const ref vec2f a, const ref vec2f b) -> f32 {
             return a.x * b.y - a.y * b.x;
         }
 
         @macro
-        func distance(const vec2f a, const vec2f b) -> f32 {
+        func distance(const ref vec2f a, const ref vec2f b) -> f32 {
             return sub(b, a).length();
         }
 
         @macro
-        func distance_squared(const vec2f a, const vec2f b) -> f32 {
+        func distance_squared(const ref vec2f a, const ref vec2f b) -> f32 {
             return sub(b, a).length_squared();
         }
 
         // The angle in radians to turn from `a` to `b`, from -pi to pi.
         @macro
-        func angle_between(const vec2f a, const vec2f b) -> f32 {
+        func angle_between(const ref vec2f a, const ref vec2f b) -> f32 {
             return f32(atan2(f64(a.x) * f64(b.y) - f64(a.y) * f64(b.x), f64(a.x) * f64(b.x) + f64(a.y) * f64(b.y)));
         }
 
         // The point between `a` and `b`: exactly `a` for 0 and `b` for 1. Other values go further on the same line.
         @macro
-        func lerp(const vec2f a, const vec2f b, const f32 t) -> vec2f {
+        func lerp(const ref vec2f a, const ref vec2f b, const f32 t) -> vec2f {
             return {
                 x = a.x * (1.0 - t) + b.x * t,
                 y = a.y * (1.0 - t) + b.y * t
@@ -267,7 +268,7 @@ module std {
         */
 
         @macro
-        func min(const vec2f a, const vec2f b) -> vec2f {
+        func min(const ref vec2f a, const ref vec2f b) -> vec2f {
             return {
                 x = min(a.x, b.x),
                 y = min(a.y, b.y)
@@ -275,7 +276,7 @@ module std {
         }
 
         @macro
-        func max(const vec2f a, const vec2f b) -> vec2f {
+        func max(const ref vec2f a, const ref vec2f b) -> vec2f {
             return {
                 x = max(a.x, b.x),
                 y = max(a.y, b.y)
@@ -283,7 +284,7 @@ module std {
         }
 
         @macro
-        func clamp(const vec2f v, const vec2f lower, const vec2f upper) -> vec2f {
+        func clamp(const ref vec2f v, const ref vec2f lower, const ref vec2f upper) -> vec2f {
             return {
                 x = clamp(v.x, lower.x, upper.x),
                 y = clamp(v.y, lower.y, upper.y)
@@ -291,7 +292,7 @@ module std {
         }
 
         @macro
-        func abs(const vec2f v) -> vec2f {
+        func abs(const ref vec2f v) -> vec2f {
             return {
                 x = abs(v.x),
                 y = abs(v.y)
@@ -299,7 +300,7 @@ module std {
         }
 
         @macro
-        func floor(const vec2f v) -> vec2f {
+        func floor(const ref vec2f v) -> vec2f {
             return {
                 x = floor(v.x),
                 y = floor(v.y)
@@ -307,7 +308,7 @@ module std {
         }
 
         @macro
-        func ceil(const vec2f v) -> vec2f {
+        func ceil(const ref vec2f v) -> vec2f {
             return {
                 x = ceil(v.x),
                 y = ceil(v.y)
@@ -315,7 +316,7 @@ module std {
         }
 
         @macro
-        func trunc(const vec2f v) -> vec2f {
+        func trunc(const ref vec2f v) -> vec2f {
             return {
                 x = trunc(v.x),
                 y = trunc(v.y)
@@ -323,7 +324,7 @@ module std {
         }
 
         @macro
-        func round(const vec2f v) -> vec2f {
+        func round(const ref vec2f v) -> vec2f {
             return {
                 x = round(v.x),
                 y = round(v.y)
