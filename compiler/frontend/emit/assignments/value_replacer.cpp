@@ -9,10 +9,10 @@
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/runtime_error_kind.hpp>
 #include <shared/bytecode/runtime_function.hpp>
+#include <shared/spelling.hpp>
 
 #include "../../ast/ast_node.hpp"
 #include "../../ast/variable_identity.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../lexer/language_token.hpp"
 #include "../../meta/source_position.hpp"
 #include "../../meta/type_expression.hpp"

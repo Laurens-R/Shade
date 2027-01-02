@@ -8,8 +8,9 @@
 #include <array>
 #include <vector>
 
+#include <shared/spelling.hpp>
+
 #include "../../../compile_context.hpp"
-#include "../../../lang/spelling.hpp"
 #include "../../../lexer/language_token.hpp"
 #include "../../../meta/attribute_instance.hpp"
 #include "../../../meta/attribute_kind.hpp"

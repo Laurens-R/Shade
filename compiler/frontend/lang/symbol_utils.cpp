@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <system_error>
 
-#include "spelling.hpp"
+#include <shared/spelling.hpp>
 
 namespace shade {
     /// All keywords and the names of the native types, which cannot be used as an identifier.

@@ -5,10 +5,10 @@
 #include "increment_emitter.hpp"
 
 #include <shared/bytecode/bytecode_type.hpp>
+#include <shared/spelling.hpp>
 
 #include "../../ast/ast_node.hpp"
 #include "../../lang/ops_and_actions.hpp"
-#include "../../lang/spelling.hpp"
 #include "../function_context.hpp"
 #include "../type_translator.hpp"
 #include "arithmetic_emitter.hpp"

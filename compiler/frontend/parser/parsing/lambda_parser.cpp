@@ -8,8 +8,9 @@
 #include <memory>
 #include <string_view>
 
+#include <shared/spelling.hpp>
+
 #include "../../ast/variable_identity.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../meta/definition_builder.hpp"
 #include "../../meta/generated_origin.hpp"
 #include "../../meta/module_definition.hpp"
@@ -129,7 +130,7 @@ namespace shade {
         }
 
         if (type.are_fields_known) {
-            log_error(token, "`this` is not in the capture list. Add `ref this`.", context);
+            log_error(token, cstring(std::format("`{}` is not in the capture list. Add `{} {}`.", spelling::structs::keyword_this, spelling::types::keyword_reference, spelling::structs::keyword_this)), context);
             return nullptr;
         }
 
@@ -139,12 +140,12 @@ namespace shade {
     }
 
     bool lambda_parser::parse_capture(const std::vector<language_token> &tokens, const token_part &part, function_definition &lambda, const code_host &surroundings, compile_context &context) {
-        constexpr std::string_view expected_name_message = "Expected the name of a variable, with or without `ref`.";
+        const auto get_expected_name_message = [] { return cstring(std::format("Expected the name of a variable, with or without `{}`.", spelling::types::keyword_reference)); };
 
         const auto &first_token = tokens[part.from_token_index];
 
         if (part.is_empty()) {
-            return log_error(first_token, expected_name_message, context);
+            return log_error(first_token, get_expected_name_message(), context);
         }
 
         if (first_token.has_spelling(spelling::variables::move_assignment)) {
@@ -157,11 +158,11 @@ namespace shade {
         const bool is_this = is_single_token && tokens[name_index].has_spelling(spelling::structs::keyword_this);
 
         if (is_this && !is_reference) {
-            return log_error(first_token, "`this` can only be captured by reference. Write `ref this`.", context);
+            return log_error(first_token, cstring(std::format("`{}` can only be captured by reference. Write `{} {}`.", spelling::structs::keyword_this, spelling::types::keyword_reference, spelling::structs::keyword_this)), context);
         }
 
         if (!is_single_token || (!is_this && !token_utils::is_identifier(tokens[name_index]))) {
-            return log_error(first_token, expected_name_message, context);
+            return log_error(first_token, get_expected_name_message(), context);
         }
 
         const auto &name_token = tokens[name_index];
@@ -290,7 +291,7 @@ namespace shade {
         const bool has_empty_list = ranges.contains_key(range_keys::lambda_empty_capture_list);
 
         if (!ranges.matched || !body_range || (list_range && has_empty_list)) {
-            log_error(first_token, "Expected a lambda. Check for a missing `)` or body.", context);
+            log_error(first_token, cstring(std::format("Expected a lambda. Check for a missing `{}` or body.", spelling::groups::end_group)), context);
             return std::nullopt;
         }
 

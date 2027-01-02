@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <format>
 
+#include <shared/spelling.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../../../meta/attribute_instance.hpp"
@@ -32,12 +33,12 @@ namespace shade {
         const auto &name_position = get_name_position(context.tokens, context.declaration.ranges);
 
         if (function.is_main()) {
-            context.context.log_error(name_position, "The function `main` in the global module cannot be an external function.");
+            context.context.log_error(name_position, cstring(std::format("The function `{}` in the global module cannot be an external function.", spelling::functions::main_function)));
             return false;
         }
 
         if (!function.is_external) {
-            context.context.log_error(name_position, cstring(std::format("A function with `@{}` cannot have a body.", context.get_attribute().name.to_c_string())));
+            context.context.log_error(name_position, cstring(std::format("A function with `{}{}` cannot have a body.", spelling::attributes::attr_indicator, context.get_attribute().name.to_c_string())));
             return false;
         }
 
@@ -46,7 +47,7 @@ namespace shade {
 
     void external_declaration::check_missing_body(const std::vector<language_token> &tokens, const parsed_ranges &ranges, const function_definition &function, compile_context &context) {
         if (function.is_external && find_external_attribute(function) == nullptr) {
-            context.log_error(get_name_position(tokens, ranges), "This function needs a body. Only a function with `@external_host` or `@external_c` has none.");
+            context.log_error(get_name_position(tokens, ranges), cstring(std::format("This function needs a body. Only a function with `{}{}` or `{}{}` has none.", spelling::attributes::attr_indicator, spelling::attributes::external_host, spelling::attributes::attr_indicator, spelling::attributes::external_c)));
         }
     }
 

@@ -7,6 +7,7 @@
 #include <format>
 #include <string_view>
 
+#include <shared/spelling.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../../ast/ast_node.hpp"
@@ -17,13 +18,13 @@
 #include "../analysis_context.hpp"
 
 namespace shade {
-    static constexpr std::string_view second_value_message = "`{}` is `const` and may already have a value here. A constructor can only give it a value once.";
+    static constexpr std::string_view second_value_message = "`{}` is `{}` and may already have a value here. A constructor can only give it a value once.";
 
     constant_field_check::constant_field_check(analysis_context &context) : p_context(context) {
     }
 
     void constant_field_check::report(const ast_node &node) const {
-        p_context.add_error(node, cstring(std::format(second_value_message, node.value.to_c_string())));
+        p_context.add_error(node, cstring(std::format(second_value_message, node.value.to_c_string(), spelling::types::keyword_constant)));
     }
 
     void constant_field_check::on_function_start(const function_definition &function) {

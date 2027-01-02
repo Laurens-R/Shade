@@ -8,8 +8,9 @@
 #include <string_view>
 #include <utility>
 
+#include <shared/spelling.hpp>
+
 #include "../../ast/variable_identity.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../meta/definition_builder.hpp"
 #include "../../meta/generated_origin.hpp"
 #include "../../meta/module_definition.hpp"

@@ -13,6 +13,8 @@
 #include <tuple>
 #include <vector>
 
+#include <shared/spelling.hpp>
+
 #include "../ast/ast_node.hpp"
 #include "../ast/loop_condition.hpp"
 #include "../ast/variable_identity.hpp"
@@ -20,7 +22,6 @@
 #include "../lang/default_value_kind.hpp"
 #include "../lang/loop_part.hpp"
 #include "../lang/ops_and_actions.hpp"
-#include "../lang/spelling.hpp"
 #include "../meta/function_definition.hpp"
 #include "../meta/function_kind.hpp"
 #include "../meta/module_definition.hpp"

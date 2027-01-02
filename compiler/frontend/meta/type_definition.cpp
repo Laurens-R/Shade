@@ -9,10 +9,11 @@
 
 #include <vendor/xxhash/xxhash.hpp>
 
+#include <shared/spelling.hpp>
+
 #include "../../../shared/utils/dense_enum_map.hpp"
 #include "../compiler_exception.hpp"
 #include "../lang/path_utils.hpp"
-#include "../lang/spelling.hpp"
 
 #include "attribute_kind.hpp"
 #include "function_kind.hpp"

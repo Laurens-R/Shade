@@ -9,6 +9,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include <shared/spelling.hpp>
+
 #include "type_name.hpp"
 
 namespace shade {
@@ -84,7 +86,7 @@ namespace shade {
             if (same_count > 0) {
                 //the other differences have been reported for the first one
                 if (same_count == 1) {
-                    errors.push_back({.kind = load_error_kind::function_is_ambiguous, .text = std::format("The program has more than one function `{}` with `@external_host`. They only differ in a `const` that C++ does not have.", declaration.get_text()), .path = declaration.path});
+                    errors.push_back({.kind = load_error_kind::function_is_ambiguous, .text = std::format("The program has more than one function `{}` with `{}{}`. They only differ in a `{}` that C++ does not have.", declaration.get_text(), spelling::attributes::attr_indicator, spelling::attributes::external_host, spelling::types::keyword_constant), .path = declaration.path});
                 }
 
                 continue;
@@ -110,7 +112,7 @@ namespace shade {
             });
 
             if (!is_used && !function.is_optional && function.is_complete) {
-                errors.push_back({.kind = load_error_kind::function_is_unknown, .text = std::format("The program does not declare `{}` with `@external_host`.", function.declaration.get_text()), .path = function.declaration.path});
+                errors.push_back({.kind = load_error_kind::function_is_unknown, .text = std::format("The program does not declare `{}` with `{}{}`.", function.declaration.get_text(), spelling::attributes::attr_indicator, spelling::attributes::external_host), .path = function.declaration.path});
             }
         }
 

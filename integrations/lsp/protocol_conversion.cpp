@@ -8,6 +8,7 @@
 #include <utility>
 
 #include <compiler/frontend/source/source_finder.hpp>
+#include <shared/spelling.hpp>
 
 namespace shade {
     namespace {
@@ -207,8 +208,8 @@ namespace shade {
             {"documentSymbolProvider", true},
             {"definitionProvider", true},
             {"hoverProvider", true},
-            {"completionProvider", nlohmann::json::object({{"triggerCharacters", nlohmann::json::array({".", ":"})}})},
-            {"signatureHelpProvider", nlohmann::json::object({{"triggerCharacters", nlohmann::json::array({"(", ","})}})}
+            {"completionProvider", nlohmann::json::object({{"triggerCharacters", nlohmann::json::array({spelling::structs::member_access, spelling::modules::module_separator.substr(0, 1)})}})},
+            {"signatureHelpProvider", nlohmann::json::object({{"triggerCharacters", nlohmann::json::array({spelling::functions::begin_arguments, spelling::functions::func_argument_separator})}})}
         };
 
         return {

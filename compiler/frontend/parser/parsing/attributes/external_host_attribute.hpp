@@ -7,7 +7,8 @@
 
 #include <array>
 
-#include "../../../lang/spelling.hpp"
+#include <shared/spelling.hpp>
+
 #include "../../../meta/attribute_kind.hpp"
 
 #include "attribute_context.hpp"

@@ -7,6 +7,8 @@
 #include <format>
 #include <utility>
 
+#include <shared/spelling.hpp>
+
 #include "../compile_context.hpp"
 #include "../compile_options.hpp"
 #include "source_table.hpp"
@@ -36,12 +38,12 @@ namespace shade {
         const auto text = importing_file.tokens.read_text();
 
         if (!text) {
-            log_missing_file(position, "Expected the path of a file between quotes after `import`.");
+            log_missing_file(position, std::format("Expected the path of a file between quotes after `{}`.", spelling::modules::keyword_import));
             return;
         }
 
         if (!importing_file.tokens.read_end_of_statement()) {
-            p_context.log_error(text->position, "Expected a `;` after the path of the file.");
+            p_context.log_error(text->position, cstring(std::format("Expected a `{}` after the path of the file.", spelling::actions::end_of_statement)));
         }
 
         const auto path = p_finder.find(text->value, importing_file.folder);

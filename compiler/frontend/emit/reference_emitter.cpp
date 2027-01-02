@@ -9,11 +9,12 @@
 #include <vector>
 
 #include <shared/bytecode/bytecode_type.hpp>
+#include <shared/spelling.hpp>
 
 #include "../ast/ast_node.hpp"
 #include "../compiler_exception.hpp"
-#include "../meta/type_definition.hpp"
 #include "../meta/type_checker.hpp"
+#include "../meta/type_definition.hpp"
 #include "../meta/type_expression.hpp"
 #include "array_reference_emitter.hpp"
 #include "calls/function_call_emitter.hpp"
@@ -81,7 +82,7 @@ namespace shade {
         const size_t value_level = type_translator::get_address_level(type);
 
         if (value_level > level || value_level + 1 < level) {
-            throw compiler_exception("reference_emitter: the reference has another number of `ptr`.");
+            throw compiler_exception(std::format("reference_emitter: the reference has another number of `{}`.", spelling::types::keyword_pointer));
         }
 
         if (node.type == ast_node_types::this_reference) {
@@ -122,7 +123,7 @@ namespace shade {
         }
 
         if (type.type == nullptr || !type.type->is_integer()) {
-            throw compiler_exception("reference_emitter: `ptr(...)` can only have an integer, a string or an array.");
+            throw compiler_exception(std::format("reference_emitter: `{}{}...{}` can only have an integer, a string or an array.", spelling::types::keyword_pointer, spelling::groups::begin_group, spelling::groups::end_group));
         }
 
         const auto number = p_context.expressions.emit_register(value);

@@ -5,10 +5,11 @@
 #include "range_scanner.hpp"
 
 #include <cstddef>
+#include <format>
 #include <string_view>
 #include <utility>
 
-#include "../../lang/spelling.hpp"
+#include <shared/spelling.hpp>
 
 #include "parse_methods.hpp"
 #include "range_keys.hpp"
@@ -27,7 +28,7 @@ namespace shade {
             if (!map_construct(tokens, current_token_index, to_token_index, results, context)) {
                 //the statement rule did not match either, so there is no `;` in the rest of this scope to continue after.
                 const auto &token = tokens[current_token_index];
-                context.log_error(token.position, "Expected a declaration or statement. Check for a missing ';' or bracket.");
+                context.log_error(token.position, cstring(std::format("Expected a declaration or statement. Check for a missing '{}' or bracket.", spelling::actions::end_of_statement)));
                 return;
             }
 

@@ -15,11 +15,11 @@
 #include <utility>
 
 #include <shared/limits.hpp>
+#include <shared/spelling.hpp>
 
 #include "../../ast/variable_identity.hpp"
 #include "../../lang/ops_and_actions.hpp"
 #include "../../lang/path_utils.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../lang/symbol_utils.hpp"
 #include "../../lexer/token_kind.hpp"
 #include "../../meta/array_part.hpp"
@@ -47,20 +47,32 @@
 namespace shade {
     namespace {
         constexpr std::string_view assignment_in_expression_message = "An assignment has no value, so it cannot be used inside an expression.";
-        constexpr std::string_view measured_value_count_message = "`sizeof` needs exactly one type or value between the parentheses.";
         constexpr size_t first_branch_index = 1;
         constexpr size_t second_branch_index = 2;
         /// Most expressions have no more nodes, so that their list does not have to grow.
         constexpr size_t usual_node_count = 3;
         constexpr std::string_view conversion_value_count_message = "A conversion needs exactly one value between the parentheses.";
-        constexpr std::string_view invalid_allocation_message = "`new` must be followed by a constructor call, an initializer list or the zero value of a struct.";
-        constexpr std::string_view invalid_list_field_message = "Expected the name of a field, followed by `=`, `:=` or `<-` and a value.";
         constexpr std::string_view missing_size_message = "A new array needs a size between its first brackets.";
         constexpr std::string_view method_without_call_message = "A method can only be called. Add parentheses with its arguments.";
         constexpr std::string_view no_function_message = "Only a function or method can have generic arguments. Put a comparison that looks like them between parentheses.";
         constexpr std::string_view private_member_message = "This member is private, so it can only be used in the methods of its struct.";
         constexpr std::string_view unknown_token_message = "Could not parse expression. Unknown token found.";
-        constexpr std::string_view unsupported_constant_message = "A conversion of a floating-point value or a `? :` cannot be used after the first size yet. Write the number itself, or use a constant.";
+
+        cstring get_measured_value_count_message() {
+            return cstring(std::format("`{}` needs exactly one type or value between the parentheses.", spelling::functions::keyword_sizeof));
+        }
+
+        cstring get_invalid_allocation_message() {
+            return cstring(std::format("`{}` must be followed by a constructor call, an initializer list or the zero value of a struct.", spelling::structs::keyword_new));
+        }
+
+        cstring get_invalid_list_field_message() {
+            return cstring(std::format("Expected the name of a field, followed by `{}`, `{}` or `{}` and a value.", spelling::variables::assignment, spelling::variables::reference_assignment, spelling::variables::move_assignment));
+        }
+
+        std::string get_unsupported_constant_message() {
+            return std::format("A conversion of a floating-point value or a `{} {}` cannot be used after the first size yet. Write the number itself, or use a constant.", spelling::conditional::inline_conditional_symbol, spelling::conditional::inline_if_else_symbol);
+        }
 
         /// What is wrong with an invalid type has already been logged.
         type_expression *get_known_type(type_expression &type) {
@@ -217,8 +229,8 @@ namespace shade {
             }
 
             if (!is_operand_expected) {
-                return log_error(node, std::format("{} and {} are two values with nothing joining them — an operator or a `,` separator is missing.",
-                                                   describe_operand(nodes[node_index - 1]).to_c_string(), describe_operand(node).to_c_string()));
+                return log_error(node, std::format("{} and {} are two values with nothing joining them — an operator or a `{}` separator is missing.",
+                                                   describe_operand(nodes[node_index - 1]).to_c_string(), describe_operand(node).to_c_string(), spelling::groups::group_separator_arguments));
             }
 
             is_operand_expected = node.is_unary_operation && is_operator(node);
@@ -333,7 +345,7 @@ namespace shade {
 
             while (!operator_stack.empty() && (operator_stack.back().precedence > precedence || (operator_stack.back().precedence == precedence && !is_right_associative(node)))) {
                 if (precedence == p_comparison_precedence && operator_stack.back().precedence == p_comparison_precedence) {
-                    context.log_error(node.token->position, "Comparisons cannot be chained. Use `&&` or parentheses.");
+                    context.log_error(node.token->position, cstring(std::format("Comparisons cannot be chained. Use `{}` or parentheses.", spelling::logic::logic_and)));
                     return create_error_node();
                 }
 
@@ -524,7 +536,7 @@ namespace shade {
         auto *const function = get_source_function(scope);
 
         if (function == nullptr || function->this_type.is_void()) {
-            context.log_error(token.position, "`this` can only be used in a method.");
+            context.log_error(token.position, cstring(std::format("`{}` can only be used in a method.", spelling::structs::keyword_this)));
             return std::nullopt;
         }
 
@@ -930,7 +942,7 @@ namespace shade {
         const bool is_before_number = assignment_index + 1 < tokens.size() && tokens[assignment_index + 1].kind == token_kind::number;
         const bool looks_like_comparison = token.has_spelling(spelling::variables::move_assignment) && is_before_number;
 
-        context.log_error(token.position, looks_like_comparison ? cstring(std::format("{} Write a space after the `<` to compare with a negative number.", message)) : cstring(message));
+        context.log_error(token.position, looks_like_comparison ? cstring(std::format("{} Write a space after the `{}` to compare with a negative number.", message, spelling::comparisons::comparison_less)) : cstring(message));
     }
 
     void expression_parser::set_variable(ast_node &node, const found_variable &variable, const language_token &token) {
@@ -1151,7 +1163,7 @@ namespace shade {
         const auto condition_begin = condition_nodes.empty() ? nodes.begin() : std::next(condition_nodes.begin());
 
         if (condition_begin == nodes.end()) {
-            context.log_error(token.position, "`?` has no value to its left.");
+            context.log_error(token.position, cstring(std::format("`{}` has no value to its left.", spelling::conditional::inline_conditional_symbol)));
             return false;
         }
 
@@ -1176,7 +1188,7 @@ namespace shade {
         }
 
         if (!separator) {
-            context.log_error(token.position, "Expected a `:` and a second value after this `?`.");
+            context.log_error(token.position, cstring(std::format("Expected a `{}` and a second value after this `{}`.", spelling::conditional::inline_if_else_symbol, spelling::conditional::inline_conditional_symbol)));
             return false;
         }
 
@@ -1222,13 +1234,13 @@ namespace shade {
         }
 
         if (split_call_arguments(tokens, value).size() != 1) {
-            context.log_error(node.token->position, measured_value_count_message);
+            context.log_error(node.token->position, get_measured_value_count_message());
             return false;
         }
 
         if (is_declaration) {
             const auto &value_token = tokens[value.from_token_index];
-            context.log_error(value_token.position, "Only a type can be used in this `sizeof`. The types of variables are not all known here, so an expression is not supported yet.");
+            context.log_error(value_token.position, cstring(std::format("Only a type can be used in this `{}`. The types of variables are not all known here, so an expression is not supported yet.", spelling::functions::keyword_sizeof)));
             return false;
         }
 
@@ -1260,14 +1272,14 @@ namespace shade {
         const auto value_range = value_result.get_captured_range(range_keys::statement_expression);
 
         if (!value_result.matched || !value_range) {
-            context.log_error(sizeof_token.position, "The value of this `sizeof` is never closed. Check for a missing `)`.");
+            context.log_error(sizeof_token.position, cstring(std::format("The value of this `{}` is never closed. Check for a missing `{}`.", spelling::functions::keyword_sizeof, spelling::groups::end_group)));
             return std::nullopt;
         }
 
         const token_part value_part = {value_range->from_token_index + 1, value_range->to_token_index};
 
         if (value_part.is_empty()) {
-            context.log_error(sizeof_token.position, measured_value_count_message);
+            context.log_error(sizeof_token.position, get_measured_value_count_message());
             return std::nullopt;
         }
 
@@ -1298,7 +1310,7 @@ namespace shade {
         const auto value_range = value_result.get_captured_range(range_keys::statement_expression);
 
         if (!value_result.matched || !value_range) {
-            return log_error(std::format("The value of this `{}` is never closed. Check for a missing `)`.", length_token.text.to_c_string()));
+            return log_error(std::format("The value of this `{}` is never closed. Check for a missing `{}`.", length_token.text.to_c_string(), spelling::groups::end_group));
         }
 
         const token_part value_part = {value_range->from_token_index + 1, value_range->to_token_index};
@@ -1339,7 +1351,7 @@ namespace shade {
         const auto value_range = value_result.get_captured_range(range_keys::statement_expression);
 
         if (!value_result.matched || !value_range) {
-            return log_error("The values of this `substring` are never closed. Check for a missing `)`.");
+            return log_error(std::format("The values of this `{}` are never closed. Check for a missing `{}`.", spelling::functions::keyword_substring, spelling::groups::end_group));
         }
 
         constexpr size_t value_count = 3;
@@ -1347,7 +1359,7 @@ namespace shade {
         const auto value_parts = values_part.is_empty() ? std::vector<token_part>{} : split_call_arguments(tokens, values_part);
 
         if (value_parts.size() != value_count) {
-            return log_error("`substring` needs three values between the parentheses: the string, the start and the number of characters.");
+            return log_error(std::format("`{}` needs three values between the parentheses: the string, the start and the number of characters.", spelling::functions::keyword_substring));
         }
 
         for (const auto &value_part : value_parts) {
@@ -1397,7 +1409,7 @@ namespace shade {
         const auto value_range = has_arguments ? parse_methods::get_instance().sub_expressions.try_capture(tokens, arguments_index, last_token_index).get_captured_range(range_keys::statement_expression) : std::nullopt;
 
         if (!value_range) {
-            return log_error(std::format("The values of this `{}` are missing or never closed. Check the `(` and `)`.", function.keyword));
+            return log_error(std::format("The values of this `{}` are missing or never closed. Check the `{}` and `{}`.", function.keyword, spelling::groups::begin_group, spelling::groups::end_group));
         }
 
         const token_part values_part = {value_range->from_token_index + 1, value_range->to_token_index};
@@ -1493,7 +1505,7 @@ namespace shade {
         const auto value_range = value_result.get_captured_range(range_keys::statement_expression);
 
         if (!value_result.matched || !value_range) {
-            return log_error("The value of this conversion is never closed. Check for a missing `)`.");
+            return log_error(std::format("The value of this conversion is never closed. Check for a missing `{}`.", spelling::groups::end_group));
         }
 
         const bool is_address = type.is_raw_address();
@@ -1678,7 +1690,7 @@ namespace shade {
         if (is_allocated && !type_checker::is_struct_value(*type)) {
             //the `new` comes directly before the type
             const auto &new_token = tokens[type_token_index - 1];
-            context.log_error(new_token.position, invalid_allocation_message);
+            context.log_error(new_token.position, get_invalid_allocation_message());
             return std::nullopt;
         }
 
@@ -1769,7 +1781,7 @@ namespace shade {
             const auto size_range = parse_methods::get_instance().array_parts.try_capture(tokens, token_index, last_token_index).get_captured_range(range_keys::type_expression_fixed_array_range);
 
             if (!size_range) {
-                return log_error(token_index, "Expected a size between `[` and `]`.");
+                return log_error(token_index, std::format("Expected a size between `{}` and `{}`.", spelling::types::array_index_begin, spelling::types::array_index_end));
             }
 
             const token_part size_part = {size_range->from_token_index + 1, size_range->to_token_index};
@@ -1783,7 +1795,7 @@ namespace shade {
 
             //the type would silently be wrong if the value were ignored
             if (place != array_size_place::first && is_unsupported_constant(size_node)) {
-                return log_error(size_part.from_token_index, unsupported_constant_message);
+                return log_error(size_part.from_token_index, get_unsupported_constant_message());
             }
 
             if (const auto result = type_checker::check_array_size(size_node, place); !result && result.error().reason != type_error_reason::depends_on_generic) {
@@ -1863,7 +1875,7 @@ namespace shade {
     std::optional<size_t> expression_parser::parse_allocation(ast_node &node, const std::vector<language_token> &tokens, const size_t new_token_index, const size_t last_token_index, const name_scope &scope, compile_context &context) {
         const size_t value_index = new_token_index + 1;
         const auto log_error = [&tokens, new_token_index, &context] {
-            context.log_error(tokens[new_token_index].position, invalid_allocation_message);
+            context.log_error(tokens[new_token_index].position, get_invalid_allocation_message());
             return std::nullopt;
         };
 
@@ -1977,7 +1989,7 @@ namespace shade {
         const bool is_operator_valid = is_assignment_operation(operation) && get_assigned_operation(operation) == ops_and_actions::unknown;
 
         if (!is_operator_valid || !token_utils::is_identifier(name_token)) {
-            context.log_error(name_token.position, invalid_list_field_message);
+            context.log_error(name_token.position, get_invalid_list_field_message());
             return create_error_node();
         }
 
@@ -2549,7 +2561,7 @@ namespace shade {
         const size_t name_index = access_index + 1;
 
         if (name_index > last_token_index || !token_utils::is_identifier(tokens[name_index])) {
-            return log_error(access_index, "Expected the name of a field or method after `.`.");
+            return log_error(access_index, std::format("Expected the name of a field or method after `{}`.", spelling::structs::member_access));
         }
 
         const auto owner = type_checker::get_member_owner(value);
@@ -2644,7 +2656,7 @@ namespace shade {
         const auto index_range = bracket_result.get_captured_range(range_keys::type_expression_fixed_array_range);
 
         if (!index_range) {
-            context.log_error(first_token.position, "Expected an index between `[` and `]`.");
+            context.log_error(first_token.position, cstring(std::format("Expected an index between `{}` and `{}`.", spelling::types::array_index_begin, spelling::types::array_index_end)));
             return std::nullopt;
         }
 
@@ -2869,7 +2881,7 @@ namespace shade {
             }
 
             if (current_token.has_spelling(spelling::structs::member_access)) {
-                context.log_error(current_token.position, "`.` has no value to its left.");
+                context.log_error(current_token.position, cstring(std::format("`{}` has no value to its left.", spelling::structs::member_access)));
                 return false;
             }
 
@@ -2910,7 +2922,7 @@ namespace shade {
                 const auto group_range = group_result.get_captured_range(range_keys::statement_expression);
 
                 if (!group_result.matched || !group_range) {
-                    context.log_error(current_token.position, "Could not parse sub expression. Check for a missing `)`.");
+                    context.log_error(current_token.position, cstring(std::format("Could not parse sub expression. Check for a missing `{}`.", spelling::groups::end_group)));
                     return false;
                 }
 
@@ -3086,7 +3098,7 @@ namespace shade {
                 const auto *const source_function = get_source_function(scope);
 
                 if (first_function.is_method && (source_function == nullptr || source_function->related_type != first_function.related_type)) {
-                    context.log_error(current_token.position, "A method needs a value to work on. Call it with `.` after that value.");
+                    context.log_error(current_token.position, cstring(std::format("A method needs a value to work on. Call it with `{}` after that value.", spelling::structs::member_access)));
                     return false;
                 }
 
@@ -3243,7 +3255,7 @@ namespace shade {
 
         //a `const ref` would only refer to a copy
         if (is_text && is_reference && !type.is_array() && !type.is_function()) {
-            context.log_error(name_token.position, "The variable of a `foreach` over a string gets a copy of each character, so it cannot be a `ref` or `ptr`.");
+            context.log_error(name_token.position, cstring(std::format("The variable of a `{}` over a string gets a copy of each character, so it cannot be a `{}` or `{}`.", spelling::loops::keyword_foreach, spelling::types::keyword_reference, spelling::types::keyword_pointer)));
             return false;
         }
 
@@ -3256,9 +3268,9 @@ namespace shade {
 
         //the normal message tells which operator to use, but a `foreach` has none
         if (result.error().reason == type_error_reason::needs_move_operator) {
-            context.log_error(name_token.position, "The variable of a `foreach` cannot be an `owned ref`, because the array still owns its elements.");
+            context.log_error(name_token.position, cstring(std::format("The variable of a `{}` cannot be an `{} {}`, because the array still owns its elements.", spelling::loops::keyword_foreach, spelling::types::keyword_owning, spelling::types::keyword_reference)));
         } else if (result.error().reason == type_error_reason::array_needs_move_operator) {
-            context.log_error(name_token.position, "The variable of a `foreach` cannot be an `owned` array, because the array around it still owns its elements.");
+            context.log_error(name_token.position, cstring(std::format("The variable of a `{}` cannot be an `{}` array, because the array around it still owns its elements.", spelling::loops::keyword_foreach, spelling::types::keyword_owning)));
         } else {
             log_type_error(result.error(), name_token, context);
         }
@@ -3271,7 +3283,7 @@ namespace shade {
 
         if (!type) {
             const auto &token = tokens[declaration.from_token_index];
-            context.log_error(token.position, "Expected a type and a name before the `in`.");
+            context.log_error(token.position, cstring(std::format("Expected a type and a name before the `{}`.", spelling::loops::keyword_in)));
             return false;
         }
 
@@ -3280,7 +3292,7 @@ namespace shade {
         const bool is_followed_by_in = end_of_name >= declaration.end_token_index;
 
         if (!is_followed_by_in && token_utils::is_identifier(tokens[name_index])) {
-            context.log_error(tokens[end_of_name].position, "Only `in` can follow the name of the variable in a `foreach`.");
+            context.log_error(tokens[end_of_name].position, cstring(std::format("Only `{}` can follow the name of the variable in a `{}`.", spelling::loops::keyword_in, spelling::loops::keyword_foreach)));
         }
 
         //the variable still exists after an error, so that using it does not give more errors
@@ -3320,15 +3332,15 @@ namespace shade {
         const token_part value = {statement.from_token_index + 1, statement.end_token_index};
 
         if (scope.function == nullptr) {
-            return log_error("`return` can only be used in a function.");
+            return log_error(std::format("`{}` can only be used in a function.", spelling::actions::keyword_return));
         }
 
         if (value.is_empty() && scope.function->has_return_type) {
-            return log_error("This function has a return type, so `return` needs a value.");
+            return log_error(std::format("This function has a return type, so `{}` needs a value.", spelling::actions::keyword_return));
         }
 
         if (!value.is_empty() && !scope.function->has_return_type) {
-            return log_error("This function has no return type, so `return` cannot have a value.");
+            return log_error(std::format("This function has no return type, so `{}` cannot have a value.", spelling::actions::keyword_return));
         }
 
         return parse_keyword_statement(ast_node_types::return_statement, scope.function->return_type, tokens, statement, scope, context);
@@ -3435,7 +3447,7 @@ namespace shade {
             statement.from_token_index++;
 
             if (host_environment_type != host_type::module || !find_declared_name(tokens, statement)) {
-                context.log_error(first_token.position, "`private` can only be used for a declaration in a module or struct.");
+                context.log_error(first_token.position, cstring(std::format("`{}` can only be used for a declaration in a module or struct.", spelling::visibility::keyword_private)));
                 return create_error_node();
             }
         }
@@ -3494,7 +3506,7 @@ namespace shade {
         }
 
         if (is_type_inferred && !has_assignment) {
-            context.log_error(definition_node.token->position, "A variable that is declared with `var` needs an initial value, because its type follows from it.");
+            context.log_error(definition_node.token->position, cstring(std::format("A variable that is declared with `{}` needs an initial value, because its type follows from it.", spelling::variables::keyword_auto_type)));
             definition_node.node_state = ast_node_state::compiler_error;
             return definition_node;
         }

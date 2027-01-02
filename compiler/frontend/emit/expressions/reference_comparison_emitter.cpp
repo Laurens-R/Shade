@@ -8,9 +8,9 @@
 #include <cstddef>
 
 #include <shared/bytecode/bytecode_type.hpp>
+#include <shared/spelling.hpp>
 
 #include "../../ast/ast_node.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../meta/type_expression.hpp"
 #include "../emitted_function.hpp"
 #include "../function_context.hpp"

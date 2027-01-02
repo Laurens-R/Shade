@@ -9,11 +9,11 @@
 #include <type_traits>
 #include <variant>
 
-#include <compiler/frontend/lang/spelling.hpp>
 #include <compiler/frontend/meta/constant_evaluator.hpp>
 #include <compiler/frontend/meta/function_kind.hpp>
 #include <compiler/frontend/meta/type_definition.hpp>
 #include <compiler/frontend/meta/type_expression.hpp>
+#include <shared/spelling.hpp>
 #include <shared/utils/cstring.hpp>
 
 namespace shade {
@@ -31,14 +31,18 @@ namespace shade {
             std::string text;
 
             for (const auto &item : items) {
-                text += (text.empty() ? "" : ", ") + get_text(item);
+                if (!text.empty()) {
+                    text += std::format("{} ", spelling::groups::group_separator_arguments);
+                }
+
+                text += get_text(item);
             }
 
             return text;
         }
 
         std::string get_generics_text(const auto &names, const auto &get_name) {
-            return names.empty() ? "" : "<" + join(names, get_name) + ">";
+            return names.empty() ? "" : std::format("{}{}{}", spelling::generics::generic_begin, join(names, get_name), spelling::generics::generic_end);
         }
 
         std::string get_text(const module_definition &module) {

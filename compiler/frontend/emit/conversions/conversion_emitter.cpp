@@ -4,8 +4,11 @@
 
 #include "conversion_emitter.hpp"
 
+#include <format>
+
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/simd_shape.hpp>
+#include <shared/spelling.hpp>
 
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
@@ -78,7 +81,7 @@ namespace shade {
 
         if (type_translator::is_text(from.get_underlying_type())) {
             if (type_translator::get_value_type(to) != bytecode_type::boolean) {
-                throw compiler_exception("conversion_emitter: a `string` can only be converted to a `bool`.");
+                throw compiler_exception(std::format("conversion_emitter: a `{}` can only be converted to a `{}`.", spelling::types::keyword_string, spelling::types::boolean));
             }
 
             return p_context.builder.comparisons.not_equal(value, p_context.builder.constants.address(0));

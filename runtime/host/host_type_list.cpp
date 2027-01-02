@@ -10,6 +10,7 @@
 #include <utility>
 
 #include <shared/bytecode/bytecode_program.hpp>
+#include <shared/spelling.hpp>
 
 #include "host_array_type.hpp"
 #include "type_name.hpp"
@@ -164,10 +165,16 @@ namespace shade {
             std::string parameters;
 
             for (const auto &parameter : type.function_parameters) {
-                parameters += (parameters.empty() ? "" : ", ") + get_name(parameter);
+                if (!parameters.empty()) {
+                    parameters += std::format("{} ", spelling::functions::func_argument_separator);
+                }
+
+                parameters += get_name(parameter);
             }
 
-            return std::format("func({}){}", parameters, type.function_results.empty() ? "" : " -> " + get_name(type.function_results.front()));
+            const auto result = type.function_results.empty() ? "" : std::format(" {} {}", spelling::functions::func_return_type, get_name(type.function_results.front()));
+
+            return std::format("{}{}{}{}{}", spelling::functions::keyword_func, spelling::functions::begin_arguments, parameters, spelling::functions::end_arguments, result);
         }
 
         if (type.type) {
@@ -180,38 +187,51 @@ namespace shade {
     }
 
     std::string host_type_list::get_name(const host_type_description &type) const {
-        const auto get_part_name = [](const host_array_part &part) { return part.is_dynamic ? std::string("[]") : std::format("[{}]", part.length); };
+        const auto get_part_name = [](const host_array_part &part) { return part.is_dynamic ? std::string(spelling::types::dynamic_array) : std::format("{}{}{}", spelling::types::array_index_begin, part.length, spelling::types::array_index_end); };
+        std::string name;
+        const auto add_modifier = [&name](const bool is_present, const std::string_view modifier) {
+            if (is_present) {
+                name += std::format("{} ", modifier);
+            }
+        };
+
         const bool has_owned_array = std::ranges::any_of(type.parts, &host_array_part::is_owned);
         const bool has_borrowed_array = std::ranges::any_of(type.parts, [](const host_array_part &part) { return part.is_dynamic && !part.is_owned; });
 
         //the owner of the outer array does not own the arrays in it
         if (has_owned_array && has_borrowed_array) {
-            return std::format("{}({}){}", type.parts.front().is_owned ? "owned " : "", get_name(host_array_type::get_element_type(type)), get_part_name(type.parts.front()));
+            add_modifier(type.parts.front().is_owned, spelling::types::keyword_owning);
+
+            return std::format("{}{}{}{}{}", name, spelling::groups::begin_group, get_name(host_array_type::get_element_type(type)), spelling::groups::end_group, get_part_name(type.parts.front()));
         }
 
         //the array owns its elements, but not what they refer to
         const bool is_owner_separate = has_owned_array && !type.is_owned && (type.is_ref || type.pointer_count > 0);
         //without it, the brackets would belong to the return type
         const bool has_group = is_owner_separate || (!type.parts.empty() && !type.function_results.empty());
-        std::string name;
 
         if (is_owner_separate) {
-            name += type.is_const ? "owned const (" : "owned (";
-            name += type.has_constant_elements ? "const " : "";
-        } else {
-            name += has_group ? "(" : "";
-            name += type.is_owned || has_owned_array ? "owned " : "";
-            name += type.is_const || type.has_constant_elements ? "const " : "";
+            add_modifier(true, spelling::types::keyword_owning);
+            add_modifier(type.is_const, spelling::types::keyword_constant);
         }
 
-        name += type.is_ref ? "ref " : "";
+        if (has_group) {
+            name += spelling::groups::begin_group;
+        }
+
+        add_modifier(!is_owner_separate && (type.is_owned || has_owned_array), spelling::types::keyword_owning);
+        add_modifier((!is_owner_separate && type.is_const) || type.has_constant_elements, spelling::types::keyword_constant);
+        add_modifier(type.is_ref, spelling::types::keyword_reference);
 
         for (size_t index = 0; index < type.pointer_count; ++index) {
-            name += "ptr ";
+            add_modifier(true, spelling::types::keyword_pointer);
         }
 
         name += get_base_name(type);
-        name += has_group ? ")" : "";
+
+        if (has_group) {
+            name += spelling::groups::end_group;
+        }
 
         for (const auto &part : type.parts) {
             name += get_part_name(part);

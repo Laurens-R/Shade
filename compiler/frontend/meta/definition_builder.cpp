@@ -7,9 +7,10 @@
 #include <format>
 #include <string>
 
+#include <shared/spelling.hpp>
+
 #include "../compiler_exception.hpp"
 #include "../lang/path_utils.hpp"
-#include "../lang/spelling.hpp"
 
 #include "layout_state.hpp"
 

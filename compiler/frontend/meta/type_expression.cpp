@@ -5,13 +5,15 @@
 #include "type_expression.hpp"
 
 #include <algorithm>
+#include <format>
 #include <iterator>
 #include <ranges>
 #include <string>
 #include <string_view>
 
+#include <shared/spelling.hpp>
+
 #include "../compiler_exception.hpp"
-#include "../lang/spelling.hpp"
 
 #include "function_type.hpp"
 #include "type_checker.hpp"
@@ -46,7 +48,11 @@ namespace shade {
         std::string names;
 
         for (const auto &type : types) {
-            names += (names.empty() ? "" : ", ") + type.get_name().to_std_string();
+            if (!names.empty()) {
+                names += std::format("{} ", spelling::groups::group_separator_arguments);
+            }
+
+            names += type.get_name().to_std_string_view();
         }
 
         return names;
@@ -102,7 +108,7 @@ namespace shade {
             auto array = *this;
             array.is_ref = false;
 
-            return cstring((std::string(spelling::types::keyword_reference) + " (" + array.get_name().to_std_string() + ")").c_str());
+            return cstring(std::format("{} {}{}{}", spelling::types::keyword_reference, spelling::groups::begin_group, array.get_name().to_std_string_view(), spelling::groups::end_group));
         }
 
         const bool has_owned_array = std::ranges::any_of(array_parts, &array_part::is_owned);
@@ -113,7 +119,7 @@ namespace shade {
             const auto element_name = get_element_type().get_name().to_std_string();
             add_modifier(array_parts.front().is_owned, spelling::types::keyword_owning);
 
-            return cstring((name + "(" + element_name + ")" + array_parts.front().get_name().to_std_string()).c_str());
+            return cstring(std::format("{}{}{}{}{}", name, spelling::groups::begin_group, element_name, spelling::groups::end_group, array_parts.front().get_name().to_std_string_view()));
         }
 
         const bool is_owner_separate = has_owned_array && has_address_elements() && !elements.is_owned;
@@ -125,7 +131,10 @@ namespace shade {
             add_modifier(is_const, spelling::types::keyword_constant);
         }
 
-        name += has_group ? "(" : "";
+        if (has_group) {
+            name += spelling::groups::begin_group;
+        }
+
         add_modifier(!is_owner_separate && (is_owned || has_owned_array || elements.is_owned), spelling::types::keyword_owning);
         add_modifier((is_const && !is_owner_separate) || elements.is_const, spelling::types::keyword_constant);
         add_modifier(is_array() ? elements.is_ref : is_ref, spelling::types::keyword_reference);
@@ -135,20 +144,22 @@ namespace shade {
         }
 
         if (function != nullptr) {
-            name += "func(" + get_names(function->parameter_types) + ")";
+            name += std::format("{}{}{}{}", spelling::functions::keyword_func, spelling::functions::begin_arguments, get_names(function->parameter_types), spelling::functions::end_arguments);
 
             if (!function->return_type.is_void()) {
-                name += " -> " + function->return_type.get_name().to_std_string();
+                name += std::format(" {} {}", spelling::functions::func_return_type, function->return_type.get_name().to_std_string_view());
             }
         } else {
             name += type->full_path.to_c_string();
         }
 
         if (!generic_arguments.empty()) {
-            name += "<" + get_names(generic_arguments) + ">";
+            name += std::format("{}{}{}", spelling::generics::generic_begin, get_names(generic_arguments), spelling::generics::generic_end);
         }
 
-        name += has_group ? ")" : "";
+        if (has_group) {
+            name += spelling::groups::end_group;
+        }
 
         for (const auto &part : array_parts) {
             name += part.get_name().to_std_string();

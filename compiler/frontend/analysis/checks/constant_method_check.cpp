@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <format>
 
+#include <shared/spelling.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../../lang/ops_and_actions.hpp"
@@ -267,7 +268,7 @@ namespace shade {
             }
 
             const auto way = names.empty() ? "" : std::format(" It does so through {}.", names);
-            report(call, std::format("The method `{}` changes the value that it is called on, and this is `const`.{}", call.method->name.to_c_string(), way));
+            report(call, std::format("The method `{}` changes the value that it is called on, and this is `{}`.{}", call.method->name.to_c_string(), spelling::types::keyword_constant, way));
         }
     }
 } // shade

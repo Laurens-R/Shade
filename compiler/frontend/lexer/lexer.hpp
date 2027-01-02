@@ -9,9 +9,10 @@
 #include <string_view>
 #include <vector>
 
+#include <shared/spelling.hpp>
+
 #include "../../../shared/utils/cstring.hpp"
 #include "../compile_context.hpp"
-#include "../lang/spelling.hpp"
 #include "../meta/source_position.hpp"
 
 #include "language_token.hpp"

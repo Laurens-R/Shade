@@ -7,6 +7,7 @@
 #include <format>
 #include <string_view>
 
+#include <shared/spelling.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../../ast/ast_node.hpp"
@@ -21,7 +22,7 @@
 
 namespace shade {
     static constexpr std::string_view field_message = "`{}` has no zero value, so it must be assigned before it is used.";
-    static constexpr std::string_view this_message = "`this` cannot be used yet, because these fields have no zero value and must be assigned first: {}.";
+    static constexpr std::string_view this_message = "`{}` cannot be used yet, because these fields have no zero value and must be assigned first: {}.";
     static constexpr std::string_view end_message = "These fields have no zero value, so every path of the constructor must assign them: {}.";
 
     /// Whether only the constructor can give the field its first value.
@@ -105,7 +106,7 @@ namespace shade {
         }
 
         if (const auto names = take_missing_fields(); !names.empty()) {
-            p_context.add_error(node, cstring(std::format(this_message, names)));
+            p_context.add_error(node, cstring(std::format(this_message, spelling::structs::keyword_this, names)));
         }
     }
 } // shade

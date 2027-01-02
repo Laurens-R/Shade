@@ -4,6 +4,8 @@
 #include <format>
 #include <string>
 
+#include <shared/spelling.hpp>
+
 #include "../../../shared/utils/unicode.hpp"
 #include "../lang/symbol_utils.hpp"
 
@@ -191,7 +193,9 @@ namespace shade {
             const char next = length + 1 < source.length() ? source[length + 1] : '\0';
             const char previous = length > 0 ? source[length - 1] : '\0';
 
-            const bool is_exponent_sign = (current == '+' || current == '-') && !is_hexadecimal && (previous == 'e' || previous == 'E') && symbol_utils::is_digit(next);
+            const bool is_sign = current == spelling::operators::operator_add.front() || current == spelling::operators::operator_sub.front();
+            const bool is_after_exponent = previous == spelling::literals::exponent_lower_case || previous == spelling::literals::exponent_upper_case;
+            const bool is_exponent_sign = is_sign && !is_hexadecimal && is_after_exponent && symbol_utils::is_digit(next);
 
             //a name after the decimal symbol is a member, as in `5.name`. Anything else makes it part of the literal.
             const bool is_decimal_symbol = current == decimal_symbol && !symbol_utils::is_identifier_start(next);
@@ -368,15 +372,15 @@ namespace shade {
         const char kind = peek_character();
 
         switch (kind) {
-        case 'n': advance(); return U'\n';
-        case 't': advance(); return U'\t';
-        case 'r': advance(); return U'\r';
-        case '0': advance(); return U'\0';
-        case '\\': advance(); return U'\\';
-        case '"': advance(); return U'"';
-        case '\'': advance(); return U'\'';
-        case 'x':
-        case 'u':
+        case spelling::literals::escape_newline: advance(); return U'\n';
+        case spelling::literals::escape_tab: advance(); return U'\t';
+        case spelling::literals::escape_carriage_return: advance(); return U'\r';
+        case spelling::literals::escape_null: advance(); return U'\0';
+        case spelling::literals::literal_escape_indicator.front(): advance(); return U'\\';
+        case spelling::literals::literal_string_indicator.front(): advance(); return U'"';
+        case spelling::literals::literal_character_indicator.front(): advance(); return U'\'';
+        case spelling::literals::escape_byte:
+        case spelling::literals::escape_code_point:
             advance();
             break;
         default:
@@ -404,28 +408,30 @@ namespace shade {
             }
         };
 
-        if (kind == 'x') {
+        if (kind == spelling::literals::escape_byte) {
             read_hexadecimal_digits(2);
 
             if (digit_count != 2 || code_point > 0x7F) {
-                return fail("\\x must be followed by exactly two hexadecimal digits, from 00 to 7F.");
+                return fail(std::format("{}{} must be followed by exactly two hexadecimal digits, from 00 to 7F.", spelling::literals::literal_escape_indicator, spelling::literals::escape_byte));
             }
 
             return code_point;
         }
 
-        constexpr auto unicode_format_message = "\\u must be followed by hexadecimal digits between braces, as in \\u{20AC}.";
+        const auto fail_with_format = [&] {
+            return fail(std::format("{0}{1} must be followed by hexadecimal digits between braces, as in {0}{1}{2}20AC{3}.", spelling::literals::literal_escape_indicator, spelling::literals::escape_code_point, spelling::literals::begin_code_point, spelling::literals::end_code_point));
+        };
 
-        if (peek_character() != '{') {
-            return fail(unicode_format_message);
+        if (!is_next(spelling::literals::begin_code_point)) {
+            return fail_with_format();
         }
 
         advance();
 
         read_hexadecimal_digits(std::string_view::npos);
 
-        if (digit_count == 0 || peek_character() != '}') {
-            return fail(unicode_format_message);
+        if (digit_count == 0 || !is_next(spelling::literals::end_code_point)) {
+            return fail_with_format();
         }
 
         advance();

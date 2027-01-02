@@ -11,9 +11,9 @@
 #include <gtest/gtest.h>
 
 #include <compiler/frontend/compile_context.hpp>
-#include <compiler/frontend/lang/spelling.hpp>
 #include <compiler/frontend/parser/scanning/parsed_ranges.hpp>
 #include <compiler/frontend/parser/scanning/range_parser.hpp>
+#include <shared/spelling.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../lexer/tokenize.hpp"

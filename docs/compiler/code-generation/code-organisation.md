@@ -37,6 +37,7 @@ This document describes how the code of the [code generation](../code-generation
 - Only `lib_shade_backend` uses `asmjit`.
 - The libraries in the table are object libraries, which only group the sources. Only `shade_std` is a static library, because another host can link it too. `shade_runtime` is a static library that contains everything needed to load and run bytecode: `lib_shade_shared`, `lib_shade_backend` and `lib_shade_runtime`. It brings `asmjit` with it, and contains nothing of the frontend, `cli`, `shared/runtime` or the standard library. Every program links this library and never its parts: `shade`, `shade-run`, the tests, the benchmarks, and any other C++ program that is a [host](../../runtime/host-interface.md).
 - All [limits](limits.md) are constants in `shared/limits.hpp`, so that every project uses the same ones.
+- All keywords and symbols of the language are constants in `shared/spelling.hpp`, for the same reason. No other file contains them as a literal, also not for a part of the name of a type, such as `owned ref`. The text of an error gets them through `std::format`.
 
 ## Division into files
 

@@ -8,9 +8,10 @@
 #include <format>
 #include <unordered_set>
 
+#include <shared/spelling.hpp>
+
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../lexer/language_token.hpp"
 #include "../../meta/source_position.hpp"
 #include "../../meta/type_definition.hpp"

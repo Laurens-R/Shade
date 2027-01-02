@@ -6,9 +6,10 @@
 
 #include <string_view>
 
+#include <shared/spelling.hpp>
+
 #include "../../lang/ops_and_actions.hpp"
 #include "../../lang/path_utils.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../lang/symbol_utils.hpp"
 #include "../../lexer/token_kind.hpp"
 #include "../scanning/parse_methods.hpp"

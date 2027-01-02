@@ -207,13 +207,27 @@ namespace shade {
 
         namespace literals {
             inline constexpr std::string_view keyword_true = "true";
+            inline constexpr std::string_view keyword_false = "false";
             inline constexpr std::string_view literal_string_indicator = "\"";
             inline constexpr std::string_view literal_negative_number = operators::operator_sub;
             inline constexpr std::string_view literal_decimal_symbol = ".";
             inline constexpr std::string_view literal_character_indicator = "'";
             inline constexpr std::string_view literal_hexadecimal_prefix = "0x";
+            inline constexpr std::string_view literal_binary_prefix = "0b";
             inline constexpr std::string_view literal_digit_separator = "_";
             inline constexpr std::string_view literal_escape_indicator = "\\";
+            /// The characters after the escape indicator. The indicator itself and both kinds of quotes can follow it as well. See /docs/language/lexical-structure.md#escape-sequences.
+            inline constexpr char escape_newline = 'n';
+            inline constexpr char escape_tab = 't';
+            inline constexpr char escape_carriage_return = 'r';
+            inline constexpr char escape_null = '0';
+            inline constexpr char escape_byte = 'x';
+            inline constexpr char escape_code_point = 'u';
+            inline constexpr std::string_view begin_code_point = scopes::begin_body;
+            inline constexpr std::string_view end_code_point = scopes::end_body;
+            /// Both stand between a number and its exponent.
+            inline constexpr char exponent_lower_case = 'e';
+            inline constexpr char exponent_upper_case = 'E';
         } // literals
 
         namespace types {

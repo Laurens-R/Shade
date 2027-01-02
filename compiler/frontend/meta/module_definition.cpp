@@ -4,8 +4,9 @@
 
 #include "module_definition.hpp"
 
+#include <shared/spelling.hpp>
+
 #include "../lang/path_utils.hpp"
-#include "../lang/spelling.hpp"
 
 namespace shade {
     module_definition::module_definition()

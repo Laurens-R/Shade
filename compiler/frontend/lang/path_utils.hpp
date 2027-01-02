@@ -8,10 +8,10 @@
 #include <cstddef>
 #include <vector>
 
+#include <shared/spelling.hpp>
+
 #include "../../../shared/utils/cstring.hpp"
 #include "../lexer/language_token.hpp"
-
-#include "spelling.hpp"
 
 namespace shade {
     class path_utils {

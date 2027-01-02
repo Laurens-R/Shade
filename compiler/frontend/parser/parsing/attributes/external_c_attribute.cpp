@@ -9,6 +9,7 @@
 #include <string>
 
 #include <shared/platform.hpp>
+#include <shared/spelling.hpp>
 
 #include "../../../meta/function_definition.hpp"
 #include "../../../meta/program_structure.hpp"
@@ -26,7 +27,7 @@ namespace shade {
 
         if (!ranges.contains_key(range_keys::external_function_reference)) {
             const auto &token = context.tokens[ranges.get_captured_range(range_keys::function_keyword)->from_token_index];
-            context.context.log_error(token.position, "A function with `@external_c` must be declared with `ref func`.");
+            context.context.log_error(token.position, cstring(std::format("A function with `{}{}` must be declared with `{} {}`.", spelling::attributes::attr_indicator, spelling::attributes::external_c, spelling::types::keyword_reference, spelling::functions::keyword_func)));
         }
     }
 
@@ -87,8 +88,8 @@ namespace shade {
         }
 
         const auto message = platform_name->is_empty()
-                                 ? cstring("This declaration already has the attribute `external_c` without a platform.")
-                                 : cstring(std::format("This declaration already has the attribute `external_c` for the platform `{}`.", platform_name->to_c_string()));
+                                 ? cstring(std::format("This declaration already has the attribute `{}` without a platform.", spelling::attributes::external_c))
+                                 : cstring(std::format("This declaration already has the attribute `{}` for the platform `{}`.", spelling::attributes::external_c, platform_name->to_c_string()));
         context.context.log_error(context.get_name_token().position, message);
     }
 } // shade

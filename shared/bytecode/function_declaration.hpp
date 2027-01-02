@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include <shared/spelling.hpp>
+
 namespace shade {
     /// A function as the host sees it. The types are texts as in the source, such as `const ref string`. See /docs/compiler/code-generation/external-functions.md#in-the-bytecode.
     struct function_declaration {
@@ -26,17 +28,21 @@ namespace shade {
 
         /// The path with the types of the parameters, such as `game::draw(i32, i32)`.
         [[nodiscard]] std::string get_text() const {
-            std::string text = path + "(";
+            std::string text = path;
+            text += spelling::functions::begin_arguments;
 
             for (const auto &type : parameter_types) {
                 if (&type != &parameter_types.front()) {
-                    text += ", ";
+                    text += spelling::functions::func_argument_separator;
+                    text += ' ';
                 }
 
                 text += type;
             }
 
-            return text + ")";
+            text += spelling::functions::end_arguments;
+
+            return text;
         }
     };
 } // shade

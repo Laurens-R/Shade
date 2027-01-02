@@ -10,10 +10,10 @@
 #include <utility>
 
 #include <compiler/frontend/lang/path_utils.hpp>
-#include <compiler/frontend/lang/spelling.hpp>
 #include <compiler/frontend/meta/function_kind.hpp>
 #include <compiler/frontend/meta/function_type.hpp>
 #include <compiler/frontend/meta/source_range.hpp>
+#include <shared/spelling.hpp>
 
 namespace shade {
     namespace {

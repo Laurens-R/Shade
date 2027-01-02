@@ -5,10 +5,12 @@
 #include "function_definition.hpp"
 
 #include <algorithm>
+#include <format>
+
+#include <shared/spelling.hpp>
 
 #include "../compiler_exception.hpp"
 #include "../lang/path_utils.hpp"
-#include "../lang/spelling.hpp"
 
 #include "attribute_kind.hpp"
 #include "function_type.hpp"
@@ -49,7 +51,7 @@ namespace shade {
         instance.generic_arguments = type_arguments;
 
         //every argument is part of the name, as for a struct
-        const cstring arguments_in_name(("<" + type_expression::get_names(type_arguments) + ">").c_str());
+        const cstring arguments_in_name(std::format("{}{}{}", spelling::generics::generic_begin, type_expression::get_names(type_arguments), spelling::generics::generic_end));
         instance.name = name + arguments_in_name;
         instance.full_path = full_path + arguments_in_name;
         instance.origin = {.name = instance.full_path, .is_function = true};

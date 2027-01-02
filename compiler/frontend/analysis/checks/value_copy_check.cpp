@@ -8,6 +8,7 @@
 #include <format>
 #include <string>
 
+#include <shared/spelling.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../../ast/ast_node.hpp"
@@ -27,11 +28,11 @@ namespace shade {
 
         switch (use.place) {
             case value_place::captured_variable:
-                return cstring(std::format("`{}` has the type `{}`, which cannot be copied. Write `ref {}`.", use.value->value.to_c_string(), type, use.value->value.to_c_string()));
+                return cstring(std::format("`{}` has the type `{}`, which cannot be copied. Write `{} {}`.", use.value->value.to_c_string(), type, spelling::types::keyword_reference, use.value->value.to_c_string()));
             case value_place::foreach_variable:
-                return cstring(std::format("An element of the type `{}` cannot be copied. Use a `ref` for this variable.", type));
+                return cstring(std::format("An element of the type `{}` cannot be copied. Use a `{}` for this variable.", type, spelling::types::keyword_reference));
             case value_place::return_value:
-                return cstring(std::format("A value of the type `{}` cannot be copied, and only a local variable is moved by `return`. Move it to a local variable first.", type));
+                return cstring(std::format("A value of the type `{}` cannot be copied, and only a local variable is moved by `{}`. Move it to a local variable first.", type, spelling::actions::keyword_return));
             default:
                 return error.get_message();
         }

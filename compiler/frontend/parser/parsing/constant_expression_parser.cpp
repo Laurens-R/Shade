@@ -4,12 +4,14 @@
 
 #include "constant_expression_parser.hpp"
 
+#include <format>
 #include <memory>
 #include <string_view>
 
+#include <shared/spelling.hpp>
+
 #include "../../lang/ops_and_actions.hpp"
 #include "../../lang/path_utils.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../lang/symbol_utils.hpp"
 #include "../../lexer/token_kind.hpp"
 #include "../../meta/constant_evaluator.hpp"
@@ -28,7 +30,9 @@
 #include "type_expression_parser.hpp"
 
 namespace shade {
-    static constexpr std::string_view not_constant_message = "Expected a constant expression. Only literals, constants, `sizeof`, enum values, integer conversions and calculations with them can be used.";
+    static cstring get_not_constant_message() {
+        return cstring(std::format("Expected a constant expression. Only literals, constants, `{}`, enum values, integer conversions and calculations with them can be used.", spelling::functions::keyword_sizeof));
+    }
 
     std::optional<size_t> constant_expression_parser::find_end_of_name(const std::vector<language_token> &tokens, const token_part &expression, const size_t name_index) {
         const auto type_end = type_expression_parser::find_end(tokens, name_index, expression.end_token_index - 1);
@@ -168,7 +172,7 @@ namespace shade {
         const auto name_index = find_unaccepted_name(tokens, expression, is_default_value, host, std::nullopt, context);
 
         if (name_index) {
-            context.log_error(tokens[*name_index].position, not_constant_message);
+            context.log_error(tokens[*name_index].position, get_not_constant_message());
         }
 
         return !name_index;
@@ -183,11 +187,11 @@ namespace shade {
         //only the parsed value shows whether a name before a `[` is a type, or whether a `const` variable is a constant
         if (value.type == ast_node_types::variable_reference && value.constant_value == nullptr) {
             const bool is_const = value.related_type_expression != nullptr && value.related_type_expression->is_const;
-            return log_error(is_const ? type_error{type_error_reason::value_not_constant, &value, value.value}.get_message() : cstring(not_constant_message));
+            return log_error(is_const ? type_error{type_error_reason::value_not_constant, &value, value.value}.get_message() : get_not_constant_message());
         }
 
         if (type_checker::is_simd_calculation(value)) {
-            return log_error(not_constant_message);
+            return log_error(get_not_constant_message());
         }
 
         if (value.type == ast_node_types::array_alloc) {

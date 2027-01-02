@@ -6,7 +6,7 @@
 
 #include <format>
 
-#include "../lang/spelling.hpp"
+#include <shared/spelling.hpp>
 
 namespace shade {
     simd_type::simd_type(const size_t size, const primitive_types element) : p_size(size), p_element(element) {

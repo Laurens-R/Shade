@@ -4,8 +4,11 @@
 
 #include "array_part.hpp"
 
+#include <format>
 #include <optional>
 #include <string>
+
+#include <shared/spelling.hpp>
 
 #include "../ast/ast_node.hpp"
 
@@ -19,15 +22,15 @@ namespace shade {
         std::string get_calculation_name(const ast_node &node) {
             //the type of a value can be unknown until the generic arguments are known
             if (node.type == ast_node_types::sizeof_statement) {
-                return "sizeof(" + (node.measured_type != nullptr ? node.measured_type->get_name().to_std_string() : "?") + ")";
+                return std::format("{}{}{}{}", spelling::functions::keyword_sizeof, spelling::groups::begin_group, node.measured_type != nullptr ? node.measured_type->get_name().to_std_string() : "?", spelling::groups::end_group);
             }
 
             if (node.type == ast_node_types::conversion && node.related_type_expression != nullptr) {
-                return node.related_type_expression->get_name().to_std_string() + "(" + get_calculation_name(node.get_child_node(0)) + ")";
+                return std::format("{}{}{}{}", node.related_type_expression->get_name().to_std_string_view(), spelling::groups::begin_group, get_calculation_name(node.get_child_node(0)), spelling::groups::end_group);
             }
 
             if (node.type == ast_node_types::enum_value && node.related_type != nullptr) {
-                return node.related_type->full_path.to_std_string() + "::" + node.value.to_std_string();
+                return std::format("{}{}{}", node.related_type->full_path.to_std_string_view(), spelling::modules::module_separator, node.value.to_std_string_view());
             }
 
             if (node.type != ast_node_types::operation) {
@@ -37,10 +40,10 @@ namespace shade {
             const auto right = get_calculation_name(node.get_child_node(1));
 
             if (node.is_unary_operation) {
-                return "(" + node.value.to_std_string() + right + ")";
+                return std::format("{}{}{}{}", spelling::groups::begin_group, node.value.to_std_string_view(), right, spelling::groups::end_group);
             }
 
-            return "(" + get_calculation_name(node.get_child_node(0)) + " " + node.value.to_std_string() + " " + right + ")";
+            return std::format("{}{} {} {}{}", spelling::groups::begin_group, get_calculation_name(node.get_child_node(0)), node.value.to_std_string_view(), right, spelling::groups::end_group);
         }
 
         /// Whether the size of the type is certain without creating instances or determining layouts.
@@ -62,9 +65,10 @@ namespace shade {
 
     cstring array_part::get_name() const {
         if (calculation != nullptr) {
-            return cstring(("[" + get_calculation_name(*calculation) + "]").c_str());
+            return cstring(std::format("{}{}{}", spelling::types::array_index_begin, get_calculation_name(*calculation), spelling::types::array_index_end));
         }
-        return is_dynamic ? "[]" : cstring(("[" + std::to_string(size) + "]").c_str());
+
+        return is_dynamic ? cstring(spelling::types::dynamic_array) : cstring(std::format("{}{}{}", spelling::types::array_index_begin, size, spelling::types::array_index_end));
     }
 
     std::expected<array_part, type_error> array_part::fill_in_generics(const std::vector<cstring> &parameter_names, const std::vector<type_expression> &arguments) const {

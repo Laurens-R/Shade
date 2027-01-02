@@ -9,6 +9,7 @@
 #include <format>
 #include <ranges>
 
+#include <shared/spelling.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../../../meta/function_definition.hpp"
@@ -46,7 +47,7 @@ namespace shade {
             const bool is_known_in_template = !depends_on_generic && !generic_field.type_declaration.has_generic_parameter();
 
             if (is_protected(field) && (generic_type == nullptr || !is_protected(generic_field))) {
-                context.log_error(field.name_position, "A field of an alias cannot be `private` or `const`, because the same element can also be changed without its name.");
+                context.log_error(field.name_position, cstring(std::format("A field of an alias cannot be `{}` or `{}`, because the same element can also be changed without its name.", spelling::visibility::keyword_private, spelling::types::keyword_constant)));
             }
 
             auto field_type = field.type_declaration;
@@ -65,7 +66,7 @@ namespace shade {
     void alias_attribute::set_original_type(const std::vector<language_token> &tokens, const type_expression &original_type, const bool is_count_checked, type_definition &type, compile_context &context) {
         if (!type_checker::can_have_alias(original_type)) {
             const auto &type_token = tokens[original_type.token_index_from];
-            context.log_error(type_token.position, cstring(std::format("A `{}` cannot have an alias. Use a SIMD type, or a fixed array of numbers, `bool` or `char`, without modifiers.", original_type.get_name().to_c_string())));
+            context.log_error(type_token.position, cstring(std::format("A `{}` cannot have an alias. Use a SIMD type, or a fixed array of numbers, `{}` or `{}`, without modifiers.", original_type.get_name().to_c_string(), spelling::types::boolean, spelling::types::character)));
             return;
         }
 
@@ -106,7 +107,7 @@ namespace shade {
             const bool is_known_in_template = type.generic_type != nullptr && generic_constructor != nullptr && is_conversion(*generic_constructor, *type.generic_type);
 
             if (constructor->is_signature_valid && !is_known_in_template && is_conversion(*constructor, type)) {
-                context.log_error(constructor->name_position, cstring(std::format("This constructor would never be called, because `{}(...)` with such a value is a conversion.", type.name.to_c_string())));
+                context.log_error(constructor->name_position, cstring(std::format("This constructor would never be called, because `{}{}...{}` with such a value is a conversion.", type.name.to_c_string(), spelling::groups::begin_group, spelling::groups::end_group)));
             }
         }
     }

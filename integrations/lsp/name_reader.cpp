@@ -8,8 +8,8 @@
 #include <array>
 #include <string_view>
 
-#include <compiler/frontend/lang/spelling.hpp>
 #include <compiler/frontend/lexer/token_kind.hpp>
+#include <shared/spelling.hpp>
 
 namespace shade {
     namespace {

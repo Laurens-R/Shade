@@ -10,6 +10,8 @@
 #include <format>
 #include <utility>
 
+#include <shared/spelling.hpp>
+
 #include "callable_function.hpp"
 #include "constructor_description.hpp"
 #include "declared_type.hpp"
@@ -22,18 +24,18 @@
 namespace shade {
     namespace {
         constexpr std::array<std::pair<std::string_view, bytecode_type>, 12> number_types = {{
-            {"i8", bytecode_type::i8},
-            {"i16", bytecode_type::i16},
-            {"i32", bytecode_type::i32},
-            {"i64", bytecode_type::i64},
-            {"u8", bytecode_type::i8},
-            {"u16", bytecode_type::i16},
-            {"u32", bytecode_type::i32},
-            {"u64", bytecode_type::i64},
-            {"f32", bytecode_type::f32},
-            {"f64", bytecode_type::f64},
-            {"bool", bytecode_type::boolean},
-            {"char", bytecode_type::i32}
+            {spelling::types::signed_int_8, bytecode_type::i8},
+            {spelling::types::signed_int_16, bytecode_type::i16},
+            {spelling::types::signed_int_32, bytecode_type::i32},
+            {spelling::types::signed_int_64, bytecode_type::i64},
+            {spelling::types::unsigned_int_8, bytecode_type::i8},
+            {spelling::types::unsigned_int_16, bytecode_type::i16},
+            {spelling::types::unsigned_int_32, bytecode_type::i32},
+            {spelling::types::unsigned_int_64, bytecode_type::i64},
+            {spelling::types::float_32, bytecode_type::f32},
+            {spelling::types::float_64, bytecode_type::f64},
+            {spelling::types::boolean, bytecode_type::boolean},
+            {spelling::types::character, bytecode_type::i32}
         }};
     }
 
@@ -44,7 +46,7 @@ namespace shade {
             return std::vector{bytecode_type::address, bytecode_type::address};
         }
 
-        if (value.is_reference || (value.name == "string" && !value.is_pointer && !value.is_fixed_array)) {
+        if (value.is_reference || (value.name == spelling::types::keyword_string && !value.is_pointer && !value.is_fixed_array)) {
             return std::vector{bytecode_type::address, bytecode_type::i64};
         }
 
@@ -97,7 +99,8 @@ namespace shade {
 
     bool host_function_verifier::uses_function_value(const bytecode_program &program) {
         //no path contains a parenthesis
-        const auto is_used_in = [](const std::string &type) { return type.contains("func("); };
+        const auto function_start = std::format("{}{}", spelling::functions::keyword_func, spelling::functions::begin_arguments);
+        const auto is_used_in = [&](const std::string &type) { return type.contains(function_start); };
         const auto is_used_by = [&](const function_declaration &declaration) { return is_used_in(declaration.return_type) || std::ranges::any_of(declaration.parameter_types, is_used_in); };
         const auto is_used_by_constructor = [&](const constructor_description &constructor) { return std::ranges::any_of(constructor.parameter_types, is_used_in); };
 

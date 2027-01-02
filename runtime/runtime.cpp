@@ -21,6 +21,7 @@
 #include <shared/bytecode/file/bytecode_file_error.hpp>
 #include <shared/bytecode/module_variable_layout.hpp>
 #include <shared/limits.hpp>
+#include <shared/spelling.hpp>
 
 #include "error_texts.hpp"
 #include "host/host_value_calls.hpp"
@@ -129,7 +130,7 @@ namespace shade {
             }
 
             if (address) {
-                throw std::logic_error(std::format("runtime: the program has more than one function `{}`. They only differ in a `const` that C++ does not have.", searched.get_text()));
+                throw std::logic_error(std::format("runtime: the program has more than one function `{}`. They only differ in a `{}` that C++ does not have.", searched.get_text(), spelling::types::keyword_constant));
             }
 
             address = p_program->get_address(callable.function);

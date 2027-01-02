@@ -10,9 +10,9 @@
 #include <string>
 #include <utility>
 
-#include <compiler/frontend/lang/spelling.hpp>
 #include <compiler/frontend/meta/function_kind.hpp>
 #include <compiler/frontend/meta/type_checker.hpp>
+#include <shared/spelling.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../declaration_text.hpp"

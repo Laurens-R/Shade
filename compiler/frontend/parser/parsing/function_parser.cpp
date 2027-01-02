@@ -5,12 +5,13 @@
 #include "function_parser.hpp"
 
 #include <cstddef>
+#include <format>
 #include <memory>
 #include <ranges>
 
+#include <shared/spelling.hpp>
 
 #include "../../ast/ast_node.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../lang/symbol_utils.hpp"
 #include "../../meta/generic_scope.hpp"
 #include "../../meta/module_definition.hpp"
@@ -162,7 +163,7 @@ namespace shade {
     bool function_parser::parse_argument(const std::vector<language_token> &tokens, const token_part &argument_part, compile_context &context, function_definition &func, const std::optional<code_host> &host) {
         if (const auto positions = token_utils::find_outside_brackets(tokens, argument_part, spelling::functions::variable_arguments); !positions.empty()) {
             const auto &token = tokens[positions.front()];
-            context.log_error(token.position, "`...` can only be used for a function with `@external_c`, as the last parameter and after at least one other.");
+            context.log_error(token.position, cstring(std::format("`{}` can only be used for a function with `{}{}`, as the last parameter and after at least one other.", spelling::functions::variable_arguments, spelling::attributes::attr_indicator, spelling::attributes::external_c)));
             func.arguments.push_back({.name = cstring::empty(), .type = type_expression::create_unknown(argument_part.from_token_index, argument_part.from_token_index), .declaration_end_token_index = argument_part.end_token_index});
             return false;
         }
@@ -196,7 +197,7 @@ namespace shade {
         const auto &first_token = tokens[return_type_range.from_token_index];
 
         if (return_type_range.from_token_index == end_token_index) {
-            context.log_error(first_token.position, "Expected a return type after `->`.");
+            context.log_error(first_token.position, cstring(std::format("Expected a return type after `{}`.", spelling::functions::func_return_type)));
             return false;
         }
 
@@ -268,7 +269,7 @@ namespace shade {
         }
 
         const auto &name_token = tokens[ranges.get_captured_range(range_keys::function_name)->from_token_index];
-        context.log_error(name_token.position, "The function `main` in the global module cannot have parameters or a return type. Write `func main() { }`, and use `exit` for an exit code.");
+        context.log_error(name_token.position, cstring(std::format("The function `{}` in the global module cannot have parameters or a return type. Write `{} {}{}{} {} {}`, and use `{}` for an exit code.", spelling::functions::main_function, spelling::functions::keyword_func, spelling::functions::main_function, spelling::groups::begin_group, spelling::groups::end_group, spelling::scopes::begin_body, spelling::scopes::end_body, spelling::actions::keyword_exit)));
 
         return false;
     }

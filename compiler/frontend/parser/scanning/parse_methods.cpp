@@ -4,7 +4,7 @@
 
 #include "parse_methods.hpp"
 
-#include "../../lang/spelling.hpp"
+#include <shared/spelling.hpp>
 
 #include "range_keys.hpp"
 

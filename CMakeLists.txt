@@ -66,6 +66,7 @@ endfunction()
 
 SET( LIB_SHADE_SHARED shared/limits.hpp
         shared/platform.hpp
+        shared/spelling.hpp
         shared/toolset_version.cpp
         shared/toolset_version.hpp
         shared/utils/circle_finder.hpp
@@ -188,7 +189,6 @@ SET( LIB_SHADE_SHARED shared/limits.hpp
 
 SET( LIB_SHADE_COMPILER
 
-       compiler/frontend/lang/spelling.hpp
        compiler/frontend/parser/parser.cpp
        compiler/frontend/parser/parser.hpp
        compiler/frontend/parser/scanning/range_parser.cpp

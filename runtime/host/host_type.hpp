@@ -14,6 +14,7 @@
 #include <typeinfo>
 #include <utility>
 
+#include <shared/spelling.hpp>
 #include <shared/utils/unicode.hpp>
 
 #include "../array.hpp"
@@ -154,17 +155,17 @@ namespace shade {
         }
     };
 
-    template <> struct host_type<int8_t> : register_host_type<int8_t> { static host_type_description describe() { return {.name = "i8"}; } };
-    template <> struct host_type<int16_t> : register_host_type<int16_t> { static host_type_description describe() { return {.name = "i16"}; } };
-    template <> struct host_type<int32_t> : register_host_type<int32_t> { static host_type_description describe() { return {.name = "i32"}; } };
-    template <> struct host_type<int64_t> : register_host_type<int64_t> { static host_type_description describe() { return {.name = "i64"}; } };
-    template <> struct host_type<uint8_t> : register_host_type<uint8_t> { static host_type_description describe() { return {.name = "u8"}; } };
-    template <> struct host_type<uint16_t> : register_host_type<uint16_t> { static host_type_description describe() { return {.name = "u16"}; } };
-    template <> struct host_type<uint32_t> : register_host_type<uint32_t> { static host_type_description describe() { return {.name = "u32"}; } };
-    template <> struct host_type<uint64_t> : register_host_type<uint64_t> { static host_type_description describe() { return {.name = "u64"}; } };
-    template <> struct host_type<float> : register_host_type<float> { static host_type_description describe() { return {.name = "f32"}; } };
-    template <> struct host_type<double> : register_host_type<double> { static host_type_description describe() { return {.name = "f64"}; } };
-    template <> struct host_type<bool> : register_host_type<bool> { static host_type_description describe() { return {.name = "bool"}; } };
+    template <> struct host_type<int8_t> : register_host_type<int8_t> { static host_type_description describe() { return {.name = spelling::types::signed_int_8}; } };
+    template <> struct host_type<int16_t> : register_host_type<int16_t> { static host_type_description describe() { return {.name = spelling::types::signed_int_16}; } };
+    template <> struct host_type<int32_t> : register_host_type<int32_t> { static host_type_description describe() { return {.name = spelling::types::signed_int_32}; } };
+    template <> struct host_type<int64_t> : register_host_type<int64_t> { static host_type_description describe() { return {.name = spelling::types::signed_int_64}; } };
+    template <> struct host_type<uint8_t> : register_host_type<uint8_t> { static host_type_description describe() { return {.name = spelling::types::unsigned_int_8}; } };
+    template <> struct host_type<uint16_t> : register_host_type<uint16_t> { static host_type_description describe() { return {.name = spelling::types::unsigned_int_16}; } };
+    template <> struct host_type<uint32_t> : register_host_type<uint32_t> { static host_type_description describe() { return {.name = spelling::types::unsigned_int_32}; } };
+    template <> struct host_type<uint64_t> : register_host_type<uint64_t> { static host_type_description describe() { return {.name = spelling::types::unsigned_int_64}; } };
+    template <> struct host_type<float> : register_host_type<float> { static host_type_description describe() { return {.name = spelling::types::float_32}; } };
+    template <> struct host_type<double> : register_host_type<double> { static host_type_description describe() { return {.name = spelling::types::float_64}; } };
+    template <> struct host_type<bool> : register_host_type<bool> { static host_type_description describe() { return {.name = spelling::types::boolean}; } };
 
     /// A `char`. Every one that the host passes by itself is checked, but not one inside something else. See /docs/runtime/strings.md#host.
     template <>
@@ -174,7 +175,7 @@ namespace shade {
         }
 
         static host_type_description describe() {
-            return {.name = "char"};
+            return {.name = spelling::types::character};
         }
     };
 

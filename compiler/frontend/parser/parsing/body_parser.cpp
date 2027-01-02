@@ -4,7 +4,10 @@
 
 #include "body_parser.hpp"
 
-#include "../../lang/spelling.hpp"
+#include <format>
+
+#include <shared/spelling.hpp>
+
 #include "../scanning/range_keys.hpp"
 
 #include "block_scope.hpp"
@@ -18,12 +21,12 @@ namespace shade {
         const auto &next_token = tokens[statement.range_from_index + 1];
 
         if (!is_in_loop) {
-            context.log_error(keyword.position, "This can only be used in the body of a `for`, `foreach` or `while`.");
+            context.log_error(keyword.position, cstring(std::format("This can only be used in the body of a `{}`, `{}` or `{}`.", spelling::loops::keyword_for, spelling::loops::keyword_foreach, spelling::loops::keyword_while)));
             return expression_parser::create_error_node();
         }
 
         if (!next_token.has_spelling(spelling::actions::end_of_statement)) {
-            context.log_error(next_token.position, "Only a `;` can follow `break` or `continue`.");
+            context.log_error(next_token.position, cstring(std::format("Only a `{}` can follow `{}` or `{}`.", spelling::actions::end_of_statement, spelling::loops::keyword_break, spelling::loops::keyword_continue)));
             return expression_parser::create_error_node();
         }
 

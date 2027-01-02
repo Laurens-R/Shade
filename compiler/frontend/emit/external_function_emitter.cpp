@@ -9,8 +9,8 @@
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/c_type.hpp>
 #include <shared/platform.hpp>
+#include <shared/spelling.hpp>
 
-#include "../lang/spelling.hpp"
 #include "../meta/attribute_instance.hpp"
 #include "../meta/attribute_kind.hpp"
 #include "../meta/function_definition.hpp"

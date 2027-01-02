@@ -8,10 +8,10 @@
 #include <string_view>
 #include <unordered_map>
 
+#include <shared/spelling.hpp>
+
 #include "../../../shared/utils/cstring.hpp"
 #include "../lexer/language_token.hpp"
-
-#include "spelling.hpp"
 
 namespace shade {
     enum class ops_and_actions {

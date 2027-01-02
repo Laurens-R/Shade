@@ -16,6 +16,7 @@
 #include <utility>
 
 #include <shared/limits.hpp>
+#include <shared/spelling.hpp>
 
 #include "../../../shared/utils/cstring.hpp"
 #include "../ast/ast_node.hpp"
@@ -23,7 +24,6 @@
 #include "../compiler_exception.hpp"
 #include "../lang/ops_and_actions.hpp"
 #include "../lang/path_utils.hpp"
-#include "../lang/spelling.hpp"
 #include "../lang/symbol_utils.hpp"
 #include "../lexer/language_token.hpp"
 #include "../lexer/token_kind.hpp"

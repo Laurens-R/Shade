@@ -1,6 +1,6 @@
 # Extension for Visual Studio Code
 
-The extension makes Visual Studio Code recognise `.shade` files. It colours the code, starts the [language server](lsp.md) for everything that needs knowledge of the program, such as errors and completion, can [run a program](#running-a-program), and can [show its AST and bytecode](#showing-the-ast-and-bytecode).
+The extension makes Visual Studio Code recognise `.shade` files. It colours the code, starts the [language server](lsp.md) for everything that needs knowledge of the program, such as errors and completion, can [run a program](#running-a-program) and its [unit tests](#running-unit-tests), and can [show its AST and bytecode](#showing-the-ast-and-bytecode).
 
 ## Principles
 
@@ -20,7 +20,7 @@ All are in `integrations/vscode`:
 | `source/extension.ts` | Registers the commands, and saves files before one of them starts |
 | `source/server_connection.ts` | [Starts and stops the server](#starting-and-stopping-the-server) through the language client |
 | `source/toolset_finder.ts` | [Finds the toolset](#finding-the-toolset) |
-| `source/shade_command.ts` | Decides how `shade` is started, to [run](#running-a-program) or to [make a dump](#showing-the-ast-and-bytecode): its arguments and its folder. It also makes the dump. |
+| `source/shade_command.ts` | Decides how `shade` is started, to [run](#running-a-program), to [run the unit tests](#running-unit-tests) or to [make a dump](#showing-the-ast-and-bytecode): its arguments and its folder. It also makes the dump. |
 | `source/dump_viewer.ts` | Shows a dump in the editor |
 
 The code is TypeScript. `esbuild` joins it with the language client into one file, so the package needs no `node_modules`. The [code rules](../project/code-rules.md) also hold here, as far as they are not about C++.
@@ -91,7 +91,7 @@ There is only one: `shade.toolsetFolder`, the folder with `shade-lsp`. If it is 
 
 - There is no setting for a main file. The open file is what is checked and what is run, see [Programs](lsp.md#programs) for a file that is imported by another one.
 - There is no setting for the lib folder, although the server has one. The `shade` command always uses the folder `lib` next to itself, so with another folder, the editor would accept a program that cannot be run.
-- `shade.toolsetFolder` can only be set by the user, and not by a workspace. A downloaded project could otherwise start any program on the computer. In a [folder that is not trusted](https://code.visualstudio.com/api/extension-guides/workspace-trust), everything works except running a program, because the server and a dump only read the source.
+- `shade.toolsetFolder` can only be set by the user, and not by a workspace. A downloaded project could otherwise start any program on the computer. In a [folder that is not trusted](https://code.visualstudio.com/api/extension-guides/workspace-trust), everything works except running a program or its unit tests, because the server and a dump only read the source.
 
 ### Changed files
 
@@ -103,19 +103,42 @@ The extension asks the editor to watch `**/*.shade`, and the language client pas
 |---|---|---|
 | *Shade: Run* | `shade <file>` | Ctrl+F5 |
 | *Shade: Run Debug Build* | `shade --debug <file>` | F5 |
+| *Shade: Run Unit Tests* | `shade --test <file>`, see [Running unit tests](#running-unit-tests) | |
 
-- Both are in the menu of the run button at the top right of a `.shade` file, and in the list of commands. *Shade: Run* is the first one, so it is what the button does.
+- All three are in the menu of the run button at the top right of a `.shade` file, and in the list of commands. *Shade: Run* is the first one, so it is what the button does.
+- *Run* and *Run Unit Tests* are also in the [menu of the right mouse button](#the-menu-of-the-right-mouse-button).
 - The shortcuts are those that the editor already has for running without and with debugging. They only have this meaning in a `.shade` file.
-- The file is always the one in the active editor. If another open file imports it, the editor checks it as a part of that program. It can then have errors when it is run by itself, although the editor shows none.
+- The file is the one in the active editor, or the one in which the menu was opened. If another open file imports it, the editor checks it as a part of that program. It can then have errors when it is run by itself, although the editor shows none.
 - All changed `.shade` files are saved first, because `shade` reads them from the disk. If the file that must run has never been saved, the editor asks for its name. If the user cancels that, nothing runs.
 - The program runs as a task, in a terminal of the editor. It can therefore read input, and the user can stop it. If it still runs when it is started again, the editor asks what to do.
 - The path and the arguments are given to the process directly, and not through a shell, so spaces and quotes in a path need no attention.
 - The current folder is the first folder of the window, or that of the file if no folder is open. The path of the file is relative to it if it is inside that folder. A place in an error, such as `src/main.shade:12:5`, is then a link in the terminal.
 - Compile errors are not copied from the terminal to the list of problems, because the server already shows them there.
 
+### Running unit tests
+
+*Run Unit Tests* runs the [tests](../runtime/testing.md) in the file, with `shade --test <file>`. Everything else is the same as for running a program: saving first, the task in a terminal, and the current folder.
+
+- The results are in the terminal, as `shade` writes them. The place of a failure, such as `src/geometry.shade:10`, is a link there.
+- It is a release build, as with *Run*.
+- Only the tests in that file run, and not those in the files that it imports.
+- The command is there for every `.shade` file, also for one without tests, because the extension has no knowledge of the program. `shade` then writes that there are no tests.
+- A run of the program and a run of its tests are different tasks, so they can run at the same time.
+
+## The menu of the right mouse button
+
+The menu that opens with a right click in a `.shade` file, which also has *Go to Definition*, gets two groups:
+
+| Group | Commands |
+|---|---|
+| running | *Run*, *Run Unit Tests* |
+| [dumps](#showing-the-ast-and-bytecode) | *Dump AST*, *Dump Bytecode (Debug)*, *Dump Bytecode (Release)* |
+
+*Run* and *Run Unit Tests* are grey in a folder that is [not trusted](#settings).
+
 ## Showing the AST and bytecode
 
-The menu that opens with a right click in a `.shade` file, which also has *Go to Definition*, gets a group with three commands:
+Three commands show what the compiler makes of a file. They are in the [menu of the right mouse button](#the-menu-of-the-right-mouse-button):
 
 | Command | Starts |
 |---|---|
@@ -162,7 +185,7 @@ Open the folder `integrations/vscode` in the editor, after `npm ci`, and press F
 | `tests/vscode` | In C++, with the other unit tests: the grammar has exactly the keywords and primitive types of the compiler, and the package has the version of the toolset |
 | `integrations/vscode/tests` | The colours of pieces of source, with [`vscode-tmgrammar-test`](https://www.npmjs.com/package/vscode-tmgrammar-test): every row of the [table](#colours), nested comments, and a string over several lines |
 | `integrations/vscode/tests` | `toolset_finder` and `shade_command`, with the test runner of Node.js. They do not use the editor, so no copy of Visual Studio Code is needed. |
-| `integrations/vscode/tests/editor` | The complete extension with the real toolset, in an editor with an empty profile: go to definition, errors, running, dumps and restarting the server |
+| `integrations/vscode/tests/editor` | The complete extension with the real toolset, in an editor with an empty profile: go to definition, errors, running, unit tests that pass and that fail, dumps and restarting the server |
 
 `npm test` runs all tests of the extension except the last ones. Those open a window of the editor for a few seconds, and need to know where the programs are. [VSCodium](https://vscodium.com) can be used too:
 
@@ -177,6 +200,7 @@ The connection itself is already tested in [`tests/lsp`](lsp.md#tests).
 - Arguments for the program: `shade` cannot pass them on
 - Publishing in the Marketplace. The extension has no use for others before they can download the toolset.
 - Debugging, because the runtime has no support for it
+- The list of tests in the side bar of the editor (*Test Explorer*), a button next to each test, and running the tests of a folder
 - Colours that depend on the meaning of a name (*semantic tokens*). The server would need all places where a definition is used, see [Not supported yet](lsp.md#not-supported-yet) there.
 - Formatting code
 
@@ -187,3 +211,5 @@ The connection itself is already tested in [`tests/lsp`](lsp.md#tests).
 3. `shade_command`, and the two commands to run a program
 4. `dump_viewer`, and its three commands
 5. The package
+6. *Run* in the menu of the right mouse button
+7. *Run Unit Tests*, after [`shade --test`](../runtime/testing.md#order-of-building) for a file

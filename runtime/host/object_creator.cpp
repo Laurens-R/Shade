@@ -7,10 +7,13 @@
 #include <algorithm>
 #include <format>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 
 #include <compiler/backend/execution_error.hpp>
 #include <shared/bytecode/constructor_description.hpp>
 #include <shared/bytecode/struct_description.hpp>
+#include <shared/spelling.hpp>
 
 #include "../error_texts.hpp"
 #include "../runtime.hpp"
@@ -23,6 +26,11 @@ namespace shade {
     namespace {
         /// The source has no line for a block that the host creates.
         constexpr block_origin host_origin = 0;
+
+        /// The text for a struct that the host cannot create, because the release build removed something.
+        std::string get_removed_text(const std::string_view reason) {
+            return std::format("cannot be created: {}. `{}{}` before the struct keeps it", reason, spelling::attributes::attr_indicator, spelling::attributes::preserve);
+        }
     }
 
     void *object_creator::allocate(const uint64_t size) const {
@@ -83,7 +91,7 @@ namespace shade {
 
     void object_creator::check_release(const struct_description &description) const {
         if (!value_release::can_release_struct(p_owner, description)) {
-            fail("cannot be created: the program does not contain the function that releases it, because a release build removes what Shade does not use. `@preserve` before the struct keeps it", description);
+            fail(get_removed_text("the program does not contain the function that releases it, because a release build removes what Shade does not use"), description);
         }
     }
 
@@ -101,7 +109,7 @@ namespace shade {
         }
 
         if (!description.zero_value_function) {
-            fail("cannot be created: a release build does not keep this zero value for the host. `@preserve` before the struct keeps it", description);
+            fail(get_removed_text("a release build does not keep this zero value for the host"), description);
         }
 
         check_release(description);
@@ -126,7 +134,7 @@ namespace shade {
             }
 
             if (result != nullptr) {
-                fail("has more than one constructor with these parameters. They only differ in a `const` that C++ does not have", description);
+                fail(std::format("has more than one constructor with these parameters. They only differ in a `{}` that C++ does not have", spelling::types::keyword_constant), description);
             }
 
             result = &constructor;
@@ -137,7 +145,7 @@ namespace shade {
         }
 
         if (!result->function) {
-            fail("cannot be created: a release build does not keep this constructor for the host. `@preserve` before the struct keeps it", description);
+            fail(get_removed_text("a release build does not keep this constructor for the host"), description);
         }
 
         return *result->function;

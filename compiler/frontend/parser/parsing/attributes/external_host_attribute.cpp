@@ -4,6 +4,10 @@
 
 #include "external_host_attribute.hpp"
 
+#include <format>
+
+#include <shared/spelling.hpp>
+
 #include "../../scanning/range_keys.hpp"
 
 #include "external_declaration.hpp"
@@ -16,7 +20,7 @@ namespace shade {
 
         if (const auto reference_range = context.declaration.ranges.get_captured_range(range_keys::external_function_reference)) {
             const auto &token = context.tokens[reference_range->from_token_index];
-            context.context.log_error(token.position, "A function with `@external_host` must be declared with `func`, without `ref`.");
+            context.context.log_error(token.position, cstring(std::format("A function with `{}{}` must be declared with `{}`, without `{}`.", spelling::attributes::attr_indicator, spelling::attributes::external_host, spelling::functions::keyword_func, spelling::types::keyword_reference)));
         }
     }
 } // shade

@@ -6,9 +6,11 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <format>
 #include <string_view>
 
-#include "../../lang/spelling.hpp"
+#include <shared/spelling.hpp>
+
 #include "../../meta/generic_scope.hpp"
 #include "../../meta/program_structure.hpp"
 
@@ -40,7 +42,7 @@ namespace shade {
             }
 
             if (name_index + 1 != part.end_token_index) {
-                is_valid = log_error(name_index + 1, "Expected a `,` or `>` after the name of the generic parameter.");
+                is_valid = log_error(name_index + 1, std::format("Expected a `{}` or `{}` after the name of the generic parameter.", spelling::groups::group_separator_arguments, spelling::generics::generic_end));
                 continue;
             }
 

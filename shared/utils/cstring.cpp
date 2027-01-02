@@ -12,6 +12,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include <shared/spelling.hpp>
+
 namespace shade {
     namespace {
         /// Not `std::stod`, because that also throws for a valid value close to zero, such as 1e-310.
@@ -302,13 +304,13 @@ namespace shade {
     auto cstring::is_hex_integer() const -> bool {
         const char *const text = p_text.c_str();
 
-        if (length() < 3 || text[0] != '0' || (text[1] != 'x')) {
+        if (length() <= spelling::literals::literal_hexadecimal_prefix.length() || !p_text.starts_with(spelling::literals::literal_hexadecimal_prefix)) {
             return false;
         }
 
-        for (size_t index = 2; index < p_text.length(); ++index) {
+        for (size_t index = spelling::literals::literal_hexadecimal_prefix.length(); index < p_text.length(); ++index) {
             const bool is_hex = (text[index] >= 'a' && text[index] <= 'f') || (text[index] >= 'A' && text[index] <= 'F');
-            const bool is_separator = text[index] == '_';
+            const bool is_separator = text[index] == spelling::literals::literal_digit_separator.front();
 
             if (!is_digit(text[index]) && !is_hex && !is_separator) {
                 return false;
@@ -321,13 +323,13 @@ namespace shade {
     auto cstring::is_binary_integer() const -> bool {
         const char *const text = p_text.c_str();
 
-        if (length() < 3 || text[0] != '0' || (text[1] != 'b')) {
+        if (length() <= spelling::literals::literal_binary_prefix.length() || !p_text.starts_with(spelling::literals::literal_binary_prefix)) {
             return false;
         }
 
-        for (size_t index = 2; index < p_text.length(); ++index) {
+        for (size_t index = spelling::literals::literal_binary_prefix.length(); index < p_text.length(); ++index) {
             const bool is_binary = (text[index] == '0' || text[index] == '1');
-            const bool is_separator = text[index] == '_';
+            const bool is_separator = text[index] == spelling::literals::literal_digit_separator.front();
 
             if (!is_binary && !is_separator) {
                 return false;
@@ -340,13 +342,13 @@ namespace shade {
     auto cstring::is_signed_int() const -> bool {
         const char *const text = p_text.c_str();
 
-        if (p_text.length() == 1 && text[0] == '-') {
+        if (p_text.length() == 1 && text[0] == spelling::literals::literal_negative_number.front()) {
             return false;
         }
 
         for (size_t index = 0; index < p_text.length(); ++index) {
             if (index == 0) {
-                if (text[index] != '-') {
+                if (text[index] != spelling::literals::literal_negative_number.front()) {
                     if (!is_digit(text[index])) {
                         return false;
                     }
@@ -378,20 +380,20 @@ namespace shade {
             return std::ranges::equal(p_text, text, {}, [](const unsigned char character) { return std::tolower(character); });
         };
 
-        return is_equal_in_any_casing("true") || is_equal_in_any_casing("false") || *this == "1" || *this == "0";
+        return is_equal_in_any_casing(spelling::literals::keyword_true) || is_equal_in_any_casing(spelling::literals::keyword_false) || *this == "1" || *this == "0";
     }
 
     auto cstring::is_float() const -> bool {
         //the form is `[-] digits [. digits] [ (e|E) [+|-] digits ]`. `.5` and `5.` are not supported, because they are hard to read.
         const std::string_view text = p_text;
-        const size_t integer_start = text.starts_with('-') ? 1 : 0;
+        const size_t integer_start = text.starts_with(spelling::literals::literal_negative_number) ? 1 : 0;
         size_t index = skip_digits(text, integer_start);
 
         if (index == integer_start) {
             return false;
         }
 
-        if (index < text.length() && text[index] == '.') {
+        if (index < text.length() && text[index] == spelling::literals::literal_decimal_symbol.front()) {
             const size_t fraction_start = index + 1;
             index = skip_digits(text, fraction_start);
 
@@ -400,10 +402,10 @@ namespace shade {
             }
         }
 
-        if (index < text.length() && (text[index] == 'e' || text[index] == 'E')) {
+        if (index < text.length() && (text[index] == spelling::literals::exponent_lower_case || text[index] == spelling::literals::exponent_upper_case)) {
             ++index;
 
-            if (index < text.length() && (text[index] == '+' || text[index] == '-')) {
+            if (index < text.length() && (text[index] == spelling::operators::operator_add.front() || text[index] == spelling::literals::literal_negative_number.front())) {
                 ++index;
             }
 
@@ -517,7 +519,7 @@ namespace shade {
 
     auto cstring::to_bool() const -> bool {
         if (is_bool()) {
-            return this->to_lower() == "true" || *this == "1";
+            return this->to_lower() == spelling::literals::keyword_true || *this == "1";
         }
 
         throw std::runtime_error("String is not a valid bool");
@@ -536,7 +538,7 @@ namespace shade {
     }
 
     auto cstring::from_address(const std::uint64_t address) -> cstring {
-        return cstring(std::format("0x{:x}", address));
+        return cstring(std::format("{}{:x}", spelling::literals::literal_hexadecimal_prefix, address));
     }
 
     auto cstring::from_f64(const double value) -> cstring {
@@ -548,6 +550,6 @@ namespace shade {
     }
 
     auto cstring::from_bool(const bool value) -> cstring {
-        return cstring(std::string(value ? "true" : "false"));
+        return cstring(value ? spelling::literals::keyword_true : spelling::literals::keyword_false);
     }
 } // shade

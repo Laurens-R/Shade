@@ -4,7 +4,8 @@
 
 #include "loop_condition.hpp"
 
-#include "../lang/spelling.hpp"
+#include <shared/spelling.hpp>
+
 #include "../lexer/language_token.hpp"
 #include "ast_node.hpp"
 

@@ -12,6 +12,8 @@
 #include <typeindex>
 #include <vector>
 
+#include <shared/spelling.hpp>
+
 namespace shade {
     /// One `[...]` after a type.
     struct host_array_part {
@@ -27,7 +29,7 @@ namespace shade {
     /// A type of C++ in a declaration. The path of a struct or enum in Shade is only known by the `runtime`. See /docs/runtime/external-functions.md#registering.
     struct host_type_description {
         /// The name in Shade of a `string`.
-        static constexpr std::string_view string_name = "string";
+        static constexpr std::string_view string_name = spelling::types::keyword_string;
 
         /// The name in Shade of a number, `bool`, `char` or `string`. Empty for a struct, enum or function.
         std::string_view name{};

@@ -8,9 +8,9 @@
 #include <array>
 #include <optional>
 
+#include <shared/spelling.hpp>
 #include <shared/utils/cstring.hpp>
 
-#include "../../../lang/spelling.hpp"
 #include "../../../lexer/language_token.hpp"
 #include "../../../meta/attribute_instance.hpp"
 #include "../../../meta/attribute_kind.hpp"

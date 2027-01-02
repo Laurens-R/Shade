@@ -8,6 +8,8 @@
 #include <utility>
 #include <vector>
 
+#include <shared/spelling.hpp>
+
 #include "../../../shared/bytecode/bytecode_number.hpp"
 #include "../../../shared/utils/quoted_text.hpp"
 #include "../compile_context.hpp"
@@ -238,7 +240,7 @@ namespace shade {
     }
 
     void ast_printer::add_module(const module_definition &module) {
-        std::string header = module.get_parent_module() == nullptr ? "global module" : "module " + module.full_path.to_std_string();
+        std::string header = module.get_parent_module() == nullptr ? "global module" : std::format("{} {}", spelling::modules::keyword_module, module.full_path.to_std_string_view());
 
         if (module.is_private) {
             header += ", private";
@@ -263,7 +265,7 @@ namespace shade {
     }
 
     void ast_printer::add_type(const type_definition &type) {
-        std::string header = std::format("{} {}", type.is_enum ? "enum" : "struct", type.full_path.to_std_string_view());
+        std::string header = std::format("{} {}", type.is_enum ? spelling::enums::keyword_enum : spelling::structs::keyword_struct, type.full_path.to_std_string_view());
 
         if (type.is_private) {
             header += ", private";
@@ -300,19 +302,26 @@ namespace shade {
 
     void ast_printer::add_function(const function_definition &function) {
         std::string parameters;
+        const auto add_parameter = [&parameters](const std::string_view text) {
+            if (!parameters.empty()) {
+                parameters += std::format("{} ", spelling::functions::func_argument_separator);
+            }
+
+            parameters += text;
+        };
 
         for (const auto &argument : function.arguments) {
-            parameters += std::format("{}{} {}", parameters.empty() ? "" : ", ", get_declared_type(argument.type), argument.name.to_std_string_view());
+            add_parameter(std::format("{} {}", get_declared_type(argument.type), argument.name.to_std_string_view()));
         }
 
         if (function.has_variable_arguments) {
-            parameters += parameters.empty() ? "..." : ", ...";
+            add_parameter(spelling::functions::variable_arguments);
         }
 
-        std::string header = std::format("function {}({})", function.full_path.to_std_string_view(), parameters);
+        std::string header = std::format("function {}{}{}{}", function.full_path.to_std_string_view(), spelling::functions::begin_arguments, parameters, spelling::functions::end_arguments);
 
         if (function.has_return_type) {
-            header += " -> " + get_declared_type(function.return_type);
+            header += std::format(" {} {}", spelling::functions::func_return_type, get_declared_type(function.return_type));
         }
 
         if (function.is_private) {

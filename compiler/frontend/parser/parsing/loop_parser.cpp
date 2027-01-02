@@ -5,9 +5,11 @@
 #include "loop_parser.hpp"
 
 #include <cstddef>
+#include <format>
 #include <string_view>
 
-#include "../../lang/spelling.hpp"
+#include <shared/spelling.hpp>
+
 #include "../scanning/range_keys.hpp"
 
 #include "block_scope.hpp"
@@ -32,7 +34,7 @@ namespace shade {
         const auto parts = token_utils::split_outside_brackets(tokens, {header_range.from_token_index + 1, header_range.to_token_index}, spelling::loops::condition_separator);
 
         if (parts.size() != header_part_count) {
-            return log_error(header_range.from_token_index, "Invalid for loop conditions. Expected an initializer, a condition and an update, separated by `;`.");
+            return log_error(header_range.from_token_index, std::format("Invalid for loop conditions. Expected an initializer, a condition and an update, separated by `{}`.", spelling::actions::end_of_statement));
         }
 
         for (const auto &part : parts) {
@@ -69,11 +71,11 @@ namespace shade {
         }
 
         if (update_node.type == ast_node_types::return_statement) {
-            return log_error(parts[update_index].from_token_index, "The update of a for loop cannot be a `return`.");
+            return log_error(parts[update_index].from_token_index, std::format("The update of a for loop cannot be a `{}`.", spelling::actions::keyword_return));
         }
 
         if (update_node.type == ast_node_types::exit_statement) {
-            return log_error(parts[update_index].from_token_index, "The update of a for loop cannot be an `exit`.");
+            return log_error(parts[update_index].from_token_index, std::format("The update of a for loop cannot be an `{}`.", spelling::actions::keyword_exit));
         }
 
         return true;
@@ -127,7 +129,7 @@ namespace shade {
 
         if (separators.empty()) {
             const auto &header_token = tokens[header_range->from_token_index];
-            context.log_error(header_token.position, "Expected `in` between the variable and the array of a `foreach`.");
+            context.log_error(header_token.position, cstring(std::format("Expected `{}` between the variable and the array of a `{}`.", spelling::loops::keyword_in, spelling::loops::keyword_foreach)));
         } else {
             is_valid = expression_parser::parse_foreach_header(foreach_node, tokens, {header.from_token_index, separators.front()}, {separators.front() + 1, header.end_token_index}, block_host, host_environment, context);
         }

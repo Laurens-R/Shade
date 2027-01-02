@@ -4,10 +4,12 @@
 
 #include "this_emitter.hpp"
 
+#include <format>
+
 #include <shared/bytecode/bytecode_type.hpp>
+#include <shared/spelling.hpp>
 
 #include "../../compiler_exception.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../meta/function_definition.hpp"
 #include "../../meta/type_definition.hpp"
 #include "../../meta/variable_definition.hpp"
@@ -37,7 +39,7 @@ namespace shade {
         const auto *const field = p_context.function->related_type->find_field(spelling::structs::keyword_this);
 
         if (field == nullptr) {
-            throw compiler_exception("this_emitter: the lambda has not captured `this`.");
+            throw compiler_exception(std::format("this_emitter: the lambda has not captured `{}`.", spelling::structs::keyword_this));
         }
 
         return p_context.builder.memory.load(bytecode_type::address, address, field->offset);

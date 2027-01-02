@@ -22,7 +22,7 @@ editor <── stdin, stdout ──> shade-lsp ──> compiler/frontend ──>
 
 - Nothing uses the backend, the runtime or `asmjit`.
 - `executable_path` and `standard_output` belong to libraries that need the runtime, but these two classes use nothing of it. `shade-lsp` therefore compiles only their files. They are not in `lib_shade_lsp`, because the tests already have them from the other libraries.
-- `integrations/vscode` contains the [extension for Visual Studio Code](vscode.md). It colours the code, starts `shade-lsp`, and can run a program.
+- `integrations/vscode` contains the [extension for Visual Studio Code](vscode.md). It colours the code, starts `shade-lsp`, and can run a program and its unit tests.
 
 ### JSON
 

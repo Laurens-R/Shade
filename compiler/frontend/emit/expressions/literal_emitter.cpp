@@ -7,6 +7,8 @@
 #include <format>
 #include <optional>
 
+#include <shared/spelling.hpp>
+
 #include "../../ast/ast_node.hpp"
 #include "../../compiler_exception.hpp"
 #include "../../lang/symbol_utils.hpp"
@@ -21,7 +23,7 @@ namespace shade {
     uint64_t literal_emitter::get_integer_value(const ast_node &node) {
         if (node.type == ast_node_types::sizeof_statement) {
             if (node.measured_type == nullptr) {
-                throw compiler_exception("literal_emitter: the type in the `sizeof` is not known.");
+                throw compiler_exception(std::format("literal_emitter: the type in the `{}` is not known.", spelling::functions::keyword_sizeof));
             }
 
             return node.measured_type->get_size();

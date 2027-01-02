@@ -12,6 +12,7 @@
 #include <string_view>
 
 #include <shared/bytecode/function_type_description.hpp>
+#include <shared/spelling.hpp>
 
 #include "../runtime.hpp"
 #include "object_creator.hpp"
@@ -43,7 +44,7 @@ namespace shade {
         const auto result = std::ranges::find(p_owner.p_function_types, name, &function_type_description::name);
 
         if (result == p_owner.p_function_types.end()) {
-            const std::string_view reason = p_owner.p_is_debug_build ? "" : " A release build only keeps a type that the program exchanges with the host. `@preserve` before a function with this type as a parameter or result keeps it, if the host can find the function.";
+            const auto reason = p_owner.p_is_debug_build ? "" : std::format(" A release build only keeps a type that the program exchanges with the host. `{}{}` before a function with this type as a parameter or result keeps it, if the host can find the function.", spelling::attributes::attr_indicator, spelling::attributes::preserve);
             throw std::logic_error(std::format("runtime: the program has no type `{}` that the host can use.{}", name, reason));
         }
 

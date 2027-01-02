@@ -43,7 +43,7 @@ Each pass has its own subfolder in `compiler/frontend/parser`. The files in `par
 
 | Other files | Responsibility |
 |---|---|
-| `compiler/frontend/lang/spelling.hpp` | All keywords and symbols of the language |
+| `shared/spelling.hpp` | All keywords and symbols of the language. The runtime and the bytecode use them too, for the names of types. |
 | `compiler/frontend/lang/symbol_utils` | Classifies a single token: identifier, literal or operator |
 | `compiler/frontend/ast/ast_node` | The AST node |
 | `compiler/frontend/ast/ast_printer` | Writes the [AST as text](ast.md#ast-as-text) |
@@ -56,7 +56,7 @@ Each pass has its own subfolder in `compiler/frontend/parser`. The files in `par
 ## Adding a language construct
 
 1. **Specification**: describe the construct in `/docs/language`, including the [grammar](../../language/grammar.md). Do not start building before that is complete.
-2. **Spelling**: add each new keyword and symbol to `compiler/frontend/lang/spelling.hpp`.
+2. **Spelling**: add each new keyword and symbol to `shared/spelling.hpp`.
 3. **Reserved words**: add each new keyword to `symbol_utils::is_valid_identifier`, so that it cannot be used as a name.
 4. **Keys**: add a type key and a key for each part to `range_keys`.
 5. **Rule**: add a `range_parser` to `parse_methods`, and define it in `init`. Do not write your own loops over tokens if a rule can do the work.

@@ -11,8 +11,9 @@
 #include <tuple>
 #include <type_traits>
 
+#include <shared/spelling.hpp>
+
 #include "../../ast/ast_node.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../meta/attribute_kind.hpp"
 #include "../../meta/module_definition.hpp"
 #include "../../meta/program_structure.hpp"
@@ -187,7 +188,7 @@ namespace shade {
         const attribute_argument_properties *expected_argument = nullptr;
 
         if (!has_name) {
-            log_error(first_token, "Every argument of an attribute needs a name, as in `library = \"libc\"`.");
+            log_error(first_token, cstring(std::format("Every argument of an attribute needs a name, as in `{} {} {}libc{}`.", spelling::attributes::argument_library, spelling::variables::assignment, spelling::literals::literal_string_indicator, spelling::literals::literal_string_indicator)));
         } else if (attribute.find_argument(argument.name.to_std_string_view()) != nullptr) {
             log_error(first_token, cstring(std::format("This attribute already has the argument `{}`.", argument.name.to_c_string())));
         } else if (properties != nullptr) {
@@ -201,7 +202,7 @@ namespace shade {
         }
 
         if (has_name && value_part.is_empty()) {
-            log_error(tokens[operator_index], "Expected a value after `=`.");
+            log_error(tokens[operator_index], cstring(std::format("Expected a value after `{}`.", spelling::variables::assignment)));
         }
 
         //without a `=`, a name or an operator shows that the part is not certain to be a value, and the missing name has been reported

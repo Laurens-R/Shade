@@ -10,8 +10,9 @@
 #include <iterator>
 #include <system_error>
 
+#include <shared/spelling.hpp>
+
 #include "../compile_options.hpp"
-#include "../lang/spelling.hpp"
 
 namespace shade {
     namespace {

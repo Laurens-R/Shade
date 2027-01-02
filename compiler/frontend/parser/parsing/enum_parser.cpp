@@ -6,10 +6,10 @@
 
 #include <format>
 
+#include <shared/spelling.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../../ast/ast_node.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../meta/constant_evaluator.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
@@ -106,7 +106,7 @@ namespace shade {
         std::optional<uint64_t> value;
 
         if (has_value && !is_value_valid) {
-            log_error(tokens[operator_index], "Unexpected token after the name. Only `=` with a value can follow it.");
+            log_error(tokens[operator_index], cstring(std::format("Unexpected token after the name. Only `{}` with a value can follow it.", spelling::variables::assignment)));
         } else if (has_value) {
             value = parse_value(tokens, {operator_index + 1, part.end_token_index}, part.from_token_index, scope, type, context);
         } else if (!next_value) {

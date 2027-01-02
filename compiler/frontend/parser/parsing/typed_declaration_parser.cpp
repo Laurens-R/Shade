@@ -6,11 +6,13 @@
 
 #include <algorithm>
 #include <array>
+#include <format>
 #include <ranges>
 #include <string_view>
 
+#include <shared/spelling.hpp>
+
 #include "../../lang/ops_and_actions.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../meta/program_structure.hpp"
 #include "../../meta/type_checker.hpp"
 #include "../../meta/type_error.hpp"
@@ -66,8 +68,8 @@ namespace shade {
 
         if (next_index != part.end_token_index && !is_initial_operator(tokens[next_index], kind)) {
             return log_error(next_index, kind == declaration_kinds::parameter
-                                             ? "Unexpected token after the name. Only `=` or `:=` with a value can follow it."
-                                             : "Unexpected token after the name. Only `=`, `:=` or `<-` with a value can follow it.");
+                                             ? std::format("Unexpected token after the name. Only `{}` or `{}` with a value can follow it.", spelling::variables::assignment, spelling::variables::reference_assignment)
+                                             : std::format("Unexpected token after the name. Only `{}`, `{}` or `{}` with a value can follow it.", spelling::variables::assignment, spelling::variables::reference_assignment, spelling::variables::move_assignment));
         }
 
         return true;
@@ -133,7 +135,7 @@ namespace shade {
         } else {
             const auto &token = tokens[part.from_token_index];
             context.log_error(token.position, is_type_inferred
-                                                            ? "`var` can only be used for a variable. Write the type of a field or parameter."
+                                                            ? cstring(std::format("`{}` can only be used for a variable. Write the type of a field or parameter.", spelling::variables::keyword_auto_type))
                                                             : "Expected a type and a name, but this is not a known type.");
         }
 

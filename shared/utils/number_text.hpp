@@ -18,6 +18,7 @@
 #include <string_view>
 
 #include <shared/limits.hpp>
+#include <shared/spelling.hpp>
 
 namespace shade {
     /// The text of a number or `bool`, as in a conversion to a `string`. See /docs/language/types/primitive-types.md#strings.
@@ -90,7 +91,7 @@ namespace shade {
             }
 
             static size_t write(const place target, const bool value) noexcept {
-                return copy(target, value ? "true" : "false");
+                return copy(target, value ? spelling::literals::keyword_true : spelling::literals::keyword_false);
             }
 
             static size_t write(const place target, const std::floating_point auto value) noexcept {

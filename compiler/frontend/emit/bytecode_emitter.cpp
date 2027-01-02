@@ -12,12 +12,12 @@
 #include <shared/bytecode/bytecode_type.hpp>
 #include <shared/bytecode/function_builder.hpp>
 #include <shared/bytecode/host_function_verifier.hpp>
+#include <shared/spelling.hpp>
 
 #include "../ast/ast_node.hpp"
 #include "../ast/variable_identity.hpp"
 #include "../compile_context.hpp"
 #include "../compiler_exception.hpp"
-#include "../lang/spelling.hpp"
 #include "../meta/function_definition.hpp"
 #include "../meta/function_kind.hpp"
 #include "../meta/module_definition.hpp"

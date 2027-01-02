@@ -10,10 +10,10 @@
 #include <string>
 
 #include <compiler/frontend/compile_context.hpp>
-#include <compiler/frontend/lang/spelling.hpp>
 #include <compiler/frontend/lang/symbol_utils.hpp>
 #include <compiler/frontend/lexer/lexer.hpp>
 #include <compiler/frontend/lexer/token_kind.hpp>
+#include <shared/spelling.hpp>
 #include <shared/utils/unicode.hpp>
 
 namespace shade {

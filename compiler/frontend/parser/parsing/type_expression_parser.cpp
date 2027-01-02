@@ -6,11 +6,13 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <format>
 #include <memory>
 #include <utility>
 
+#include <shared/spelling.hpp>
+
 #include "../../lang/path_utils.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../lang/symbol_utils.hpp"
 #include "../../lexer/token_kind.hpp"
 #include "../../meta/function_type.hpp"
@@ -268,7 +270,7 @@ namespace shade {
         const bool is_function = !group->is_owned && element->is_function() && !parts.empty();
 
         if (!has_owner && !is_function) {
-            reject(type, group->element.from_token_index - 1, "Parentheses in a type can only be around a function with brackets after it, or around the elements of an `owned` array that have modifiers and are not `owned` themselves.", scope);
+            reject(type, group->element.from_token_index - 1, std::format("Parentheses in a type can only be around a function with brackets after it, or around the elements of an `{}` array that have modifiers and are not `{}` themselves.", spelling::types::keyword_owning, spelling::types::keyword_owning), scope);
             return type;
         }
 
@@ -360,7 +362,7 @@ namespace shade {
         auto result = create_with_modifiers(parse_result);
 
         if (!result.is_ref || !type_checker::has_valid_modifiers(result)) {
-            reject(result, from_token_index, "A function is always a reference, so its type must be written with `ref`, `const ref` or `owned ref`.", scope);
+            reject(result, from_token_index, std::format("A function is always a reference, so its type must be written with `{}`, `{} {}` or `{} {}`.", spelling::types::keyword_reference, spelling::types::keyword_constant, spelling::types::keyword_reference, spelling::types::keyword_owning, spelling::types::keyword_reference), scope);
         }
 
         function_type function;
@@ -377,7 +379,7 @@ namespace shade {
                 result.token_index_to = return_type->token_index_to;
                 result.is_valid = result.is_valid && return_type->is_valid;
             } else {
-                reject(result, return_indicator->from_token_index, "Expected a valid return type after `->`.", scope);
+                reject(result, return_indicator->from_token_index, std::format("Expected a valid return type after `{}`.", spelling::functions::func_return_type), scope);
                 //the rest of an unknown type still belongs to this one
                 result.token_index_to = find_end(scope.tokens, from_token_index, to_token_index).value_or(return_type_index);
             }

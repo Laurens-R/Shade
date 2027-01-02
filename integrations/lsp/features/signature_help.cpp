@@ -9,8 +9,8 @@
 #include <variant>
 #include <vector>
 
-#include <compiler/frontend/lang/spelling.hpp>
 #include <compiler/frontend/meta/function_kind.hpp>
+#include <shared/spelling.hpp>
 
 #include "../declaration_text.hpp"
 #include "../definition_finder.hpp"

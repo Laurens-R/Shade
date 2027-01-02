@@ -7,8 +7,9 @@
 #include <algorithm>
 #include <array>
 
+#include <shared/spelling.hpp>
+
 #include "../compiler_exception.hpp"
-#include "../lang/spelling.hpp"
 
 #include "simd_elements.hpp"
 

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <format>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -17,11 +18,11 @@
 #include <variant>
 #include <vector>
 
+#include <shared/spelling.hpp>
 #include <shared/utils/cstring.hpp>
 
 #include "../../ast/ast_node.hpp"
 #include "../../lang/path_utils.hpp"
-#include "../../lang/spelling.hpp"
 #include "../../lang/symbol_utils.hpp"
 #include "../../meta/attribute_instance.hpp"
 #include "../../meta/function_definition.hpp"
@@ -362,8 +363,8 @@ namespace shade {
                     module->is_private = is_private;
                 } else if (const bool is_first_part_private = module->related_token_capture->contains_key(range_keys::private_keyword); is_private != is_first_part_private) {
                     context.log_error(name_token->position, is_first_part_private
-                        ? "Every part of a module must have the same visibility, and the first part of this one is marked with `private`."
-                        : "Every part of a module must have the same visibility, and the first part of this one is not marked with `private`.");
+                        ? cstring(std::format("Every part of a module must have the same visibility, and the first part of this one is marked with `{}`.", spelling::visibility::keyword_private))
+                        : cstring(std::format("Every part of a module must have the same visibility, and the first part of this one is not marked with `{}`.", spelling::visibility::keyword_private)));
                     //it is not certain which visibility is meant, so using the module must not give more errors
                     module->is_private = false;
                 }
